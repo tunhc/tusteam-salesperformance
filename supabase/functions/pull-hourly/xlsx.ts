@@ -6,6 +6,11 @@
 
 export type Cell = string | number | null;
 
+// What to do with a data row, decided from one cell (the date) before the rest is parsed:
+// "skip" it, "keep" it, or "stop" reading the sheet (rows are sorted and the rest is older).
+export type Gate = { col: number; test: (c: Cell) => "keep" | "skip" | "stop" };
+export type Accept = false | number[] | { cols: number[]; gate?: Gate };
+
 type Entry = { name: string; method: number; offset: number; size: number };
 
 function zipEntries(b: Uint8Array): Map<string, Entry> {
@@ -87,16 +92,17 @@ async function sheetList(b: Uint8Array, zip: Map<string, Entry>): Promise<{ name
 
 /**
  * Streams the rows of the first sheet (or `wanted`) whose first row is accepted:
- * `accept(header)` returns false to skip the sheet, or the column indexes to read.
+ * `accept(header)` returns false to skip the sheet, or the column indexes to read
+ * (optionally with a gate that skips rows, or stops the sheet, from one cell).
  * onRow gets each later row as an array aligned with the header (unread columns empty).
  * Returns the chosen sheet name and its header, or null if no sheet matched.
  */
 export async function readSheetRows(
   b: Uint8Array,
-  accept: (header: string[]) => false | number[],
+  accept: (header: string[]) => Accept,
   onRow: (cells: Cell[]) => void,
   wanted?: string,
-): Promise<{ sheet: string; header: string[]; sheets: string[] } | null> {
+): Promise<{ sheet: string; header: string[]; sheets: string[]; rowsSkipped: number; stoppedEarly: boolean } | null> {
   const zip = zipEntries(b);
   const sstEntry = zip.get("xl/sharedStrings.xml");
   const sst = sstEntry ? sharedStrings(await entryText(b, sstEntry)) : [];
@@ -105,7 +111,8 @@ export async function readSheetRows(
 
   // Cells of one <row>…</row> body. indexOf scanning, not regex: this loop is the
   // CPU hot spot (tens of MB of XML) and Edge Functions get ~2 s of CPU.
-  const parseRow = (xml: string, need: Uint8Array | null): Cell[] => {
+  // maxIdx: stop after that column (used by the gate to read only the date cell).
+  const parseRow = (xml: string, need: Uint8Array | null, maxIdx = Infinity): Cell[] => {
     const cells: Cell[] = [];
     let pos = 0, next = 0;
     for (;;) {
@@ -126,6 +133,7 @@ export async function readSheetRows(
         }
         idx--;
       }
+      if (idx > maxIdx) break;
       next = idx + 1;
       if (self) { pos = gt + 1; continue; }
       const end = xml.indexOf("</c>", gt);
@@ -154,7 +162,8 @@ export async function readSheetRows(
 
   for (const s of order) {
     const reader = entryStream(b, zip.get(s.path)!).getReader();
-    let buf = "", header: string[] | null = null, need: Uint8Array | null = null, rejected = false;
+    let buf = "", header: string[] | null = null, need: Uint8Array | null = null, gate: Gate | undefined;
+    let rejected = false, stopped = false, rowsSkipped = 0;
     const flush = () => {
       let start = 0;
       for (;;) {
@@ -166,14 +175,25 @@ export async function readSheetRows(
         const close = buf.indexOf("</row>", gt);
         if (close < 0) break;
         start = close + 6;
-        const cells = parseRow(buf.slice(gt + 1, close), need);
+        const body = buf.slice(gt + 1, close);
         if (!header) {
+          const cells = parseRow(body, null);
           header = Array.from(cells, (c) => (c === null || c === undefined ? "" : String(c)));
-          const cols = accept(header);
-          if (!cols) { rejected = true; return; }
+          const acc = accept(header);
+          if (!acc) { rejected = true; return; }
+          const cols = Array.isArray(acc) ? acc : acc.cols;
+          gate = Array.isArray(acc) ? undefined : acc.gate;
           need = new Uint8Array(header.length + 1);
           for (const c of cols) need[c] = 1;
-        } else if (cells.length) onRow(cells);
+          continue;
+        }
+        if (gate) {
+          const verdict = gate.test(parseRow(body, null, gate.col)[gate.col] ?? null);
+          if (verdict === "stop") { stopped = true; return; }
+          if (verdict === "skip") { rowsSkipped++; continue; }
+        }
+        const cells = parseRow(body, need);
+        if (cells.length) onRow(cells);
       }
       buf = buf.slice(start);
     };
@@ -182,9 +202,9 @@ export async function readSheetRows(
       if (done) break;
       buf += value;
       flush();
-      if (rejected) { await reader.cancel(); break; }
+      if (rejected || stopped) { await reader.cancel(); break; }
     }
-    if (header && !rejected) return { sheet: s.name, header, sheets: sheets.map((x) => x.name) };
+    if (header && !rejected) return { sheet: s.name, header, sheets: sheets.map((x) => x.name), rowsSkipped, stoppedEarly: stopped };
   }
   return null;
 }

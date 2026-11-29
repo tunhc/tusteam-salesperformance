@@ -68,6 +68,7 @@ const TOOLS: Anthropic.Beta.BetaTool[] = [{
 }];
 
 Deno.serve(async (req) => {
+  const started = Date.now();
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
@@ -110,8 +111,23 @@ Deno.serve(async (req) => {
   const sqlUsed: string[] = [];
   let answer = "", model = "";
 
+  // Supabase stops a request after 150 s wall clock (546 WORKER_RESOURCE_LIMIT, the browser only
+  // sees "non-2xx"). Keep the whole loop inside TIME_BUDGET: when little time is left, the model
+  // must answer from the data it already has (tool_choice none) instead of querying again.
+  const deadline = started + Number(Deno.env.get("AI_TIME_BUDGET_MS") ?? "135000");
+  const FINAL_RESERVE = 45000, MAX_STEPS = 8;
+  let cutShort = false;
+
   try {
-    for (let step = 0; step < 8; step++) {
+    for (let step = 0; step < MAX_STEPS; step++) {
+      const remaining = deadline - Date.now();
+      const final = step > 0 && (step === MAX_STEPS - 1 || remaining < FINAL_RESERVE);
+      if (final) {
+        cutShort = true;
+        const last = messages[messages.length - 1];
+        if (last.role === "user" && Array.isArray(last.content)) (last.content as Anthropic.Beta.BetaContentBlockParam[]).push({ type: "text",
+          text: "Sắp hết thời gian xử lý: không truy vấn thêm. Trả lời ngay dựa trên dữ liệu đã có, nêu rõ phần nào chưa kiểm tra được." });
+      }
       const response = await client.beta.messages.create({
         model: "claude-opus-5-5",
         max_tokens: 16000,
@@ -120,19 +136,20 @@ Deno.serve(async (req) => {
         fallbacks: "default",
         system: SYSTEM,
         tools: TOOLS,
+        ...(final ? { tool_choice: { type: "none" as const } } : {}),
         messages,
-      });
+      }, { timeout: Math.max(remaining - 3000, 5000), maxRetries: 0 });
       model = response.model;
       if (response.stop_reason === "refusal") { answer = "Xin lỗi, mình không trả lời được câu hỏi này."; break; }
       messages.push({ role: "assistant", content: response.content });
-      if (response.stop_reason === "pause_turn") continue;
+      if (response.stop_reason === "pause_turn" && !final) continue;
       const calls = response.content.filter((b) => b.type === "tool_use") as Anthropic.Beta.BetaToolUseBlock[];
-      if (response.stop_reason !== "tool_use" || !calls.length) {
+      if (final || response.stop_reason !== "tool_use" || !calls.length) {
         answer = response.content.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("\n").trim();
         if (response.stop_reason === "max_tokens") answer += "\n\n(Câu trả lời bị cắt vì quá dài.)";
         break;
       }
-      const results: Anthropic.Beta.BetaToolResultBlockParam[] = [];
+      const results: (Anthropic.Beta.BetaToolResultBlockParam | Anthropic.Beta.BetaTextBlockParam)[] = [];
       for (const call of calls) {
         const input = call.input as { sql?: string };
         if (call.name !== "run_sql" || typeof input?.sql !== "string") {
@@ -147,9 +164,16 @@ Deno.serve(async (req) => {
       }
       messages.push({ role: "user", content: results });
     }
+    if (answer && cutShort) answer += `\n\n_(Đã dừng truy vấn sớm vì giới hạn 150 giây của server; trả lời dựa trên ${sqlUsed.length} truy vấn đã chạy. Muốn chi tiết hơn, hỏi tách từng phần.)_`;
     if (!answer) answer = "Mình chưa tìm ra câu trả lời sau nhiều bước truy vấn. Thử hỏi cụ thể hơn (SKU, nhóm sản phẩm, khoảng thời gian).";
   } catch (err) {
     let msg = String(err);
+    if (err instanceof Anthropic.APIConnectionTimeoutError) {
+      // out of time: answer in the chat instead of failing, so the question is not lost
+      answer = `Câu hỏi này cần quá nhiều bước truy vấn nên vượt giới hạn 150 giây của server (đã chạy ${sqlUsed.length} truy vấn). Thử tách nhỏ: ví dụ hỏi trước "product line nào đang có ROAS và tăng trưởng tốt nhất 7 ngày qua", rồi hỏi tiếp phân bổ budget cho các SKU trong đó.`;
+      await db.from("chat_messages").insert({ session_id: sessionId, role: "assistant", content: answer, sql_used: sqlUsed, model });
+      return json({ answer, sql: sqlUsed, model });
+    }
     if (err instanceof Anthropic.RateLimitError) msg = "Claude API đang giới hạn tốc độ, thử lại sau ít phút.";
     else if (err instanceof Anthropic.AuthenticationError) msg = "API key không hợp lệ.";
     else if (err instanceof Anthropic.APIError) msg = `Claude API lỗi ${err.status}: ${err.message}`;

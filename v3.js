@@ -201,10 +201,12 @@ function buildChat(){
       const t = document.createElement('div'); t.className = 'typing'; t.textContent = 'AI đang tra dữ liệu…'; body.appendChild(t); body.scrollTop = body.scrollHeight;
       try {
         const {data, error} = await sb.functions.invoke('ai-chat', {body: {session_id: s.id, message: msg}});
-        if(error){ let m2 = error.message; try { const j = await error.context.json(); m2 = j.error || m2; } catch(_){} throw new Error(m2); }
+        if(error){ let m2 = error.message; try { const j = await error.context.json(); m2 = j.error || (j.code === 'WORKER_RESOURCE_LIMIT' ? 'Server hết thời gian xử lý (giới hạn 150 giây), câu hỏi cần quá nhiều bước truy vấn. Thử tách nhỏ câu hỏi.' : j.message) || m2; } catch(_){} throw new Error(m2); }
         if(data && data.error) throw new Error(data.error);
         t.remove(); add('ai', aiHtml(data.answer, data.sql));
-      } catch(e){ t.remove(); add('ai', `<b>Chưa trả lời được:</b> ${H().esc(e.message || e)}<div class="wf-note">Cần deploy Edge Function <code>ai-chat</code> và thêm secret <code>ANTHROPIC_API_KEY</code> (xem README). Câu hỏi của bạn đã được lưu.</div>`); }
+      } catch(e){
+        const em = String(e.message || e), setup = /ANTHROPIC_API_KEY|API key|not found|404|Failed to send/i.test(em);
+        t.remove(); add('ai', `<b>Chưa trả lời được:</b> ${H().esc(em)}<div class="wf-note">${setup ? 'Kiểm tra Edge Function <code>ai-chat</code> đã deploy và secret <code>ANTHROPIC_API_KEY</code> (xem README). ' : ''}Câu hỏi của bạn đã được lưu.</div>`); }
     }
     panel.querySelector('#chatSend').onclick = send;
     inp.addEventListener('keydown', e => { if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); send(); } });
