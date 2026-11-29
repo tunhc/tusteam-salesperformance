@@ -650,12 +650,13 @@ async function askAI(scope, key, context, outEl, force){
   outEl.hidden = false; outEl.textContent = 'Đang hỏi AI…';
   try {
     const {data, error} = await sb.functions.invoke('ai-recommend', {body: {scope, scope_key: key, as_of: V2.state.maxDate || todayISO(), context, force: !!force}});
-    if(error){ let msg = error.message; try { const j = await error.context.json(); msg = j.error || msg; } catch(_){} throw new Error(msg); }
+    if(error){ let msg = error.message; try { const j = await error.context.json(); msg = j.error || (j.code === 'WORKER_RESOURCE_LIMIT' ? 'Server hết thời gian xử lý (giới hạn 150 giây). Thử lại.' : j.message) || msg; } catch(_){} throw new Error(msg); }
     if(data && data.error) throw new Error(data.error);
     outEl.innerHTML = `<div style="font-size:10.5px;color:var(--muted);margin-bottom:6px">${data.cached ? 'Kết quả đã lưu hôm nay' : 'Mới tạo'} · ${esc(data.model || '')} <button class="btn small" type="button" data-reask>Hỏi lại</button></div>` + esc(data.answer);
     const b = outEl.querySelector('[data-reask]'); if(b) b.onclick = () => askAI(scope, key, context, outEl, true);
   } catch(e){
-    outEl.innerHTML = `<b>Chưa gọi được AI:</b> ${esc(e.message || e)}<br><span class="v2-note">Cần deploy Edge Function <code>ai-recommend</code> và thêm secret <code>ANTHROPIC_API_KEY</code> (xem README). Các khuyến nghị theo rule bên trên vẫn chạy bình thường.</span>`;
+    const em = String(e.message || e), setup = /ANTHROPIC_API_KEY|API key|not found|404|Failed to send/i.test(em);
+    outEl.innerHTML = `<b>Chưa gọi được AI:</b> ${esc(em)}<br><span class="v2-note">${setup ? 'Kiểm tra Edge Function <code>ai-recommend</code> đã deploy và secret <code>ANTHROPIC_API_KEY</code> (xem README). ' : ''}Các khuyến nghị theo rule bên trên vẫn chạy bình thường.</span>`;
   }
 }
 

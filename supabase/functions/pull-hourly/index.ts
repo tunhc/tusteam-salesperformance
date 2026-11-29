@@ -10,10 +10,19 @@
 // "usa_amz_sso_hourly -- usa" (hourly, Power Automate every hour) and the
 // tusteam daily export ("Yes4All_data_tusteam_<year>_daily", Power Automate daily).
 //
+// Hour-level exports (usa_amz_sso_hourly) carry a rolling ~6 days, 70+ MB of XML,
+// which is more than the ~2 s of CPU an Edge Function gets. Only the newest
+// KEEP_DAYS days (default 2: today + yesterday) are parsed; the file is sorted
+// newest first, so reading stops at the first older row. Header x-days: N overrides,
+// x-days: 0 reads every day (backfill; may hit the CPU limit on big files).
+//
 // Data the hourly flow never overwrites:
 //   - days before data_locks.lock_before (final monthly data; the lock trigger also skips them)
 //   - days already loaded from a daily export (source_file containing "daily"): the
 //     daily file is the final number with glance views / ordered revenue / DSP.
+//   - from an hour-level export: past days (before the file's newest day) already loaded
+//     from "SSO Data Extraction" (the closing daily file, which has the real Ordered GMV;
+//     the hour-level export has no GMV column and falls back to NMV).
 //
 // Two ways to get the file:
 //   1. POST the .xlsx as the request body (Power Automate: SharePoint "Get file content"
@@ -21,6 +30,7 @@
 //        x-file-name   name stored in sales_daily.source_file (and the ingest_runs log)
 //        x-dry-run: 1  parse and return per-day totals, write nothing
 //        x-force: 1    load even if the file is unchanged since its last load
+//        x-days: N     hour-level files: newest N days only (default 2, 0 = all)
 //   2. Empty body: download HOURLY_FILE_URL (pg_cron, see supabase_auto_ingest.sql).
 //
 // Deploy with "Verify JWT" OFF; every request must send x-pull-secret = PULL_SECRET.
@@ -29,16 +39,37 @@
 //   HOURLY_FILE_URL   only for mode 2: the Excel sharing link. Either shared as
 //   "Anyone with the link", or set MS_TENANT_ID / MS_CLIENT_ID / MS_CLIENT_SECRET
 //   of an Azure app with Microsoft Graph application permission Files.Read.All.
-// Optional: HOURLY_SHEET (default: the first sheet with a "sku" column).
+// Optional: HOURLY_SHEET (default: the first sheet with a "sku" column), HOURLY_KEEP_DAYS (default 2).
 // The workbook is read with the streaming reader in xlsx.ts (SheetJS ran out of memory).
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { downloadUrls, graphShareId, layoutOf, type Layout, makeAggregator, normKey, perDay, type Row, wantedColumns } from "./hourly.ts";
-import { readSheetRows } from "./xlsx.ts";
+import { downloadUrls, graphShareId, isoDate, layoutOf, type Layout, makeAggregator, normKey, perDay, type Row, wantedColumns } from "./hourly.ts";
+import { type Cell, type Gate, readSheetRows } from "./xlsx.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 const isXlsx = (b: Uint8Array) => b.length > 4 && b[0] === 0x50 && b[1] === 0x4b; // "PK" zip
+
+const addDays = (iso: string, d: number) => new Date(Date.parse(iso + "T00:00:00Z") + d * 86400000).toISOString().slice(0, 10);
+
+// Row gate for hour-level exports: keep the newest `keep` days. Stops at the first older
+// row while the file has been newest-first so far, otherwise only skips.
+export function recentDaysGate(col: number, keep: number) {
+  let max: string | null = null, cutoff = "", desc = true, prev: string | null = null;
+  const gate: Gate = {
+    col,
+    test: (c: Cell) => {
+      const d = isoDate(c);
+      if (!d) return "keep"; // the aggregator counts it as noDate
+      if (prev !== null && d > prev) desc = false;
+      prev = d;
+      if (max === null || d > max) { max = d; cutoff = addDays(d, -(keep - 1)); }
+      if (d >= cutoff) return "keep";
+      return desc ? "stop" : "skip";
+    },
+  };
+  return { gate, newest: () => max, cutoff: () => cutoff };
+}
 
 async function graphToken(): Promise<string | null> {
   const tenant = Deno.env.get("MS_TENANT_ID"), id = Deno.env.get("MS_CLIENT_ID"), secret = Deno.env.get("MS_CLIENT_SECRET");
@@ -103,6 +134,8 @@ Deno.serve(async (req) => {
   const flag = (h: string) => ["1", "true", "yes"].includes((req.headers.get(h) ?? "").trim().toLowerCase());
   const dryRun = flag("x-dry-run");
   let force = flag("x-force");
+  const daysHeader = (req.headers.get("x-days") ?? Deno.env.get("HOURLY_KEEP_DAYS") ?? "").trim();
+  const keepDays = /^\d+$/.test(daysHeader) ? +daysHeader : 2;
 
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const fileName = req.headers.get("x-file-name")?.trim();
@@ -140,6 +173,7 @@ Deno.serve(async (req) => {
 
     // Stream the sheet: only the columns the aggregator reads are parsed.
     let agg: ReturnType<typeof makeAggregator> | null = null, L: Layout | null = null, cols: (readonly [number, string])[] = [];
+    let recent: ReturnType<typeof recentDaysGate> | null = null;
     const found = await readSheetRows(bytes, (header) => {
       const keys = header.map(normKey);
       if (!keys.includes("sku")) return false;
@@ -148,6 +182,10 @@ Deno.serve(async (req) => {
       L = lay;
       cols = wantedColumns(lay);
       agg = makeAggregator(managed, source, lay);
+      if (lay.timeKey && keepDays > 0) {
+        recent = recentDaysGate(keys.indexOf(lay.timeKey), keepDays);
+        return { cols: cols.map(([i]) => i), gate: recent.gate };
+      }
       return cols.map(([i]) => i);
     }, (cells) => {
       const r: Row = {};
@@ -157,20 +195,28 @@ Deno.serve(async (req) => {
     if (!found || !agg || !L) throw new Error("Không tìm thấy sheet nào có cột sku");
     const layout = L as Layout;
     const res = (agg as ReturnType<typeof makeAggregator>).finish();
+    const gateInfo = recent ? { keepDays, fromDate: (recent as ReturnType<typeof recentDaysGate>).cutoff(),
+      olderRowsSkipped: found.rowsSkipped, stoppedEarly: found.stoppedEarly } : null;
 
-    // Days this run must not touch: locked history, and (hourly files only) days the daily export already gave.
+    // Days this run must not touch: locked history, days the daily export already gave,
+    // and (hour-level files) past days already closed by the SSO Data Extraction file.
     let out = res.out.filter((r) => r.date >= lockBefore);
     const lockedDays = [...new Set(res.out.filter((r) => r.date < lockBefore).map((r) => r.date))].sort();
     let dailyDays: string[] = [];
     if (layout.kind === "hourly" && out.length) {
-      const fileDays = [...new Set(out.map((r) => r.date))];
-      const { data: kept, error } = await db.from("sales_daily").select("date").in("date", fileDays).ilike("source_file", "%daily%").limit(10000);
+      const fileDays = [...new Set(out.map((r) => r.date))].sort();
+      const newest = fileDays.at(-1)!;
+      const filter = layout.timeKey ? "source_file.ilike.%daily%,source_file.ilike.%SSO Data Extraction%" : "source_file.ilike.%daily%";
+      const { data: kept, error } = await db.from("sales_daily").select("date, source_file").in("date", fileDays).or(filter).limit(10000);
       if (error) throw new Error(error.message);
-      dailyDays = [...new Set((kept ?? []).map((k: { date: string }) => k.date))].sort();
+      dailyDays = [...new Set((kept ?? [])
+        .filter((k: { date: string; source_file: string | null }) => /daily/i.test(k.source_file ?? "") || k.date < newest)
+        .map((k: { date: string }) => k.date))].sort();
       out = out.filter((r) => !dailyDays.includes(r.date));
     }
     const info = { sheet: found.sheet, kind: layout.kind, dateColumn: layout.dateKey, gmvColumn: layout.gmvKey,
-      rowsIn: res.rowsIn, skipped: res.skipped, skippedWhy: res.why, keptLockedDays: lockedDays.length ? `${lockedDays[0]} → ${lockedDays.at(-1)}` : null,
+      rowsIn: res.rowsIn, skipped: res.skipped, skippedWhy: res.why, recentOnly: gateInfo,
+      keptLockedDays: lockedDays.length ? `${lockedDays[0]} → ${lockedDays.at(-1)}` : null,
       keptDailyDays: dailyDays, skuDays: out.length, hourRows: res.hours.length, asinDayRows: res.asinDays.length, days: perDay(out) };
     if (dryRun) return json({ ok: true, dryRun: true, fileHash: hash, columns: layout.columns, sampleSkipped: res.sample, ...info });
     if (!res.out.length) {
