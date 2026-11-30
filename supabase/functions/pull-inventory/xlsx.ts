@@ -34,8 +34,22 @@ function zipEntries(b: Uint8Array): Map<string, Entry> {
   return out;
 }
 
+// Compressed bytes fed 64 KB at a time. A Blob stream hands the whole entry over as one
+// chunk, and Deno's inflater then emits the whole sheet XML at once (Memory limit exceeded
+// at 256 MB on big files). Small pulls keep memory flat.
+function chunked(data: Uint8Array, size = 65536): ReadableStream<Uint8Array> {
+  let pos = 0;
+  return new ReadableStream<Uint8Array>({
+    pull(c) {
+      if (pos >= data.length) { c.close(); return; }
+      c.enqueue(data.slice(pos, pos + size));
+      pos += size;
+    },
+  }, { highWaterMark: 1 });
+}
+
 function entryStream(b: Uint8Array, e: Entry): ReadableStream<string> {
-  const raw = new Blob([b.subarray(e.offset, e.offset + e.size) as BlobPart]).stream();
+  const raw = chunked(b.subarray(e.offset, e.offset + e.size));
   const bytes = e.method === 8 ? raw.pipeThrough(new DecompressionStream("deflate-raw")) : raw;
   return bytes.pipeThrough(new TextDecoderStream());
 }
