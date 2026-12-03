@@ -515,7 +515,9 @@ def month_target_rows(path, month):
     runs to the month end."""
     import calendar
     import openpyxl
-    ws = openpyxl.load_workbook(path, read_only=True, data_only=True).worksheets[0]
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    # the "<Mon>.<year> Target" sheet (Dec.2026 has a pivot "Sheet2" in front of it), else the first sheet
+    ws = next((w for w in wb.worksheets if "target" in w.title.lower()), wb.worksheets[0])
     rows = list(ws.iter_rows(values_only=True))
     hdr = rows[2]
     L = lambda c: openpyxl.utils.column_index_from_string(c) - 1
@@ -526,7 +528,9 @@ def month_target_rows(path, month):
     b = starts[-1]
     block_end = len(hdr)
     U, G, A, P = b + 1, b + 2, b + 3, b + 4
-    expect = {"C": (L("C"), "SKU"), "units": (U, "Final target unit"), "GMV": (G, "Final target GMV"), "Ads": (A, "Ads"), "Promo": (P, "Promo")}
+    # SKU column: C until Nov.2026; from Dec.2026 the file starts with a PIC column, so SKU moves to D
+    S = next((i for i in range(L("F")) if str(hdr[i] or "").strip() == "SKU"), L("C"))
+    expect = {"SKU": (S, "SKU"), "units": (U, "Final target unit"), "GMV": (G, "Final target GMV"), "Ads": (A, "Ads"), "Promo": (P, "Promo")}
     bad = [f"{k}: cột {openpyxl.utils.get_column_letter(i + 1)}={hdr[i]!r}" for k, (i, v) in expect.items() if str(hdr[i] or "").strip() != v]
     if bad:
         raise SystemExit("File target không đúng cột mong đợi: " + ", ".join(bad))
@@ -546,7 +550,7 @@ def month_target_rows(path, month):
     groups = [[cal[k]] for k in range(n - 1)] + [cal[n - 1:]]
     monthly, weekly = [], []
     for r in rows[3:]:
-        sku = (txt(r[L("C")]) or "").replace("\u200b", "").strip().upper()
+        sku = (txt(r[S]) or "").replace("\u200b", "").strip().upper()
         if not re.fullmatch(r"[0-9A-Z]{4}", sku):
             continue
         mu, mg, ma, mp = (num(r[c]) for c in (U, G, A, P))
