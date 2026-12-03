@@ -1540,7 +1540,7 @@ function wrPanels(){
 }
 
 // Action tracker ---------------------------------------------------------
-const PIC_LIST = ['Anh Trình', 'Thư Lâm', 'Như Bùi', 'Nhi Diệp', 'Khang Trương'];
+const PIC_LIST = ['Anh Trình', 'An Trịnh', 'Thư Lâm', 'Như Bùi', 'Nhi Diệp', 'Khang Trương'];
 V2.PIC_LIST = PIC_LIST;
 const fdt = iso => { if(!iso) return ''; const d = new Date(iso); return String(d.getDate()).padStart(2,'0') + '/' + String(d.getMonth()+1).padStart(2,'0') + ' ' + String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); };
 function picOptions(sel){ const names = [...new Set([...PIC_LIST, ...ROWS.map(r => r.pic).filter(p => p && p !== 'Unassigned')])]; return names.map(n => `<option ${n === sel ? 'selected' : ''}>${esc(n)}</option>`).join(''); }
