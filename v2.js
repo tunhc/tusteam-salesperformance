@@ -1300,6 +1300,7 @@ function wrTargetsDraw(){
     <td class="num g1">${f$(t.gmv)}</td><td class="num">${started ? f$(a.gmv) : '—'}</td><td class="num">${started ? pctT(a.gmv, t.gmv) : ''}</td>
     <td class="num g1">${f$(t.ads)}</td><td class="num">${started ? f$(a.ads) : '—'}</td><td class="num">${started ? pctB(a.ads, t.ads) : ''}</td>
     <td class="num g1">${f$(t.promo)}</td><td class="num">${started ? f$(a.promo) : '—'}</td><td class="num">${started ? pctB(a.promo, t.promo) : ''}</td>
+    <td class="num g1">${f$(t.ads + t.promo)}</td><td class="num">${started ? f$(a.ads + a.promo) : '—'}</td><td class="num">${started ? pctB(a.ads + a.promo, t.ads + t.promo) : ''}</td>
     <td class="num g1">${fN(t.units)}</td><td class="num">${started ? fN(a.units) : '—'}</td><td class="num">${started ? pctT(a.units, t.units) : ''}</td></tr>`;
   const body = WR.tw.weeks.map(w => {
     const t = {gmv:0, ads:0, promo:0, units:0}, a = {gmv:0, ads:0, promo:0, units:0};
@@ -1312,9 +1313,9 @@ function wrTargetsDraw(){
   }).join('');
   const mLbl = WR.tw.month.slice(5, 7) + '/' + WR.tw.month.slice(0, 4);
   $('#wrTargetTitle').textContent = `Target theo tuần · tháng ${mLbl}${pic ? ' · ' + pic : ''}`;
-  $('#wrTargetHint').innerHTML = (WR.tw.weeklyFile ? 'Target tuần lấy từ phân bổ theo tuần trong file target tháng (GMV phân bổ theo units tuần); ' : 'Tháng này chưa có target tuần: target tháng chia theo số ngày; ')
-    + 'tuần cuối kéo tới ngày cuối tháng. Thực tế = số bán trong đúng các ngày đó. Ads / Promo: dưới 100% budget là xanh. Bấm một dòng để mở tuần đó bên dưới.';
-  $('#wrTarget').innerHTML = `<thead><tr><th>Tuần</th><th>Ngày</th><th class="num g1">Target GMV</th><th class="num">GMV</th><th class="num">%</th><th class="num g1">Ads budget</th><th class="num">Ads</th><th class="num">%</th><th class="num g1">Promo budget</th><th class="num">Promo</th><th class="num">%</th><th class="num g1">Target units</th><th class="num">Units</th><th class="num">%</th></tr></thead><tbody>`
+  $('#wrTargetHint').innerHTML = (WR.tw.weeklyFile ? 'Target tuần lấy từ phân bổ theo tuần trong file target tháng (GMV tuần = units tuần × RRP); ' : 'Tháng này chưa có target tuần: target tháng chia theo số ngày; ')
+    + 'tuần cuối kéo tới ngày cuối tháng. Thực tế = số bán trong đúng các ngày đó. MKT budget (marketing fee) = Ads budget + Promo budget. Ads / Promo / MKT: dưới 100% budget là xanh. Bấm một dòng để mở tuần đó bên dưới.';
+  $('#wrTarget').innerHTML = `<thead><tr><th>Tuần</th><th>Ngày</th><th class="num g1">Target GMV</th><th class="num">GMV</th><th class="num">%</th><th class="num g1">Ads budget</th><th class="num">Ads</th><th class="num">%</th><th class="num g1">Promo budget</th><th class="num">Promo</th><th class="num">%</th><th class="num g1" title="Marketing fee budget = Ads budget + Promo budget">MKT budget</th><th class="num" title="Marketing fee thực tế = Ads + Promo">MKT</th><th class="num">%</th><th class="num g1">Target units</th><th class="num">Units</th><th class="num">%</th></tr></thead><tbody>`
     + body + line('class="total" style="border-top:2px solid var(--navy)"', 'Tổng tháng', '', tot.t, tot.a, true) + '</tbody>';
   $$('#wrTarget tr[data-ws]').forEach(tr => tr.onclick = () => { const ws = tr.dataset.ws; const sel = $('#wrWeek');
     if(![...sel.options].some(o => o.value === ws)){ toast('Tuần này chưa tới'); return; }

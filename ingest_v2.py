@@ -510,7 +510,8 @@ def month_target_rows(path, month):
     labelled on row 2 ("Bottom up Plan" at AC, and from Nov.2026 a revised "Final" block after it), each
     laid out RRP | Final target unit | Final target GMV | Ads | Promo | week units… | week Ads… | week Promo…
     (one column per week; the last week column covers the rest of the month, e.g. "W47 (incl 29&30/11)"
-    = 22/11 → 30/11). Weekly GMV follows the weekly units.
+    = 22/11 → 30/11); from Dec.2026 a revised week Ads run and week Promo run follow "Note" and are used.
+    Weekly GMV = weekly units × RRP.
     Weeks are calendar weeks Sunday → Saturday starting at the month start; the last file week
     runs to the month end."""
     import calendar
@@ -536,8 +537,20 @@ def month_target_rows(path, month):
         raise SystemExit("File target không đúng cột mong đợi: " + ", ".join(bad))
     print(f"  target block: {txt(rows[1][b])} (cột {openpyxl.utils.get_column_letter(b + 1)})")
     wk_cols = [i for i in range(P + 1, block_end) if re.match(r"^W\d+", str(hdr[i] or ""))]
-    n = len(wk_cols) // 3
-    units_c, ads_c, promo_c = wk_cols[:n], wk_cols[n:2 * n], wk_cols[2 * n:3 * n]
+    # week columns come in runs that each start again at the first week label: units, Ads, Promo.
+    # From Dec.2026 the file adds a revised Ads run and Promo run after "Note" (BO:BS, BT:BX):
+    # units = first run, Ads / Promo = the last two runs.
+    first_wk = str(hdr[wk_cols[0]]).strip() if wk_cols else None
+    runs = []
+    for i in wk_cols:
+        if str(hdr[i]).strip() == first_wk or not runs:
+            runs.append([])
+        runs[-1].append(i)
+    if len(runs) < 3 or len({len(r) for r in runs}) != 1:
+        raise SystemExit(f"File target: không tách được các khối tuần (units / Ads / Promo): {[len(r) for r in runs]}")
+    n = len(runs[0])
+    units_c, ads_c, promo_c = runs[0], runs[-2], runs[-1]
+    print(f"  week columns: units {openpyxl.utils.get_column_letter(units_c[0] + 1)}, Ads {openpyxl.utils.get_column_letter(ads_c[0] + 1)}, Promo {openpyxl.utils.get_column_letter(promo_c[0] + 1)} ({n} weeks)")
     # calendar weeks of the month (Sunday start), cut at the month ends
     first = month
     last = date(month.year, month.month, calendar.monthrange(month.year, month.month)[1])
@@ -554,12 +567,14 @@ def month_target_rows(path, month):
         if not re.fullmatch(r"[0-9A-Z]{4}", sku):
             continue
         mu, mg, ma, mp = (num(r[c]) for c in (U, G, A, P))
+        rrp = num(r[b])
         monthly.append({"sku": sku, "month": first, "target_units": round(mu, 4), "target_gmv": round(mg, 4),
                         "ads_target": round(ma, 4), "promo_target": round(mp, 4)})
         for k, grp in enumerate(groups):
             wu, wa, wp = num(r[units_c[k]]), num(r[ads_c[k]]), num(r[promo_c[k]])
             wsun, ps, pe = grp[0][0], grp[0][1], grp[-1][2]   # the last file week runs to the month end
-            gmv = mg * wu / mu if mu else mg * ((pe - ps).days + 1) / last.day
+            # weekly GMV = weekly units × RRP (block's RRP column); without an RRP, the monthly GMV split by units
+            gmv = wu * rrp if rrp else mg * wu / mu if mu else mg * ((pe - ps).days + 1) / last.day
             weekly.append({"sku": sku, "week_start": wsun, "period_start": ps, "period_end": pe,
                            "target_units": round(wu, 4), "target_gmv": round(gmv, 4),
                            "ads_target": round(wa, 4), "promo_target": round(wp, 4),
