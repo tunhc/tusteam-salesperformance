@@ -72,7 +72,7 @@ Attach the new Excel/HTML export in a Cowork chat with Claude and ask it to inge
 ### Data notes
 
 - CM3 is an estimate: `units × cm3_unit_base − Ads × 0.985 − Promo` (non-SPT lanes), where `cm3_unit_base` is the V9.8 lane cost stack evaluated without marketing. `08_cm3_cost_stack.sql` stores the per-SKU cost inputs (FOB, duty, freight, fees) used by the Market tab's price calculator. The table has no RLS policy; the dashboard reads one SKU at a time through `cm3_inputs()`, which anyone with the anon key can call. If cost data must stay internal, turn on Supabase Auth and revoke `cm3_inputs` from `anon`.
-- The hourly sales file has no glance-view column, so glance views and CR show “nguồn chưa có” for days loaded only from it.
+- The current hourly file (`Hourly_SSO_US_Data_Extraction -- hourlyUSA.xlsx`) has glance views, Ordered GMV, combined ads (`ads_spend`, `ads_nmv`, `ads_click`…) and `total_promo_spend`, but no SP/SB/SD split and no deal/discount split: `sp_/sb_/sd_spend` stay 0 and the whole `vc_spend` + `vm_spend` goes to `promo_deal` until the daily file replaces the day.
 - The Product Diary tab was removed; its old tables are untouched. Projects now use `project_updates` (old `project_log` rows are copied over once by the v3 schema).
 - Market tab: charts come from `market_variation` / `market_brand_monthly` / `market_asin_weekly` / `market_variation_monthly`; the research library below them (all SWOT, conclusions, action plans and data tables per category) comes from `market_reports` / `market_insights` / `market_tables`. Re-running `09_market_research.sql` replaces the library.
 - Market tab data comes from the research files in `Markets.zip` (variation × brand tables, Tricep Rope weekly ASIN price/units, Soft Kettlebell brand revenue). Categories show whatever each file contains.
@@ -80,10 +80,42 @@ Attach the new Excel/HTML export in a Cowork chat with Claude and ask it to inge
 ## Automatic hourly load (no manual upload)
 
 **Power Automate (push, works with view-only access):** Scheduled cloud flow every hour →
-SharePoint *Get file content* (the `usa_amz_sso_hourly -- usa.xlsx` file) → *HTTP* POST to
+SharePoint *Get file content* (the `Hourly_SSO_US_Data_Extraction -- hourlyUSA.xlsx` file, sheet `hourlyUSA`) → *HTTP* POST to
 `https://<project>.supabase.co/functions/v1/pull-hourly` with headers `x-pull-secret: <PULL_SECRET>`,
-`x-file-name: usa_amz_sso_hourly -- usa.xlsx`, body = *File Content*. Add `x-dry-run: 1` for a test run
-that writes nothing. The file has no `ordered_gmv`; GMV is taken from `ordered_nmv` until that column exists.
+`x-file-name: Hourly_SSO_US_Data_Extraction -- hourlyUSA.xlsx`, body = *File Content*. Add `x-dry-run: 1` for a test run
+that writes nothing.
+
+Columns read (Dec 2026 format): `report_date`, `report_hour` (the hour), `country`, `product_line`, `sku`, `asin`,
+`ordered_units`, `ordered_nmv`, `ordered_gmv`, `glance_views`, `total_promo_spend` (= `vm_spend` + `vc_spend` + `coupon_spend`),
+`ads_spend`, `ads_unit_sold`, `ads_click`, `ads_impression`, `ads_nmv`. The file holds ~8 days, newest first; only the newest
+2 days are parsed per run (`x-days: N` to change, `x-days: 0` for all 8).
+
+**Daily file** (`Daily_SSO_US_Data_Extraction -- USA.xlsx`, sheet `USA`, once a day): same endpoint, `x-file-name:
+Daily_SSO_US_Data_Extraction -- USA.xlsx` (the name must contain "daily": days loaded from it are final and the hourly
+flow no longer overwrites them). Reads `total_ads_spend` (= `ads_spend_sproduct` + `ads_spend_sdisplay` + `ads_spend_sbrand`),
+`dsp_spend`, `total_promo_spend`, `price_discount_spend` / `best_deal_spend` / `lightning_deal_spend` / `point_promo_spend`,
+`vm_spend`, `coupon_spend`, `glance_views`. Its newest days often carry ads only (no units / GMV / glance views yet):
+those days are skipped (`openDaysSkipped` in the response) so the hourly numbers stay until the daily closes them.
+Older exports (`usa_amz_sso_hourly -- usa`, `SSO Data Extraction Hourly`, `Yes4All_data_tusteam_<year>_daily`) are still read.
+
+Promo subcategories: in the daily file `vc_spend` = `price_discount_spend` + `best_deal_spend` + `lightning_deal_spend`
++ `point_promo_spend` (checked on every row of the Dec 2026 workbook), so `promo_deal` = best + lightning + point,
+`promo_discount` = price discount + `vm_spend` (as the old `VM_promo_spend`), `promo_coupon` = coupon; the three add up to
+`promo`. When a file has both a combined column (`ads_nmv`, `ads_click`…) and the old per-type ones, the combined one is
+used, never both.
+
+**First run after deploying `pull-hourly`** (a GitHub commit does not update the deployed function; deploy
+`index.ts`, `hourly.ts`, `xlsx.ts`):
+
+1. Point the flow's SharePoint step at the new file, then test with headers `x-dry-run: 1`, `x-days: 0`, `x-force: 1`.
+   Hourly: expect `kind: hourly`, `hourRows` > 0. Daily: `kind: daily`, `hourRows: 0`, the ads-only days listed in
+   `openDaysSkipped`. Nothing is written.
+2. Remove `x-dry-run`, keep `x-days: 0` and `x-force: 1`, run once to reload every day in the file
+   (`x-force` because the unchanged-file check would otherwise skip a workbook already marked loaded).
+   If the full hourly file exceeds the Edge CPU limit, use `x-days: 4` or similar instead.
+3. Remove `x-days` and `x-force` for the usual sync (hourly: newest 2 days).
+
+Parser checks (Node 22.18+): `node --test supabase/functions/pull-hourly/hourly.test.ts`.
 
 **Pull (function downloads the link itself):**
 

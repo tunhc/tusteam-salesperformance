@@ -120,15 +120,48 @@ def compact_sales_sql(rows):
             f"on conflict (sku, date) do update set {', '.join(f'{c} = excluded.{c}' for c in SALES_COLS[2:])};")
 
 
+def sale_measures(get, has, daily=False):
+    """Ads / promo / traffic of one row (or of whole DataFrame columns): same mapping as hourly.ts.
+    get(k) -> number or Series (0 when the column is missing), has(k) -> column exists.
+    Reads the per-type columns of the older exports (sb_/sd_/sp_…, total_ads, total_promo) and the
+    combined ones of Hourly_/Daily_SSO_US_Data_Extraction (ads_spend / total_ads_spend, ads_nmv,
+    ads_click, total_promo_spend = vm + vc + coupon, vc = price_discount + deals + point promo)."""
+    S = lambda *ks: sum((get(k) for k in ks), 0)
+    P = lambda k, *parts: get(k) if has(k) else S(*parts)  # combined column, else its parts (never both)
+    ads_key = next((k for k in ("total_ads", "total_ads_spend", "ads_spend") if has(k)), None)
+    promo_key = next((k for k in ("total_promo", "total_promo_spend") if has(k)), None)
+    vc_split = has("price_discount_spend") or has("best_deal_spend")
+    deals = S("best_deal_spend", "lightning_deal_spend", "point_promo_spend") + (0 if vc_split else get("vc_spend"))
+    vm = S("vm_promo_spend", "vm_spend")
+    return {
+        "ads": get(ads_key) if ads_key else S("sb_spend", "sd_spend", "sp_spend"),
+        "promo": get(promo_key) if promo_key else S("coupon_spend", "price_discount_spend", "lightning_deal_spend", "best_deal_spend", "vm_promo_spend"),
+        "ads_gmv": P("ads_nmv", "sb_ordered_nmv", "sd_ordered_nmv", "sp_ordered_nmv"),
+        "ads_units": P("ads_unit_sold", "sb_ordered_units", "sd_ordered_units", "sp_ordered_units"),
+        "clicks": P("ads_click", "sb_clicks", "sd_clicks", "sp_clicks"),
+        "impressions": P("ads_impression", "sb_impressions", "sd_impressions", "sp_impressions"),
+        "glance_views": S("glance_views", "glance_view"),
+        "sp_spend": P("sp_spend", "ads_spend_sproduct"), "sb_spend": P("sb_spend", "ads_spend_sbrand"),
+        "sd_spend": P("sd_spend", "ads_spend_sdisplay"),
+        "promo_deal": deals + (0 if daily else vm), "promo_coupon": get("coupon_spend"),
+        "promo_discount": get("price_discount_spend") + (vm if daily else 0),
+    }
+
+
+def _norm_cols(d):
+    d.columns = [re.sub(r"[\s-]+", "_", str(c).strip().lower()) for c in d.columns]
+    return d
+
+
 def hourly_month_rows(path, month, known_skus):
     """Aggregate an hourly sales export to one row per SKU per day (optionally
     only `month`, YYYY-MM). Same mapping as the pull-hourly Edge Function.
-    Accepts "SSO Data Extraction Hourly" (date, ordered_gmv, total_ads, total_promo)
+    Accepts "Hourly_SSO_US_Data_Extraction -- hourlyUSA" (report_date + report_hour, ads_spend,
+    total_promo_spend), "SSO Data Extraction Hourly" (date, ordered_gmv, total_ads, total_promo)
     and "usa_amz_sso_hourly -- usa" (date_time_local per hour, glance_view,
     no ordered_gmv → GMV = ordered_nmv, ads/promo summed from their parts)."""
-    d = pd.read_excel(path)
-    d.columns = [str(c).strip().lower().replace(" ", "_") for c in d.columns]
-    date_col = next(c for c in ("date", "date_time_local", "datetime", "day") if c in d.columns)
+    d = _norm_cols(pd.read_excel(path))
+    date_col = next(c for c in ("date", "report_date", "date_time_local", "datetime", "day") if c in d.columns)
     gmv_col = next(c for c in ("ordered_gmv", "ordered_nmv") if c in d.columns)
     d["date"] = pd.to_datetime(d[date_col]).dt.date
     if "country" in d.columns:
@@ -137,31 +170,26 @@ def hourly_month_rows(path, month, known_skus):
         d = d[d["date"].map(lambda x: x.strftime("%Y-%m") == month)]
     d = d[d["sku"].astype(str).str.strip().isin(known_skus)].copy()
     d["sku"] = d["sku"].astype(str).str.strip()
-    text_cols = {"date", date_col, "department", "sku", "asin", "product_id", "country", "main_category"}
+    text_cols = {"date", date_col, "department", "dept", "team", "platform", "report_hour", "sku", "asin", "product_id",
+                 "country", "main_category", "product_line"}
     num_cols = [c for c in d.columns if c not in text_cols]
     for c in num_cols:
         d[c] = pd.to_numeric(d[c], errors="coerce").fillna(0)
-    if "main_category" not in d.columns:
-        d["main_category"] = None
-    g = d.groupby(["sku", "date"], as_index=False).agg({**{c: "sum" for c in num_cols}, "main_category": "first"})
-    v = lambda r, *ks: sum(float(r.get(k, 0) or 0) for k in ks)
+    d["_cat"] = d["main_category"] if "main_category" in d.columns else d["product_line"] if "product_line" in d.columns else None
+    g = d.groupby(["sku", "date"], as_index=False).agg({**{c: "sum" for c in num_cols}, "_cat": "first"})
     src = re.sub(r"^[0-9a-f]{8}-", "", os.path.basename(path)).replace("_--_", " -- ").replace("_", " ")
     rows = []
     for r in g.to_dict("records"):
+        m = sale_measures(lambda k: float(r.get(k, 0) or 0), lambda k: k in num_cols)
         rows.append({
             "sku": r["sku"], "date": r["date"],
-            "units": r["ordered_units"], "gmv": r[gmv_col], "ordered_nmv": v(r, "ordered_nmv"),
-            "ads": r["total_ads"] if "total_ads" in r else v(r, "sb_spend", "sd_spend", "sp_spend"),
-            "promo": r["total_promo"] if "total_promo" in r else v(r, "coupon_spend", "price_discount_spend", "lightning_deal_spend", "best_deal_spend", "vm_promo_spend"),
-            "ads_gmv": v(r, "sb_ordered_nmv", "sd_ordered_nmv", "sp_ordered_nmv"),
-            "ads_units": v(r, "sb_ordered_units", "sd_ordered_units", "sp_ordered_units"),
-            "total_clicks": v(r, "sb_clicks", "sd_clicks", "sp_clicks"),
-            "total_impressions": v(r, "sb_impressions", "sd_impressions", "sp_impressions"),
-            "glance_views": v(r, "glance_views", "glance_view"), "ordered_revenue": 0,
-            "sp_spend": v(r, "sp_spend"), "sb_spend": v(r, "sb_spend"), "sd_spend": v(r, "sd_spend"), "dsp_spend": 0, "aff_spend": 0,
-            "promo_deal": v(r, "best_deal_spend", "lightning_deal_spend", "vm_promo_spend"),
-            "promo_coupon": v(r, "coupon_spend"), "promo_discount": v(r, "price_discount_spend"),
-            "category": r["main_category"] or SKU_CATEGORY.get(r["sku"]), "source_file": src,
+            "units": r["ordered_units"], "gmv": r[gmv_col], "ordered_nmv": float(r.get("ordered_nmv", 0) or 0),
+            "ads": m["ads"], "promo": m["promo"], "ads_gmv": m["ads_gmv"], "ads_units": m["ads_units"],
+            "total_clicks": m["clicks"], "total_impressions": m["impressions"],
+            "glance_views": m["glance_views"], "ordered_revenue": 0,
+            "sp_spend": m["sp_spend"], "sb_spend": m["sb_spend"], "sd_spend": m["sd_spend"], "dsp_spend": 0, "aff_spend": 0,
+            "promo_deal": m["promo_deal"], "promo_coupon": m["promo_coupon"], "promo_discount": m["promo_discount"],
+            "category": r["_cat"] or SKU_CATEGORY.get(r["sku"]), "source_file": src,
         })
     return rows
 
@@ -170,10 +198,9 @@ SKU_CATEGORY = {}  # filled from --known-skus (category column) when available
 
 
 def hourly_hour_sql(path, known_skus):
-    """Hour-level rows (sales_hourly) from an export with date_time_local; None otherwise."""
-    d = pd.read_excel(path)
-    d.columns = [str(c).strip().lower().replace(" ", "_") for c in d.columns]
-    tcol = next((c for c in ("date_time_local", "datetime", "date_time") if c in d.columns), None)
+    """Hour-level rows (sales_hourly) from an export with date_time_local / report_hour; None otherwise."""
+    d = _norm_cols(pd.read_excel(path))
+    tcol = next((c for c in ("date_time_local", "datetime", "date_time", "report_hour") if c in d.columns), None)
     if not tcol:
         return None, 0
     t = pd.to_datetime(d[tcol]).dt.round("min")
@@ -183,14 +210,10 @@ def hourly_hour_sql(path, known_skus):
     d = d[d["sku"].astype(str).str.strip().isin(known_skus)].copy()
     d["sku"] = d["sku"].astype(str).str.strip()
     num = lambda c: pd.to_numeric(d[c], errors="coerce").fillna(0) if c in d.columns else 0
+    m = sale_measures(num, lambda c: c in d.columns)
     out = pd.DataFrame({"sku": d["sku"], "date": d["date"], "hour": d["hour"], "units": num("ordered_units"),
                         "gmv": num("ordered_gmv") if "ordered_gmv" in d.columns else num("ordered_nmv"),
-                        "ads": num("sb_spend") + num("sd_spend") + num("sp_spend"),
-                        "promo": num("coupon_spend") + num("price_discount_spend") + num("lightning_deal_spend") + num("best_deal_spend") + num("vm_promo_spend"),
-                        "ads_gmv": num("sb_ordered_nmv") + num("sd_ordered_nmv") + num("sp_ordered_nmv"),
-                        "clicks": num("sb_clicks") + num("sd_clicks") + num("sp_clicks"),
-                        "impressions": num("sb_impressions") + num("sd_impressions") + num("sp_impressions"),
-                        "glance_views": num("glance_views") if "glance_views" in d.columns else num("glance_view")})
+                        **{k: m[k] for k in ("ads", "promo", "ads_gmv", "clicks", "impressions", "glance_views")}})
     g = out.groupby(["sku", "date", "hour"], as_index=False).sum()
     g = g[(g[["units", "gmv", "ads", "promo", "clicks", "glance_views"]] != 0).any(axis=1)]
     g["ts"] = g.apply(lambda r: f"{r['date']} {int(r['hour']):02d}:00:00", axis=1)
@@ -439,11 +462,10 @@ def asin_daily_rows(paths, skus, date_from, date_to=None):
         it = ws.iter_rows(values_only=True)
         h = [re.sub(r"[\s-]+", "_", str(c).strip().lower()) if c is not None else "" for c in next(it)]
         col = {k: i for i, k in enumerate(h) if k}
-        dk = next(k for k in ("date", "day", "date_time_local") if k in col)
+        dk = next(k for k in ("date", "day", "report_date", "date_time_local", "report_hour") if k in col)
         ak = "asin" if "asin" in col else "product_id"
         gk = next(k for k in ("ordered_gmv", "ordered_revenue_gmv", "ordered_nmv") if k in col)
         g = lambda r, k: r[col[k]] if k in col and col[k] < len(r) else None
-        S = lambda r, *ks: sum(num(g(r, k)) for k in ks)
         file_days = {}
         for r in it:
             sku = (txt(g(r, "sku")) or "").replace("\u200b", "").upper()
@@ -463,8 +485,8 @@ def asin_daily_rows(paths, skus, date_from, date_to=None):
             asin = (txt(g(r, ak)) or "").upper()
             if d < date_from or (date_to and d > date_to) or not re.fullmatch(r"B0[0-9A-Z]{8}", asin):
                 continue
-            ads = num(g(r, "total_ads")) if "total_ads" in col else S(r, "sb_spend", "sd_spend", "sp_spend")
-            promo = num(g(r, "total_promo")) if "total_promo" in col else S(r, "coupon_spend", "price_discount_spend", "lightning_deal_spend", "best_deal_spend", "vm_promo_spend")
+            m = sale_measures(lambda k: num(g(r, k)), lambda k: k in col)
+            ads, promo = m["ads"], m["promo"]
             x = file_days.setdefault(d, {}).setdefault(asin, {"asin": asin, "date": d.isoformat(), "sku": sku, "units": 0.0, "gmv": 0.0, "ads": 0.0, "promo": 0.0, "glance_views": 0.0})
             x["units"] += num(g(r, "ordered_units")); x["gmv"] += num(g(r, gk)); x["ads"] += ads; x["promo"] += promo
             x["glance_views"] += num(g(r, "glance_views")) + num(g(r, "glance_view"))
@@ -711,14 +733,47 @@ SALES_COLS = ["sku", "date", "units", "gmv", "ads", "promo", "ads_gmv", "ads_uni
               "sd_spend", "dsp_spend", "aff_spend", "promo_deal", "promo_coupon", "promo_discount", "category", "source_file"]
 
 
+def load_daily_sso(path):
+    """"Daily_SSO_US_Data_Extraction -- USA" (report_date, one row per SKU per ASIN per day) → sales_daily rows.
+    Its newest days can carry ads only (sales not closed yet): days without any units, GMV or glance views
+    are left out, as in pull-hourly, so the hourly load keeps them."""
+    d = _norm_cols(pd.read_excel(path))
+    d["report_date"] = pd.to_datetime(d["report_date"], errors="coerce")
+    d = d[d["report_date"].notna() & d["sku"].notna()].copy()
+    if "country" in d.columns:
+        d = d[d["country"].astype(str).str.strip().str.upper().isin(["USA", "US"])]
+    f = lambda c: pd.to_numeric(d[c], errors="coerce").fillna(0) if c in d.columns else 0
+    m = sale_measures(f, lambda c: c in d.columns, daily=True)
+    out = pd.DataFrame({
+        "sku": d["sku"].astype(str).str.replace("\u200b", "").str.strip(), "date": d["report_date"].dt.date,
+        "units": f("ordered_units"), "gmv": f("ordered_gmv"), "ads": m["ads"], "promo": m["promo"],
+        "ads_gmv": m["ads_gmv"], "ads_units": m["ads_units"], "total_clicks": m["clicks"], "total_impressions": m["impressions"],
+        "glance_views": m["glance_views"], "ordered_revenue": 0, "ordered_nmv": f("ordered_nmv"),
+        "sp_spend": m["sp_spend"], "sb_spend": m["sb_spend"], "sd_spend": m["sd_spend"], "dsp_spend": f("dsp_spend"), "aff_spend": 0,
+        "promo_deal": m["promo_deal"], "promo_coupon": m["promo_coupon"], "promo_discount": m["promo_discount"],
+        "category": d["product_line"].astype(str) if "product_line" in d.columns else None, "source_file": os.path.basename(path),
+    })
+    day = out.groupby("date")[["units", "gmv", "glance_views"]].sum()
+    open_days = day[(day == 0).all(axis=1)].index
+    if len(open_days):
+        print(f"  {os.path.basename(path)}: skip {len(open_days)} day(s) without sales yet: {', '.join(map(str, sorted(open_days)))}", flush=True)
+    return out[~out["date"].isin(open_days)]
+
+
 def load_daily(paths):
-    frames = []
+    """Daily exports: "Yes4All_data_tusteam_<year>_daily" (Day / SKU) and "Daily_SSO_US_Data_Extraction" (report_date)."""
+    frames, sso = [], []
     for p in paths:
+        if "report_date" in _norm_cols(pd.read_excel(p, nrows=0)).columns:
+            sso.append(load_daily_sso(p))
+            continue
         d = pd.read_excel(p)
         d["Day"] = pd.to_datetime(d["Day"], errors="coerce")
         d = d[d["Day"].notna() & d["SKU"].notna()].copy()
         d["_src"] = os.path.basename(p)
         frames.append(d)
+    if not frames:
+        return _group_daily(pd.concat(sso, ignore_index=True))
     d = pd.concat(frames, ignore_index=True)
     d["SKU"] = d["SKU"].astype(str).str.strip()
     f = lambda c: pd.to_numeric(d[c], errors="coerce").fillna(0) if c in d else 0
@@ -737,6 +792,13 @@ def load_daily(paths):
         "promo_discount": f("Price_discount_spend") + f("VM_promo_spend"),
         "category": d["product_line"].astype(str), "source_file": d["_src"],
     })
+    if sso:  # days the Daily_SSO_US export covers come from it only
+        new_days = set(pd.concat(sso)["date"])
+        out = out[~out["date"].isin(new_days)]
+    return _group_daily(pd.concat([out] + sso, ignore_index=True))
+
+
+def _group_daily(out):
     num_cols = [c for c in SALES_COLS if c not in ("sku", "date", "category", "source_file")]
     g = out.groupby(["sku", "date"], as_index=False).agg({**{c: "sum" for c in num_cols}, "category": "first", "source_file": "first"})
     for c in num_cols:

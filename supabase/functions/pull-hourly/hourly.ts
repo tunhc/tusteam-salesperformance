@@ -2,8 +2,15 @@
 // Same mapping as ingest_v2.py (hourly_month_rows / hourly_hour_sql / load_daily),
 // so a manual load and an automatic load produce identical rows.
 //
-// Three exports, told apart by their header (matched case-insensitively,
+// Exports, told apart by their header (matched case-insensitively,
 // "Ordered GMV" = "ordered_gmv"):
+//  - "Hourly_SSO_US_Data_Extraction -- hourlyUSA" (current hourly, Dec 2026 on): one row per SKU per ASIN
+//    per hour (report_date + report_hour), ordered_gmv, ads_spend, total_promo_spend (= vm + vc + coupon),
+//    ads_nmv / ads_unit_sold / ads_click / ads_impression, glance_views, product_line.
+//  - "Daily_SSO_US_Data_Extraction -- USA" (current daily, kind "daily"): one row per SKU per ASIN per day
+//    (report_date), ordered_gmv, total_ads_spend (= ads_spend_sproduct + _sdisplay + _sbrand), dsp_spend,
+//    total_promo_spend, price_discount / best_deal / lightning_deal / point_promo (= vc_spend), glance_views.
+// Older exports, still read for backfills:
 //  - "SSO Data Extraction Hourly": one row per SKU per day (date), ordered_gmv, total_ads, total_promo
 //  - "usa_amz_sso_hourly -- usa": one row per SKU per hour (date_time_local), glance_view,
 //    no ordered_gmv (GMV falls back to ordered_nmv), no totals (ads/promo summed from their parts).
@@ -73,7 +80,7 @@ const r2 = (x: number) => Math.round(x * 10000) / 10000;
 export const skuKey = (v: unknown) => String(v ?? "").replace(/[​-‍﻿\s]/g, "").toUpperCase();
 
 const DATE_KEYS = ["date", "day", "order_date", "report_date"];
-const TIME_KEYS = ["date_time_local", "datetime", "date_time"];
+const TIME_KEYS = ["date_time_local", "datetime", "date_time", "report_hour"];
 
 // Header names (normalized) the aggregator reads; other columns are not parsed.
 const USED_KEYS = new Set([
@@ -83,11 +90,14 @@ const USED_KEYS = new Set([
   "sb_clicks", "sd_clicks", "sp_clicks", "sb_impressions", "sd_impressions", "sp_impressions",
   "sp_spend", "sb_spend", "sd_spend", "dsp_spend", "aff_spend",
   "best_deal_spend", "lightning_deal_spend", "vm_promo_spend", "coupon_spend", "price_discount_spend",
+  // Hourly_ / Daily_SSO_US_Data_Extraction
+  "total_ads_spend", "ads_spend", "total_promo_spend", "ads_nmv", "ads_unit_sold", "ads_click", "ads_impression",
+  "ads_spend_sproduct", "ads_spend_sdisplay", "ads_spend_sbrand", "vm_spend", "vc_spend", "point_promo_spend",
 ]);
 
 export type Layout = {
   kind: "hourly" | "daily"; dateKey: string; timeKey: string | null; gmvKey: string; asinKey: string | null;
-  hasTotals: { ads: boolean; promo: boolean }; hasCountry: boolean; columns: string[];
+  adsKey: string | null; promoKey: string | null; vcSplit: boolean; hasCountry: boolean; columns: string[];
 };
 
 // Header row → layout, or a list of what is missing.
@@ -99,11 +109,14 @@ export function layoutOf(keys: string[]): Layout | { missing: string[] } {
   const missing = [!has("sku") && "sku", !dateKey && "date/day/date_time_local", !has("ordered_units") && "ordered_units",
     !gmvKey && "ordered_gmv/ordered_nmv"].filter((x): x is string => !!x);
   if (missing.length) return { missing };
-  // the tusteam daily export: a "day" column and the product_line / ordered_revenue columns
-  const kind = !timeKey && has("day") && (has("product_line") || has("ordered_revenue")) ? "daily" : "hourly";
+  // daily exports: no time of day, a "day" / "report_date" column and product_line / ordered_revenue
+  const kind = !timeKey && (has("day") || has("report_date")) && (has("product_line") || has("ordered_revenue")) ? "daily" : "hourly";
   const asinKey = ["asin", "product_id"].find(has) ?? null;
   return { kind, dateKey: dateKey!, timeKey, gmvKey: gmvKey!, asinKey, hasCountry: has("country"),
-    hasTotals: { ads: has("total_ads"), promo: has("total_promo") }, columns: keys };
+    adsKey: ["total_ads", "total_ads_spend", "ads_spend"].find(has) ?? null,
+    promoKey: ["total_promo", "total_promo_spend"].find(has) ?? null,
+    // vc_spend = price_discount + best_deal + lightning_deal + point_promo; the hourly file has only the total
+    vcSplit: has("price_discount_spend") || has("best_deal_spend"), columns: keys };
 }
 
 // Column indexes worth parsing for this layout.
@@ -123,6 +136,8 @@ export function makeAggregator(managedSkus: Iterable<string>, sourceFile: string
   const why = { notUsa: 0, noSku: 0, noDate: 0, unmanagedSku: 0 };
   const sample: Record<string, Row> = {};
   const sum = (r: Row, ...ks: string[]) => { let t = 0; for (const k of ks) t += n(r[k]); return t; };
+  // first column that has a value, else the sum of the parts (never both: no double count)
+  const pick = (r: Row, k: string, ...parts: string[]) => r[k] != null && r[k] !== "" ? n(r[k]) : sum(r, ...parts);
   const daily = L.kind === "daily";
 
   const add = (r: Row) => {
@@ -135,34 +150,38 @@ export function makeAggregator(managedSkus: Iterable<string>, sourceFile: string
     if (reason) { skipped++; why[reason]++; sample[reason] ??= r; return; }
 
     const units = n(r.ordered_units), gmv = n(r[L.gmvKey]);
-    const ads = L.hasTotals.ads ? n(r.total_ads) : sum(r, "sb_spend", "sd_spend", "sp_spend");
-    const promo = L.hasTotals.promo ? n(r.total_promo)
+    // combined ads_… columns (Hourly_/Daily_SSO_US) when present, else the per-type sb_/sd_/sp_… ones
+    const ads = L.adsKey ? n(r[L.adsKey]) : sum(r, "sb_spend", "sd_spend", "sp_spend");
+    const promo = L.promoKey ? n(r[L.promoKey])
       : sum(r, "coupon_spend", "price_discount_spend", "lightning_deal_spend", "best_deal_spend", "vm_promo_spend");
-    const adsGmv = sum(r, "sb_ordered_nmv", "sd_ordered_nmv", "sp_ordered_nmv");
-    const clicks = sum(r, "sb_clicks", "sd_clicks", "sp_clicks");
-    const impressions = sum(r, "sb_impressions", "sd_impressions", "sp_impressions");
+    const adsGmv = pick(r, "ads_nmv", "sb_ordered_nmv", "sd_ordered_nmv", "sp_ordered_nmv");
+    const clicks = pick(r, "ads_click", "sb_clicks", "sd_clicks", "sp_clicks");
+    const impressions = pick(r, "ads_impression", "sb_impressions", "sd_impressions", "sp_impressions");
     const gv = n(r.glance_views ?? r.glance_view);
 
     const k = sku + "|" + date;
     let a = days.get(k);
     if (!a) {
-      const cat = daily ? r.product_line : r.main_category;
+      const cat = daily ? r.product_line : r.main_category ?? r.product_line;
       a = { sku: sku!, date: date!, units: 0, gmv: 0, ordered_nmv: 0, ads: 0, promo: 0, ads_gmv: 0, ads_units: 0, total_clicks: 0,
         total_impressions: 0, glance_views: 0, ordered_revenue: 0, sp_spend: 0, sb_spend: 0, sd_spend: 0, dsp_spend: 0, aff_spend: 0,
         promo_deal: 0, promo_coupon: 0, promo_discount: 0, category: cat ? String(cat) : null, source_file: sourceFile };
       days.set(k, a);
     }
     a.units += units; a.gmv += gmv; a.ordered_nmv += n(r.ordered_nmv); a.ads += ads; a.promo += promo;
-    a.ads_gmv += adsGmv; a.ads_units += sum(r, "sb_ordered_units", "sd_ordered_units", "sp_ordered_units");
+    a.ads_gmv += adsGmv; a.ads_units += pick(r, "ads_unit_sold", "sb_ordered_units", "sd_ordered_units", "sp_ordered_units");
     a.total_clicks += clicks; a.total_impressions += impressions; a.glance_views += gv;
-    a.sp_spend += n(r.sp_spend); a.sb_spend += n(r.sb_spend); a.sd_spend += n(r.sd_spend);
+    a.sp_spend += pick(r, "sp_spend", "ads_spend_sproduct"); a.sb_spend += pick(r, "sb_spend", "ads_spend_sbrand");
+    a.sd_spend += pick(r, "sd_spend", "ads_spend_sdisplay");
     a.promo_coupon += n(r.coupon_spend);
+    // deals: best + lightning + point promo, or the whole vc_spend when the file does not split it
+    const deals = sum(r, "best_deal_spend", "lightning_deal_spend", "point_promo_spend") + (L.vcSplit ? 0 : n(r.vc_spend));
     if (daily) { // ingest_v2.load_daily
       a.ordered_revenue += n(r.ordered_revenue); a.dsp_spend += n(r.dsp_spend); a.aff_spend += n(r.aff_spend);
-      a.promo_deal += sum(r, "best_deal_spend", "lightning_deal_spend");
-      a.promo_discount += sum(r, "price_discount_spend", "vm_promo_spend");
+      a.promo_deal += deals;
+      a.promo_discount += sum(r, "price_discount_spend", "vm_promo_spend", "vm_spend");
     } else {     // ingest_v2.hourly_month_rows
-      a.promo_deal += sum(r, "best_deal_spend", "lightning_deal_spend", "vm_promo_spend");
+      a.promo_deal += deals + sum(r, "vm_promo_spend", "vm_spend");
       a.promo_discount += n(r.price_discount_spend);
     }
 
@@ -211,6 +230,15 @@ export function aggregate(rawRows: Row[], managed: Iterable<string>, sourceFile:
   const a = makeAggregator(managed, sourceFile, L);
   for (const r of rows) a.add(r);
   return { ...a.finish(), layout: L };
+}
+
+// A daily export's newest days can carry ads only (sales not closed yet). Days without any
+// units, GMV or glance views are not final: drop them (and their ASIN rows) so the hourly file keeps them.
+export function dropOpenDays<T extends { out: DayRow[]; asinDays: AsinRow[] }>(res: T): { res: T; openDays: string[] } {
+  const sold = new Set(res.out.filter((r) => r.units || r.gmv || r.glance_views).map((r) => r.date));
+  const openDays = [...new Set(res.out.map((r) => r.date))].filter((d) => !sold.has(d)).sort();
+  if (!openDays.length) return { res, openDays };
+  return { res: { ...res, out: res.out.filter((r) => sold.has(r.date)), asinDays: res.asinDays.filter((r) => sold.has(r.date)) }, openDays };
 }
 
 // Totals per day, for the response and the log.

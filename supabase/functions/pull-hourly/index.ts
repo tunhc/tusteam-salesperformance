@@ -6,11 +6,12 @@
 //   sales_hourly via replace_sales_hours (live race on the Tracking tab)
 //   sales_asin_daily via replace_sales_asin_days (BTR tab), when the export has an ASIN column;
 //   skipped with a note if supabase_btr.sql has not been run yet
-// Exports understood (see hourly.ts): "SSO Data Extraction Hourly",
-// "usa_amz_sso_hourly -- usa" (hourly, Power Automate every hour) and the
-// tusteam daily export ("Yes4All_data_tusteam_<year>_daily", Power Automate daily).
+// Exports understood (see hourly.ts): current "Hourly_SSO_US_Data_Extraction -- hourlyUSA"
+// (hourly, Power Automate every hour) and "Daily_SSO_US_Data_Extraction -- USA" (daily);
+// older "SSO Data Extraction Hourly", "usa_amz_sso_hourly -- usa" and
+// "Yes4All_data_tusteam_<year>_daily" are still read.
 //
-// Hour-level exports (usa_amz_sso_hourly) carry a rolling ~6 days, 70+ MB of XML,
+// Hour-level exports (hourlyUSA, usa_amz_sso_hourly) carry a rolling ~6 days, 70+ MB of XML,
 // which is more than the ~2 s of CPU an Edge Function gets. Only the newest
 // KEEP_DAYS days (default 2: today + yesterday) are parsed; the file is sorted
 // newest first, so reading stops at the first older row. Header x-days: N overrides,
@@ -20,9 +21,11 @@
 //   - days before data_locks.lock_before (final monthly data; the lock trigger also skips them)
 //   - days already loaded from a daily export (source_file containing "daily"): the
 //     daily file is the final number with glance views / ordered revenue / DSP.
-//   - from an hour-level export: past days (before the file's newest day) already loaded
-//     from "SSO Data Extraction" (the closing daily file, which has the real Ordered GMV;
-//     the hour-level export has no GMV column and falls back to NMV).
+// A daily export's newest days can carry ads only (sales not closed yet: no units, GMV or
+// glance views for the whole day). Those days are left out, so the hourly file keeps them.
+//   - from an hour-level export WITHOUT an ordered_gmv column (usa_amz_sso_hourly, GMV falls
+//     back to NMV): past days (before the file's newest day) already loaded from
+//     "SSO Data Extraction" (the closing file, which has the real Ordered GMV).
 //
 // Two ways to get the file:
 //   1. POST the .xlsx as the request body (Power Automate: SharePoint "Get file content"
@@ -42,7 +45,7 @@
 // Optional: HOURLY_SHEET (default: the first sheet with a "sku" column), HOURLY_KEEP_DAYS (default 2).
 // The workbook is read with the streaming reader in xlsx.ts (SheetJS ran out of memory).
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { downloadUrls, graphShareId, isoDate, layoutOf, type Layout, makeAggregator, normKey, perDay, type Row, wantedColumns } from "./hourly.ts";
+import { downloadUrls, dropOpenDays, graphShareId, isoDate, layoutOf, type Layout, makeAggregator, normKey, perDay, type Row, wantedColumns } from "./hourly.ts";
 import { type Cell, type Gate, readSheetRows } from "./xlsx.ts";
 
 const json = (body: unknown, status = 200) =>
@@ -139,7 +142,7 @@ Deno.serve(async (req) => {
 
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const fileName = req.headers.get("x-file-name")?.trim();
-  const source = "auto: " + (fileName || Deno.env.get("HOURLY_SOURCE_NAME") || "SSO Data Extraction Hourly");
+  const source = "auto: " + (fileName || Deno.env.get("HOURLY_SOURCE_NAME") || "Hourly_SSO_US_Data_Extraction -- hourlyUSA.xlsx");
   const logError = async (message: string) => {
     if (!dryRun) await db.from("ingest_runs").insert({ source, status: "error", message: message.slice(0, 1000) });
   };
@@ -194,7 +197,9 @@ Deno.serve(async (req) => {
     }, Deno.env.get("HOURLY_SHEET") || undefined);
     if (!found || !agg || !L) throw new Error("Không tìm thấy sheet nào có cột sku");
     const layout = L as Layout;
-    const res = (agg as ReturnType<typeof makeAggregator>).finish();
+    // daily export: days without any sales yet (ads only) are not final, leave them to the hourly file
+    const finished = (agg as ReturnType<typeof makeAggregator>).finish();
+    const { res, openDays } = layout.kind === "daily" ? dropOpenDays(finished) : { res: finished, openDays: [] as string[] };
     const gateInfo = recent ? { keepDays, fromDate: (recent as ReturnType<typeof recentDaysGate>).cutoff(),
       olderRowsSkipped: found.rowsSkipped, stoppedEarly: found.stoppedEarly } : null;
 
@@ -206,7 +211,8 @@ Deno.serve(async (req) => {
     if (layout.kind === "hourly" && out.length) {
       const fileDays = [...new Set(out.map((r) => r.date))].sort();
       const newest = fileDays.at(-1)!;
-      const filter = layout.timeKey ? "source_file.ilike.%daily%,source_file.ilike.%SSO Data Extraction%" : "source_file.ilike.%daily%";
+      const nmvOnly = !!layout.timeKey && layout.gmvKey === "ordered_nmv";
+      const filter = nmvOnly ? "source_file.ilike.%daily%,source_file.ilike.%SSO Data Extraction%" : "source_file.ilike.%daily%";
       const { data: kept, error } = await db.from("sales_daily").select("date, source_file").in("date", fileDays).or(filter).limit(10000);
       if (error) throw new Error(error.message);
       dailyDays = [...new Set((kept ?? [])
@@ -217,7 +223,7 @@ Deno.serve(async (req) => {
     const info = { sheet: found.sheet, kind: layout.kind, dateColumn: layout.dateKey, gmvColumn: layout.gmvKey,
       rowsIn: res.rowsIn, skipped: res.skipped, skippedWhy: res.why, recentOnly: gateInfo,
       keptLockedDays: lockedDays.length ? `${lockedDays[0]} → ${lockedDays.at(-1)}` : null,
-      keptDailyDays: dailyDays, skuDays: out.length, hourRows: res.hours.length, asinDayRows: res.asinDays.length, days: perDay(out) };
+      keptDailyDays: dailyDays, openDaysSkipped: openDays, skuDays: out.length, hourRows: res.hours.length, asinDayRows: res.asinDays.length, days: perDay(out) };
     if (dryRun) return json({ ok: true, dryRun: true, fileHash: hash, columns: layout.columns, sampleSkipped: res.sample, ...info });
     if (!res.out.length) {
       const w = res.why;
