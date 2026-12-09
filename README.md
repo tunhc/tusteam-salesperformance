@@ -20,6 +20,7 @@ Live Amazon Vendor/Seller sales dashboard for Yes4All — targets vs. actuals by
 | `ingest_v2.py` | Bulk loader: turns the source Excel/HTML files into numbered `.sql` files to paste into the SQL Editor (see below). |
 | `supabase/functions/ai-recommend/` | Edge Function behind the “Hỏi AI” buttons (Claude API). |
 | `supabase/functions/pull-hourly/` + `supabase_auto_ingest.sql` | Hourly auto-load of the SSO Data Extraction Hourly Excel from its SharePoint/OneDrive link (pg_cron → Edge Function → `replace_sales_days`). |
+| `supabase_stretch_target.sql` | Stretch target columns on `targets_monthly` (`stretch_units`, `stretch_gmv`, `stretch_ads`, `stretch_promo`) behind the Base / Stretch toggle of the Tracking tab. Safe to re-run. |
 | `supabase_weekly_targets.sql` | Weekly targets for the Weekly Review (`targets_weekly`) and `freeze_review_week` using them (the last week of a month runs to the month end). Safe to re-run. |
 | `supabase_btr.sql` | BTR Tracking tab (Amazon Born To Run): `btr_offers` (keyed by Offer + ASIN: one Offer can hold several ASINs), `asin_inventory`, `sales_asin_daily` + `replace_sales_asin_days`. Safe to re-run. `ingest_v2.py --btr <Born-to-run Alert.xlsx>` keeps the rows of Sales Manager `Nguyen Tu` (`--btr-manager`) that have a Sell-through start date, shortens Sales PIC to the dashboard's 2-word name (Lâm Anh Thư → Thư Lâm) and maps ASIN → SKU from the follow-up (`skus.asin`). |
 | `inventory.js` + `supabase_inventory_tracking.sql` + `supabase/functions/pull-inventory/` | Inventory Tracking tab: stock, incoming by the new ETA logic (Amazon vs Y4A warehouse), delayed POs/containers, per-SKU forecast + stock projection, AI suggestions; the tracker file is uploaded from the tab. |
@@ -157,6 +158,11 @@ How the tab counts:
    `23_targets_weekly_<yyyy_mm>.sql` (the file's weekly split of units / Ads / Promo; weekly GMV follows weekly units).
    Run them in that order.
 - Weeks are Sunday → Saturday, numbered from the first full week of the year (01/11/2026 → W44). The last week of a month runs to the month end, as in the file ("W47 (incl 29&30/11)": W47 = 22/11 → 30/11); the week after it starts the next day (01/12). Due date and auto-freeze follow the week's last day.
+- Monthly Ads / Promo: from Dec.2026 the file's "Sau update" block (BY:BZ, the sums of the revised weekly Ads / Promo runs) is used, so the monthly MKT target equals the weekly split.
+- **Stretch target** (Dec.2026 on, columns Y:AB "Stretch target units / GMV / Ads budget / promotion budget"): run `supabase_stretch_target.sql` once, then either the full load above (22_targets also writes `stretch_*`) or, for a month whose base target is already loaded, only the stretch part:
+  `python ingest_v2.py --out sql_out --stretch-target "SSO_US_<Mon>.<year> Target_<date>.xlsx" --target-month 2026-12-01` → `24_stretch_targets_<yyyy_mm>.sql` (updates the SKUs already in `targets_monthly` for the month, nothing else).
+  The Tracking tab's **Base target / Stretch target** toggle (next to the Target title) switches the target cards, gauges, run-rates, PIC / Product line progress, the SKU table and its export; the choice is remembered per browser. Months without stretch data keep Base (button disabled). The live race has its own Base / Stretch switch (remembered separately). The file has no weekly stretch split, so Lost sales / Tồn cao / Issue monitor and the Weekly Review stay on the base target.
+- **Exclude SPT channel** (Tracking and Ads Performance tabs) is on by default; after that each tab remembers the last choice in the browser. Reset filters turns it back on.
 - Weekly Review: the "Target theo tuần" table lists the month's weeks with target vs actual GMV / Ads / Promo / units; the weekly snapshot groups its columns by what they are measured against (GMV vs target, Ads vs ads budget, Promo vs promo budget). Months without weekly targets fall back to the monthly target prorated per day.
 
 

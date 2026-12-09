@@ -87,6 +87,12 @@ main{padding:20px 26px 60px}
 .kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;box-shadow:var(--shadow);position:relative;overflow:hidden}
 .kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--grey)}
 .kpi.target::before{background:var(--navy)}
+.kpi.target.stretch::before{background:var(--orange,#FF7000)}
+.target-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:22px 0 10px}
+.target-head .section-title{margin:0}
+.target-head .cv-btn{font-size:12.5px;padding:6px 14px}
+.target-head .cv-btn:disabled{opacity:.45;cursor:not-allowed;background:#fff;color:var(--navy)}
+.target-head .cv-btn.active[data-mode="stretch"]{background:var(--orange,#FF7000);border-color:var(--orange,#FF7000);color:#fff}
 .kpi .lbl{font-size:10.5px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
 .kpi .val{font-size:21px;font-weight:900;color:var(--navy);margin-top:4px}
 .kpi .sub{font-size:11px;color:var(--muted);margin-top:4px}
@@ -343,7 +349,7 @@ tr.sub td:first-child{padding-left:28px}
     <div class="fld"><label>Search SKU / Name</label><input type="text" id="fSearch" placeholder="e.g. DAT7, dumbbell..."></div>
     <div class="fld"><label>From date</label><input type="date" id="fDateFrom"></div>
     <div class="fld"><label>To date</label><input type="date" id="fDateTo"></div>
-    <div class="fld"><label>&nbsp;</label><label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--ink);cursor:pointer;padding:7px 0"><input type="checkbox" id="fExcludeSpt"> Exclude SPT channel</label></div>
+    <div class="fld"><label>&nbsp;</label><label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--ink);cursor:pointer;padding:7px 0"><input type="checkbox" id="fExcludeSpt" checked autocomplete="off"> Exclude SPT channel</label></div>
     <button class="btn" id="btnReset">Reset filters</button>
     <span class="result-count" id="resultCount"></span>
   </div>
@@ -355,7 +361,13 @@ tr.sub td:first-child{padding-left:28px}
   </div>
   <div class="card" id="issueCard" style="margin:0 0 16px"></div>
 
-  <div class="section-title" id="targetSectionTitle">Target &mdash; Aug-26 (full month)</div>
+  <div class="target-head">
+    <div class="cv-toggle" id="targetModeToggle" role="group" aria-label="Base hoặc stretch target">
+      <button class="cv-btn active" data-mode="base" type="button" aria-pressed="true">Base target</button>
+      <button class="cv-btn" data-mode="stretch" type="button" aria-pressed="false">Stretch target</button>
+    </div>
+    <div class="section-title" id="targetSectionTitle">Full-month</div>
+  </div>
   <div class="kpis" id="kpiTargetRow"></div>
 
   <div class="section-title" id="actualSectionTitle">Actual &mdash; Month-to-date (with run-rate projection)</div>
@@ -487,7 +499,7 @@ tr.sub td:first-child{padding-left:28px}
     <div class="fld"><label>Tháng</label><select id="adsFMonth"></select></div>
     <div class="fld"><label>Actual from</label><input type="date" id="adsFDateFrom"></div>
     <div class="fld"><label>Actual to</label><input type="date" id="adsFDateTo"></div>
-    <div class="fld"><label>&nbsp;</label><label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--ink);cursor:pointer;padding:7px 0"><input type="checkbox" id="adsExcludeSpt"> Exclude SPT channel</label></div>
+    <div class="fld"><label>&nbsp;</label><label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--ink);cursor:pointer;padding:7px 0"><input type="checkbox" id="adsExcludeSpt" checked autocomplete="off"> Exclude SPT channel</label></div>
     <button class="btn" id="adsBtnReset">Reset filters</button>
     <span class="result-count" id="adsResultCount"></span>
   </div>
@@ -818,6 +830,8 @@ async function loadMonth(monthIso){
   ]);
 
   const targetBySku = {}; (targets||[]).forEach(t=>{ targetBySku[t.sku] = t; });
+  // stretch_* (supabase_stretch_target.sql) is NULL / absent for months whose target file has no stretch block
+  HAS_STRETCH = (targets||[]).some(t=> t.stretch_gmv !== null && t.stretch_gmv !== undefined);
   const salesBySku = {};
   (sales||[]).forEach(s=>{
     const arr = (salesBySku[s.sku] = salesBySku[s.sku] || []);
@@ -853,6 +867,10 @@ async function loadMonth(monthIso){
     const adsTarget = t.ads_target || 0;
     const promoTarget = t.promo_target || 0;
     const mktTarget = +(adsTarget+promoTarget).toFixed(2);
+    // both target sets are kept; applyTargetMode() picks one for the Tracking tab
+    const tBase = {units:targetUnits, gmv:targetGMV, ads:adsTarget, promo:promoTarget};
+    const tStretch = (t.stretch_gmv === null || t.stretch_gmv === undefined) ? null
+      : {units:t.stretch_units||0, gmv:t.stretch_gmv||0, ads:t.stretch_ads||0, promo:t.stretch_promo||0};
 
     const gmvRunrateProj = daysElapsed ? actualGMV/daysElapsed*daysInMonth : 0;
     const gmvRunratePct = targetGMV ? +(gmvRunrateProj/targetGMV*100).toFixed(1) : 0;
@@ -925,6 +943,7 @@ async function loadMonth(monthIso){
       targetUnits, actualUnits, gmvRunrateProj, gmvRunratePct,
       targetGMV, actualGMV, adsTarget, promoTarget, mktTarget,
       adsActual, promoActual, mktActual, mktRunrateProj, mktRunratePct,
+      tBase, tStretch,
       daily, ...gvStats(daily),
     };
   });
@@ -1121,6 +1140,57 @@ function getFiltered(){
     (!window.V2 || V2.matchGS(r))
   );
 }
+
+// ---- Base / Stretch target toggle (Tracking tab). Stretch comes from
+// targets_monthly.stretch_* (monthly only); a month without it keeps Base and
+// the Stretch button is disabled. The choice is remembered in this browser.
+// Weekly targets (Lost sales / Weekly Review) stay Base: the file has no
+// weekly stretch split. ----
+let HAS_STRETCH = false;
+let TARGET_MODE = (()=>{ try { return localStorage.getItem('targetMode') === 'stretch' ? 'stretch' : 'base'; } catch(e){ return 'base'; } })();
+function stretchActive(){ return TARGET_MODE === 'stretch' && HAS_STRETCH; }
+
+function applyTargetMode(rows){
+  if(!stretchActive()) return rows;
+  return rows.map(r=>{
+    const s = r.tStretch || r.tBase;   // SKU missing from the stretch block: keep its base target
+    const mktTarget = +(s.ads + s.promo).toFixed(2);
+    return {...r, targetUnits:s.units, targetGMV:s.gmv, adsTarget:s.ads, promoTarget:s.promo, mktTarget,
+      gmvRunratePct: s.gmv ? +(r.gmvRunrateProj/s.gmv*100).toFixed(1) : 0,
+      mktRunratePct: mktTarget ? +(r.mktRunrateProj/mktTarget*100).toFixed(1) : 0};
+  });
+}
+
+function syncTargetToggle(){
+  const on = stretchActive();
+  document.querySelectorAll('#targetModeToggle .cv-btn').forEach(b=>{
+    const active = (b.dataset.mode === 'stretch') === on;
+    b.classList.toggle('active', active);
+    b.setAttribute('aria-pressed', active ? 'true' : 'false');
+    if(b.dataset.mode === 'stretch'){
+      b.disabled = !HAS_STRETCH;
+      b.title = HAS_STRETCH ? 'Xem tiến độ so với stretch target' : 'Tháng này chưa có stretch target';
+    }
+  });
+}
+
+// "Exclude SPT channel" (Tracking + Ads tabs): on by default, then the last choice is remembered in
+// this browser. Restored here, at load, before the first render.
+const SPT_PREFS = {fExcludeSpt:'excludeSpt', adsExcludeSpt:'adsExcludeSpt'};
+function saveSptPref(id){ try { localStorage.setItem(SPT_PREFS[id], document.getElementById(id).checked ? '1' : '0'); } catch(e){} }
+Object.entries(SPT_PREFS).forEach(([id, key])=>{
+  const el = document.getElementById(id);
+  try { const v = localStorage.getItem(key); if(v !== null) el.checked = v === '1'; } catch(e){}
+  el.addEventListener('change', ()=>saveSptPref(id));
+});
+
+document.getElementById('targetModeToggle').addEventListener('click', (e)=>{
+  const b = e.target.closest('.cv-btn');
+  if(!b || b.disabled) return;
+  TARGET_MODE = b.dataset.mode === 'stretch' ? 'stretch' : 'base';
+  try { localStorage.setItem('targetMode', TARGET_MODE); } catch(err){}
+  renderAll();
+});
 
 // ---- Date range: prorates target by days-in-range/days-in-month and sums
 // actuals from only the days inside the range, so "Target" and run-rate
@@ -1333,16 +1403,19 @@ function renderKPIs(rows, fullRows){
   const mktGmvIndex = mktGmvTargetPct ? mktGmvActualPct/mktGmvTargetPct*100 : 0;
 
   const periodLabel = RANGE_ACTIVE ? RANGE_LABEL : ('Full-month ' + monthLabel(document.getElementById('fMonth').value));
-  document.getElementById('targetSectionTitle').textContent = 'Target — ' + periodLabel;
-  document.getElementById('actualSectionTitle').textContent = RANGE_ACTIVE
+  const stretch = stretchActive();
+  const st = stretch ? 'Stretch ' : '';
+  document.getElementById('targetSectionTitle').textContent = periodLabel;   // the Base / Stretch switch in front of it names the target
+  document.getElementById('actualSectionTitle').textContent = (RANGE_ACTIVE
     ? ('Actual — ' + RANGE_LABEL + ' (with run-rate projection)')
-    : 'Actual — Month-to-date (with run-rate projection)';
+    : 'Actual — Month-to-date (with run-rate projection)') + (stretch ? ' · vs stretch target' : '');
 
+  const kc = 'kpi target' + (stretch ? ' stretch' : '');
   document.getElementById('kpiTargetRow').innerHTML = `
-    <div class="kpi target"><div class="lbl">GMV Target</div><div class="val">${fmtMoney(t.targetGMV)}</div><div class="sub">${periodLabel}</div></div>
-    <div class="kpi target"><div class="lbl">Marketing Budget Target</div><div class="val">${fmtMoney(t.mktTarget)}</div><div class="sub">Ads + Promo, ${RANGE_ACTIVE?'this range':'full month'}</div></div>
-    <div class="kpi target"><div class="lbl">% MKT / GMV Target</div><div class="val">${mktGmvTargetPct.toFixed(1)}%</div><div class="sub">Planned marketing efficiency</div></div>
-    <div class="kpi target"><div class="lbl">Target Sales Units</div><div class="val">${fmtInt(t.targetUnits)}</div><div class="sub">${periodLabel}</div></div>
+    <div class="${kc}"><div class="lbl">${st}GMV Target</div><div class="val">${fmtMoney(t.targetGMV)}</div><div class="sub">${periodLabel}</div></div>
+    <div class="${kc}"><div class="lbl">${stretch ? 'Stretch Marketing Budget' : 'Marketing Budget Target'}</div><div class="val">${fmtMoney(t.mktTarget)}</div><div class="sub">Ads + Promo, ${RANGE_ACTIVE?'this range':'full month'}</div></div>
+    <div class="${kc}"><div class="lbl">% MKT / GMV ${stretch ? 'Stretch' : 'Target'}</div><div class="val">${mktGmvTargetPct.toFixed(1)}%</div><div class="sub">Planned marketing efficiency</div></div>
+    <div class="${kc}"><div class="lbl">${st}Target Sales Units</div><div class="val">${fmtInt(t.targetUnits)}</div><div class="sub">${periodLabel}</div></div>
   `;
 
   const gmvRR = runratePct(t.actualGMV, t.targetGMV);
@@ -1769,14 +1842,17 @@ document.querySelectorAll('#skuTable thead th').forEach(th=>{
 });
 
 function renderAll(){
-  const filtered = getFiltered();
+  syncTargetToggle();
+  const baseFiltered = getFiltered();
+  const filtered = applyTargetMode(baseFiltered);
   const rangedRows = applyDateRange(filtered);
   document.getElementById('resultCount').textContent = rangedRows.length + ' / ' + ROWS.length + ' SKU';
   renderMocStrip(rangedRows);
   renderActionCodeStrip(rangedRows);
   renderKPIs(rangedRows, filtered);
   renderCharts(rangedRows);
-  if(window.V2 && V2.renderTrackingExtras) V2.renderTrackingExtras(rangedRows);
+  // Lost sales / Tồn cao / Issue monitor run on the weekly target split, which is base only
+  if(window.V2 && V2.renderTrackingExtras) V2.renderTrackingExtras(stretchActive() ? applyDateRange(baseFiltered) : rangedRows);
   let tableRows = applyQuickFilters(rangedRows);
   if(mocBandFilter) tableRows = tableRows.filter(r=>r.docBand===mocBandFilter);
   if(actionCodeFilter){
@@ -1790,15 +1866,16 @@ function renderAll(){
 // Export exactly what's on screen (current filters + sort) to a .xlsx file
 function exportSkuTable(){
   if(!lastSortedRows.length){ alert('No rows to export — adjust your filters first.'); return; }
+  const tg = stretchActive() ? 'Stretch Target' : 'Target';
   const data = lastSortedRows.map(r=>({
     'PIC': r.pic, 'Main PL': r.mainPL, 'Sub PL': r.subPL, 'SKU': r.sku, 'Product Name': r.productName||'',
     'Channel': r.channel, 'Portfolio': r.portfolio,
     'DOC (days)': r.docDays===null ? 'N/A' : r.docDays===0 ? 'OOS' : !Number.isFinite(r.docDays) ? '999+' : Math.round(r.docDays),
     'DOC Band': r.docBand, 'Stockout Date': r.stockoutDate || '',
     'Inv Y4A': r.salableY4A, 'Inv AMZ': r.salableAMZ,
-    'Target GMV': r.targetGMV, 'Actual GMV': r.actualGMV, 'GMV Run-rate %': +r.gmvRunratePct.toFixed(1),
-    'Target MKT $': r.mktTarget, 'Actual MKT $': r.mktActual, 'MKT Run-rate %': +r.mktRunratePct.toFixed(1),
-    'Target Units': r.targetUnits, 'Actual Units': r.actualUnits,
+    [tg + ' GMV']: r.targetGMV, 'Actual GMV': r.actualGMV, 'GMV Run-rate %': +r.gmvRunratePct.toFixed(1),
+    [tg + ' MKT $']: r.mktTarget, 'Actual MKT $': r.mktActual, 'MKT Run-rate %': +r.mktRunratePct.toFixed(1),
+    [tg + ' Units']: r.targetUnits, 'Actual Units': r.actualUnits,
     'Glance Views': r.glanceViews || 0, 'CR %': r.cr === null || r.cr === undefined ? '' : r.cr,
   }));
   const ws = XLSX.utils.json_to_sheet(data);
@@ -2487,7 +2564,8 @@ async function boot(){
       document.getElementById('adsFMainPL').value = '';
       document.getElementById('adsFDateFrom').value = '';
       document.getElementById('adsFDateTo').value = '';
-      document.getElementById('adsExcludeSpt').checked = false;
+      document.getElementById('adsExcludeSpt').checked = true;   // back to the default (SPT excluded), remembered
+      saveSptPref('adsExcludeSpt');
       adsExpanded.clear();
       renderAdsTab();
     });
@@ -2507,7 +2585,8 @@ async function boot(){
       document.getElementById('fDateTo').value='';
       document.getElementById('qfInvPositive').checked=false;
       document.getElementById('qfRunratePositive').checked=false;
-      document.getElementById('fExcludeSpt').checked=false;
+      document.getElementById('fExcludeSpt').checked=true;   // back to the default (SPT excluded), remembered
+      saveSptPref('fExcludeSpt');
       mocBandFilter = null;
       actionCodeFilter = null;
       renderAll();

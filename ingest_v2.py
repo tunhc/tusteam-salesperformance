@@ -532,7 +532,9 @@ def month_target_rows(path, month):
     labelled on row 2 ("Bottom up Plan" at AC, and from Nov.2026 a revised "Final" block after it), each
     laid out RRP | Final target unit | Final target GMV | Ads | Promo | week units… | week Ads… | week Promo…
     (one column per week; the last week column covers the rest of the month, e.g. "W47 (incl 29&30/11)"
-    = 22/11 → 30/11); from Dec.2026 a revised week Ads run and week Promo run follow "Note" and are used.
+    = 22/11 → 30/11); from Dec.2026 a revised week Ads run and week Promo run follow "Note" and are used,
+    with the monthly Ads / Promo from the "Sau update" block (their sums), and the "Stretch target" block
+    (stretch units / GMV / Ads / Promo, monthly only) is read into stretch_* when the file has it.
     Weekly GMV = weekly units × RRP.
     Weeks are calendar weeks Sunday → Saturday starting at the month start; the last file week
     runs to the month end."""
@@ -558,6 +560,24 @@ def month_target_rows(path, month):
     if bad:
         raise SystemExit("File target không đúng cột mong đợi: " + ", ".join(bad))
     print(f"  target block: {txt(rows[1][b])} (cột {openpyxl.utils.get_column_letter(b + 1)})")
+    # From Dec.2026 a "Sau update" block (row-2 label above Ads | Promo, BY:BZ) gives the revised monthly
+    # Ads / Promo = the sum of the revised week runs; use it so the monthly MKT target equals the weekly split.
+    upd = next((i for i in range(P + 1, len(hdr) - 1) if "sau update" in str(txt(rows[1][i] if i < len(rows[1]) else None) or "").lower()
+                and str(hdr[i] or "").strip() == "Ads" and str(hdr[i + 1] or "").strip() == "Promo"), None)
+    if upd is not None:
+        A, P_m = upd, upd + 1
+        print(f"  monthly Ads / Promo: 'Sau update' (cột {openpyxl.utils.get_column_letter(A + 1)}:{openpyxl.utils.get_column_letter(P_m + 1)})")
+    else:
+        P_m = P
+    # Stretch target (Dec.2026 on, Y:AB): found by header name; absent = no stretch target (NULL)
+    hpos = {str(h).strip().lower(): i for i, h in enumerate(hdr) if h is not None}
+    st_cols = {k: hpos.get(h) for k, h in (("stretch_units", "stretch target units"), ("stretch_gmv", "stretch target gmv"),
+                                           ("stretch_ads", "stretch ads budget"), ("stretch_promo", "stretch promotion budget"))}
+    has_stretch = all(v is not None for v in st_cols.values())
+    if any(v is not None for v in st_cols.values()) and not has_stretch:
+        raise SystemExit(f"File target: thiếu cột stretch: {[k for k, v in st_cols.items() if v is None]}")
+    if has_stretch:
+        print(f"  stretch target: cột {openpyxl.utils.get_column_letter(st_cols['stretch_units'] + 1)}:{openpyxl.utils.get_column_letter(st_cols['stretch_promo'] + 1)}")
     wk_cols = [i for i in range(P + 1, block_end) if re.match(r"^W\d+", str(hdr[i] or ""))]
     # week columns come in runs that each start again at the first week label: units, Ads, Promo.
     # From Dec.2026 the file adds a revised Ads run and Promo run after "Note" (BO:BS, BT:BX):
@@ -588,10 +608,13 @@ def month_target_rows(path, month):
         sku = (txt(r[S]) or "").replace("\u200b", "").strip().upper()
         if not re.fullmatch(r"[0-9A-Z]{4}", sku):
             continue
-        mu, mg, ma, mp = (num(r[c]) for c in (U, G, A, P))
+        mu, mg, ma, mp = (num(r[c]) for c in (U, G, A, P_m))
         rrp = num(r[b])
-        monthly.append({"sku": sku, "month": first, "target_units": round(mu, 4), "target_gmv": round(mg, 4),
-                        "ads_target": round(ma, 4), "promo_target": round(mp, 4)})
+        m = {"sku": sku, "month": first, "target_units": round(mu, 4), "target_gmv": round(mg, 4),
+             "ads_target": round(ma, 4), "promo_target": round(mp, 4)}
+        if has_stretch:
+            m.update({k: round(num(r[c]), 4) for k, c in st_cols.items()})
+        monthly.append(m)
         for k, grp in enumerate(groups):
             wu, wa, wp = num(r[units_c[k]]), num(r[ads_c[k]]), num(r[promo_c[k]])
             wsun, ps, pe = grp[0][0], grp[0][1], grp[-1][2]   # the last file week runs to the month end
@@ -602,6 +625,27 @@ def month_target_rows(path, month):
                            "ads_target": round(wa, 4), "promo_target": round(wp, 4),
                            "source": os.path.basename(path)})
     return monthly, weekly
+
+
+STRETCH_COLS = ["stretch_units", "stretch_gmv", "stretch_ads", "stretch_promo"]
+
+
+def write_stretch_targets(out_dir, target_path, month, skus=None):
+    """Only the stretch target of a month (stretch_* of targets_monthly), for a month whose base target is
+    already loaded: updates the rows that exist, touches nothing else. `skus` limits it to those SKUs."""
+    monthly, _ = month_target_rows(target_path, month)
+    rows = [r for r in monthly if "stretch_gmv" in r and (skus is None or r["sku"] in skus)]
+    if not rows:
+        raise SystemExit("File target không có khối Stretch target (Stretch target units / GMV / Ads budget / promotion budget)")
+    values = ",\n".join("(" + ",".join(lit(r[c]) for c in ["sku"] + STRETCH_COLS) + ")" for r in rows)
+    body = (f"update targets_monthly t set {', '.join(f'{c} = v.{c}' for c in STRETCH_COLS)}, updated_at = now()\n"
+            f"from (values\n{values}\n) as v(sku, {', '.join(STRETCH_COLS)})\nwhere t.sku = v.sku and t.month = '{month}';")
+    tot = lambda k: sum(r[k] for r in rows)
+    tag = f"{month:%Y_%m}"
+    write(out_dir, f"24_stretch_targets_{tag}.sql", body,
+          header=f"-- {len(rows)} SKUs · stretch GMV {tot('stretch_gmv'):,.0f} · Ads {tot('stretch_ads'):,.0f} · Promo {tot('stretch_promo'):,.0f} · units {tot('stretch_units'):,.0f}"
+                 "\n-- needs supabase_stretch_target.sql; only updates SKUs already in targets_monthly for the month")
+    return rows
 
 
 def write_month_targets(out_dir, target_path, month, followup_path, sheet):
@@ -617,12 +661,15 @@ def write_month_targets(out_dir, target_path, month, followup_path, sheet):
     body = upsert_sql("skus", cols, list(pics.values()), ["sku"], update=["pic", "lifecycle"])
     write(out_dir, f"21_skus_pic_{tag}.sql", body,
           header=f"-- {len(pics)} SKUs with a PIC in {sheet} (PIC + lifecycle updated; new SKUs added) · {len(no_pic)} rows without PIC left out")
-    # 2) monthly target (replaces the month)
-    body = f"delete from targets_monthly where month = '{month}';\n\n" + upsert_sql(
-        "targets_monthly", ["sku", "month", "target_units", "target_gmv", "ads_target", "promo_target"], monthly, ["sku", "month"])
-    tot = lambda k: sum(r[k] for r in monthly)
+    # 2) monthly target (replaces the month); stretch_* only when the file has a stretch block
+    stretch = any("stretch_gmv" in r for r in monthly)
+    mcols = ["sku", "month", "target_units", "target_gmv", "ads_target", "promo_target"] + (STRETCH_COLS if stretch else [])
+    body = f"delete from targets_monthly where month = '{month}';\n\n" + upsert_sql("targets_monthly", mcols, monthly, ["sku", "month"])
+    tot = lambda k: sum(r.get(k) or 0 for r in monthly)
     write(out_dir, f"22_targets_{tag}.sql", body,
           header=f"-- {len(monthly)} SKUs · GMV {tot('target_gmv'):,.0f} · Ads {tot('ads_target'):,.0f} · Promo {tot('promo_target'):,.0f} · units {tot('target_units'):,.0f}"
+                 + (f"\n-- stretch: GMV {tot('stretch_gmv'):,.0f} · Ads {tot('stretch_ads'):,.0f} · Promo {tot('stretch_promo'):,.0f} · units {tot('stretch_units'):,.0f}"
+                    " · needs supabase_stretch_target.sql" if stretch else "")
                  + (f"\n-- left out (no PIC in follow-up): {', '.join(skipped)}" if skipped else "") + "\n-- run 21_skus_pic first")
     # 3) weekly target (needs supabase_weekly_targets.sql)
     wcols = ["sku", "week_start", "period_start", "period_end", "target_units", "target_gmv", "ads_target", "promo_target", "source"]
@@ -1176,7 +1223,8 @@ def main():
     ap.add_argument("--month-target", help="SSO_US_<Mon>.<year>_Target_*.xlsx → 21_skus_pic / 22_targets / 23_targets_weekly (needs --target-month, --pic-followup)")
     ap.add_argument("--pic-followup", help="with --month-target: follow-up workbook whose tracking sheet gives the PIC per SKU")
     ap.add_argument("--pic-sheet", default="Tracking_0925", help="with --month-target: sheet of --pic-followup")
-    ap.add_argument("--btr", help="Born-to-run Alert export (.xlsx) → 17_btr_offers.sql")
+    ap.add_argument("--stretch-target", help="SSO_US_<Mon>.<year>_Target_*.xlsx → 24_stretch_targets.sql: only the stretch target, for a month already loaded (needs --target-month)")
+    ap.add_argument("--btr",help="Born-to-run Alert export (.xlsx) → 17_btr_offers.sql")
     ap.add_argument("--btr-manager", default="Nguyen Tu", help="with --btr: keep the rows of this Sales Manager (empty string = all)")
     ap.add_argument("--asin-inventory", help="Yes4All_US_Inventory_<date>.xlsx (sheet report) → 18_asin_inventory.sql (per SKU × ASIN)")
     ap.add_argument("--asin-backfill", nargs="+", help="exports with an ASIN column, oldest first → 20_sales_asin_backfill.sql (sales_asin_daily)")
@@ -1215,6 +1263,12 @@ def main():
             ap.error("--month-target needs --target-month and --pic-followup")
         monthly, weekly, skipped, no_pic = write_month_targets(a.out, a.month_target, date.fromisoformat(a.target_month), a.pic_followup, a.pic_sheet)
         print(f"  {len(monthly)} SKU targets, {len(weekly)} SKU-weeks; no PIC: {len(no_pic)} follow-up rows; targets left out: {skipped}")
+        return
+    if a.stretch_target and not a.followup:
+        if not a.target_month:
+            ap.error("--stretch-target needs --target-month")
+        rows = write_stretch_targets(a.out, a.stretch_target, date.fromisoformat(a.target_month))
+        print(f"  {len(rows)} SKU stretch targets (file rows; the update only touches SKUs loaded for the month)")
         return
     if (a.btr or a.asin_inventory or a.asin_backfill) and not a.followup:
         if a.btr or a.asin_inventory:
