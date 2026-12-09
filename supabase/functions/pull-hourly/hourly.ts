@@ -1,13 +1,17 @@
 // Pure parsing / aggregation of the sales exports. No Deno APIs here (tested with Node).
-// Same mapping as ingest_v2.py (hourly_month_rows / hourly_hour_sql / load_daily),
-// so a manual load and an automatic load produce identical rows.
+// Legacy mappings follow ingest_v2.py (hourly_month_rows / hourly_hour_sql / load_daily).
+// The automatic loader also supports the newer hourlyUSA export below.
 //
-// Three exports, told apart by their header (matched case-insensitively,
+// Sales exports, told apart by their header (matched case-insensitively,
 // "Ordered GMV" = "ordered_gmv"):
 //  - "SSO Data Extraction Hourly": one row per SKU per day (date), ordered_gmv, total_ads, total_promo
 //  - "usa_amz_sso_hourly -- usa": one row per SKU per hour (date_time_local), glance_view,
 //    no ordered_gmv (GMV falls back to ordered_nmv), no totals (ads/promo summed from their parts).
 //    Also gives hour-level rows for sales_hourly (live race).
+//  - "Hourly SSO US Data Extraction -- hourlyUSA": report_date / report_hour,
+//    ads_spend / total_promo_spend and aggregate ads_* metrics (no SB/SD/SP split).
+//  - "Daily SSO US Data Extraction -- USA": report_date, total_ads_spend,
+//    total_promo_spend, ads_spend_sproduct/sdisplay/sbrand and DSP spend.
 //  - "Yes4All_data_tusteam_<year>_daily" (kind "daily"): one row per SKU per day (Day), Ordered GMV,
 //    Total ADS / Total Promo, Glance_views, Ordered_revenue, dsp/aff spend, product_line.
 
@@ -73,12 +77,14 @@ const r2 = (x: number) => Math.round(x * 10000) / 10000;
 export const skuKey = (v: unknown) => String(v ?? "").replace(/[​-‍﻿\s]/g, "").toUpperCase();
 
 const DATE_KEYS = ["date", "day", "order_date", "report_date"];
-const TIME_KEYS = ["date_time_local", "datetime", "date_time"];
+const TIME_KEYS = ["date_time_local", "datetime", "date_time", "report_hour"];
 
 // Header names (normalized) the aggregator reads; other columns are not parsed.
 const USED_KEYS = new Set([
   "sku", "product_id", "asin", "country", "main_category", "product_line", "ordered_units", "ordered_gmv", "ordered_revenue_gmv", "ordered_nmv",
   "ordered_revenue", "total_ads", "total_promo", "glance_views", "glance_view",
+  "ads_spend", "total_ads_spend", "total_promo_spend", "ads_nmv", "ads_unit_sold", "ads_click", "ads_impression",
+  "ads_spend_sproduct", "ads_spend_sdisplay", "ads_spend_sbrand",
   "sb_ordered_nmv", "sd_ordered_nmv", "sp_ordered_nmv", "sb_ordered_units", "sd_ordered_units", "sp_ordered_units",
   "sb_clicks", "sd_clicks", "sp_clicks", "sb_impressions", "sd_impressions", "sp_impressions",
   "sp_spend", "sb_spend", "sd_spend", "dsp_spend", "aff_spend",
@@ -99,11 +105,14 @@ export function layoutOf(keys: string[]): Layout | { missing: string[] } {
   const missing = [!has("sku") && "sku", !dateKey && "date/day/date_time_local", !has("ordered_units") && "ordered_units",
     !gmvKey && "ordered_gmv/ordered_nmv"].filter((x): x is string => !!x);
   if (missing.length) return { missing };
-  // the tusteam daily export: a "day" column and the product_line / ordered_revenue columns
-  const kind = !timeKey && has("day") && (has("product_line") || has("ordered_revenue")) ? "daily" : "hourly";
+  // Legacy tusteam daily files and the new USA daily schema. An hourly file
+  // with a report_hour always remains hourly, even if it also has daily totals.
+  const isDaily = !timeKey && ((has("day") && (has("product_line") || has("ordered_revenue")))
+    || (has("report_date") && has("total_ads_spend")));
+  const kind = isDaily ? "daily" : "hourly";
   const asinKey = ["asin", "product_id"].find(has) ?? null;
   return { kind, dateKey: dateKey!, timeKey, gmvKey: gmvKey!, asinKey, hasCountry: has("country"),
-    hasTotals: { ads: has("total_ads"), promo: has("total_promo") }, columns: keys };
+    hasTotals: { ads: has("total_ads") || has("total_ads_spend") || has("ads_spend"), promo: has("total_promo") || has("total_promo_spend") }, columns: keys };
 }
 
 // Column indexes worth parsing for this layout.
@@ -135,27 +144,30 @@ export function makeAggregator(managedSkus: Iterable<string>, sourceFile: string
     if (reason) { skipped++; why[reason]++; sample[reason] ??= r; return; }
 
     const units = n(r.ordered_units), gmv = n(r[L.gmvKey]);
-    const ads = L.hasTotals.ads ? n(r.total_ads) : sum(r, "sb_spend", "sd_spend", "sp_spend");
-    const promo = L.hasTotals.promo ? n(r.total_promo)
+    const ads = L.hasTotals.ads ? n(r.total_ads ?? r.total_ads_spend ?? r.ads_spend) : sum(r, "sb_spend", "sd_spend", "sp_spend");
+    const promo = L.hasTotals.promo ? n(r.total_promo ?? r.total_promo_spend)
       : sum(r, "coupon_spend", "price_discount_spend", "lightning_deal_spend", "best_deal_spend", "vm_promo_spend");
-    const adsGmv = sum(r, "sb_ordered_nmv", "sd_ordered_nmv", "sp_ordered_nmv");
-    const clicks = sum(r, "sb_clicks", "sd_clicks", "sp_clicks");
-    const impressions = sum(r, "sb_impressions", "sd_impressions", "sp_impressions");
+    const adsGmv = r.ads_nmv != null ? n(r.ads_nmv) : sum(r, "sb_ordered_nmv", "sd_ordered_nmv", "sp_ordered_nmv");
+    const adsUnits = r.ads_unit_sold != null ? n(r.ads_unit_sold) : sum(r, "sb_ordered_units", "sd_ordered_units", "sp_ordered_units");
+    const clicks = r.ads_click != null ? n(r.ads_click) : sum(r, "sb_clicks", "sd_clicks", "sp_clicks");
+    const impressions = r.ads_impression != null ? n(r.ads_impression) : sum(r, "sb_impressions", "sd_impressions", "sp_impressions");
     const gv = n(r.glance_views ?? r.glance_view);
 
     const k = sku + "|" + date;
     let a = days.get(k);
     if (!a) {
-      const cat = daily ? r.product_line : r.main_category;
+      const cat = daily ? r.product_line : (r.main_category ?? r.product_line);
       a = { sku: sku!, date: date!, units: 0, gmv: 0, ordered_nmv: 0, ads: 0, promo: 0, ads_gmv: 0, ads_units: 0, total_clicks: 0,
         total_impressions: 0, glance_views: 0, ordered_revenue: 0, sp_spend: 0, sb_spend: 0, sd_spend: 0, dsp_spend: 0, aff_spend: 0,
         promo_deal: 0, promo_coupon: 0, promo_discount: 0, category: cat ? String(cat) : null, source_file: sourceFile };
       days.set(k, a);
     }
     a.units += units; a.gmv += gmv; a.ordered_nmv += n(r.ordered_nmv); a.ads += ads; a.promo += promo;
-    a.ads_gmv += adsGmv; a.ads_units += sum(r, "sb_ordered_units", "sd_ordered_units", "sp_ordered_units");
+    a.ads_gmv += adsGmv; a.ads_units += adsUnits;
     a.total_clicks += clicks; a.total_impressions += impressions; a.glance_views += gv;
-    a.sp_spend += n(r.sp_spend); a.sb_spend += n(r.sb_spend); a.sd_spend += n(r.sd_spend);
+    a.sp_spend += n(r.sp_spend ?? r.ads_spend_sproduct);
+    a.sb_spend += n(r.sb_spend ?? r.ads_spend_sbrand);
+    a.sd_spend += n(r.sd_spend ?? r.ads_spend_sdisplay);
     a.promo_coupon += n(r.coupon_spend);
     if (daily) { // ingest_v2.load_daily
       a.ordered_revenue += n(r.ordered_revenue); a.dsp_spend += n(r.dsp_spend); a.aff_spend += n(r.aff_spend);

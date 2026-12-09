@@ -1,0 +1,174 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { aggregate, layoutOf, makeAggregator, normKey, wantedColumns } from "./hourly.ts";
+
+// Synthetic values using the full hourlyUSA header, never production sales data.
+const usa = {
+  dept: "SSO", report_date: "2026-12-08", report_hour: "2026-12-08 18:00:00",
+  country: "USA", team: "Team Example", product_line: "Cable Attachments",
+  sku: "TEST", asin: "B012345678", ordered_units: 4, ordered_nmv: 90,
+  ordered_gmv: 100, glance_views: 20, total_promo_spend: 10,
+  vm_spend: 3, vc_spend: 5, coupon_spend: 2, ads_spend: 6,
+  ads_unit_sold: 0.2, ads_click: 1.5, ads_impression: 20.5,
+  ads_order: 0.2, ads_nmv: 8.67,
+};
+
+test("hourlyUSA produces hourly, daily and ASIN metrics without losing aggregate ads", () => {
+  const r = aggregate([usa, { ...usa, report_hour: "2026-12-08 19:00:00" }], ["TEST"], "test");
+  assert.equal(r.layout.timeKey, "report_hour");
+  assert.equal(r.hours.length, 2);
+  assert.deepEqual(r.hours.map(h => h.hour), [18, 19]);
+  assert.equal(r.out[0].gmv, 200);
+  assert.equal(r.out[0].ads, 12);
+  assert.equal(r.out[0].promo, 20);
+  assert.equal(r.out[0].ads_gmv, 17.34);
+  assert.equal(r.out[0].ads_units, 0.4);
+  assert.equal(r.out[0].total_clicks, 3);
+  assert.equal(r.out[0].total_impressions, 41);
+  assert.equal(r.out[0].category, "Cable Attachments");
+  assert.equal(r.asinDays[0].ads, 12);
+  assert.equal(r.asinDays[0].promo, 20);
+  assert.equal(r.hours[0].promo, 10); // coupon is part of the total, not added twice
+});
+
+test("streaming column selection keeps every hourlyUSA field used by aggregation", () => {
+  const keys = Object.keys(usa).map(normKey);
+  const l = layoutOf(keys);
+  assert.ok(!("missing" in l));
+  const a = makeAggregator(["TEST"], "stream", l);
+  a.add(Object.fromEntries(wantedColumns(l).map(([i, k]) => [k, Object.values(usa)[i]])));
+  const r = a.finish();
+  assert.equal(r.hours[0].ts, "2026-12-08 18:00:00");
+  assert.equal(r.hours[0].ads, 6);
+  assert.equal(r.hours[0].ads_gmv, 8.67);
+  assert.equal(r.hours[0].clicks, 1.5);
+  assert.equal(r.hours[0].impressions, 20.5);
+  assert.equal(r.out[0].ads_units, 0.2);
+});
+
+test("legacy daily-total hourly export remains supported", () => {
+  const r = aggregate([{ sku: "TEST", date: "2026-12-06", ordered_units: 1,
+    ordered_gmv: "1,234.50", total_ads: 7, total_promo: 3,
+    sb_ordered_nmv: 2, sd_ordered_nmv: 3, sp_ordered_nmv: 4 }], ["TEST"], "old");
+  assert.equal(r.hours.length, 0);
+  assert.equal(r.out[0].gmv, 1234.5);
+  assert.equal(r.out[0].ads, 7);
+  assert.equal(r.out[0].promo, 3);
+  assert.equal(r.out[0].ads_gmv, 9);
+});
+
+test("legacy hour export still sums channel components and falls back to NMV", () => {
+  const r = aggregate([{ sku: "TEST", date_time_local: "2026-12-06 07:00:00",
+    country: "US", ordered_units: 1, ordered_nmv: 30,
+    sb_spend: 1, sd_spend: 2, sp_spend: 3, coupon_spend: 4, best_deal_spend: 5,
+    sb_clicks: 2, sp_clicks: 3 }], ["TEST"], "old-hour");
+  assert.equal(r.hours[0].hour, 7);
+  assert.equal(r.hours[0].gmv, 30);
+  assert.equal(r.hours[0].ads, 6);
+  assert.equal(r.hours[0].promo, 9);
+  assert.equal(r.hours[0].clicks, 5);
+});
+
+test("explicit zero totals take precedence over component metrics", () => {
+  const r = aggregate([{ ...usa, total_ads: 0, total_promo: 0,
+    ads_nmv: 0, sb_ordered_nmv: 99, ads_click: 0, sb_clicks: 99 }], ["TEST"], "mixed");
+  assert.equal(r.out[0].ads, 0);
+  assert.equal(r.out[0].promo, 0);
+  assert.equal(r.out[0].ads_gmv, 0);
+  assert.equal(r.out[0].total_clicks, 0);
+});
+
+test("daily format and USA/managed-SKU filtering remain intact", () => {
+  const r = aggregate([{ sku: "TEST", Day: "2026-12-08", product_line: "Example",
+    ordered_units: 1, ordered_gmv: 20, total_ads: 2, total_promo: 1 }], ["TEST"], "daily");
+  assert.equal(r.layout.kind, "daily");
+  assert.equal(r.out[0].category, "Example");
+  const filtered = aggregate([usa, { ...usa, country: "CAN" }, { ...usa, sku: "UNKNOWN" }], ["TEST"], "filter");
+  assert.equal(filtered.out[0].gmv, 100);
+  assert.equal(filtered.why.notUsa, 1);
+  assert.equal(filtered.why.unmanagedSku, 1);
+});
+
+// All 38 headers verified in sheet USA of the new Daily SSO US workbook.
+// Values are synthetic; shipped/returns/DSP attribution are intentionally distinct
+// so that accidental substitution or double-counting is visible.
+const dailyUSA = {
+  dept: "SSO", report_date: "2026-12-08", country: "USA", platform: "AVC",
+  product_line: "Cable Attachments", asin: "B012345678", sku: "TEST",
+  ordered_units: 4, ordered_nmv: 90, ordered_gmv: 100,
+  shipped_units: 8, shipped_nmv: 180, shipped_gmv: 200, glance_views: 20,
+  customer_returns: 1, total_promo_spend: 10, vm_spend: 1, vc_spend: 2,
+  coupon_spend: 2, total_ads_spend: 12, ads_unit_sold: 0.5, ads_click: 1.5,
+  ads_impression: 20.5, ads_order: 0.5, ads_nmv: 8.67,
+  ads_spend_sproduct: 3, ads_spend_sdisplay: 2, ads_spend_sbrand: 5,
+  dsp_spend: 2, dsp_unit_sold: 2, dsp_click: 4, dsp_impression: 40,
+  dsp_order: 2, dsp_nmv: 50, price_discount_spend: 1, best_deal_spend: 2,
+  lightning_deal_spend: 1, point_promo_spend: 1,
+};
+
+test("new daily USA schema is daily and retains total, channel and DSP metrics", () => {
+  assert.equal(Object.keys(dailyUSA).length, 38);
+  const r = aggregate([dailyUSA], ["TEST"], "Daily SSO US Data Extraction -- USA.xlsx");
+  assert.equal(r.layout.kind, "daily");
+  assert.equal(r.layout.dateKey, "report_date");
+  assert.equal(r.hours.length, 0);
+  assert.equal(r.out[0].units, 4);
+  assert.equal(r.out[0].gmv, 100); // shipped_gmv must not replace ordered_gmv
+  assert.equal(r.out[0].ordered_nmv, 90);
+  assert.equal(r.out[0].ads, 12); // total, not total + components or total + DSP
+  assert.equal(r.out[0].sp_spend, 3);
+  assert.equal(r.out[0].sd_spend, 2);
+  assert.equal(r.out[0].sb_spend, 5);
+  assert.equal(r.out[0].dsp_spend, 2);
+  assert.equal(r.out[0].promo, 10);
+  assert.equal(r.out[0].promo_deal, 3);
+  assert.equal(r.out[0].promo_discount, 1);
+  assert.equal(r.out[0].promo_coupon, 2);
+  assert.equal(r.out[0].ads_gmv, 8.67);
+  assert.equal(r.out[0].ads_units, 0.5);
+  assert.equal(r.out[0].total_clicks, 1.5);
+  assert.equal(r.out[0].total_impressions, 20.5);
+  assert.equal(r.out[0].glance_views, 20);
+  assert.equal(r.out[0].category, "Cable Attachments");
+  assert.equal(r.asinDays[0].ads, 12);
+  assert.equal(r.asinDays[0].promo, 10);
+  assert.equal(r.out[0].ordered_revenue, 0); // no confirmed equivalent in the new export
+});
+
+test("streaming daily selection preserves all mapped fields and sums platforms once", () => {
+  const l = layoutOf(Object.keys(dailyUSA));
+  assert.ok(!("missing" in l));
+  const a = makeAggregator(["TEST"], "daily", l);
+  for (const platform of ["AVC", "ASC"]) {
+    const row = { ...dailyUSA, platform };
+    a.add(Object.fromEntries(wantedColumns(l).map(([i, k]) => [k, Object.values(row)[i]])));
+  }
+  const r = a.finish();
+  assert.equal(r.out.length, 1);
+  assert.equal(r.out[0].gmv, 200);
+  assert.equal(r.out[0].ads, 24);
+  assert.equal(r.out[0].promo, 20);
+  assert.equal(r.out[0].dsp_spend, 4);
+  assert.equal(r.out[0].sp_spend, 6);
+  assert.equal(r.out[0].sd_spend, 4);
+  assert.equal(r.out[0].sb_spend, 10);
+  assert.equal(r.out[0].total_clicks, 3);
+  assert.equal(r.hours.length, 0);
+});
+
+test("daily total and legacy channel zeros retain precedence over aliases", () => {
+  const r = aggregate([{ ...dailyUSA, total_ads: 0, total_promo: 0,
+    sp_spend: 0, sd_spend: 0, sb_spend: 0 }], ["TEST"], "daily");
+  assert.equal(r.out[0].ads, 0);
+  assert.equal(r.out[0].promo, 0);
+  assert.equal(r.out[0].sp_spend, 0);
+  assert.equal(r.out[0].sd_spend, 0);
+  assert.equal(r.out[0].sb_spend, 0);
+});
+
+test("daily-looking headers with report_hour remain hourly", () => {
+  const r = aggregate([{ ...dailyUSA, report_hour: "2026-12-08 18:00:00" }], ["TEST"], "hourly");
+  assert.equal(r.layout.kind, "hourly");
+  assert.equal(r.hours[0].hour, 18);
+  assert.equal(r.hours[0].ads, 12);
+});

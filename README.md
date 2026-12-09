@@ -79,6 +79,76 @@ Attach the new Excel/HTML export in a Cowork chat with Claude and ask it to inge
 
 ## Automatic hourly load (no manual upload)
 
+The automatic loader accepts `Hourly SSO US Data Extraction -- hourlyUSA.xlsx`
+(sheet `hourlyUSA`) as well as the legacy exports. The new file uses different
+column names; changing number formatting or only renaming the file does not fix it.
+
+| hourlyUSA column | Dashboard metric |
+|---|---|
+| `report_date` / `report_hour` | Sales date / local sales hour |
+| `ordered_gmv` | GMV |
+| `ads_spend` | Total advertising spend |
+| `total_promo_spend` | Total promotion spend (already includes coupon spend) |
+| `ads_nmv` / `ads_unit_sold` | Attributed ad sales / units |
+| `ads_click` / `ads_impression` | Clicks / impressions |
+| `product_line` | Category |
+
+The export supplies aggregate advertising metrics; it cannot recover the old
+SB/SD/SP breakdown. `vm_spend` and `vc_spend` are not assigned to legacy promotion
+subcategories without a confirmed definition. Total promotion spend remains complete.
+
+After upgrading the parser, a project maintainer must redeploy the existing
+`pull-hourly` Supabase Edge Function with all three files in
+`supabase/functions/pull-hourly/` (`index.ts`, `hourly.ts`, `xlsx.ts`). A GitHub
+commit alone does not update the deployed Edge Function.
+
+For the first run after deployment:
+
+1. Keep the flow's SharePoint source pointed at the new `hourlyUSA.xlsx` file.
+2. Add HTTP headers `x-dry-run: 1`, `x-days: 0`, and `x-force: 1`, then test.
+   Confirm that `hourRows` is positive and that the dates and per-day marketing
+   totals match the workbook. This writes nothing.
+3. Remove `x-dry-run`, keep `x-days: 0` and `x-force: 1`, and run once to repair all
+   days present in the workbook. Existing daily-export/history protections still apply.
+4. Remove `x-days` and `x-force` to resume the usual two-day hourly sync.
+   If the complete-file backfill exceeds the function's CPU limit, use the dry-run
+   response/logs to resolve it before retrying the write.
+
+`x-force: 1` matters because the unchanged-file hash otherwise skips a workbook
+that the older parser already marked as successfully loaded.
+
+Parser regression checks (Node 22.18+ or Node 24):
+`node --test supabase/functions/pull-hourly/hourly.test.ts`.
+
+The new `Daily SSO US Data Extraction -- USA.xlsx` workbook (sheet `USA`)
+also uses `report_date`, but has no `report_hour`. Its `total_ads_spend`
+column identifies the new daily layout, so it follows the daily load path,
+including DSP spend and the existing protection against hourly overwrites.
+
+| New daily column | Stored field |
+|---|---|
+| `total_ads_spend` | `ads` (use the total once) |
+| `ads_spend_sproduct` | `sp_spend` |
+| `ads_spend_sdisplay` | `sd_spend` |
+| `ads_spend_sbrand` | `sb_spend` |
+| `dsp_spend` | `dsp_spend` (breakdown, not added again to `ads`) |
+| `total_promo_spend` | `promo` |
+
+Aggregate `ads_nmv`, `ads_unit_sold`, `ads_click` and `ads_impression` use
+the same mapping as hourlyUSA. Daily `price_discount_spend`,
+`best_deal_spend`, `lightning_deal_spend` and `coupon_spend` retain their
+existing mappings. Shipped metrics and customer returns do not replace
+ordered sales; the source does not provide a confirmed `ordered_revenue`
+equivalent. `vm_spend`, `vc_spend` and `point_promo_spend` remain included
+through the provided promotion total, without inventing legacy subcategories.
+
+The daily flow should send `x-file-name: Daily SSO US Data Extraction -- USA.xlsx`
+to `pull-hourly` so its stored source remains identifiable as daily. After
+deployment, first test the daily file with `x-dry-run: 1` and `x-force: 1`:
+expect `kind: daily`, a positive `skuDays`, and `hourRows: 0` (correct for a
+daily workbook). Check totals before removing `x-dry-run` for one repair run,
+then remove `x-force` for regular daily sync. History locks remain in effect.
+
 **Power Automate (push, works with view-only access):** Scheduled cloud flow every hour →
 SharePoint *Get file content* (the `usa_amz_sso_hourly -- usa.xlsx` file) → *HTTP* POST to
 `https://<project>.supabase.co/functions/v1/pull-hourly` with headers `x-pull-secret: <PULL_SECRET>`,

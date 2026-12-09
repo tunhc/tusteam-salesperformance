@@ -7,8 +7,9 @@
 //   sales_asin_daily via replace_sales_asin_days (BTR tab), when the export has an ASIN column;
 //   skipped with a note if supabase_btr.sql has not been run yet
 // Exports understood (see hourly.ts): "SSO Data Extraction Hourly",
-// "usa_amz_sso_hourly -- usa" (hourly, Power Automate every hour) and the
-// tusteam daily export ("Yes4All_data_tusteam_<year>_daily", Power Automate daily).
+// "usa_amz_sso_hourly -- usa", "Hourly SSO US Data Extraction -- hourlyUSA"
+// (report_date / report_hour), "Yes4All_data_tusteam_<year>_daily" and
+// "Daily SSO US Data Extraction -- USA" (report_date / total_ads_spend).
 //
 // Hour-level exports (usa_amz_sso_hourly) carry a rolling ~6 days, 70+ MB of XML,
 // which is more than the ~2 s of CPU an Edge Function gets. Only the newest
