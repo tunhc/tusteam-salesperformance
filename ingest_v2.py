@@ -127,6 +127,7 @@ def sale_measures(get, has, daily=False):
     combined ones of Hourly_/Daily_SSO_US_Data_Extraction (ads_spend / total_ads_spend, ads_nmv,
     ads_click, total_promo_spend = vm + vc + coupon, vc = price_discount + deals + point promo)."""
     S = lambda *ks: sum((get(k) for k in ks), 0)
+    P = lambda k, *parts: get(k) if has(k) else S(*parts)  # combined column, else its parts (never both)
     ads_key = next((k for k in ("total_ads", "total_ads_spend", "ads_spend") if has(k)), None)
     promo_key = next((k for k in ("total_promo", "total_promo_spend") if has(k)), None)
     vc_split = has("price_discount_spend") or has("best_deal_spend")
@@ -135,13 +136,13 @@ def sale_measures(get, has, daily=False):
     return {
         "ads": get(ads_key) if ads_key else S("sb_spend", "sd_spend", "sp_spend"),
         "promo": get(promo_key) if promo_key else S("coupon_spend", "price_discount_spend", "lightning_deal_spend", "best_deal_spend", "vm_promo_spend"),
-        "ads_gmv": S("sb_ordered_nmv", "sd_ordered_nmv", "sp_ordered_nmv", "ads_nmv"),
-        "ads_units": S("sb_ordered_units", "sd_ordered_units", "sp_ordered_units", "ads_unit_sold"),
-        "clicks": S("sb_clicks", "sd_clicks", "sp_clicks", "ads_click"),
-        "impressions": S("sb_impressions", "sd_impressions", "sp_impressions", "ads_impression"),
+        "ads_gmv": P("ads_nmv", "sb_ordered_nmv", "sd_ordered_nmv", "sp_ordered_nmv"),
+        "ads_units": P("ads_unit_sold", "sb_ordered_units", "sd_ordered_units", "sp_ordered_units"),
+        "clicks": P("ads_click", "sb_clicks", "sd_clicks", "sp_clicks"),
+        "impressions": P("ads_impression", "sb_impressions", "sd_impressions", "sp_impressions"),
         "glance_views": S("glance_views", "glance_view"),
-        "sp_spend": S("sp_spend", "ads_spend_sproduct"), "sb_spend": S("sb_spend", "ads_spend_sbrand"),
-        "sd_spend": S("sd_spend", "ads_spend_sdisplay"),
+        "sp_spend": P("sp_spend", "ads_spend_sproduct"), "sb_spend": P("sb_spend", "ads_spend_sbrand"),
+        "sd_spend": P("sd_spend", "ads_spend_sdisplay"),
         "promo_deal": deals + (0 if daily else vm), "promo_coupon": get("coupon_spend"),
         "promo_discount": get("price_discount_spend") + (vm if daily else 0),
     }

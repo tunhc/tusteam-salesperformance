@@ -98,6 +98,25 @@ flow no longer overwrites them). Reads `total_ads_spend` (= `ads_spend_sproduct`
 those days are skipped (`openDaysSkipped` in the response) so the hourly numbers stay until the daily closes them.
 Older exports (`usa_amz_sso_hourly -- usa`, `SSO Data Extraction Hourly`, `Yes4All_data_tusteam_<year>_daily`) are still read.
 
+Promo subcategories: in the daily file `vc_spend` = `price_discount_spend` + `best_deal_spend` + `lightning_deal_spend`
++ `point_promo_spend` (checked on every row of the Dec 2026 workbook), so `promo_deal` = best + lightning + point,
+`promo_discount` = price discount + `vm_spend` (as the old `VM_promo_spend`), `promo_coupon` = coupon; the three add up to
+`promo`. When a file has both a combined column (`ads_nmv`, `ads_click`…) and the old per-type ones, the combined one is
+used, never both.
+
+**First run after deploying `pull-hourly`** (a GitHub commit does not update the deployed function; deploy
+`index.ts`, `hourly.ts`, `xlsx.ts`):
+
+1. Point the flow's SharePoint step at the new file, then test with headers `x-dry-run: 1`, `x-days: 0`, `x-force: 1`.
+   Hourly: expect `kind: hourly`, `hourRows` > 0. Daily: `kind: daily`, `hourRows: 0`, the ads-only days listed in
+   `openDaysSkipped`. Nothing is written.
+2. Remove `x-dry-run`, keep `x-days: 0` and `x-force: 1`, run once to reload every day in the file
+   (`x-force` because the unchanged-file check would otherwise skip a workbook already marked loaded).
+   If the full hourly file exceeds the Edge CPU limit, use `x-days: 4` or similar instead.
+3. Remove `x-days` and `x-force` for the usual sync (hourly: newest 2 days).
+
+Parser checks (Node 22.18+): `node --test supabase/functions/pull-hourly/hourly.test.ts`.
+
 **Pull (function downloads the link itself):**
 
 1. Run `supabase_auto_ingest.sql` in the SQL Editor (creates `ingest_runs` and `replace_sales_days`).

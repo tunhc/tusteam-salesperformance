@@ -136,6 +136,8 @@ export function makeAggregator(managedSkus: Iterable<string>, sourceFile: string
   const why = { notUsa: 0, noSku: 0, noDate: 0, unmanagedSku: 0 };
   const sample: Record<string, Row> = {};
   const sum = (r: Row, ...ks: string[]) => { let t = 0; for (const k of ks) t += n(r[k]); return t; };
+  // first column that has a value, else the sum of the parts (never both: no double count)
+  const pick = (r: Row, k: string, ...parts: string[]) => r[k] != null && r[k] !== "" ? n(r[k]) : sum(r, ...parts);
   const daily = L.kind === "daily";
 
   const add = (r: Row) => {
@@ -148,13 +150,13 @@ export function makeAggregator(managedSkus: Iterable<string>, sourceFile: string
     if (reason) { skipped++; why[reason]++; sample[reason] ??= r; return; }
 
     const units = n(r.ordered_units), gmv = n(r[L.gmvKey]);
-    // a file has either the per-type columns (sb_/sd_/sp_…) or the combined ads_… ones; missing columns count 0
+    // combined ads_… columns (Hourly_/Daily_SSO_US) when present, else the per-type sb_/sd_/sp_… ones
     const ads = L.adsKey ? n(r[L.adsKey]) : sum(r, "sb_spend", "sd_spend", "sp_spend");
     const promo = L.promoKey ? n(r[L.promoKey])
       : sum(r, "coupon_spend", "price_discount_spend", "lightning_deal_spend", "best_deal_spend", "vm_promo_spend");
-    const adsGmv = sum(r, "sb_ordered_nmv", "sd_ordered_nmv", "sp_ordered_nmv", "ads_nmv");
-    const clicks = sum(r, "sb_clicks", "sd_clicks", "sp_clicks", "ads_click");
-    const impressions = sum(r, "sb_impressions", "sd_impressions", "sp_impressions", "ads_impression");
+    const adsGmv = pick(r, "ads_nmv", "sb_ordered_nmv", "sd_ordered_nmv", "sp_ordered_nmv");
+    const clicks = pick(r, "ads_click", "sb_clicks", "sd_clicks", "sp_clicks");
+    const impressions = pick(r, "ads_impression", "sb_impressions", "sd_impressions", "sp_impressions");
     const gv = n(r.glance_views ?? r.glance_view);
 
     const k = sku + "|" + date;
@@ -167,10 +169,10 @@ export function makeAggregator(managedSkus: Iterable<string>, sourceFile: string
       days.set(k, a);
     }
     a.units += units; a.gmv += gmv; a.ordered_nmv += n(r.ordered_nmv); a.ads += ads; a.promo += promo;
-    a.ads_gmv += adsGmv; a.ads_units += sum(r, "sb_ordered_units", "sd_ordered_units", "sp_ordered_units", "ads_unit_sold");
+    a.ads_gmv += adsGmv; a.ads_units += pick(r, "ads_unit_sold", "sb_ordered_units", "sd_ordered_units", "sp_ordered_units");
     a.total_clicks += clicks; a.total_impressions += impressions; a.glance_views += gv;
-    a.sp_spend += sum(r, "sp_spend", "ads_spend_sproduct"); a.sb_spend += sum(r, "sb_spend", "ads_spend_sbrand");
-    a.sd_spend += sum(r, "sd_spend", "ads_spend_sdisplay");
+    a.sp_spend += pick(r, "sp_spend", "ads_spend_sproduct"); a.sb_spend += pick(r, "sb_spend", "ads_spend_sbrand");
+    a.sd_spend += pick(r, "sd_spend", "ads_spend_sdisplay");
     a.promo_coupon += n(r.coupon_spend);
     // deals: best + lightning + point promo, or the whole vc_spend when the file does not split it
     const deals = sum(r, "best_deal_spend", "lightning_deal_spend", "point_promo_spend") + (L.vcSplit ? 0 : n(r.vc_spend));
@@ -228,6 +230,15 @@ export function aggregate(rawRows: Row[], managed: Iterable<string>, sourceFile:
   const a = makeAggregator(managed, sourceFile, L);
   for (const r of rows) a.add(r);
   return { ...a.finish(), layout: L };
+}
+
+// A daily export's newest days can carry ads only (sales not closed yet). Days without any
+// units, GMV or glance views are not final: drop them (and their ASIN rows) so the hourly file keeps them.
+export function dropOpenDays<T extends { out: DayRow[]; asinDays: AsinRow[] }>(res: T): { res: T; openDays: string[] } {
+  const sold = new Set(res.out.filter((r) => r.units || r.gmv || r.glance_views).map((r) => r.date));
+  const openDays = [...new Set(res.out.map((r) => r.date))].filter((d) => !sold.has(d)).sort();
+  if (!openDays.length) return { res, openDays };
+  return { res: { ...res, out: res.out.filter((r) => sold.has(r.date)), asinDays: res.asinDays.filter((r) => sold.has(r.date)) }, openDays };
 }
 
 // Totals per day, for the response and the log.

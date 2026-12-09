@@ -45,7 +45,7 @@
 // Optional: HOURLY_SHEET (default: the first sheet with a "sku" column), HOURLY_KEEP_DAYS (default 2).
 // The workbook is read with the streaming reader in xlsx.ts (SheetJS ran out of memory).
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { downloadUrls, graphShareId, isoDate, layoutOf, type Layout, makeAggregator, normKey, perDay, type Row, wantedColumns } from "./hourly.ts";
+import { downloadUrls, dropOpenDays, graphShareId, isoDate, layoutOf, type Layout, makeAggregator, normKey, perDay, type Row, wantedColumns } from "./hourly.ts";
 import { type Cell, type Gate, readSheetRows } from "./xlsx.ts";
 
 const json = (body: unknown, status = 200) =>
@@ -197,22 +197,14 @@ Deno.serve(async (req) => {
     }, Deno.env.get("HOURLY_SHEET") || undefined);
     if (!found || !agg || !L) throw new Error("Không tìm thấy sheet nào có cột sku");
     const layout = L as Layout;
-    const res = (agg as ReturnType<typeof makeAggregator>).finish();
+    // daily export: days without any sales yet (ads only) are not final, leave them to the hourly file
+    const finished = (agg as ReturnType<typeof makeAggregator>).finish();
+    const { res, openDays } = layout.kind === "daily" ? dropOpenDays(finished) : { res: finished, openDays: [] as string[] };
     const gateInfo = recent ? { keepDays, fromDate: (recent as ReturnType<typeof recentDaysGate>).cutoff(),
       olderRowsSkipped: found.rowsSkipped, stoppedEarly: found.stoppedEarly } : null;
 
     // Days this run must not touch: locked history, days the daily export already gave,
     // and (hour-level files) past days already closed by the SSO Data Extraction file.
-    // daily export: days without any sales yet (ads only) are not final, leave them to the hourly file
-    let openDays: string[] = [];
-    if (layout.kind === "daily") {
-      const sold = new Set(res.out.filter((r) => r.units || r.gmv || r.glance_views).map((r) => r.date));
-      openDays = [...new Set(res.out.map((r) => r.date))].filter((d) => !sold.has(d)).sort();
-      if (openDays.length) {
-        res.out = res.out.filter((r) => sold.has(r.date));
-        res.asinDays = res.asinDays.filter((r) => sold.has(r.date));
-      }
-    }
     let out = res.out.filter((r) => r.date >= lockBefore);
     const lockedDays = [...new Set(res.out.filter((r) => r.date < lockBefore).map((r) => r.date))].sort();
     let dailyDays: string[] = [];
