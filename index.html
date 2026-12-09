@@ -349,7 +349,7 @@ tr.sub td:first-child{padding-left:28px}
     <div class="fld"><label>Search SKU / Name</label><input type="text" id="fSearch" placeholder="e.g. DAT7, dumbbell..."></div>
     <div class="fld"><label>From date</label><input type="date" id="fDateFrom"></div>
     <div class="fld"><label>To date</label><input type="date" id="fDateTo"></div>
-    <div class="fld"><label>&nbsp;</label><label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--ink);cursor:pointer;padding:7px 0"><input type="checkbox" id="fExcludeSpt"> Exclude SPT channel</label></div>
+    <div class="fld"><label>&nbsp;</label><label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--ink);cursor:pointer;padding:7px 0"><input type="checkbox" id="fExcludeSpt" checked autocomplete="off"> Exclude SPT channel</label></div>
     <button class="btn" id="btnReset">Reset filters</button>
     <span class="result-count" id="resultCount"></span>
   </div>
@@ -499,7 +499,7 @@ tr.sub td:first-child{padding-left:28px}
     <div class="fld"><label>Tháng</label><select id="adsFMonth"></select></div>
     <div class="fld"><label>Actual from</label><input type="date" id="adsFDateFrom"></div>
     <div class="fld"><label>Actual to</label><input type="date" id="adsFDateTo"></div>
-    <div class="fld"><label>&nbsp;</label><label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--ink);cursor:pointer;padding:7px 0"><input type="checkbox" id="adsExcludeSpt"> Exclude SPT channel</label></div>
+    <div class="fld"><label>&nbsp;</label><label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--ink);cursor:pointer;padding:7px 0"><input type="checkbox" id="adsExcludeSpt" checked autocomplete="off"> Exclude SPT channel</label></div>
     <button class="btn" id="adsBtnReset">Reset filters</button>
     <span class="result-count" id="adsResultCount"></span>
   </div>
@@ -1173,6 +1173,16 @@ function syncTargetToggle(){
     }
   });
 }
+
+// "Exclude SPT channel" (Tracking + Ads tabs): on by default, then the last choice is remembered in
+// this browser. Restored here, at load, before the first render.
+const SPT_PREFS = {fExcludeSpt:'excludeSpt', adsExcludeSpt:'adsExcludeSpt'};
+function saveSptPref(id){ try { localStorage.setItem(SPT_PREFS[id], document.getElementById(id).checked ? '1' : '0'); } catch(e){} }
+Object.entries(SPT_PREFS).forEach(([id, key])=>{
+  const el = document.getElementById(id);
+  try { const v = localStorage.getItem(key); if(v !== null) el.checked = v === '1'; } catch(e){}
+  el.addEventListener('change', ()=>saveSptPref(id));
+});
 
 document.getElementById('targetModeToggle').addEventListener('click', (e)=>{
   const b = e.target.closest('.cv-btn');
@@ -2554,7 +2564,8 @@ async function boot(){
       document.getElementById('adsFMainPL').value = '';
       document.getElementById('adsFDateFrom').value = '';
       document.getElementById('adsFDateTo').value = '';
-      document.getElementById('adsExcludeSpt').checked = false;
+      document.getElementById('adsExcludeSpt').checked = true;   // back to the default (SPT excluded), remembered
+      saveSptPref('adsExcludeSpt');
       adsExpanded.clear();
       renderAdsTab();
     });
@@ -2574,7 +2585,8 @@ async function boot(){
       document.getElementById('fDateTo').value='';
       document.getElementById('qfInvPositive').checked=false;
       document.getElementById('qfRunratePositive').checked=false;
-      document.getElementById('fExcludeSpt').checked=false;
+      document.getElementById('fExcludeSpt').checked=true;   // back to the default (SPT excluded), remembered
+      saveSptPref('fExcludeSpt');
       mocBandFilter = null;
       actionCodeFilter = null;
       renderAll();
