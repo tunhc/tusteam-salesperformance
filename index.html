@@ -323,7 +323,7 @@ tr.sub td:first-child{padding-left:28px}
   <button class="tab-btn" data-tab="ads">Ads Performance</button>
   <button class="tab-btn" data-tab="perf">Product Performance</button>
   <button class="tab-btn" data-tab="mk">Market</button>
-  <button class="tab-btn" data-tab="projects">Projects</button>
+  <button class="tab-btn" data-tab="projects" hidden>Projects</button><!-- hidden for now; remove `hidden` to bring the tab back -->
   <div class="gsearch">
     <input type="text" id="gSearch" placeholder="Tìm nhanh SKU / ASIN / tên sản phẩm…" autocomplete="off" aria-label="Tìm nhanh SKU, ASIN hoặc tên sản phẩm">
     <div class="gs-drop" id="gSearchDrop" hidden></div>
@@ -760,6 +760,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 let DATA = { asOfDate: null, daysElapsed: 0, daysInMonth: 30 };
 let ROWS = [];
 let PICS = [];
+let SKU_TABLE = [];   // raw skus rows of the last loadMonth, all columns (inactive SKUs included)
 // SKUs with lifecycle "Inactived" in the follow-up file: kept in the database,
 // left off every tab (loadMonth fills this, v2/v3 exclude their sales too).
 let HIDDEN_SKUS = new Set();
@@ -791,13 +792,29 @@ function addDaysIso(iso, n){
 // query against skus/targets_monthly/sales_daily must page through with
 // .range() or rows silently go missing (this bit us: Aug data was short by
 // ~150 rows, scattered across several days, until this fix).
+//
+// Parallel pages (opt-in): a makeQuery that takes `opts` and passes it to
+// .select(cols, opts) gets the exact row count with the first page, and the
+// remaining pages then go out together instead of one after another. Such a
+// query must be ordered by a unique key, or parallel pages could overlap.
+// A makeQuery that ignores `opts` reads page after page as before.
 async function fetchAllRows(makeQuery){
   const pageSize = 1000;
-  let from = 0;
-  let all = [];
+  const page = (from, opts) => makeQuery(opts).range(from, from+pageSize-1)
+    .then(r => { if(r.error) throw r.error; return r; });
+  const first = await page(0, {count:'exact'});
+  const firstRows = first.data || [];
+  if(firstRows.length < pageSize) return firstRows;
+  if(typeof first.count === 'number'){
+    const rest = await Promise.all(Array.from({length: Math.ceil(first.count/pageSize) - 1},
+      (_, i) => page((i+1)*pageSize).then(r => r.data || [])));
+    const all = firstRows.concat(...rest);
+    if(all.length >= first.count) return all;
+    // rows changed while reading: read again page by page below
+  }
+  let all = [], from = 0;
   while(true){
-    const {data, error} = await makeQuery().range(from, from+pageSize-1);
-    if(error) throw error;
+    const {data} = await page(from);
     all = all.concat(data||[]);
     if(!data || data.length < pageSize) break;
     from += pageSize;
@@ -825,9 +842,10 @@ async function loadMonth(monthIso){
   const [skus, targets, sales, prevSales] = await Promise.all([
     fetchAllRows(()=> sb.from('skus').select('*')),
     fetchAllRows(()=> sb.from('targets_monthly').select('*').eq('month', monthIso)),
-    fetchAllRows(()=> sb.from('sales_daily').select('*').gte('date', monthIso).lt('date', nextMonth)),
-    fetchAllRows(()=> sb.from('sales_daily').select('sku,date,gmv').gte('date', trendLookbackStart).lt('date', monthIso)),
+    fetchAllRows(o=> sb.from('sales_daily').select('*', o).gte('date', monthIso).lt('date', nextMonth).order('id')),
+    fetchAllRows(o=> sb.from('sales_daily').select('sku,date,gmv', o).gte('date', trendLookbackStart).lt('date', monthIso).order('id')),
   ]);
+  SKU_TABLE = skus || [];   // V2.afterLoadMonth reads the extra SKU fields from here instead of fetching skus again
 
   const targetBySku = {}; (targets||[]).forEach(t=>{ targetBySku[t.sku] = t; });
   // stretch_* (supabase_stretch_target.sql) is NULL / absent for months whose target file has no stretch block
@@ -2593,6 +2611,10 @@ async function boot(){
       renderAll();
     });
     renderAll();
+    // deep link: index.html#btr opens that tab (used by the back link on born-to-run.html);
+    // done before Diary / Projects load so the tab does not wait for them
+    const deepTab = location.hash.slice(1), deepBtn = deepTab && document.querySelector(`.tab-btn[data-tab="${CSS.escape(deepTab)}"]`);
+    if(deepBtn && !deepBtn.hidden) deepBtn.click();
 
     diaryGroups = [...new Set(ROWS.map(r=>r.mainPL))].sort();
     activeGroup = diaryGroups[0];
@@ -2602,14 +2624,9 @@ async function boot(){
     document.getElementById('diaryDate').value = todayISO();
     document.getElementById('projDate').value = todayISO();
 
-    await loadDiary();
+    await Promise.all([loadDiary(), loadProjects()]);
     renderDiaryGroupList(); renderDiaryEntries();
-
-    await loadProjects();
     renderProjectDatalist(); renderProjects();
-    // deep link: index.html#btr opens that tab (used by the back link on born-to-run.html)
-    const deepTab = location.hash.slice(1), deepBtn = deepTab && document.querySelector(`.tab-btn[data-tab="${CSS.escape(deepTab)}"]`);
-    if(deepBtn) deepBtn.click();
   }catch(err){
     console.error(err);
     showFatalBanner('Could not load data from Supabase: ' + err.message + '<br><br>Check that SUPABASE_URL / SUPABASE_ANON_KEY are correct and that the schema (supabase_schema.sql) has been run.');
