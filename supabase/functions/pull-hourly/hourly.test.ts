@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { aggregate, dropOpenDays, layoutOf, makeAggregator, normKey, wantedColumns } from "./hourly.ts";
+import { aggregate, dropOpenDays, fillGlanceViews, GV_HOURLY_TAG, gvOpenDays, layoutOf, makeAggregator, normKey, wantedColumns } from "./hourly.ts";
 
 // Synthetic values using the full hourlyUSA header, never production sales data.
 const usa = {
@@ -196,4 +196,47 @@ test("daily days with ads only (sales not closed yet) are dropped", () => {
   const partial = dropOpenDays(aggregate([dailyUSA, { ...open, report_date: "2026-12-08", sku: "TEST2" }], ["TEST", "TEST2"], "daily"));
   assert.deepEqual(partial.openDays, []);
   assert.equal(partial.res.out.length, 2);
+});
+
+test("daily days sold before their traffic (no glance view for any SKU) are GV open", () => {
+  const noGv = { ...dailyUSA, report_date: "2026-12-07", glance_views: 0 };
+  const r = dropOpenDays(aggregate([dailyUSA, noGv, { ...noGv, sku: "TEST2", ordered_units: 0, ordered_gmv: 0 }], ["TEST", "TEST2"], "daily"));
+  // sales are closed, so the day is loaded, but its glance views are not
+  assert.deepEqual(r.openDays, []);
+  assert.deepEqual(gvOpenDays(r.res.out), ["2026-12-07"]);
+  // one SKU with glance views is enough for the day to count as closed
+  assert.deepEqual(gvOpenDays(aggregate([noGv, { ...noGv, sku: "TEST2", glance_views: 3 }], ["TEST", "TEST2"], "daily").out), []);
+});
+
+test("GV-open days keep the daily sales and take glance views from the hourly file", () => {
+  const noGv = { ...dailyUSA, report_date: "2026-12-07", glance_views: 0 };
+  const r = aggregate([dailyUSA, noGv], ["TEST", "TEST2"], "daily.xlsx");
+  const gv = new Map([["TEST|2026-12-07", 31], ["TEST2|2026-12-07", 5], ["TEST|2026-12-08", 99]]);
+  const f = fillGlanceViews(r.out, gvOpenDays(r.out), gv, "daily.xlsx");
+  assert.deepEqual(f.days, ["2026-12-07"]);
+  assert.equal(f.skuDays, 2);
+  const at = (sku: string, date: string) => f.rows.find((x) => x.sku === sku && x.date === date)!;
+  // the closed day is untouched
+  assert.equal(at("TEST", "2026-12-08").glance_views, 20);
+  assert.equal(at("TEST", "2026-12-08").source_file, "daily.xlsx");
+  // the open day keeps units / GMV / ads from the export, glance views from hourly, tagged
+  const d = at("TEST", "2026-12-07");
+  assert.equal(d.units, 4);
+  assert.equal(d.gmv, 100);
+  assert.equal(d.ads, 12);
+  assert.equal(d.glance_views, 31);
+  assert.equal(d.source_file, "daily.xlsx" + GV_HOURLY_TAG);
+  assert.match(d.source_file, /daily/i); // the hourly flow must still treat the day as daily
+  // a SKU with traffic but no row in the export gets a glance-view-only row
+  const extra = at("TEST2", "2026-12-07");
+  assert.equal(extra.units, 0);
+  assert.equal(extra.glance_views, 5);
+});
+
+test("GV-open days without hourly glance views stay as they are", () => {
+  const r = aggregate([{ ...dailyUSA, glance_views: 0 }], ["TEST"], "daily.xlsx");
+  const f = fillGlanceViews(r.out, gvOpenDays(r.out), new Map([["TEST|2026-12-08", 0]]), "daily.xlsx");
+  assert.deepEqual(f.days, []);
+  assert.equal(f.rows, r.out);
+  assert.equal(f.rows[0].glance_views, 0);
 });

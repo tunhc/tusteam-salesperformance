@@ -566,12 +566,16 @@ V2.dailyTrend = function(arr, view, grain, elId){
   let rows = arr;
   if(grain === 'week'){
     const m = new Map();
-    arr.forEach(d => { const k = sundayOf(d.date); const a = m.get(k) || {date:k, gmv:0, mkt:0, ads:0, promo:0, units:0, adsGmv:0, adsUnits:0, impressions:0, clicks:0, glanceViews:0};
-      ['gmv','mkt','ads','promo','units','adsGmv','adsUnits','impressions','clicks','glanceViews'].forEach(q => a[q] += d[q] || 0); m.set(k, a); });
+    arr.forEach(d => { const k = sundayOf(d.date); const a = m.get(k) || {date:k, gmv:0, mkt:0, ads:0, promo:0, units:0, adsGmv:0, adsUnits:0, impressions:0, clicks:0, glanceViews:0, gvUnits:0};
+      ['gmv','mkt','ads','promo','units','adsGmv','adsUnits','impressions','clicks','glanceViews'].forEach(q => a[q] += d[q] || 0);
+      if(d.glanceViews > 0) a.gvUnits += d.units || 0; // CR of the week: only days that have glance views
+      m.set(k, a); });
     rows = [...m.values()].sort((a, b) => a.date.localeCompare(b.date));
   }
   const x = rows.map(d => d.date);
-  const gv = d => d.glanceViews > 0 ? d.glanceViews : d.impressions;
+  // days without glance views stay blank (no stand-in from ad impressions / clicks)
+  const gv = d => d.glanceViews > 0 ? d.glanceViews : null;
+  const cr = d => d.glanceViews > 0 ? (d.gvUnits ?? d.units) / d.glanceViews : null;
   let traces = [], panels = 2, titles = [];
   if(view === 'gmvBreakdown'){
     traces = [{type:'bar', x, y:rows.map(d => d.gmv - d.adsGmv), name:'Organic GMV', marker:{color:'#A3ACB8'}, yaxis:'y', hovertemplate:'Organic %{y:$,.0f}<extra></extra>'},
@@ -590,7 +594,7 @@ V2.dailyTrend = function(arr, view, grain, elId){
     titles = ['Units', 'ASP $'];
   } else if(view === 'glance'){
     traces = [{type:'bar', x, y:rows.map(gv), name:'Glance views', marker:{color:'#A3ACB8'}, yaxis:'y', hovertemplate:'GV %{y:,.0f}<extra></extra>'},
-      {type:'scatter', mode:'lines+markers', x, y:rows.map(d => d.glanceViews > 0 ? d.units / d.glanceViews : (d.clicks ? d.units / d.clicks : null)), name:'Conversion rate', line:{color:'#1baf7a', width:2}, marker:{size:5}, yaxis:'y2', hovertemplate:'%{y:.2%}<extra>CR</extra>'}];
+      {type:'scatter', mode:'lines+markers', x, y:rows.map(cr), name:'Conversion rate', line:{color:'#1baf7a', width:2}, marker:{size:5}, yaxis:'y2', hovertemplate:'%{y:.2%}<extra>CR</extra>'}];
     titles = ['Glance views', 'CR'];
   } else {
     traces = [{type:'bar', x, y:rows.map(d => d.gmv), name:'GMV', marker:{color:'#A3ACB8'}, yaxis:'y', hovertemplate:'GMV %{y:$,.0f}<extra></extra>'},

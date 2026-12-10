@@ -1680,7 +1680,7 @@ const DAILY_CHART_HINTS = {
   gmvBreakdown: 'Stacked columns = Organic GMV vs Ads-attributed GMV per day &middot; Line = Total GMV',
   spend: 'Columns = Ads $ vs Promo $ per day &middot; Line = combined Marketing fee (Ads + Promo)',
   units: 'Columns = Total units sold per day &middot; Line = units driven by ads',
-  glance: 'Columns = Glance Views per day (Amazon detail-page views) &middot; Line = Conversion Rate (Units &divide; Glance Views). Days without glance-view data fall back to ad impressions and ad clicks.',
+  glance: 'Columns = Glance Views per day (Amazon detail-page views) &middot; Line = Conversion Rate (Units &divide; Glance Views). Ngày chưa có glance view để trống; ngày file daily chưa chốt traffic dùng GV tạm từ file hourly.',
 };
 
 let dailyGrain = 'day';
@@ -1726,10 +1726,11 @@ function renderDailyChart(){
     ];
     scales = { y:{ position:'left', grid:{color:COLOR.line}, title:{display:true,text:'Units',font:{size:10}} } };
   } else if(dailyChartView === 'glance'){
-    const gv = d => d.glanceViews > 0 ? d.glanceViews : d.impressions;
-    const cvr = dailyArr.map(d=> d.glanceViews > 0 ? +(d.units/d.glanceViews*100).toFixed(2) : (d.clicks ? +(d.units/d.clicks*100).toFixed(2) : 0));
+    // days without glance views stay blank (no stand-in from ad impressions / clicks)
+    const gv = d => d.glanceViews > 0 ? d.glanceViews : null;
+    const cvr = dailyArr.map(d=> d.glanceViews > 0 ? +(d.units/d.glanceViews*100).toFixed(2) : null);
     datasets = [
-      {type:'bar', label:'Glance Views', data:dailyArr.map(d=>+gv(d).toFixed(0)), backgroundColor:COLOR.grey, yAxisID:'y', borderRadius:4, order:2},
+      {type:'bar', label:'Glance Views', data:dailyArr.map(d=>gv(d) === null ? null : +gv(d).toFixed(0)), backgroundColor:COLOR.grey, yAxisID:'y', borderRadius:4, order:2},
       {type:'line', label:'Conversion Rate %', data:cvr, borderColor:COLOR.navy, backgroundColor:COLOR.navy, yAxisID:'y1', tension:.3, pointRadius:3, pointBackgroundColor:COLOR.navy, order:1},
     ];
     scales = {
