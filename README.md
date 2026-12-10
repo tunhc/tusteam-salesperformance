@@ -99,18 +99,6 @@ flow no longer overwrites them). Reads `total_ads_spend` (= `ads_spend_sproduct`
 those days are skipped (`openDaysSkipped` in the response) so the hourly numbers stay until the daily closes them.
 Older exports (`usa_amz_sso_hourly -- usa`, `SSO Data Extraction Hourly`, `Yes4All_data_tusteam_<year>_daily`) are still read.
 
-**Sửa Glance view (GV) – 10/12/2026.**
-- *Lý do:* file Daily SSO chốt sales trước traffic khoảng 2 ngày. File ngày 10/12 có units / GMV của 6–7/12 nhưng
-  `glance_views` = 0 ở mọi dòng. Khi nạp, 2 ngày đó ghi đè GV mà file hourly đã có, và flow hourly không ghi lại ngày
-  đã nạp từ file daily. Kết quả là GV của 6–7/12 về 0. Chart *Glance View & Conversion Rate* lại lấy ad impressions
-  thay cho GV (cột 139k / 123k) và tính CR = units ÷ ad clicks (30% / 43%), nên số sai hiện thành một spike.
-- *Nạp dữ liệu:* ngày có units nhưng không SKU nào có GV (`gvOpenDays`) vẫn lấy units / GMV / ads từ file daily, còn
-  GV lấy tạm theo SKU từ `sales_hourly` (`fillGlanceViews`). Những dòng này có `source_file` kèm "· GV tạm từ hourly"
-  và mục `gvFromHourly` trong response. Lần nạp daily sau, khi file đã có GV, sẽ thay bằng số chốt. GV hourly thường
-  cao hơn GV chốt khoảng 4–5%, nên CR tạm hơi thấp hơn CR thật. Tab BTR (theo ASIN) không có GV tạm.
-- *Chart:* ngày không có GV để trống, không thay bằng impressions / clicks nữa. CR theo tuần chỉ tính units của những
-  ngày có GV.
-
 Promo subcategories: in the daily file `vc_spend` = `price_discount_spend` + `best_deal_spend` + `lightning_deal_spend`
 + `point_promo_spend` (checked on every row of the Dec 2026 workbook), so `promo_deal` = best + lightning + point,
 `promo_discount` = price discount + `vm_spend` (as the old `VM_promo_spend`), `promo_coupon` = coupon; the three add up to
