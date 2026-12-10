@@ -23,6 +23,9 @@
 //     daily file is the final number with glance views / ordered revenue / DSP.
 // A daily export's newest days can carry ads only (sales not closed yet: no units, GMV or
 // glance views for the whole day). Those days are left out, so the hourly file keeps them.
+// Its sold days can also come before their traffic (units / GMV, but no glance view for any
+// SKU): those days keep the daily sales and take glance views per SKU from sales_hourly,
+// with source_file tagged "GV tạm từ hourly", until a later daily export fills them.
 //   - from an hour-level export WITHOUT an ordered_gmv column (usa_amz_sso_hourly, GMV falls
 //     back to NMV): past days (before the file's newest day) already loaded from
 //     "SSO Data Extraction" (the closing file, which has the real Ordered GMV).
@@ -45,7 +48,7 @@
 // Optional: HOURLY_SHEET (default: the first sheet with a "sku" column), HOURLY_KEEP_DAYS (default 2).
 // The workbook is read with the streaming reader in xlsx.ts (SheetJS ran out of memory).
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { downloadUrls, dropOpenDays, graphShareId, isoDate, layoutOf, type Layout, makeAggregator, normKey, perDay, type Row, wantedColumns } from "./hourly.ts";
+import { downloadUrls, dropOpenDays, fillGlanceViews, graphShareId, gvOpenDays, isoDate, layoutOf, type Layout, makeAggregator, normKey, perDay, type Row, wantedColumns } from "./hourly.ts";
 import { type Cell, type Gate, readSheetRows } from "./xlsx.ts";
 
 const json = (body: unknown, status = 200) =>
@@ -220,10 +223,31 @@ Deno.serve(async (req) => {
         .map((k: { date: string }) => k.date))].sort();
       out = out.filter((r) => !dailyDays.includes(r.date));
     }
+    // daily export: sold days without any glance view yet keep the export's sales and take
+    // glance views from sales_hourly (the hour-level file), until the export fills them.
+    let gvFromHourly: { days: string[]; skuDays: number; noHourlyGv: string[] } | null = null;
+    const gvDays = layout.kind === "daily" ? gvOpenDays(out) : [];
+    if (gvDays.length) {
+      const gv = new Map<string, number>();
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await db.from("sales_hourly").select("sku, date, glance_views")
+          .in("date", gvDays).gt("glance_views", 0).order("ts").order("sku").range(from, from + 999);
+        if (error) throw new Error("sales_hourly: " + error.message);
+        for (const h of (data ?? []) as { sku: string; date: string; glance_views: number }[]) {
+          const k = h.sku + "|" + h.date;
+          gv.set(k, (gv.get(k) ?? 0) + Number(h.glance_views));
+        }
+        if (!data || data.length < 1000) break;
+      }
+      const f = fillGlanceViews(out, gvDays, gv, source);
+      out = f.rows;
+      // days the hourly file has no glance views for either stay at 0 (the chart leaves them blank)
+      gvFromHourly = { days: f.days, skuDays: f.skuDays, noHourlyGv: gvDays.filter((d) => !f.days.includes(d)) };
+    }
     const info = { sheet: found.sheet, kind: layout.kind, dateColumn: layout.dateKey, gmvColumn: layout.gmvKey,
       rowsIn: res.rowsIn, skipped: res.skipped, skippedWhy: res.why, recentOnly: gateInfo,
       keptLockedDays: lockedDays.length ? `${lockedDays[0]} → ${lockedDays.at(-1)}` : null,
-      keptDailyDays: dailyDays, openDaysSkipped: openDays, skuDays: out.length, hourRows: res.hours.length, asinDayRows: res.asinDays.length, days: perDay(out) };
+      keptDailyDays: dailyDays, openDaysSkipped: openDays, gvFromHourly, skuDays: out.length, hourRows: res.hours.length, asinDayRows: res.asinDays.length, days: perDay(out) };
     if (dryRun) return json({ ok: true, dryRun: true, fileHash: hash, columns: layout.columns, sampleSkipped: res.sample, ...info });
     if (!res.out.length) {
       const w = res.why;

@@ -241,6 +241,46 @@ export function dropOpenDays<T extends { out: DayRow[]; asinDays: AsinRow[] }>(r
   return { res: { ...res, out: res.out.filter((r) => sold.has(r.date)), asinDays: res.asinDays.filter((r) => sold.has(r.date)) }, openDays };
 }
 
+// A daily export closes sales before traffic: its newest sold days can carry units / GMV
+// with no glance views at all (every SKU 0). Those days are "GV open".
+export function gvOpenDays(out: DayRow[]): string[] {
+  const sold = new Set<string>(), seen = new Set<string>();
+  for (const r of out) { if (r.units || r.gmv) sold.add(r.date); if (r.glance_views) seen.add(r.date); }
+  return [...sold].filter((d) => !seen.has(d)).sort();
+}
+
+// Marks rows whose glance views come from the hour-level file. Keeps "daily" in source_file,
+// so the hourly flow still leaves these days alone; the next daily load with glance views replaces them.
+export const GV_HOURLY_TAG = " · GV tạm từ hourly";
+
+// GV-open days: keep the daily export's sales, take glance views per SKU from the hour-level
+// file (gv: "sku|date" → glance views, summed from sales_hourly). SKUs with hourly glance views
+// but no row in the export that day get a row with only glance views.
+export function fillGlanceViews(out: DayRow[], days: string[], gv: Map<string, number>, sourceFile: string) {
+  const withGv = new Set([...gv].filter(([, g]) => g > 0).map(([k]) => k.split("|")[1]));
+  const open = new Set(days.filter((d) => withGv.has(d)));
+  if (!open.size) return { rows: out, days: [] as string[], skuDays: 0 };
+  const have = new Set<string>();
+  let skuDays = 0;
+  const rows = out.map((r) => {
+    if (!open.has(r.date)) return r;
+    const k = r.sku + "|" + r.date;
+    have.add(k);
+    const g = gv.get(k) ?? 0;
+    if (g) skuDays++;
+    return { ...r, glance_views: r2(g), source_file: r.source_file + GV_HOURLY_TAG };
+  });
+  for (const [k, g] of gv) {
+    const [sku, date] = k.split("|");
+    if (!open.has(date) || have.has(k) || !(g > 0)) continue;
+    skuDays++;
+    rows.push({ sku, date, units: 0, gmv: 0, ordered_nmv: 0, ads: 0, promo: 0, ads_gmv: 0, ads_units: 0, total_clicks: 0,
+      total_impressions: 0, glance_views: r2(g), ordered_revenue: 0, sp_spend: 0, sb_spend: 0, sd_spend: 0, dsp_spend: 0, aff_spend: 0,
+      promo_deal: 0, promo_coupon: 0, promo_discount: 0, category: null, source_file: sourceFile + GV_HOURLY_TAG });
+  }
+  return { rows, days: [...open].sort(), skuDays };
+}
+
 // Totals per day, for the response and the log.
 export function perDay(out: DayRow[]) {
   const m = new Map<string, { date: string; skus: number; units: number; gmv: number; ads: number; promo: number; glance_views: number }>();
