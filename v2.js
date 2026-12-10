@@ -79,7 +79,12 @@ async function selectAll(table, build){
   }
   return all;
 }
-const missingSchema = err => /does not exist|Could not find|schema cache|42P01|42883|PGRST20/.test(String(err && (err.message || err.code || err)));
+// selectAll with the pages after the first fetched in parallel (fetchAllRows in index.html).
+// keys: the table's unique key columns, so the parallel pages never overlap.
+function selectPar(table, build, keys){
+  return fetchAllRows(o => { let q = sb.from(table).select('*', o); if(build) q = build(q); keys.forEach(k => { q = q.order(k, {ascending:true}); }); return q; });
+}
+const missingSchema =err => /does not exist|Could not find|schema cache|42P01|42883|PGRST20/.test(String(err && (err.message || err.code || err)));
 const schemaHint = '<div class="notice">Cần chạy <b>00_schema_v2.sql</b> và các file dữ liệu trong Supabase SQL Editor để mở tính năng này.</div>';
 
 // metric catalog --------------------------------------------------------
@@ -189,27 +194,47 @@ function chipRow(el, items, isOn, onClick, swatch){
 V2.state = { maxDate: null, lockBefore: null, schemaOk: true, incoming: new Map(), demand: new Map(), recent: new Map(), notes: [] };
 V2.afterLoadMonth = async function(){
   const S = V2.state;
-  try { const r = await sb.from('sales_daily').select('date').gt('glance_views', 0).order('date', {ascending:false}).limit(1); S.gvMax = (r.data && r.data[0] && r.data[0].date) || null; } catch(e){ S.gvMax = null; }
+  // The lookups below used to run one after another; the independent ones now go out together.
+  const [gvMax, skus, bounds] = await Promise.all([
+    sb.from('sales_daily').select('date').gt('glance_views', 0).order('date', {ascending:false}).limit(1)
+      .then(r => (r.data && r.data[0] && r.data[0].date) || null, () => null),
+    // loadMonth has just read the skus table (all columns): reuse it
+    (typeof SKU_TABLE !== 'undefined' && SKU_TABLE.length ? Promise.resolve(SKU_TABLE) : selectAll('skus', q => q)).catch(e => { console.warn(e); return null; }),
+    sb.rpc('sales_date_bounds').then(r => ({b: r.data}), e => ({err: e})),
+  ]);
+  S.gvMax = gvMax;
   // extra SKU fields not mapped by loadMonth
-  try {
-    const skus = await selectAll('skus', q => q);
+  if(skus){
     const bySku = new Map(skus.map(s => [s.sku, s]));
     ROWS.forEach(r => { const s = bySku.get(r.sku) || {}; r.cm3Base = s.cm3_unit_base == null ? null : +s.cm3_unit_base; r.cm3Lane = s.cm3_lane || null; r.blockAds = s.block_ads || ''; r.labels = s.labels || ''; r.category = s.category || ''; r.normalAsp = s.normal_asp == null ? null : +s.normal_asp; r.asinStatus = s.asin_status || r.asinStatus; });
-  } catch(e){ console.warn(e); }
-  try {
-    const b = (await sb.rpc('sales_date_bounds')).data;
+  }
+  if(bounds.err) S.schemaOk = !missingSchema(bounds.err);
+  else {
+    const b = bounds.b;
     if(b && b[0]){ S.maxDate = b[0].max_date; S.lockBefore = b[0].lock_before; }
     S.schemaOk = true;
-  } catch(e){ S.schemaOk = !missingSchema(e); }
+  }
   if(!S.maxDate) S.maxDate = DATA.asOfDate || todayISO();
   const asOf = S.maxDate;
+  // everything below only needs asOf: start it all now, apply in the original order
+  const wk0 = sundayOf(asOf);
+  const recentP = Promise.all([
+    rpcAll('sales_by_sku', {p_from: addDaysIso(asOf, -6), p_to: asOf}),
+    rpcAll('sales_by_sku', {p_from: addDaysIso(asOf, -13), p_to: addDaysIso(asOf, -7)}),
+    rpcAll('sales_by_sku', {p_from: addDaysIso(asOf, -34), p_to: addDaysIso(asOf, -7)}),
+  ]);
+  // incoming_weekly keeps every snapshot (15k+ rows from this week on); only the latest one is used,
+  // so ask for its date first and read just that snapshot (was ~16 pages, ~10 s)
+  const incP = sb.from('incoming_weekly').select('snapshot_date').gte('week_start', wk0).order('snapshot_date', {ascending:false}).limit(1)
+    .then(r => { if(r.error) throw r.error; return r.data && r.data[0] ? r.data[0].snapshot_date : null; })
+    .then(async latest => ({latest, rows: latest ? await selectAll('incoming_weekly', q => q.gte('week_start', wk0).eq('snapshot_date', latest)) : []}));
+  const demP = selectAll('demand_forecast_monthly', q => q.gte('month', asOf.slice(0, 7) + '-01'));
+  const notesP = selectAll('weekly_reviews', q => q.gte('week_start', addDaysIso(asOf, -42)));
+  // a failure is handled where the result is applied
+  [recentP, incP, demP, notesP].forEach(p => p.catch(() => {}));
   // recent windows for price / glance-view signals
   try {
-    const [w7, p7, w28] = await Promise.all([
-      rpcAll('sales_by_sku', {p_from: addDaysIso(asOf, -6), p_to: asOf}),
-      rpcAll('sales_by_sku', {p_from: addDaysIso(asOf, -13), p_to: addDaysIso(asOf, -7)}),
-      rpcAll('sales_by_sku', {p_from: addDaysIso(asOf, -34), p_to: addDaysIso(asOf, -7)}),
-    ]);
+    const [w7, p7, w28] = await recentP;
     const m7 = new Map(w7.map(r => [r.sku, r])), mp = new Map(p7.map(r => [r.sku, r])), m28 = new Map(w28.map(r => [r.sku, r]));
     S.recent = new Map();
     ROWS.forEach(r => {
@@ -235,16 +260,15 @@ V2.afterLoadMonth = async function(){
   } catch(e){ if(missingSchema(e)) S.schemaOk = false; console.warn(e); }
   // incoming + demand (optional tables)
   try {
-    const inc = await selectAll('incoming_weekly', q => q.gte('week_start', sundayOf(asOf)).order('snapshot_date', {ascending:false}));
-    const latest = inc.length ? inc.reduce((m, r) => r.snapshot_date > m ? r.snapshot_date : m, inc[0].snapshot_date) : null;
+    const {latest, rows: inc} = await incP;
     S.incoming = new Map(); S.incomingAsOf = latest;
-    inc.filter(r => r.snapshot_date === latest).forEach(r => { const a = S.incoming.get(r.sku) || []; a.push({week: r.week_start, qty: (+r.qty_y4a || 0) + (+r.qty_amz || 0)}); S.incoming.set(r.sku, a); });
-    const dem = await selectAll('demand_forecast_monthly', q => q.gte('month', asOf.slice(0, 7) + '-01'));
+    inc.forEach(r => { const a = S.incoming.get(r.sku) || []; a.push({week: r.week_start, qty: (+r.qty_y4a || 0) + (+r.qty_amz || 0)}); S.incoming.set(r.sku, a); });
+    const dem = await demP;
     S.demand = new Map(); dem.forEach(r => { const a = S.demand.get(r.sku) || []; a.push({month: r.month, units: +r.units || 0}); S.demand.set(r.sku, a); });
   } catch(e){ console.warn(e); }
   // recent PIC notes for listing issues (zip block, long shipping...)
   try {
-    S.notes = await selectAll('weekly_reviews', q => q.gte('week_start', addDaysIso(asOf, -42)));
+    S.notes = await notesP;
   } catch(e){ S.notes = []; }
   initSearch();
 };
@@ -1828,7 +1852,7 @@ V2.onTab = function(tab){
   if(window.V3 && V3.onTab) V3.onTab(tab);
   setTimeout(() => $$('#view-' + tab + ' .js-plotly-plot').forEach(p => { try { Plotly.Plots.resize(p); } catch(_){ } }), 60);
 };
-V2.h = { $, $$, esc, div, isNum, f$, f$2, fN, fP, dm, mLabel, sundayOf, addMonths, daysIn, rpcAll, selectAll, missingSchema, draw, lay, ax, PAL, CAT5, divScale, deltaHtml, toast, skuInfo, stockOf, matchGS, derive, emptyAgg, addInto, withCm3, recsFor, pearson, ols, strength };
+V2.h = { $, $$, esc, div, isNum, f$, f$2, fN, fP, dm, mLabel, sundayOf, addMonths, daysIn, rpcAll, selectAll, selectPar, missingSchema, draw, lay, ax, PAL, CAT5, divScale, deltaHtml, toast, skuInfo, stockOf, matchGS, derive, emptyAgg, addInto, withCm3, recsFor, pearson, ols, strength };
 V2.onMonthChange = function(){ SPdirty = true; WRdirty = true; ADSdirty = true; V2.onTab(V2.activeTab); };
 V2.onAdsFilter = function(){ ADSdirty = true; if(V2.activeTab === 'ads') renderAdsV2(); };
 })();
