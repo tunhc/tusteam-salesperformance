@@ -386,7 +386,7 @@ const inScope = (r, skip) => gsOk(r) && (skip === 'pic' || !IV.pic || r.pic === 
   (!IV.risk || r.risk === IV.risk) && (!IV.q || [r.sku, r.name, r.pl, r.subPl].join(' ').toLowerCase().includes(IV.q));
 const filtered = () => IV.rows.filter(r => inScope(r));
 const srcOk = l => !IV.src || l.source === IV.src;
-// PIC → Main PL list of that person; PIC + Main PL → Sub PL list (as on Sales Performance); all three → SKU list
+// PIC → Main PL list of that person; PIC + Main PL → Sub PL list (as on Product Performance); all three → SKU list
 function fillFilters(){
   const h = H(), host = document.getElementById('view-inv'); if(!host) return;
   const opt = (list, cur, lbl) => '<option value="">All</option>' + list.map(v => `<option value="${h.esc(v)}"${v === cur ? ' selected' : ''}>${h.esc(lbl ? lbl(v) : v)}</option>`).join('');

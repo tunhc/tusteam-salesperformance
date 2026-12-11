@@ -12,8 +12,8 @@ Live Amazon Vendor/Seller sales dashboard for Yes4All — targets vs. actuals by
 | `supabase_schema.sql` | Table definitions + Row Level Security policies. Run once per Supabase project. |
 | `ingest.py` | Loads new source files (follow-up Excel, target HTML, sales Excel) into Supabase. |
 | `SETUP_DATABASE.md` | Full setup walkthrough — Supabase project, keys, first data load. |
-| `v2.js` | v2 modules loaded by `index.html`: global quick search, Tracking extras (DOC value, issue monitor, action labels), Sales Performance, Weekly Review, Ads recommendations, Market. |
-| `v3.js` | v3 modules: AI chat box (bottom-right), Product Performance BI charts, CM3 price calculator (Market tab), Projects quick entry. |
+| `v2.js` | v2 modules loaded by `index.html`: global quick search, Tracking extras (DOC value, issue monitor, action labels), Product Performance (the former Sales Performance and Product Performance tabs, merged), Weekly Review, Ads recommendations, Market. |
+| `v3.js` | v3 modules: AI chat box (bottom-right), CM3 price calculator (Market tab), Projects quick entry, live race / BTR renderers. |
 | `supabase_schema_v2.sql` | v2 tables, history lock, weekly snapshot function, aggregate RPCs. Run once after `supabase_schema.sql`; safe to re-run. |
 | `supabase_schema_v3.sql` | v3 tables: chat sessions/messages, read-only `ai_query` for the chat, action logs, `project_updates`, `cm3_cost_stack`. Run after v2; safe to re-run. |
 | `market_research.py` | Extracts every table and written analysis from the Strategy Plan workbooks and HTML market reports (used by `ingest_v2.py --market-dir`). Cost/CM3 columns are dropped. |
@@ -130,6 +130,16 @@ Parser checks (Node 22.18+): `node --test supabase/functions/pull-hourly/hourly.
 5. Check: `select * from ingest_runs order by ran_at desc limit 20;` — `ok` = loaded, `skipped` = file unchanged, `error` = message says why.
 
 Each run replaces exactly the days present in the file (one transaction); days before `data_locks.lock_before` are never touched.
+
+## Product Performance tab (Sales Performance + Product Performance, merged)
+
+One tab answers, top to bottom: how the period went → are we on target → how it trended → which product lines / SKUs drove it → which SKUs need action → stock outlook → relationships. `index.html#sp` (the old Sales Performance link) opens this tab.
+
+- **Scope bar (sticky, every section follows it):** period presets or a custom range, comparison (same period last year / previous period), PIC → Main PL → Old PL (each list only offers values that exist under the one above), and *Bộ lọc khác* (Channel, Lifecycle, Exclude SPT). The breadcrumb line under it always states the scope, SKU count and dates. It folds to that one line once you scroll; *Bộ lọc ▾* opens it again. Exclude SPT starts from the Tracking Target choice so both tabs show the same target numbers.
+- **Target & tiến độ** uses the Tracking Target month and Base / Stretch setting (changing them here changes them there): MTD actual, run-rate (MTD ÷ days elapsed × days in month), target and today's pace per Main PL or PIC. It does not follow the period of the scope bar.
+- **Drill-down:** clicking a row in the target list or the drivers table filters the whole tab (Main PL → Old PL → SKU); the breadcrumb steps back up. SKU rows, movers and the drivers table at SKU level open the SKU detail (trend vs LY, recommendations, stock), which starts with the same Suggested Action as the table.
+- **Quick filters in the SKU section** apply to that table only: declining / growing / stable (GMV of the last 7 days vs the 7 before, ±15 %, windows ending on the last day of the period), stock risk (DOC OOS / < 14 days), overstock (DOC > 90 days), *MKT cao, CM3 thấp* (%MKT/GMV above and CM3 % below the scope's medians, SKUs with GMV ≥ $100 and a cost stack) and run-rate < 70 % of the monthly target.
+- Metric definitions, RPCs (`sales_by_sku`, `sales_trend`), the CM3 estimate and the Suggested Action rule are the ones the two old tabs used. The old CM3-vs-GMV and burn-map scatters are presets of the relationship explorer.
 
 ## BTR Tracking tab (Amazon Born To Run)
 

@@ -292,6 +292,176 @@ tr.sub td:first-child{padding-left:28px}
 .issue .s{font-size:10.5px;color:var(--muted)}
 .doc-table td,.doc-table th{white-space:nowrap}
 .src-tag{font-size:9.5px;font-weight:800;border-radius:5px;padding:1px 5px;background:#EEF1F5;color:var(--muted);margin-left:4px}
+/* ===== Product Performance (merged tab). Built from the same tokens and components:
+   blue #2a78d6 = current period, dotted grey = comparison, green/red = better/worse,
+   orange = target and active scope, navy = text and structure. ===== */
+#view-perf{--pp-cur:#2a78d6;--pp-cur-2:#BCD3F2;padding-bottom:64px}
+.pp-scope{position:sticky;top:var(--nav-h,52px);z-index:40;background:rgba(246,247,248,.96);backdrop-filter:blur(6px);margin:-20px -26px 14px;padding:10px 26px 8px;border-bottom:1px solid var(--line)}
+.pp-scope-row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+.pp-scope.compact:not(.open) .pp-scope-row{display:none}
+.pp-scope.compact:not(.open) .pp-scope-line{margin-top:0}
+.pp-edit{display:none;border:1px solid var(--line);background:#fff;color:var(--navy);border-radius:20px;padding:3px 11px;font:700 11.5px Calibri, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif;cursor:pointer;white-space:nowrap}
+.pp-scope.compact .pp-edit{display:inline-block}
+.pp-edit:hover,.pp-edit:focus-visible{border-color:var(--orange);outline:none}
+.pp-dates{display:flex;gap:4px;align-items:center}
+.pp-dates span{color:var(--muted)}
+.pp-scope .fld{display:flex;flex-direction:column;gap:3px}
+.pp-scope label{font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+.pp-scope select,.pp-scope input[type=date]{border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:12.5px;background:#fff;color:var(--ink);font-family:inherit}
+.pp-scope select{min-width:104px;max-width:150px}
+.pp-scope input[type=date]{padding:6px 5px;width:122px}
+.pp-scope .cv-btn{padding:5px 9px}
+.pp-scope select:focus,.pp-scope input:focus,.pp-scope summary:focus-visible{outline:2px solid var(--orange);outline-offset:1px}
+.pp-sep{width:1px;align-self:stretch;background:var(--line);margin:0 2px}
+.pp-more{position:relative}
+.pp-more>summary{list-style:none;display:inline-block}
+.pp-more>summary::-webkit-details-marker{display:none}
+.pp-more[open]>summary{background:#FFF3EA;border-color:var(--orange)}
+.pp-more-panel{position:absolute;top:calc(100% + 6px);left:0;z-index:60;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-lg);padding:12px 14px;display:flex;flex-direction:column;gap:10px;min-width:220px}
+.pp-scope label.pp-check,label.pp-check{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--ink);cursor:pointer;text-transform:none;letter-spacing:0}
+.pp-scope-line{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-top:7px;flex-wrap:wrap}
+.pp-crumbs{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px;min-width:0}
+.pp-path{display:inline-flex;align-items:center;gap:4px;font-weight:700}
+.pp-crumb{border:0;background:none;padding:2px 4px;border-radius:6px;font:inherit;color:var(--navy);cursor:pointer;text-decoration:underline;text-decoration-color:#C9D3E0;text-underline-offset:3px}
+.pp-crumb.on{color:var(--orange-dark);text-decoration:none;cursor:default}
+button.pp-crumb.on{cursor:pointer}
+.pp-gt{color:var(--muted)}
+.pp-chip{border:1px solid #FFD2AE;background:#FFF3EA;color:var(--orange-dark);border-radius:20px;padding:2px 9px;font:700 11.5px Calibri, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif;cursor:pointer}
+.pp-chip:hover{border-color:var(--orange)}
+.pp-meta{color:var(--muted);font-size:11.5px}
+.pp-reset{border:0;background:none;color:var(--navy);font:700 11.5px Calibri, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:2px 4px}
+.pp-reset:hover{color:var(--orange-dark)}
+.pp-jump{display:flex;gap:2px;flex-wrap:wrap}
+.pp-jump a{font-size:11.5px;font-weight:700;color:var(--muted);text-decoration:none;padding:2px 8px;border-radius:6px}
+.pp-jump a:hover,.pp-jump a:focus-visible{color:var(--navy);background:#EEF1F5;outline:none}
+.pp-sec{scroll-margin-top:calc(var(--nav-h,52px) + var(--pp-scope-h,98px) + 10px);margin-top:20px}
+.pp-sec:first-of-type{margin-top:0}
+.pp-h{display:flex;align-items:baseline;gap:6px 12px;flex-wrap:wrap;margin:0 0 9px}
+.pp-h h2{margin:0;font-size:16px;font-weight:800;color:var(--navy)}
+.pp-q{font-size:12.5px;color:var(--muted)}
+.pp-h-ctl{margin-left:auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.fld-inline{display:flex;gap:6px;align-items:center;font-size:11.5px;color:var(--muted);font-weight:700}
+.fld-inline select{border:1px solid var(--line);border-radius:8px;padding:5px 8px;font-family:inherit;font-size:12px}
+.pp-card-h{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:4px}
+.pp-card-h h3{margin:0}
+/* overview */
+.pp-ov{margin-bottom:0}
+.pp-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.pp-kpi{padding:11px 14px 8px}
+.pp-kpi .v{font-size:22px}
+.pp-kpi.lead{border-top:3px solid var(--pp-cur)}
+.pp-kpi .d span:last-child{color:var(--muted)}
+.pp-strip{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);margin-top:10px;overflow:hidden}
+.pp-strip-l{display:flex;flex-direction:column;justify-content:center;padding:7px 10px;font-size:11.5px;font-weight:800;color:var(--navy);background:#F7F8FA;border-right:1px solid #EEF0F3;border-bottom:1px solid #EEF0F3}
+.pp-strip-l small{font-weight:600;color:var(--muted)}
+.pp-sc{display:flex;flex-direction:column;gap:1px;padding:7px 10px;border-right:1px solid #EEF0F3;min-width:0}
+.pp-sc:nth-child(6n){border-right:0}.pp-sc:nth-child(-n+6){border-bottom:1px solid #EEF0F3}
+.pp-sc .k{font-size:10px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pp-sc b{font-size:14px;color:var(--navy);font-variant-numeric:tabular-nums}
+.pp-sc .dl{align-self:flex-start}
+.pp-ins-card{margin:0;display:flex;flex-direction:column}
+.pp-ins{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.pp-ins-i{display:flex;gap:9px;align-items:flex-start;width:100%;text-align:left;border:1px solid var(--line);background:#fff;border-radius:9px;padding:8px 10px;font:12.5px/1.45 Calibri, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif;color:var(--ink);cursor:pointer}
+.pp-ins-i:hover,.pp-ins-i:focus-visible{border-color:var(--orange);background:#FFFAF5;outline:none}
+.pp-ins-i b{color:var(--navy)}
+.pp-ins-i .dot{flex:none;width:8px;height:8px;border-radius:50%;margin-top:5px;background:var(--muted)}
+.pp-ins-i.red .dot{background:var(--red)}.pp-ins-i.amber .dot{background:var(--amber)}.pp-ins-i.green .dot{background:var(--green)}.pp-ins-i.navy .dot{background:var(--navy)}
+/* target & pace: per-row scale = % of target, target tick fixed at 80 % so rows compare at a glance */
+.pp-tgt-card{margin:0}
+.pp-tgt{display:grid;grid-template-columns:minmax(220px,3fr) minmax(0,9fr);gap:18px}
+.pp-tgt-sum{display:grid;grid-template-columns:1fr;gap:12px;align-content:start;border-right:1px solid var(--line);padding-right:16px}
+.pp-big{display:flex;flex-direction:column}
+.pp-big .k{font-size:10.5px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+.pp-big b{font-size:24px;font-weight:900;color:var(--navy);font-variant-numeric:tabular-nums;line-height:1.15}
+.pp-big:first-child b{font-size:32px}
+.pp-big .s{font-size:11.5px;color:var(--muted)}
+.pp-bul-head,.pp-bul-row{display:grid;grid-template-columns:minmax(120px,1.4fr) minmax(160px,3fr) 128px 64px 76px;gap:10px;align-items:center}
+.pp-bul-head{font-size:10.5px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.3px;padding:0 6px 6px;border-bottom:1px solid var(--line)}
+.pp-bul-list{max-height:420px;overflow:auto}
+.pp-bul-row{padding:6px;border-bottom:1px solid #EEF0F3;border-radius:6px}
+.pp-bul-row[data-k]{cursor:pointer}
+.pp-bul-row[data-k]:hover,.pp-bul-row[data-k]:focus-visible{background:#FFF3EA;outline:none}
+.pp-bul-row.sel{background:#FFF3EA;box-shadow:inset 3px 0 0 var(--orange)}
+.pp-bul-row.tot{background:#F7F8FA;font-weight:800;position:sticky;top:0;z-index:1}
+.pp-bul-row .nm{font-weight:700;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pp-bul-row .nm small{display:block;font-weight:600;color:var(--muted);font-size:10.5px}
+.pp-bul{position:relative;height:16px;background:#EEF1F5;border-radius:3px}
+.pp-bul .b-proj{position:absolute;left:0;top:0;bottom:0;background:var(--pp-cur-2);border-radius:3px}
+.pp-bul .b-act{position:absolute;left:0;top:3px;bottom:3px;background:var(--pp-cur);border-radius:2px}
+.pp-bul .b-tgt{position:absolute;left:80%;top:-4px;bottom:-4px;width:3px;margin-left:-1.5px;background:var(--orange);border-radius:2px}
+.pp-bul .b-pace{position:absolute;top:-2px;bottom:-2px;width:0;border-left:2px dotted var(--ink);opacity:.55}
+.pp-bul .b-none{position:absolute;left:8px;top:0;font-size:10.5px;color:var(--muted);line-height:16px}
+.pp-ok{color:var(--green);font-weight:800}
+.pp-legend{display:flex;gap:16px;flex-wrap:wrap;font-size:11px;color:var(--muted);margin-top:8px;padding-left:6px}
+.pp-legend .lg::before{content:'';display:inline-block;vertical-align:middle;margin-right:5px}
+.pp-legend .lg-act::before{width:14px;height:8px;background:var(--pp-cur);border-radius:2px}
+.pp-legend .lg-proj::before{width:14px;height:12px;background:var(--pp-cur-2);border-radius:2px}
+.pp-legend .lg-tgt::before{width:3px;height:13px;background:var(--orange);border-radius:2px}
+.pp-legend .lg-pace::before{width:0;height:13px;border-left:2px dotted var(--ink);opacity:.6}
+/* drivers */
+.pp-drv td{vertical-align:middle}
+.pp-drv-nm{white-space:normal;min-width:170px}
+.pp-drv-nm .t{font-weight:700;margin-right:6px}
+.pp-share{height:3px;background:#EEF1F5;border-radius:2px;margin-top:4px;max-width:220px}
+.pp-share span{display:block;height:100%;background:var(--pp-cur);border-radius:2px}
+.pp-dcell{display:grid;grid-template-columns:minmax(110px,1fr) 70px;gap:8px;align-items:center;min-width:190px}
+.pp-div{position:relative;height:12px;background:linear-gradient(#C9CED6,#C9CED6) center/1px 100% no-repeat}
+.pp-div .bar{position:absolute;top:1px;bottom:1px;border-radius:2px}
+.pp-div .bar.neg{right:50%;background:var(--red)}
+.pp-div .bar.pos{left:50%;background:var(--pp-cur)}
+.pp-dv{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.pp-dv.neg,.pp-neg{color:var(--red)}
+.pp-dv.pos,.pp-pos{color:var(--green)}
+tr.pp-tot td{background:#F7F8FA;border-bottom:2px solid var(--line)}
+.pp-drv thead th:nth-child(-n+4){cursor:pointer}
+.pp-drv thead th:nth-child(n+5){cursor:default}
+/* movers */
+.pp-mv-h{font-size:12px;font-weight:800;margin:6px 0 2px;padding-bottom:3px;border-bottom:1px solid var(--line)}
+.pp-mv-h.neg{color:var(--red)}.pp-mv-h.pos{color:var(--green);margin-top:12px}
+.pp-mv{display:grid;grid-template-columns:minmax(0,1fr) 110px 70px 46px;gap:8px;align-items:center;padding:4px 4px;border-radius:6px;cursor:pointer;font-size:12px}
+.pp-mv:hover,.pp-mv:focus-visible{background:#FFF3EA;outline:none}
+.pp-mv .nm{display:flex;gap:6px;align-items:baseline;min-width:0}
+.pp-mv .nm b{color:var(--navy);flex:none}
+.pp-mv .nm span{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px}
+.pp-mv-bar{height:10px;background:#F1F3F6;border-radius:2px;overflow:hidden}
+.pp-mv-bar span{display:block;height:100%;border-radius:2px}
+.pp-mv-bar .neg{background:var(--red);margin-left:auto}
+.pp-mv-bar .pos{background:var(--pp-cur)}
+.pp-mv .num{font-weight:700}
+.pp-mv-empty{padding:6px 4px}
+/* triage */
+#spSkuTable td:first-child,#spSkuTable th:first-child{position:sticky;left:0;z-index:1}
+#spSkuTable td:first-child{background:#fff}
+#spSkuTable tr:hover td:first-child{background:#FFF3EA}
+#spSkuTable thead th:first-child{z-index:3}
+.pp-mv .nm small{flex:none;font-size:10.5px;color:var(--muted);background:#EEF1F5;border-radius:4px;padding:0 5px}
+.pp-tgt-badge{font-size:11px;font-weight:700;color:var(--navy);background:#E9EEF5;border-radius:20px;padding:2px 9px}
+.pp-kpi-cap{grid-column:1/-1;font-size:11px;color:var(--muted);margin-top:-2px}
+.sd-ctx{display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:#F7F8FA;border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:0 0 10px;font-size:12px}
+.sd-ctx .lb{color:var(--muted);font-weight:700;margin-right:2px}
+.pp-tri{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+.pp-tri .lbl2{font-size:10.5px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-right:2px}
+.pp-tchip{border:1px solid transparent;border-radius:20px;padding:4px 11px;font:700 12px Calibri, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif;cursor:pointer}
+.pp-tchip b{font-size:13.5px;font-weight:900;margin-right:2px}
+.pp-tchip.red{background:var(--red-bg);color:var(--red)}.pp-tchip.amber{background:var(--amber-bg);color:var(--amber)}.pp-tchip.green{background:var(--green-bg);color:var(--green)}
+.pp-tchip.navy{background:#E9EEF5;color:var(--navy)}.pp-tchip.gray{background:#EEF1F5;color:var(--muted)}
+.pp-tchip.on{box-shadow:0 0 0 2px currentColor inset}
+.pp-tchip.clear{background:#fff;color:var(--muted);border:1px dashed #C7CFDA}
+.pp-tchip:focus-visible,.cv-btn:focus-visible,#view-perf tr.clickable:focus-visible{outline:2px solid var(--orange);outline-offset:1px}
+/* folded sections */
+.pp-fold>summary{display:flex;align-items:baseline;gap:6px 12px;flex-wrap:wrap;cursor:pointer;list-style:none;padding:10px 14px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);margin-bottom:10px}
+.pp-fold>summary::-webkit-details-marker{display:none}
+.pp-fold>summary::before{content:'▸';color:var(--muted);font-size:12px}
+.pp-fold[open]>summary::before{content:'▾'}
+.pp-fold>summary:hover{border-color:var(--orange)}
+.pp-fold>summary:focus-visible{outline:2px solid var(--orange);outline-offset:1px}
+.pp-fold-t{font-size:15px;font-weight:800;color:var(--navy)}
+.pp-fold-sum{margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+@media (max-width:1100px){.pp-tgt{grid-template-columns:minmax(0,1fr)}.pp-tgt-sum{border-right:0;padding-right:0;grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:760px){.pp-scope{margin:-14px -12px 12px;padding:8px 12px}.pp-jump{display:none}.pp-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.pp-strip{grid-template-columns:repeat(3,minmax(0,1fr))}.pp-sc:nth-child(n){border-right:1px solid #EEF0F3;border-bottom:1px solid #EEF0F3}
+  .pp-bul-head{display:none}.pp-bul-row{grid-template-columns:minmax(0,1fr) 70px 54px;row-gap:4px}.pp-bul-row .pp-bul{grid-column:1/-1;grid-row:2}.pp-bul-row>.num:last-child{display:none}
+  .pp-mv{grid-template-columns:minmax(0,1fr) 64px 64px}.pp-mv>.num:last-child{display:none}.pp-scope select{min-width:0;max-width:none}.pp-tgt-sum{grid-template-columns:minmax(0,1fr)}}
+@media (prefers-reduced-motion:reduce){.pp-sec{scroll-behavior:auto}}
 </style>
 </head>
 <body>
@@ -318,10 +488,9 @@ tr.sub td:first-child{padding-left:28px}
   <button class="tab-btn active" data-tab="sales">Tracking Target</button>
   <button class="tab-btn" data-tab="btr">BTR Tracking</button>
   <button class="tab-btn" data-tab="inv">Inventory Tracking</button>
-  <button class="tab-btn" data-tab="sp">Sales Performance</button>
+  <button class="tab-btn" data-tab="perf">Product Performance</button>
   <button class="tab-btn" data-tab="wr">Weekly Review</button>
   <button class="tab-btn" data-tab="ads">Ads Performance</button>
-  <button class="tab-btn" data-tab="perf">Product Performance</button>
   <button class="tab-btn" data-tab="mk">Market</button>
   <button class="tab-btn" data-tab="projects" hidden>Projects</button><!-- hidden for now; remove `hidden` to bring the tab back -->
   <div class="gsearch">
@@ -440,7 +609,7 @@ tr.sub td:first-child{padding-left:28px}
 
   <div class="card">
     <h3 style="margin:0 0 4px">Action Code Summary</h3>
-    <div class="hint">Rule-based diagnostics across the filtered SKUs (same trend/DOC/ads data as the Product Performance tab). Click a code to filter the table below to those SKUs; open Product Performance for the full detail + suggested action per SKU.</div>
+    <div class="hint">Rule-based diagnostics across the filtered SKUs (same trend/DOC/ads data as the Product Performance tab). Click a code to filter the table below to those SKUs; open Product Performance for the per-SKU suggested action and drill-down.</div>
     <div class="moc-strip" id="actionCodeStrip" style="margin-bottom:0"></div>
   </div>
 
@@ -579,80 +748,10 @@ tr.sub td:first-child{padding-left:28px}
   <div id="adsV2"></div>
 </section>
 
-<!-- ======================= TAB: PRODUCT PERFORMANCE ======================= -->
-<section id="view-perf" class="view">
-
-  <div class="filterbar">
-    <div class="fld"><label>PIC</label><select id="perfFPic"><option value="">All</option></select></div>
-    <div class="fld"><label>Main PL</label><select id="perfFMainPL"><option value="">All</option></select></div>
-    <div class="fld"><label>Lifecycle</label><select id="perfFLifecycle"><option value="">All</option></select></div>
-    <div class="fld"><label>Trend</label>
-      <select id="perfFTrend">
-        <option value="">All</option>
-        <option value="Declining">Declining</option>
-        <option value="Stable">Stable</option>
-        <option value="Growing">Growing</option>
-        <option value="N/A">Not enough data yet</option>
-      </select>
-    </div>
-    <button class="btn" id="perfBtnReset">Reset filters</button>
-    <span class="result-count" id="perfResultCount"></span>
-  </div>
-
-  <div class="filterbar" id="perfPeriodBar"></div>
-  <div class="moc-strip" id="perfKpiStrip"></div>
-  <div id="perfV3"></div>
-
-  <div class="card">
-    <h3 style="margin:0 0 4px">Top Movers — GMV, trailing 7 days vs prior 7 days</h3>
-    <div class="hint">Ranked by dollar change between the two most recent 7-day windows of sales history (reaches back into the prior month if needed, so this works from day 1 of a new month too). Shows N/A only for a SKU with no sales history at all yet.</div>
-    <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:10px">
-      <div style="flex:1;min-width:340px">
-        <h4 style="margin:0 0 6px;color:var(--red);font-size:13px;font-weight:800">▼ Biggest Decliners</h4>
-        <div class="tablewrap"><table>
-          <thead><tr><th>SKU</th><th>Product Name</th><th>PIC</th><th class="num">Prior 7d</th><th class="num">Last 7d</th><th class="num">Δ $</th><th class="num">Δ %</th></tr></thead>
-          <tbody id="perfDeclinersBody"></tbody>
-        </table></div>
-      </div>
-      <div style="flex:1;min-width:340px">
-        <h4 style="margin:0 0 6px;color:var(--green);font-size:13px;font-weight:800">▲ Biggest Growers</h4>
-        <div class="tablewrap"><table>
-          <thead><tr><th>SKU</th><th>Product Name</th><th>PIC</th><th class="num">Prior 7d</th><th class="num">Last 7d</th><th class="num">Δ $</th><th class="num">Δ %</th></tr></thead>
-          <tbody id="perfGrowersBody"></tbody>
-        </table></div>
-      </div>
-    </div>
-  </div>
-
-  <div class="card">
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
-      <h3 style="margin:0">Product Performance Detail</h3>
-      <div style="display:flex;gap:12px;align-items:center"><label style="display:flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:#66707C;cursor:pointer"><input type="checkbox" id="perfHideNoData" checked> Ẩn SKU không có data</label>
-      <button class="btn small" id="btnExportPerf" title="Export the table below (current filters/sort) to Excel">&#128190; Export to Excel</button></div>
-    </div>
-    <div class="hint">Click a column header to sort. Reflects the filters above, plus the Product Health bucket selected up top (if any). Trend = trailing 7-day vs prior 7-day GMV. Suggested Action is a rule-based flag (stock risk first, then trend, then ads efficiency) — a starting point, not a final call.</div>
-    <div class="tablewrap">
-      <table id="perfTable">
-        <thead><tr>
-          <th data-k="pic">PIC</th>
-          <th data-k="mainPL">Main PL</th>
-          <th data-k="sku">SKU</th>
-          <th data-k="productName">Product Name</th>
-          <th data-k="trendPct">Trend (7d vs prior)</th>
-          <th data-k="docDays">DOC</th>
-          <th data-k="tacos" class="num">TACOS</th>
-          <th data-k="adsActual" class="num">Ads Spend (MTD)</th>
-          <th data-k="actualGMV" class="num">GMV (MTD)</th>
-          <th>Suggested Action</th>
-        </tr></thead>
-        <tbody id="perfTbody"></tbody>
-      </table>
-    </div>
-  </div>
-</section>
+<!-- ======================= TAB: PRODUCT PERFORMANCE (rendered by v2.js) ======================= -->
+<section id="view-perf" class="view" aria-label="Product Performance"></section>
 
 <!-- ======================= v2 TABS (rendered by v2.js) ======================= -->
-<section id="view-sp" class="view" aria-label="Sales Performance"></section>
 <section id="view-btr" class="view" aria-label="BTR Tracking"></section>
 <section id="view-inv" class="view" aria-label="Inventory Tracking"></section>
 <section id="view-wr" class="view" aria-label="Weekly Review"></section>
@@ -923,7 +1022,7 @@ async function loadMonth(monthIso){
     }
     const stockoutDate = Number.isFinite(docDays) && docDays > 0 ? addDaysIso(asOfDate, Math.round(docDays)) : null;
 
-    // Trend (Product Performance tab): trailing-7-day GMV vs the preceding
+    // Trend: trailing-7-day GMV vs the preceding
     // 7-day window. Uses this month's daily data PLUS the trailing-13-days
     // lookback fetched above, so the two 7-day windows are real calendar
     // windows ending at asOfDate — available from day 1 of a new month
@@ -1208,6 +1307,7 @@ document.getElementById('targetModeToggle').addEventListener('click', (e)=>{
   TARGET_MODE = b.dataset.mode === 'stretch' ? 'stretch' : 'base';
   try { localStorage.setItem('targetMode', TARGET_MODE); } catch(err){}
   renderAll();
+  if(window.V2 && V2.onTargetMode) V2.onTargetMode();
 });
 
 // ---- Date range: prorates target by days-in-range/days-in-month and sums
@@ -1369,10 +1469,10 @@ document.getElementById('mocStrip').addEventListener('click', (e)=>{
   renderAll();
 });
 
-// ---- Action Code Summary (Sales Performance tab) ----------------------
+// ---- Action Code Summary (Tracking Target tab) ----------------------
 // Independent rule-based flags over the same trend/DOC/ads fields already
 // computed per-row in loadMonth(). Unlike suggestAction() (one verdict per
-// SKU, used in the Product Performance detail table), these can overlap —
+// SKU, used in the Product Performance SKU table), these can overlap —
 // a SKU can be both "low cover" and "ads still running" at once, which is
 // exactly the kind of cross-cutting question Rachel asked for.
 let actionCodeFilter = null;
@@ -2151,186 +2251,6 @@ function renderAdsTab(){
   renderAdsDailyTable(rows, fromVal, toVal);
 }
 
-// ================= PRODUCT PERFORMANCE =================
-let perfSortKey = 'trendPct', perfSortDir = 1; // ascending by default: worst decliners float to the top
-
-function perfGetFilteredRows(){
-  const pic = document.getElementById('perfFPic').value;
-  const mpl = document.getElementById('perfFMainPL').value;
-  const lifecycle = document.getElementById('perfFLifecycle').value;
-  const trend = document.getElementById('perfFTrend').value;
-  const src = window.V3 && V3.perfApply ? V3.perfApply(ROWS) : ROWS;
-  return src.filter(r=>
-    (!pic || r.pic===pic) && (!mpl || r.mainPL===mpl) && (!lifecycle || r.lifecycle===lifecycle) && (!trend || r.trendLabel===trend) && (!window.V2 || V2.matchGS(r))
-  );
-}
-
-function refreshPerfSelects(){
-  document.getElementById('perfFPic').innerHTML = '<option value="">All</option>';
-  fillSelect('perfFPic', uniq('pic'));
-  document.getElementById('perfFMainPL').innerHTML = '<option value="">All</option>';
-  fillSelect('perfFMainPL', uniq('mainPL'));
-  document.getElementById('perfFLifecycle').innerHTML = '<option value="">All</option>';
-  fillSelect('perfFLifecycle', uniq('lifecycle'));
-}
-
-// ---- Product Health chip drill-down (Product Performance tab) ----------
-let perfHealthFilter = null;
-const PERF_HEALTH_TESTS = {
-  Declining: r=>r.trendLabel==='Declining',
-  Stable: r=>r.trendLabel==='Stable',
-  Growing: r=>r.trendLabel==='Growing',
-  atRisk: r=>r.docBand==='OOS' || r.docBand==='DOC <14d',
-  overstock: r=>r.docBand==='DOC >90d',
-};
-
-// Rule-based flag: stock risk first (can't sell what you don't have / dead
-// capital sitting in overstock), then trend, then whether ads spend lines up
-// with the trend. Meant as a starting point for the team to triage, not a
-// final verdict — always sanity-check against listing/competition context.
-function suggestAction(r){
-  if(r.docBand==='OOS') return {label:'Restock now — OOS', cls:'red'};
-  if(r.docBand==='DOC <14d') return {label:'Reorder soon (<14d cover)', cls:'red'};
-  if(r.trendLabel==='Declining' && r.docBand==='DOC >90d') return {label:'Overstock — push promo / clear', cls:'gray'};
-  const tacos = r.actualGMV ? (r.adsActual/r.actualGMV*100) : null;
-  if(r.trendLabel==='Declining' && r.adsActual>0 && tacos!==null && tacos>15) return {label:'Declining + high TACOS — review ads/price', cls:'amber'};
-  if(r.trendLabel==='Declining' && !(r.adsActual>0)) return {label:'Declining, no ads running — consider launching', cls:'amber'};
-  if(r.trendLabel==='Declining') return {label:'Declining — check listing/competition/price', cls:'amber'};
-  if(r.trendLabel==='Growing') return {label:'Growing — maintain / scale', cls:'green'};
-  if(r.trendLabel==='Stable') return {label:'Stable — monitor', cls:'gray'};
-  return {label:'Not enough data yet', cls:'gray'};
-}
-
-function renderPerfKpiStrip(rows){
-  const c = {Declining:0, Stable:0, Growing:0, atRisk:0, overstock:0};
-  rows.forEach(r=>{
-    if(r.trendLabel==='Declining') c.Declining++;
-    else if(r.trendLabel==='Stable') c.Stable++;
-    else if(r.trendLabel==='Growing') c.Growing++;
-    if(r.docBand==='OOS' || r.docBand==='DOC <14d') c.atRisk++;
-    if(r.docBand==='DOC >90d') c.overstock++;
-  });
-  const chips = [
-    {key:'Declining', n:c.Declining, label:'Declining', color:COLOR.red, bg:'#FBEAEA'},
-    {key:'Stable', n:c.Stable, label:'Stable', color:'#66707C', bg:'#EEF1F5'},
-    {key:'Growing', n:c.Growing, label:'Growing', color:COLOR.green, bg:'#E7F5EE'},
-    {key:'atRisk', n:c.atRisk, label:'Stock risk (OOS/<14d)', color:COLOR.red, bg:'#FBEAEA'},
-    {key:'overstock', n:c.overstock, label:'Overstock (>90d)', color:COLOR.navy, bg:'#E9EEF5'},
-  ];
-  document.getElementById('perfKpiStrip').innerHTML = '<span class="lbl">Product health (this view, SKU count) — click a bucket to filter the detail table below</span>' +
-    chips.map(o=>{
-      const active = perfHealthFilter === o.key;
-      return `<span class="moc-chip clickable${active?' active':''}" data-health="${o.key}" style="background:${o.bg};color:${o.color}"><span class="n">${o.n}</span> ${o.label}</span>`;
-    }).join('') +
-    (perfHealthFilter ? `<span class="moc-chip clear-chip" data-clear="1" style="background:#fff;color:#66707C;border:1px dashed #C7CFDA">&times; Clear</span>` : '');
-}
-
-document.getElementById('perfKpiStrip').addEventListener('click', (e)=>{
-  const chip = e.target.closest('.moc-chip');
-  if(!chip) return;
-  if(chip.dataset.clear){ perfHealthFilter = null; renderPerfTab(); return; }
-  const key = chip.dataset.health;
-  if(!key) return;
-  perfHealthFilter = (perfHealthFilter === key) ? null : key;
-  renderPerfTab();
-});
-
-function perfMoverRowHTML(r, delta){
-  return `<tr><td><b>${r.sku}</b></td>
-    <td class="name-cell" title="${(r.productName||'').replace(/"/g,'&quot;')}">${r.productName||''}</td>
-    <td>${r.pic}</td>
-    <td class="num">${fmtMoney(r.prior7Gmv)}</td><td class="num">${fmtMoney(r.trailing7Gmv)}</td>
-    <td class="num" style="color:${delta<0?COLOR.red:COLOR.green};font-weight:700">${delta<0?'-':'+'}${fmtMoney(Math.abs(delta))}</td>
-    <td class="num" style="color:${delta<0?COLOR.red:COLOR.green};font-weight:700">${Number.isFinite(r.trendPct)?(r.trendPct>0?'+':'')+r.trendPct.toFixed(1)+'%':'new'}</td>
-  </tr>`;
-}
-
-function renderPerfMovers(rows){
-  const withTrend = rows.filter(r=>r.trendLabel!=='N/A');
-  const byDelta = withTrend.map(r=>({r, delta:+(r.trailing7Gmv - r.prior7Gmv).toFixed(2)}));
-  const decliners = byDelta.filter(x=>x.delta<0).sort((a,b)=>a.delta-b.delta).slice(0,10);
-  const growers = byDelta.filter(x=>x.delta>0).sort((a,b)=>b.delta-a.delta).slice(0,10);
-  document.getElementById('perfDeclinersBody').innerHTML = decliners.map(x=>perfMoverRowHTML(x.r, x.delta)).join('')
-    || '<tr><td colspan="7" style="text-align:center;padding:16px;color:#66707C">No decliners in this view</td></tr>';
-  document.getElementById('perfGrowersBody').innerHTML = growers.map(x=>perfMoverRowHTML(x.r, x.delta)).join('')
-    || '<tr><td colspan="7" style="text-align:center;padding:16px;color:#66707C">No growers in this view</td></tr>';
-}
-
-let lastSortedPerfRows = [];
-function renderPerfTable(rows){
-  const sorted = [...rows].sort((a,b)=>{
-    let va = a[perfSortKey], vb = b[perfSortKey];
-    if(perfSortKey==='tacos'){ va = a.actualGMV? a.adsActual/a.actualGMV*100 : -1; vb = b.actualGMV? b.adsActual/b.actualGMV*100 : -1; }
-    if(typeof va === 'string') return perfSortDir*va.localeCompare(vb);
-    va = Number.isFinite(va) ? va : (va===Infinity?1e15:-1e15);
-    vb = Number.isFinite(vb) ? vb : (vb===Infinity?1e15:-1e15);
-    return perfSortDir*((va||0)-(vb||0));
-  });
-  lastSortedPerfRows = sorted;
-  document.getElementById('perfTbody').innerHTML = sorted.map(r=>{
-    const skuCell = r.asin
-      ? `<a href="https://www.amazon.com/dp/${encodeURIComponent(r.asin)}" target="_blank" rel="noopener noreferrer" title="Open ${r.asin} on Amazon" style="color:var(--navy);font-weight:700;text-decoration:none;border-bottom:1px dashed var(--navy)">${r.sku}</a>`
-      : `<b>${r.sku}</b>`;
-    const trendCls = r.trendLabel==='Declining' ? 'red' : r.trendLabel==='Growing' ? 'green' : r.trendLabel==='Stable' ? 'gray' : 'gray';
-    const trendLbl = r.trendLabel==='N/A' ? 'N/A' : (Number.isFinite(r.trendPct) ? (r.trendPct>0?'+':'')+r.trendPct.toFixed(1)+'%' : 'new') + ' ' + r.trendLabel;
-    const docCls = r.docBand==='OOS' || r.docBand==='DOC <14d' ? 'red' : r.docBand==='DOC 14–30d' ? 'amber' : r.docBand==='DOC 30–90d' ? 'green' : 'gray';
-    const docLabel = r.docDays===null ? 'N/A' : r.docDays===0 ? 'OOS' : !Number.isFinite(r.docDays) ? '∞' : Math.round(r.docDays)+'d';
-    const tacos = r.actualGMV ? (r.adsActual/r.actualGMV*100) : null;
-    const action = suggestAction(r);
-    return `<tr>
-      <td>${r.pic}</td><td>${r.mainPL}</td>
-      <td>${skuCell}</td>
-      <td class="name-cell" title="${(r.productName||'').replace(/"/g,'&quot;')}">${r.productName||''}</td>
-      <td><span class="badge ${trendCls}">${trendLbl}</span></td>
-      <td><span class="badge ${docCls}">${docLabel}</span></td>
-      <td class="num">${tacos===null?'—':tacos.toFixed(1)+'%'}</td>
-      <td class="num">${fmtMoney2(r.adsActual)}</td>
-      <td class="num">${fmtMoney2(r.actualGMV)}</td>
-      <td><span class="badge ${action.cls}">${action.label}</span></td>
-    </tr>`;
-  }).join('') || '<tr><td colspan="10" style="text-align:center;padding:24px;color:#66707C">No SKU matches the current filters</td></tr>';
-}
-
-function renderPerfTab(){
-  if(!ROWS.length) return;
-  if(window.V3 && V3.perfEnsure && V3.perfEnsure()) return; // period data is loading; renders again when ready
-  const rows = perfGetFilteredRows();
-  document.getElementById('perfResultCount').textContent = rows.length + ' / ' + ROWS.length + ' SKU';
-  renderPerfKpiStrip(rows);
-  renderPerfMovers(rows);
-  let tableRows = perfHealthFilter ? rows.filter(PERF_HEALTH_TESTS[perfHealthFilter]) : rows;
-  if(document.getElementById('perfHideNoData').checked) tableRows = tableRows.filter(r => r.actualGMV > 0 || r.adsActual > 0 || r.trendLabel !== 'N/A');
-  renderPerfTable(tableRows);
-  if(window.V3 && V3.renderPerfCharts) V3.renderPerfCharts(rows);
-}
-
-function exportPerfTable(){
-  if(!lastSortedPerfRows.length){ alert('No rows to export — adjust your filters first.'); return; }
-  const data = lastSortedPerfRows.map(r=>{
-    const tacos = r.actualGMV ? (r.adsActual/r.actualGMV*100) : null;
-    return {
-      'PIC': r.pic, 'Main PL': r.mainPL, 'SKU': r.sku, 'Product Name': r.productName||'',
-      'Trend %': Number.isFinite(r.trendPct)?r.trendPct:'', 'Trend': r.trendLabel,
-      'DOC (days)': r.docDays===null?'N/A':r.docDays===0?'OOS':!Number.isFinite(r.docDays)?'999+':Math.round(r.docDays),
-      'TACOS %': tacos===null?'':+tacos.toFixed(1),
-      'Ads Spend (kỳ)': r.adsActual, 'GMV (kỳ)': r.actualGMV, 'Kỳ': (window.V3 && V3.perfLabel) ? V3.perfLabel() : '',
-      'Suggested Action': suggestAction(r).label,
-    };
-  });
-  const ws = XLSX.utils.json_to_sheet(data);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Product Performance');
-  XLSX.writeFile(wb, `Yes4All_Product_Performance_${document.getElementById('fMonth').value}_${new Date().toISOString().slice(0,10)}.xlsx`);
-}
-
-document.querySelectorAll('#perfTable thead th').forEach(th=>{
-  th.addEventListener('click', ()=>{
-    const k = th.dataset.k;
-    if(perfSortKey===k) perfSortDir *= -1; else { perfSortKey=k; perfSortDir=1; }
-    renderPerfTab();
-  });
-});
-
 // ================= PRODUCT DIARY (live — Supabase diary_entries/diary_followups) =================
 function todayISO(){
   const d = new Date();
@@ -2541,8 +2461,6 @@ async function boot(){
     refreshFilterSelects();
     refreshAdsPicSelect();
     renderAdsTab();
-    refreshPerfSelects();
-    renderPerfTab();
 
     monthSel.addEventListener('change', async ()=>{
       await loadMonth(monthSel.value);
@@ -2552,27 +2470,11 @@ async function boot(){
       setAdsDateBounds(monthSel.value);
       refreshFilterSelects();
       refreshAdsPicSelect();
-      refreshPerfSelects();
       adsExpanded.clear();
       renderAll();
       renderAdsTab();
-      renderPerfTab();
       if(window.V2 && V2.onMonthChange) V2.onMonthChange();
     });
-    document.getElementById('perfFPic').addEventListener('change', renderPerfTab);
-    document.getElementById('perfFMainPL').addEventListener('change', renderPerfTab);
-    document.getElementById('perfFLifecycle').addEventListener('change', renderPerfTab);
-    document.getElementById('perfFTrend').addEventListener('change', renderPerfTab);
-    document.getElementById('perfBtnReset').addEventListener('click', ()=>{
-      document.getElementById('perfFPic').value = '';
-      document.getElementById('perfFMainPL').value = '';
-      document.getElementById('perfFLifecycle').value = '';
-      document.getElementById('perfFTrend').value = '';
-      perfHealthFilter = null;
-      renderPerfTab();
-    });
-    document.getElementById('btnExportPerf').addEventListener('click', exportPerfTable);
-    document.getElementById('perfHideNoData').addEventListener('change', renderPerfTab);
     document.getElementById('adsFPic').addEventListener('change', ()=>{ renderAdsTab(); if(window.V2) V2.onAdsFilter(); });
     document.getElementById('adsFMainPL').addEventListener('change', ()=>{ renderAdsTab(); if(window.V2) V2.onAdsFilter(); });
     ['adsFDateFrom','adsFDateTo'].forEach(id=>document.getElementById(id).addEventListener('change', renderAdsTab));
@@ -2613,7 +2515,8 @@ async function boot(){
     renderAll();
     // deep link: index.html#btr opens that tab (used by the back link on born-to-run.html);
     // done before Diary / Projects load so the tab does not wait for them
-    const deepTab = location.hash.slice(1), deepBtn = deepTab && document.querySelector(`.tab-btn[data-tab="${CSS.escape(deepTab)}"]`);
+    // #sp (the former Sales Performance tab) now opens the merged Product Performance tab
+    const deepTab = location.hash.slice(1) === 'sp' ? 'perf' : location.hash.slice(1), deepBtn = deepTab && document.querySelector(`.tab-btn[data-tab="${CSS.escape(deepTab)}"]`);
     if(deepBtn && !deepBtn.hidden) deepBtn.click();
 
     diaryGroups = [...new Set(ROWS.map(r=>r.mainPL))].sort();

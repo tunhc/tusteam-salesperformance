@@ -63,7 +63,7 @@ python ingest.py sales    "SSO Data Extraction Hourly -- hourly.xlsx" --skus-fro
 
 Order doesn't actually matter either way — each command creates any missing SKU rows it needs, so nothing fails if you run `sales` before `followup`, for example. Every statement is a safe upsert (SKU / SKU+date / SKU+month), so re-running with the same or overlapping data just overwrites the matching rows instead of duplicating them.
 
-Reload the dashboard — the **Month** dropdown (top-left of Sales Performance) will now list every month you've loaded target data for, and all the KPIs/charts/table populate live from the database.
+Reload the dashboard — the **Month** dropdown (top-left of Tracking Target) will now list every month you've loaded target data for, and all the KPIs/charts/table populate live from the database.
 
 ## 6. Going forward — new data each week/month
 
@@ -80,5 +80,5 @@ Since you mentioned you're already pushing to GitHub:
 ## Notes / current limits
 
 - Product Diary and Projects now save for real (instant, shared across anyone with the link) — no more "export and re-send" step.
-- Sales Performance still reads one calendar month at a time via the Month selector; nothing stops you from loading many months over time, the dashboard just shows one at a time for clarity.
+- Tracking Target still reads one calendar month at a time via the Month selector; nothing stops you from loading many months over time, the dashboard just shows one at a time for clarity.
 - I could not test this end-to-end against a live Supabase project since one didn't exist yet — the join/aggregation logic was verified with equivalent mock data, but once you've completed steps 1–5, it's worth a quick pass together to confirm real numbers look right.
