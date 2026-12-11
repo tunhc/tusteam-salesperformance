@@ -12,8 +12,9 @@ Live Amazon Vendor/Seller sales dashboard for Yes4All — targets vs. actuals by
 | `supabase_schema.sql` | Table definitions + Row Level Security policies. Run once per Supabase project. |
 | `ingest.py` | Loads new source files (follow-up Excel, target HTML, sales Excel) into Supabase. |
 | `SETUP_DATABASE.md` | Full setup walkthrough — Supabase project, keys, first data load. |
-| `v2.js` | v2 modules loaded by `index.html`: global quick search, Tracking extras (DOC value, issue monitor, action labels), Sales Performance, Weekly Review, Ads recommendations, Market. |
-| `v3.js` | v3 modules: AI chat box (bottom-right), Product Performance BI charts, CM3 price calculator (Market tab), Projects quick entry. |
+| `v2.js` | v2 modules loaded by `index.html`: global quick search, Tracking extras (DOC value, issue monitor, action labels), Sales Performance, Weekly Review, Ads recommendations, tab routing and the shared helpers (`V2.h`). |
+| `v3.js` | v3 modules: AI chat box (bottom-right), Product Performance BI charts, the CM3 cost cascade (`V3.cm3Calc`) and research library used by the Market tab, Projects quick entry. |
+| `market.js` | Market tab (`window.MKT`): Daily / PIC view and Managerial view. See "Market tab" below. |
 | `supabase_schema_v2.sql` | v2 tables, history lock, weekly snapshot function, aggregate RPCs. Run once after `supabase_schema.sql`; safe to re-run. |
 | `supabase_schema_v3.sql` | v3 tables: chat sessions/messages, read-only `ai_query` for the chat, action logs, `project_updates`, `cm3_cost_stack`. Run after v2; safe to re-run. |
 | `market_research.py` | Extracts every table and written analysis from the Strategy Plan workbooks and HTML market reports (used by `ingest_v2.py --market-dir`). Cost/CM3 columns are dropped. |
@@ -75,8 +76,7 @@ Attach the new Excel/HTML export in a Cowork chat with Claude and ask it to inge
 - CM3 is an estimate: `units × cm3_unit_base − Ads × 0.985 − Promo` (non-SPT lanes), where `cm3_unit_base` is the V9.8 lane cost stack evaluated without marketing. `08_cm3_cost_stack.sql` stores the per-SKU cost inputs (FOB, duty, freight, fees) used by the Market tab's price calculator. The table has no RLS policy; the dashboard reads one SKU at a time through `cm3_inputs()`, which anyone with the anon key can call. If cost data must stay internal, turn on Supabase Auth and revoke `cm3_inputs` from `anon`.
 - The current hourly file (`Hourly_SSO_US_Data_Extraction -- hourlyUSA.xlsx`) has glance views, Ordered GMV, combined ads (`ads_spend`, `ads_nmv`, `ads_click`…) and `total_promo_spend`, but no SP/SB/SD split and no deal/discount split: `sp_/sb_/sd_spend` stay 0 and the whole `vc_spend` + `vm_spend` goes to `promo_deal` until the daily file replaces the day.
 - The Product Diary tab was removed; its old tables are untouched. Projects now use `project_updates` (old `project_log` rows are copied over once by the v3 schema).
-- Market tab: charts come from `market_variation` / `market_brand_monthly` / `market_asin_weekly` / `market_variation_monthly`; the research library below them (all SWOT, conclusions, action plans and data tables per category) comes from `market_reports` / `market_insights` / `market_tables`. Re-running `09_market_research.sql` replaces the library.
-- Market tab data comes from the research files in `Markets.zip` (variation × brand tables, Tricep Rope weekly ASIN price/units, Soft Kettlebell brand revenue). Categories show whatever each file contains.
+- Market tab: see the "Market tab (market intelligence)" section below. Re-running `09_market_research.sql` replaces the research library.
 
 ## Automatic hourly load (no manual upload)
 
@@ -165,6 +165,37 @@ How the tab counts:
 - **Exclude SPT channel** (Tracking and Ads Performance tabs) is on by default; after that each tab remembers the last choice in the browser. Reset filters turns it back on.
 - Weekly Review: the "Target theo tuần" table lists the month's weeks with target vs actual GMV / Ads / Promo / units; the weekly snapshot groups its columns by what they are measured against (GMV vs target, Ads vs ads budget, Promo vs promo budget). Months without weekly targets fall back to the monthly target prorated per day.
 
+
+## Market tab (market intelligence)
+
+Code: `market.js`. Flow: Portfolio → Product line → Spec → SKU / ASIN. No table, RPC or pipeline was added for it; it only reads what the dashboard already had.
+
+**Two views.** *Daily · PIC view*: KPI row, Action center, Sales mix theo spec, giá / units theo tuần, Bảng ASIN, Competitor price-drop alerts. *Managerial view*: portfolio KPIs, Market opportunity map (quality of growth = Share Δ × Δ CM3 %, or attractiveness = size × growth), Growth gap, Portfolio scorecard, then a deep dive of one product line (KPIs, Market mix theo spec, competitive landscape / price ladder, máy tính Giá → CM3).
+
+**Filters.** The sticky "Phạm vi" bar (PIC, Main PL, Product line, Kỳ, So với, Exclude SPT) applies to the whole tab. The dashed "Lọc trong product line" bar (Specs, Brand, Fulfillment, Channel / Portfolio / Lifecycle of Yes4All SKUs) applies only to the blocks of the product line that is open; Y4A SKU filters never remove competitor ASINs.
+
+**Sources.**
+
+| Block | Source |
+|---|---|
+| Market size, share, growth, sales mix, price / units by week | `market_asin_weekly` (ASIN × week), else `market_brand_monthly` (brand × month), else `market_variation` (one period only: size and share, no growth) |
+| ASIN list and specs (Size, Color, Material, Type…) | competitor tables in `market_tables` + Yes4All SKUs of the line |
+| Current price, 30 / 90-day average, BSR, rating | `keepa_prices` (snapshot) |
+| GMV, CM3 %, Δ CM3 of Yes4All | `sales_trend_by_sku` RPC (month grain) + the existing CM3 estimate, on the same months as the market data of the line |
+| Giá → CM3 calculator | `cm3_inputs` RPC (cost stack V9.8) + weekly price / units history of the SKU |
+| Stock signal in Action center | DOC of the SKUs already on the page |
+
+**Rules worth knowing.**
+
+- A product line = one research category. `LINE_SKUS` at the top of `market.js` maps each category to the team's SKUs (by Main PL / Sub PL; the narrower rule first). SKUs that no category claims are grouped by Main PL as lines with internal numbers only. Add a rule there when a new research file is loaded.
+- Research files are static, so a period (1M / 3M / 6M / 12M) is the last N months **that the source of each line has**, not the last N months from today. The chip "Market data tới …" in the scope bar shows where the source ends. CM3 is computed on those same months.
+- Share = Yes4All revenue ÷ revenue of the brands listed in the research file.
+- `SRC_UNITS` lists the files whose "revenue" column is really units (Soft Kettlebells: it matches Yes4All internal units, not GMV). Those lines are shown in units and are left out of the $ totals.
+- Price-drop alerts are a price signal from Keepa (Buy Box at least 5% under the 90-day average), not confirmed deals.
+- Specs of an ASIN and the spec configuration of a line ("Classify ASINs") are saved in the browser (`localStorage`), not in Supabase.
+- In the calculator the demand curve is anchored on the last 4 complete weeks of the SKU; an implausible SKU elasticity (outside −8…−0.3, or almost no price change) falls back to the elasticity between the ASINs of the line, and if there is none the units estimate shows "Data unavailable".
+
+**Shown as "Pending data integration" / "Data unavailable" (needs a source in the next phase):** BSR history by day, deal type (coupon / lightning deal / best deal) and first-detected date, market data for product lines without a research file, a live market feed (the files end Jul–Sep 2026), shared storage for the ASIN classification.
 
 ## Inventory Tracking tab (tồn kho + incoming theo ETA mới)
 

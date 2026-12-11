@@ -9,7 +9,7 @@
 //   · Weekly Review tab (frozen weekly snapshot, PIC notes, knowledge hub,
 //     action tracker, rule-based + AI recommendations)
 //   · Ads Performance extras (weekly ads charts, product-line recommendations)
-//   · Market tab (brand map, variation price ladder, price vs sales)
+//   · Tab routing + shared helpers (V2.h) for v3.js, inventory.js, market.js
 // =====================================================================
 (function(){
 'use strict';
@@ -1699,144 +1699,8 @@ async function renderAdsV2(){
 }
 
 // =====================================================================
-// MARKET tab
+// MARKET tab: lives in market.js (window.MKT). V2.onTab routes to it below.
 // =====================================================================
-let MKbuilt = false;
-const MK = { cat:null, attr:null, data:null };
-async function renderMK(){
-  const v = $('#view-mk');
-  if(!MKbuilt){
-    v.innerHTML = `<div class="filterbar"><div class="fld"><label>Category</label><div class="cv-toggle" id="mkCats"></div></div><span class="result-count" id="mkSrc"></span></div>
-      <div class="tiles mk-q" id="mkTiles"></div>
-      <div class="card mk-q"><h3 style="margin:0 0 3px" id="mkMapTitle">Brand map theo thời gian</h3><div class="hint" id="mkMapHint"></div><div id="mkMap" class="plot xl"></div></div>
-      <div class="grid2 mk-q"><div class="card"><h3 style="margin:0 0 3px">Price ladder theo variation</h3><div class="hint">Mỗi hàng là một variation. Chấm đặt tại giá của brand, kích thước = doanh thu của brand trong variation đó. Vạch xám = khoảng giá thị trường.</div><div id="mkLadder" class="plot tall"></div></div>
-        <div class="card"><h3 style="margin:0 0 3px">Giá vs số bán</h3><div class="hint" id="mkPsHint"></div><div id="mkPs" class="plot tall"></div><div class="readout" id="mkEl"></div></div></div>
-      <div id="mkResearch"></div>
-      <div id="mkCalcHost"></div>
-      <div class="card mk-q"><h3 style="margin:0 0 3px">Market size theo variation</h3><div class="hint">Nguồn: biểu đồ market size by color/length/size trong file nghiên cứu.</div><div class="cv-toggle" id="mkAttr" style="margin:6px 0"></div><div id="mkVar" class="plot tall"></div></div>`;
-    MKbuilt = true;
-  }
-  if(!MK.data){
-    try {
-      const [vr, bm, aw, vm] = await Promise.all([selectAll('market_variation'), selectAll('market_brand_monthly'), selectAll('market_asin_weekly'), selectAll('market_variation_monthly')]);
-      MK.data = {vr, bm, aw, vm};
-      MK.rcats = window.V3 && V3.researchCategories ? await V3.researchCategories() : [];
-    } catch(e){ $('#mkTiles').innerHTML = missingSchema(e) ? schemaHint : '<div class="notice">Không tải được: ' + esc(e.message || e) + '</div>'; return; }
-  }
-  const D = MK.data;
-  const cats = [...new Set([...D.vr, ...D.bm, ...D.aw, ...D.vm].map(r => r.category).concat(MK.rcats || []))].filter(Boolean).sort();
-  if(!cats.length){ $('#mkTiles').innerHTML = '<div class="notice">Chưa có dữ liệu market. Chạy 05_market.sql.</div>'; return; }
-  if(!MK.cat || !cats.includes(MK.cat)) MK.cat = cats.includes('Tricep Ropes') ? 'Tricep Ropes' : cats[0];
-  chipRow($('#mkCats'), cats.map(c => ({l:c})), c => c.l === MK.cat, c => { MK.cat = c.l; MK.attr = null; renderMK(); });
-  const aw = D.aw.filter(r => r.category === MK.cat), bm = D.bm.filter(r => r.category === MK.cat), vr = D.vr.filter(r => r.category === MK.cat), vm = D.vm.filter(r => r.category === MK.cat);
-  const hasQ = aw.length || bm.length || vr.length || vm.length;
-  $$('#view-mk .mk-q').forEach(e => e.hidden = !hasQ);
-  const mkCard = (id, on) => { const c = $('#' + id).closest('.card'); if(c) c.hidden = !on; };
-  ['mkMap', 'mkLadder', 'mkPs', 'mkVar'].forEach(id => mkCard(id, !!hasQ));
-  if(window.V3 && V3.renderResearch) V3.renderResearch($('#mkResearch'), MK.cat);
-  $('#mkSrc').textContent = hasQ ? 'Biểu đồ từ: ' + [...new Set([...aw, ...bm, ...vr, ...vm].map(r => (r.source || '').split('#')[0]))].join(', ') : 'Category này chỉ có bảng đối thủ (không có số liệu theo tháng/variation để vẽ biểu đồ).';
-  if(!hasQ){ if(window.V3 && V3.renderCalc) V3.renderCalc($('#mkCalcHost')); return; }
-  // monthly brand revenue: from ASIN weekly (price × units) or the brand monthly table
-  let monthly = [];
-  if(aw.length){
-    const g = new Map();
-    aw.forEach(r => { if(!isNum(+r.price) || +r.price <= 0) return; const m = r.week_start.slice(0, 7) + '-01'; const k = m + '|' + r.brand; const e = g.get(k) || {month:m, brand:r.brand, rev:0, units:0}; e.rev += (+r.price) * (+r.units || 0); e.units += +r.units || 0; g.set(k, e); });
-    monthly = [...g.values()].map(e => ({...e, price: e.units ? e.rev / e.units : NaN}));
-  } else if(bm.length){ monthly = bm.map(r => ({month:r.month, brand:r.brand, rev:+r.revenue || 0, units:+r.units || NaN, price: isNum(+r.avg_price) && +r.avg_price > 0 ? +r.avg_price : NaN})); }
-  let months = [...new Set(monthly.map(r => r.month))].sort();
-  // drop a trailing month that is only partly covered by weekly data
-  if(aw.length && months.length){ const lm = months[months.length - 1]; const wks = new Set(aw.filter(r => r.week_start.slice(0, 7) === lm.slice(0, 7)).map(r => r.week_start)).size; if(wks < 4){ monthly = monthly.filter(r => r.month !== lm); months = months.slice(0, -1); } }
-  const totBy = new Map(); monthly.forEach(r => totBy.set(r.month, (totBy.get(r.month) || 0) + r.rev));
-  monthly.forEach(r => r.share = div(r.rev, totBy.get(r.month)));
-  const lastM = months[months.length - 1];
-  const rankLast = monthly.filter(r => r.month === lastM).sort((a, b) => b.rev - a.rev);
-  const y4a = b => /yes4all|y4a/i.test(b);
-  const focus = [...new Set([...rankLast.filter(r => y4a(r.brand)).map(r => r.brand), ...rankLast.filter(r => !y4a(r.brand)).slice(0, 2).map(r => r.brand)])];
-  const colorOf = b => y4a(b) ? PAL.s1 : b === focus.filter(x => !y4a(x))[0] ? PAL.s2 : b === focus.filter(x => !y4a(x))[1] ? PAL.s3 : PAL.other;
-  const y4Last = rankLast.find(r => y4a(r.brand)), y4Prev = monthly.find(r => y4a(r.brand) && r.month === months[Math.max(0, months.length - 13)]);
-  $('#mkTiles').innerHTML = [
-    ['Quy mô ' + (lastM ? mLabel(lastM) : ''), f$(totBy.get(lastM)), months.length > 12 ? deltaHtml(totBy.get(lastM), totBy.get(months[months.length - 13])) + '<span>YoY</span>' : ''],
-    ['Thị phần Yes4All (tập brand trong file)', y4Last ? fP(y4Last.share) : '—', y4Last && y4Prev ? deltaHtml(y4Last.share, y4Prev.share, false, true) + '<span>vs 12 tháng</span>' : '<span>chưa có trong nguồn</span>'],
-    ['Xếp hạng Yes4All', y4Last ? '#' + (rankLast.findIndex(r => y4a(r.brand)) + 1) + ' / ' + rankLast.length : '—', ''],
-    ['Brand dẫn đầu', rankLast[0] ? rankLast[0].brand : '—', rankLast[0] ? fP(rankLast[0].share) : ''],
-  ].map(([k, v2, d]) => `<div class="tile"><div class="k">${k}</div><div class="v">${esc(v2)}</div><div class="d">${d}</div></div>`).join('');
-  if(monthly.length){
-    const hasPrice = monthly.some(r => isNum(r.price));
-    $('#mkMapTitle').textContent = hasPrice ? 'Brand map: giá × thời gian × thị phần' : 'Brand map: thị phần theo thời gian';
-    $('#mkMapHint').textContent = (hasPrice ? 'Trục dọc = giá bán trung bình (doanh thu ÷ units), trục ngang = tháng, kích thước = doanh thu. ' : 'Nguồn này chỉ có doanh thu theo brand, nên trục dọc là thị phần. ') + 'Yes4All màu cam, 2 đối thủ lớn nhất màu xanh, các brand khác màu xám. Kéo thanh trượt bên dưới để phóng to/thu nhỏ khoảng thời gian.';
-    const brands = [...new Set(monthly.map(r => r.brand))].sort((a, b) => (focus.includes(b) - focus.includes(a)));
-    const maxRev = Math.max(1, ...monthly.map(r => r.rev));
-    let otherShown = false;
-    const traces = brands.map(b => { const rs = monthly.filter(r => r.brand === b).sort((a, c) => a.month.localeCompare(c.month)); const hi = focus.includes(b); const leg = hi || !otherShown; if(!hi) otherShown = true;
-      return {type:'scatter', mode:'lines+markers', name: hi ? b : 'Brand khác', legendgroup: hi ? b : 'other', showlegend: leg, x: rs.map(r => r.month), y: rs.map(r => hasPrice ? r.price : r.share),
-        line:{color:colorOf(b), width: hi ? 1.6 : .8, shape:'spline'}, opacity: hi ? 1 : .5, marker:{size: rs.map(r => 7 + 40 * Math.sqrt(r.rev / maxRev)), color:colorOf(b), opacity: hi ? .78 : .38, line:{width:1.4, color:'#fff'}},
-        customdata: rs.map(r => [r.share, r.rev, r.units]), hovertemplate:`<b>${esc(b)}</b> · %{x|%b-%y}<br>${hasPrice ? 'Giá TB: %{y:$.2f}<br>' : ''}Thị phần: %{customdata[0]:.1%}<br>Doanh thu: %{customdata[1]:$,.0f}<extra></extra>`}; });
-    draw('mkMap', traces, lay({xaxis:ax({type:'date', tickformat:'%b-%y', rangeslider:{visible:true, thickness:.07, bgcolor:'#F4F6F9', bordercolor:PAL.line}, range: months.length > 13 ? [months[months.length - 13], addDaysIso(lastM, 27)] : undefined}),
-      yaxis:ax(hasPrice ? {tickprefix:'$', title:{text:'Giá trung bình', font:{size:11, color:PAL.muted}}} : {tickformat:'.0%', title:{text:'Thị phần', font:{size:11, color:PAL.muted}}}), hovermode:'closest', margin:{l:60, r:110, t:8, b:30}, legend:{orientation:'h', y:1.1, x:0, font:{size:11, color:PAL.muted}},
-      annotations: rankLast.filter(r => focus.includes(r.brand)).sort((a, b) => (hasPrice ? b.price - a.price : b.share - a.share)).map((r, i, arr) => ({x:lastM, y: hasPrice ? r.price : r.share, text:`<b>${esc(r.brand)}</b> ${fP(r.share, 0)}`, xanchor:'left', xshift:22, yshift:(arr.length - 1) * 7 - i * 14, showarrow:false, font:{size:10.5, color:PAL.ink}}))}));
-  } else { mkCard('mkMap', false); }
-  // ladder
-  const prices = vr.filter(r => r.metric === 'price'), revs = vr.filter(r => r.metric === 'revenue');
-  if(prices.length){
-    const vars = [...new Set(prices.map(r => r.variation))];
-    const brands = [...new Set(prices.map(r => r.brand))];
-    const revOf = (b, v2) => { const r = revs.find(x => x.brand === b && x.variation === v2); return r ? +r.value : 0; };
-    const vTot = new Map(vars.map(v2 => [v2, revs.filter(r => r.variation === v2).reduce((s, r) => s + (+r.value || 0), 0)]));
-    const ladderFocus = [...new Set([...brands.filter(y4a), ...[...brands].sort((a, b) => revs.filter(r => r.brand === b).reduce((s, r) => s + +r.value, 0) - revs.filter(r => r.brand === a).reduce((s, r) => s + +r.value, 0)).filter(b => !y4a(b)).slice(0, 2)])];
-    const lc = b => y4a(b) ? PAL.s1 : b === ladderFocus.filter(x => !y4a(x))[0] ? PAL.s2 : b === ladderFocus.filter(x => !y4a(x))[1] ? PAL.s3 : PAL.other;
-    let oth = false;
-    draw('mkLadder', brands.map(b => { const ps = prices.filter(r => r.brand === b); const hi = ladderFocus.includes(b); const leg = hi || !oth; if(!hi) oth = true;
-      return {type:'scatter', mode:'markers', name: hi ? b : 'Brand khác', legendgroup: hi ? b : 'o', showlegend: leg, y: ps.map(r => r.variation), x: ps.map(r => +r.value),
-        marker:{size: ps.map(r => 9 + 30 * Math.sqrt(div(revOf(b, r.variation), vTot.get(r.variation)) || 0)), color: lc(b), opacity: hi ? .85 : .4, line:{width:1.4, color:'#fff'}},
-        customdata: ps.map(r => [div(revOf(b, r.variation), vTot.get(r.variation))]), hovertemplate:`<b>${esc(b)}</b> · %{y}<br>Giá: %{x:$.2f}<br>Thị phần trong variation: %{customdata[0]:.0%}<extra></extra>`}; }),
-      lay({xaxis:ax({tickprefix:'$', title:{text:'Giá', font:{size:11, color:PAL.muted}}}), yaxis:ax({type:'category', categoryorder:'array', categoryarray: vars, automargin:true, autorange:'reversed'}), hovermode:'closest', margin:{l:10, r:16, t:8, b:54},
-        shapes: vars.map(v2 => { const ps = prices.filter(r => r.variation === v2).map(r => +r.value); return {type:'line', xref:'x', yref:'y', x0:Math.min(...ps), x1:Math.max(...ps), y0:v2, y1:v2, line:{color:'#E4E7EC', width:6}, layer:'below'}; })}));
-  } else { mkCard('mkLadder', false); }
-  // price vs sales
-  if(aw.length){
-    const lastW = aw.reduce((m, r) => r.week_start > m ? r.week_start : m, '');
-    const since = addDaysIso(lastW, -56);
-    const g = new Map(); aw.filter(r => r.week_start > since && +r.price > 0).forEach(r => { const e = g.get(r.asin) || {asin:r.asin, brand:r.brand, title:r.title, p:0, u:0, n:0}; e.p += +r.price; e.u += +r.units || 0; e.n++; g.set(r.asin, e); });
-    const pts = [...g.values()].map(e => ({...e, price: e.p / e.n, units: e.u / e.n})).filter(e => e.units > 0);
-    $('#mkPsHint').textContent = `Mỗi chấm là một ASIN, trung bình 8 tuần gần nhất (tới ${dm(lastW)}). Trục log. Đường gạch = độ co giãn giá ước tính từ toàn bộ ASIN.`;
-    const lx = pts.map(p => Math.log(p.price)), ly2 = pts.map(p => Math.log(p.units));
-    const fit = pts.length >= 3 ? ols(lx, ly2) : null;
-    const pmin = Math.min(...pts.map(p => p.price)), pmax = Math.max(...pts.map(p => p.price));
-    const curve = Array.from({length: 24}, (_, i) => pmin * Math.pow(pmax / pmin, i / 23));
-    const bset = [...new Set(pts.map(p => p.brand))]; let oth = false;
-    draw('mkPs', [...bset.map(b => { const ps = pts.filter(p => p.brand === b); const hi = focus.includes(b); const leg = hi || !oth; if(!hi) oth = true;
-      return {type:'scatter', mode:'markers', name: hi ? b : 'Brand khác', legendgroup: hi ? b : 'o', showlegend: leg, x: ps.map(p => p.price), y: ps.map(p => p.units), marker:{size: hi ? 10 : 8, color: colorOf(b), opacity: hi ? .85 : .45, line:{width:1.4, color:'#fff'}}, customdata: ps.map(p => [p.asin, (p.title || '').slice(0, 60)]), hovertemplate:`<b>${esc(b)}</b> %{customdata[0]}<br>%{customdata[1]}<br>Giá %{x:$.2f} · %{y:,.0f} units/tuần<extra></extra>`}; }),
-      ...(fit ? [{type:'scatter', mode:'lines', name:'Xu hướng', x:curve, y:curve.map(p => Math.exp(fit.a + fit.b * Math.log(p))), line:{color:PAL.ink, width:1.4, dash:'dash'}, hoverinfo:'skip'}] : [])],
-      lay({xaxis:ax({type:'log', tickprefix:'$', title:{text:'Giá (log)', font:{size:11, color:PAL.muted}}}), yaxis:ax({type:'log', tickformat:'~s', title:{text:'Units / tuần (log)', font:{size:11, color:PAL.muted}}}), hovermode:'closest', margin:{l:60, r:10, t:8, b:54}}));
-    $('#mkEl').innerHTML = fit ? `<b>Độ co giãn ≈ ${fit.b.toFixed(2)}</b>: giá cao hơn 10% thì số bán thấp hơn khoảng ${Math.abs(fit.b * 10).toFixed(0)}% ở mặt bằng category (n = ${pts.length} ASIN). Đây là tương quan giữa các ASIN, chưa tách ảnh hưởng của review, ranking hay ads.` : '';
-  } else { mkCard('mkPs', false); $('#mkPsHint').textContent = ''; $('#mkEl').innerHTML = ''; }
-  // variation monthly
-  const attrs = [...new Set(vm.map(r => r.attribute))];
-  if(attrs.length){
-    if(!MK.attr || !attrs.includes(MK.attr)) MK.attr = attrs[0];
-    chipRow($('#mkAttr'), attrs.map(a => ({l:a})), a => a.l === MK.attr, a => { MK.attr = a.l; renderMK(); });
-    const rows = vm.filter(r => r.attribute === MK.attr); const modes = [...new Set(rows.map(r => r.mode))]; const rr = rows.filter(r => r.mode === modes[0]);
-    const vars = [...new Set(rr.map(r => r.variation))];
-    draw('mkVar', vars.map((v2, i) => { const s = rr.filter(r => r.variation === v2).sort((a, b) => a.month.localeCompare(b.month)); return {type:'scatter', mode:'lines', stackgroup:'one', name:v2, x:s.map(r => r.month), y:s.map(r => +r.value), line:{width:1, color: i < 5 ? CAT5[i] : PAL.other}, hovertemplate:`${esc(v2)}: %{y:,.0f}<extra></extra>`}; }),
-      lay({xaxis:ax({type:'date', tickformat:'%b-%y'}), yaxis:ax({tickformat:'~s', title:{text: 'Market size (' + (modes[0] || 'giá trị') + ')', font:{size:11, color:PAL.muted}}}), hovermode:'x unified', margin:{l:56, r:10, t:8, b:54}}));
-  } else { $('#mkAttr').innerHTML = '';
-    const revs2 = vr.filter(r => r.metric === 'revenue');
-    if(revs2.length){
-      // no monthly data: market size per variation, stacked by brand, from the brand × variation table
-      const vars = [...new Set(revs2.map(r => r.variation))];
-      const tot = new Map(); revs2.forEach(r => tot.set(r.brand, (tot.get(r.brand) || 0) + +r.value));
-      const brands = [...tot.keys()].sort((a, b) => tot.get(b) - tot.get(a));
-      const y4a = b => /yes4all|y4a/i.test(b);
-      const pal = [PAL.s2, PAL.s3, '#7A8AA0', '#A3ACB8', '#C3CAD4'];
-      let k = 0;
-      draw('mkVar', brands.map(b => ({type:'bar', name:b, x:vars, y:vars.map(v2 => { const r = revs2.find(x => x.brand === b && x.variation === v2); return r ? +r.value : 0; }),
-        marker:{color: y4a(b) ? PAL.s1 : pal[Math.min(k++, pal.length - 1)]}, hovertemplate:`<b>${esc(b)}</b> · %{x}<br>%{y:,.0f}<extra></extra>`})),
-        lay({barmode:'stack', xaxis:ax({type:'category'}), yaxis:ax({tickformat:'~s', title:{text:'Market size (theo file)', font:{size:11, color:PAL.muted}}}), hovermode:'closest', legend:{orientation:'h', y:-0.18}}));
-    } else mkCard('mkVar', false);
-  }
-  { const g = $('#mkLadder').closest('.grid2'); if(g) g.hidden = !hasQ || [...g.querySelectorAll(':scope > .card')].every(c => c.hidden); }
-  if(window.V3 && V3.renderCalc) V3.renderCalc($('#mkCalcHost'));
-}
 
 // =====================================================================
 // Tab routing
@@ -1848,7 +1712,7 @@ V2.onTab = function(tab){
   if(tab === 'sp'){ if(SPdirty || !SPbuilt) renderSP(!SPbuilt); }
   else if(tab === 'wr'){ if(WRdirty || !WRbuilt) renderWR(); }
   else if(tab === 'ads'){ if(ADSdirty) renderAdsV2(); }
-  else if(tab === 'mk'){ renderMK(); }
+  else if(tab === 'mk'){ if(window.MKT) MKT.render(); }
   if(window.V3 && V3.onTab) V3.onTab(tab);
   setTimeout(() => $$('#view-' + tab + ' .js-plotly-plot').forEach(p => { try { Plotly.Plots.resize(p); } catch(_){ } }), 60);
 };
