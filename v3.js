@@ -166,7 +166,7 @@ function buildChat(){
       const teams = ['Team Cẩm Tú', 'Team Đồng Dinh', 'Spreetail', 'Khác'];
       panel.innerHTML = `<header><b>Trợ lý dữ liệu & Amazon</b><button type="button" data-close>✕</button></header>
         <div class="chat-gate"><div>Nhập tên và team trước khi bắt đầu. Mọi câu hỏi được lưu lại để team tra cứu sau.</div>
-          <label class="lbl2" for="cgName">Tên</label><input id="cgName" list="cgNames" placeholder="VD: Thư Lâm"><datalist id="cgNames">${(window.V2.PIC_LIST || []).map(n => `<option value="${H().esc(n)}">`).join('')}</datalist>
+          <label class="lbl2" for="cgName">Tên</label><input id="cgName" list="cgNames" placeholder="VD: Thư Lâm" value="${H().esc((window.TT_AUTH && (TT_AUTH.profile?.pic_name || TT_AUTH.name)) || '')}"><datalist id="cgNames">${(window.V2.PIC_LIST || []).map(n => `<option value="${H().esc(n)}">`).join('')}</datalist>
           <label class="lbl2" for="cgTeam">Team</label><select id="cgTeam">${teams.map(t => `<option>${t}</option>`).join('')}</select>
           <button class="btn primary" type="button" id="cgStart">Bắt đầu</button><div class="wf-note" id="cgErr"></div></div>`;
       panel.querySelector('[data-close]').onclick = () => { panel.hidden = true; };

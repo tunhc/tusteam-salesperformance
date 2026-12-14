@@ -1065,6 +1065,23 @@ document.addEventListener('keydown', e => {
 });
 
 route();
+
+/* Company Microsoft 365 login (../auth.js, LOGIN_SETUP.md).
+   Off while the portal shows sample data; set to true when it reads Supabase. */
+const PORTAL_REQUIRE_LOGIN = /[?&]login=1/.test(location.search);
+const SUPABASE_URL = 'https://zlksfonvnxqxdumwlysf.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inpsa3Nmb252bnhxeGR1bXdseXNmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU5ODYxOTUsImV4cCI6MjEwMTU2MjE5NX0.3cYQh3YudltZwyeawJPH7Oj8v-Qt48Eqnu2vWARIiio';
+if (PORTAL_REQUIRE_LOGIN){
+  const load = src => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); });
+  load('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2').then(() => load('../auth.js')).then(async () => {
+    const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    if (await ttRequireLogin(sb)){
+      const me = document.querySelector('.top .me'); const n = TT_AUTH.name;
+      me.textContent = n.split(/\s+/).slice(-2).map(w => w[0]).join('').toUpperCase(); me.title = n + ' · ' + TT_AUTH.email + ' — bấm để đăng xuất';
+      me.style.cursor = 'pointer'; me.onclick = async () => { if (confirm('Đăng xuất?')){ await sb.auth.signOut(); location.reload(); } };
+    }
+  });
+}
 </script>
 </body>
 </html>

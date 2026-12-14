@@ -28,6 +28,8 @@ Live Amazon Vendor/Seller sales dashboard for Yes4All — targets vs. actuals by
 | `born-to-run.html` | Reference page on Amazon Born to Run (program, Sell-through Period, Retention Fee formula, Returns, Flex), linked from the BTR Tracking tab. Source: Vendor Central Born to Run Program Policy. |
 | `supabase_kb.sql` | AI knowledge hub: `kb_articles` (one article per topic, with its dashboard page and source link) read by the chat before answering policy questions. Starts with the Born to Run article. Safe to re-run; re-run after editing an article. |
 | `supabase/functions/ai-chat/` | Edge Function behind the chat box: answers data questions with read-only SQL, other questions as an Amazon specialist. |
+| `auth.js` + `supabase_auth.sql` + `LOGIN_SETUP.md` | Login with the company Microsoft 365 account (Supabase Auth, Azure provider). `index.html` shows the login screen before loading data; `supabase_auth.sql` refuses non-company accounts and, once run in full, locks every table to logged-in company users. Follow the steps in `LOGIN_SETUP.md` in order. |
+| `portal/index.html` | TusTeam Portal layout prototype (Home, Sales, Market, Team org chart, Knowledge Hub) with sample data. Add `?login=1` to try the login screen. |
 | `prototype/redesign.html` | Early layout proposal with generated sample data (kept for reference). |
 
 ## Security — read before touching this repo

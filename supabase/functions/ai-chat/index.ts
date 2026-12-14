@@ -67,6 +67,20 @@ const TOOLS: Anthropic.Beta.BetaTool[] = [{
   strict: true,
 }];
 
+// Company login check (LOGIN_SETUP.md). Off until the secret REQUIRE_LOGIN=true is set,
+// so this can be deployed before the login screen is live.
+// deno-lint-ignore no-explicit-any
+async function companyUser(req: Request, db: any) {
+  if ((Deno.env.get("REQUIRE_LOGIN") ?? "").toLowerCase() !== "true") return { email: "" };
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  if (!token) return null;
+  const { data, error } = await db.auth.getUser(token);   // the anon key is not a user: fails here
+  const email = data?.user?.email;
+  if (error || !email) return null;
+  const { data: ok } = await db.rpc("is_company_email", { e: email });
+  return ok === true ? { email } : null;
+}
+
 Deno.serve(async (req) => {
   const started = Date.now();
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -80,6 +94,7 @@ Deno.serve(async (req) => {
   if (message.length > 4000) return json({ error: "Câu hỏi quá dài (tối đa 4.000 ký tự)." }, 413);
 
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  if (!(await companyUser(req, db))) return json({ error: "Cần đăng nhập bằng tài khoản Microsoft công ty." }, 401);
   const { data: session } = await db.from("chat_sessions").select("id, user_name, team").eq("id", sessionId).maybeSingle();
   if (!session) return json({ error: "Phiên chat không tồn tại. Bấm Bắt đầu lại." }, 404);
 
