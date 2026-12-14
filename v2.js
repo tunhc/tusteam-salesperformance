@@ -1469,18 +1469,19 @@ function spSkuTable(){
       case 'sku': return `<div class="pp-two">${skuLinkCell(r)}<span class="name-cell" title="${esc(r.productName)}">${esc(r.productName || '')}</span></div>`;
       case 'pic': return esc(r.pic || '');
       case 'mainPL': return `<div class="pp-two"><span class="name-cell" title="${esc(r.mainPL)}">${esc(r.mainPL || '')}</span><span class="name-cell" title="${esc(r.subPL)}">${esc(r.subPL || '')}</span></div>`;
-      case 'action': return `<span class="badge pp-act ${r.action.cls}">${esc(r.action.label)}</span>`;
-      case 'trendPct': { const cls = r.trendLabel === 'Declining' ? 'red' : r.trendLabel === 'Growing' ? 'green' : 'gray';
-        const lbl = r.trendLabel === 'N/A' ? 'N/A' : (isNum(r.trendPct) ? (r.trendPct > 0 ? '+' : '') + r.trendPct.toFixed(1) + '%' : 'new') + ' ' + r.trendLabel;
-        return `<span class="badge ${cls}" title="${esc(`${fmtMoney(r.p7)} → ${fmtMoney(r.t7)}`)}">${lbl}</span>`; }
+      case 'action': return `<span class="pp-st pp-st-act ${r.action.cls}">${esc(r.action.label)}</span>`;
+      case 'trendPct': { const cls = r.trendLabel === 'Declining' ? 'neg' : r.trendLabel === 'Growing' ? 'pos' : 'mut';
+        if(r.trendLabel === 'N/A') return '<span class="pp-tx mut">N/A</span>';
+        const v = isNum(r.trendPct) ? (r.trendPct > 0 ? '+' : r.trendPct < 0 ? '−' : '') + Math.abs(r.trendPct).toFixed(1) + '%' : 'new';
+        return `<span class="pp-tx ${cls}" title="${esc(`${fmtMoney(r.p7)} → ${fmtMoney(r.t7)}`)}">${v}</span> <small class="pp-tx-l">${esc(r.trendLabel)}</small>`; }
       case 'docDays': { const cls = r.docBand === 'OOS' || r.docBand === 'DOC <14d' ? 'red' : r.docBand === 'DOC 14–30d' ? 'amber' : r.docBand === 'DOC 30–90d' ? 'green' : 'gray';
         const lbl = r.docDays === null || r.docDays === undefined ? 'N/A' : r.docDays === 0 ? 'OOS' : !isNum(r.docDays) ? '∞' : Math.round(r.docDays) + 'd';
-        return `<span class="badge ${cls}">${lbl}</span>`; }
+        return `<span class="pp-tx ${cls === 'red' ? 'neg' : cls === 'amber' ? 'warn' : ''}">${lbl}</span>`; }
       case 'gmvD': return deltaHtml(r.gmv, r.prevGmv);
       case 'gmv': case 'ads': case 'promo': return f$(r[c]);
       case 'asp': case 'rrp': return r[c] > 0 ? f$2(r[c]) : '—';
       case 'units': case 'glance_views': case 'stock': return fN(r[c]);
-      case 'cover': return isNum(r.cover) ? `<span class="badge ${r.cover < 2 ? 'red' : r.cover < 4 ? 'amber' : r.cover > 16 ? 'gray' : 'green'}">${r.cover.toFixed(1)}</span>` : (r.cover === Infinity ? '∞' : '—');
+      case 'cover': return isNum(r.cover) ? `<span class="pp-tx ${r.cover < 2 ? 'neg' : r.cover < 4 ? 'warn' : r.cover > 16 ? 'mut' : ''}">${r.cover.toFixed(1)}</span>` : (r.cover === Infinity ? '∞' : '—');
       case 'cr': return fP(r.cr, 2);
       default: return fP(r[c]);
     }

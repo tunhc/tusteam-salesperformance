@@ -310,7 +310,6 @@ tr.sub td:first-child{padding-left:28px}
 .pp-scope.compact:not(.open) .pp-scope-line{margin-top:0}
 .pp-time{display:flex;gap:8px 12px;flex-wrap:wrap;align-items:flex-end}
 .pp-time[hidden]{display:none}
-.badge.pp-act{display:inline-block;white-space:normal;max-width:200px;line-height:1.3;text-align:left}
 .pp-edit{display:none;border:1px solid var(--line);background:#fff;color:var(--navy);border-radius:20px;padding:3px 11px;font:700 11.5px Calibri, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif;cursor:pointer;white-space:nowrap}
 .pp-scope.compact .pp-edit{display:inline-block}
 .pp-edit:hover,.pp-edit:focus-visible{border-color:var(--orange);outline:none}
@@ -487,12 +486,26 @@ tr.pp-tot td{background:#F7F8FA;border-bottom:2px solid var(--line)}
 .pp-tri{display:grid;grid-template-columns:128px minmax(0,1fr);gap:6px;align-items:start;margin-bottom:8px}
 .pp-tri .lbl2{font-size:10.5px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;padding-top:6px}
 .pp-tri-c{display:flex;gap:6px;flex-wrap:wrap}
-.pp-tchip{border:1px solid transparent;border-radius:20px;padding:4px 11px;font:700 12px Calibri, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif;cursor:pointer}
-.pp-tchip b{font-size:13.5px;font-weight:900;margin-right:2px}
-.pp-tchip.red{background:var(--red-bg);color:var(--red)}.pp-tchip.amber{background:var(--amber-bg);color:var(--amber)}.pp-tchip.green{background:var(--green-bg);color:var(--green)}
-.pp-tchip.navy{background:#E9EEF5;color:var(--navy)}.pp-tchip.gray{background:#EEF1F5;color:var(--muted)}
-.pp-tchip.on{box-shadow:0 0 0 2px currentColor inset}
+/* calm chips: white, grey border, ink text; the state colour is only a small dot. Selected = navy fill */
+.pp-tchip{display:inline-flex;align-items:center;gap:6px;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:20px;padding:4px 11px;font:600 12px Calibri, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif;cursor:pointer}
+.pp-tchip::before{content:'';flex:none;width:7px;height:7px;border-radius:50%;background:#B8C0CC}
+.pp-tchip b{font-size:13px;font-weight:800;color:var(--navy)}
+.pp-tchip:hover{border-color:#C7CFDA;background:#F7F8FA}
+.pp-tchip.red::before{background:var(--red)}.pp-tchip.amber::before{background:var(--amber)}.pp-tchip.green::before{background:var(--green)}.pp-tchip.navy::before{background:var(--navy)}
+.pp-tchip.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.pp-tchip.on b{color:#fff}
+.pp-tchip.on.navy::before{background:#fff}
 .pp-tchip.clear{background:#fff;color:var(--muted);border:1px dashed #C7CFDA}
+.pp-tchip.clear::before{display:none}
+/* SKU table cells: a dot + plain text for the action, coloured text only where it needs attention */
+.pp-st{display:inline-flex;align-items:baseline;gap:6px;color:var(--ink);font-size:12px}
+.pp-st::before{content:'';flex:none;width:7px;height:7px;border-radius:50%;background:#B8C0CC;transform:translateY(-1px)}
+.pp-st.red::before{background:var(--red)}.pp-st.amber::before{background:var(--amber)}.pp-st.green::before{background:var(--green)}.pp-st.navy::before{background:var(--navy)}
+.pp-st-act{white-space:normal;max-width:210px;line-height:1.35;text-align:left}
+.pp-tx{font-weight:700;font-variant-numeric:tabular-nums;color:var(--ink)}
+.pp-tx.neg{color:var(--red)}.pp-tx.pos{color:var(--green)}.pp-tx.warn{color:var(--amber)}.pp-tx.mut{color:var(--muted);font-weight:600}
+.pp-tx-l{font-size:11px;color:var(--muted)}
+#spSkuTable .dl{background:none;padding:0;font-size:12px;font-weight:700}
 .pp-tchip:focus-visible,.cv-btn:focus-visible,#view-perf tr.clickable:focus-visible{outline:2px solid var(--orange);outline-offset:1px}
 .sd-ctx{display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:#F7F8FA;border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:0 0 10px;font-size:12px}
 .sd-ctx .lb{color:var(--muted);font-weight:700;margin-right:2px}
