@@ -777,7 +777,7 @@ function spBuild(){
       <div class="pp-h"><h2>Vì sao GMV thay đổi?</h2><span class="pp-q">Do traffic, chuyển đổi hay giá bán, và GMV đang nằm ở nhóm nào?</span></div>
       <div class="grid-5-7">
         <div class="card"><h3 class="pp-h3i"><span id="spWfTitle">Phân rã thay đổi GMV</span>${WF_HOWTO.replace(/__ID__/g, 'spWfHow')}</h3><div class="hint" id="spWfHint"></div><div id="spWf" class="plot"></div></div>
-        <div class="card" id="paMix"><h3>Cơ cấu sản phẩm · Main PL</h3><div class="hint">Diện tích = GMV của mỗi Main PL; nhãn ghi GMV, % trên tổng và CM3 %. 7 nhóm lớn nhất có màu riêng, các nhóm nhỏ màu xám nhạt (ô quá nhỏ ẩn nhãn, rê chuột để xem). Bấm một ô để lọc cả tab theo Main PL đó, bấm lại để bỏ lọc.</div><div id="spTree" class="plot"></div></div>
+        <div class="card" id="paMix"><h3>Cơ cấu GMV theo Main PL</h3><div class="hint">GMV của kỳ đang chọn, nhóm lớn nhất trước; thanh dài theo GMV, kèm % trên tổng và CM3 %. 12 nhóm lớn nhất có dòng riêng, còn lại gộp vào “Khác”. Rê chuột để xem thêm; bấm một dòng để lọc cả tab theo Main PL đó, bấm lại để bỏ lọc.</div><div id="spTree" class="pp-mix"></div></div>
       </div>
     </section>
 
@@ -1262,33 +1262,33 @@ function spMovers(){
   $$('#spMovers .pp-mv').forEach(el => { el.onclick = () => go(el.dataset.k); el.onkeydown = e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); go(el.dataset.k); } }; });
 }
 function spTree(){
-  // One tile per Main PL. The 7 biggest by GMV get the Inventory tab's colours, the rest a light neutral;
-  // labels that do not fit are hidden (hover still shows everything). CM3 % is on the label and in the tooltip.
-  const scope = spScope('mpl');
+  // GMV mix by Main PL as ranked bars, one hue (the GMV blue), largest first: easier to compare and read
+  // than a treemap with ~30 tiles. The 12 biggest get a row; the rest fold into "Khác". A click filters.
+  const scope = spScope('mpl'), TOP = 12;
   const cur = groupAgg(scope, r => r.mainPL || '(trống)', SP.cur), prev = groupAgg(scope, r => r.mainPL || '(trống)', SP.prev);
-  const items = [...cur].filter(([, e]) => e.a.gmv > 0).sort((x, y) => y[1].a.gmv - x[1].a.gmv);
+  const all = [...cur].filter(([, e]) => e.a.gmv > 0).sort((x, y) => y[1].a.gmv - x[1].a.gmv);
   const el = $('#spTree');
-  if(!items.length){ if(window.Plotly && el.data) Plotly.purge(el); el.innerHTML = '<div class="v2-note pp-empty">Không có doanh số trong phạm vi này.</div>'; return; }
-  const CAT7 = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6'], REST = '#D5DAE1', darkText = new Set(['#eda100', '#e87ba4', REST]);
-  const tot = items.reduce((t, [, e]) => t + e.a.gmv, 0), ROOT = 'Tất cả Main PL';
-  const fade = (hex, al) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${al})`; };
-  const base = items.map((_, i) => i < CAT7.length ? CAT7[i] : REST);
-  // with a Main PL selected, the others fade so the selection stands out
-  const colors = items.map(([k], i) => SP.mpl && SP.mpl !== k ? fade(base[i], .3) : base[i]);
-  draw('spTree', [{
-    type:'treemap', labels:[ROOT, ...items.map(([k]) => k)], parents:['', ...items.map(() => ROOT)], values:[tot, ...items.map(([, e]) => e.a.gmv)], branchvalues:'total', sort:false,
-    marker:{colors:['rgba(0,0,0,0)', ...colors], pad:{t:0, l:0, r:0, b:0},
-      line:{width:[0, ...items.map(([k]) => SP.mpl === k ? 4 : 3)], color:['#fff', ...items.map(([k]) => SP.mpl === k ? '#FF7000' : '#fff')]}},
-    text:['', ...items.map(([, e]) => `${f$(e.a.gmv)} · ${(e.a.gmv / tot * 100).toFixed(0)}%<br>CM3 ${isNum(e.a.cm3Pct) ? fP(e.a.cm3Pct) : '—'}`)],
-    texttemplate:'<b>%{label}</b><br>%{text}', textposition:'top left',
-    textfont:{family:'Calibri, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif', size:13, color:['#fff', ...items.map(([k], i) => SP.mpl && SP.mpl !== k ? PAL.muted : darkText.has(base[i]) ? PAL.ink : '#fff')]},
-    customdata:[[0,0,0,0,0,0,NaN,0], ...items.map(([k, e]) => { const pp = prev.get(k); return [e.a.gmv, e.a.units, e.a.mktGmv, e.a.acos, e.a.cm3, e.a.cm3Pct, pp && pp.a.gmv ? e.a.gmv / pp.a.gmv - 1 : NaN, e.a.gmv / tot]; })],
-    hovertemplate:'<b>%{label}</b><br>GMV: %{customdata[0]:$,.0f} · %{customdata[7]:.1%} tổng (so sánh %{customdata[6]:+.1%})<br>Units: %{customdata[1]:,.0f}<br>%MKT/GMV: %{customdata[2]:.1%}<br>ACOS: %{customdata[3]:.1%}<br>CM3: %{customdata[4]:$,.0f} · %{customdata[5]:.1%}<extra>Bấm để lọc</extra>',
-    tiling:{pad:0, packing:'squarify'}, pathbar:{visible:false},
-  }], lay({margin:{l:0, r:0, t:0, b:0}, height:460, uniformtext:{minsize:11, mode:'hide'}}));
-  if(el.removeAllListeners) el.removeAllListeners('plotly_treemapclick');
-  if(el.on) el.on('plotly_treemapclick', ev => { const m = ev.points[0].label; if(m === ROOT) return false;
-    SP.mpl = SP.mpl === m ? '' : m; SP.spl = ''; SP.drv = SP.mpl ? 'spl' : 'mpl'; SP.invSel = null; renderSP(false); return false; });
+  if(!all.length){ el.innerHTML = '<div class="v2-note pp-empty">Không có doanh số trong phạm vi này.</div>'; return; }
+  const sumA = list => derive(list.reduce((acc, [, e]) => addInto(acc, e.a), emptyAgg()));
+  const pgOf = k => { const pe = prev.get(k); return pe ? pe.a.gmv : 0; };
+  const tot = all.reduce((t, [, e]) => t + e.a.gmv, 0);
+  const rows = all.slice(0, TOP).map(([k, e]) => ({k, n:e.rows.length, a:e.a, pg:pgOf(k)}));
+  const rest = all.slice(TOP);
+  if(rest.length) rows.push({k:`Khác (${rest.length} Main PL)`, other:true, names:rest.map(([k]) => k), n:rest.reduce((t, [, e]) => t + e.rows.length, 0), a:sumA(rest), pg:rest.reduce((t, [k]) => t + pgOf(k), 0)});
+  const mx = Math.max(...rows.map(x => x.a.gmv));
+  const cmpL = SP.compare === 'yoy' ? 'cùng kỳ năm trước' : 'kỳ trước';
+  const tip = x => `${x.other ? x.names.join(', ') : x.k} · ${x.n} SKU\nGMV ${f$(x.a.gmv)} (${(x.a.gmv / tot * 100).toFixed(1)}% tổng)` +
+    (x.pg ? ` · ${cmpL} ${f$(x.pg)} (${x.a.gmv >= x.pg ? '+' : ''}${((x.a.gmv / x.pg - 1) * 100).toFixed(1)}%)` : '') +
+    `\nUnits ${Math.round(x.a.units).toLocaleString('en-US')} · %MKT/GMV ${fP(x.a.mktGmv)} · CM3 ${f$(x.a.cm3)} (${fP(x.a.cm3Pct)})` + (x.other ? '' : '\nBấm để lọc cả tab theo Main PL này');
+  const row = x => `<div class="pp-mix-r${x.other ? ' other' : ''}${!x.other && SP.mpl === x.k ? ' sel' : ''}${SP.mpl && SP.mpl !== x.k ? ' dim' : ''}"${x.other ? '' : ` role="button" tabindex="0" data-k="${esc(x.k)}"`} title="${esc(tip(x))}">
+    <div class="nm"><b>${esc(x.k)}</b><span>${x.n} SKU</span></div>
+    <div class="pp-mix-bar"><span style="width:${(x.a.gmv / mx * 100).toFixed(1)}%"></span></div>
+    <div class="num">${f$(x.a.gmv)}</div><div class="num sh">${(x.a.gmv / tot * 100).toFixed(1)}%</div>
+    <div class="num${isNum(x.a.cm3Pct) && x.a.cm3Pct < 0 ? ' pp-neg' : ''}">${isNum(x.a.cm3Pct) ? fP(x.a.cm3Pct) : '—'}</div></div>`;
+  el.innerHTML = `<div class="pp-mix-r pp-mix-h"><div>Main PL</div><div></div><div class="num">GMV</div><div class="num">% tổng</div><div class="num">CM3 %</div></div>${rows.map(row).join('')}
+    <div class="pp-mix-r pp-mix-t"><div class="nm"><b>Tổng</b><span>${all.length} Main PL</span></div><div></div><div class="num">${f$(tot)}</div><div class="num sh">100%</div><div class="num">${fP(sumA(all).cm3Pct)}</div></div>`;
+  const go = k => { SP.mpl = SP.mpl === k ? '' : k; SP.spl = ''; SP.drv = SP.mpl ? 'spl' : 'mpl'; SP.invSel = null; renderSP(false); };
+  $$('#spTree .pp-mix-r[data-k]').forEach(r => { r.onclick = () => go(r.dataset.k); r.onkeydown = e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); go(r.dataset.k); } }; });
 }
 function spClick(id, skuOf){ const el = $('#' + id); if(el.removeAllListeners) el.removeAllListeners('plotly_click'); if(el.on) el.on('plotly_click', ev => { const s = skuOf(ev); if(s) openSkuDetail(s); }); }
 // ---- CM3 vs GMV and the burn map (old Product Performance charts) ----

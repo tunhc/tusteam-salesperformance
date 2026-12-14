@@ -143,7 +143,7 @@ One page that scrolls top to bottom. Every section follows the period chosen in 
   - Once you scroll, the bar folds to that line; *Bộ lọc ▾* opens it again.
 - **Sections, top to bottom:**
   - **Overview:** main KPI tiles with sparklines (3 × 2) and a strip of secondary metrics including SKUs up / down. Beside them, *Đọc nhanh*: short findings that link to the matching section, filter or SKU.
-  - **Vì sao thay đổi (why it changed):** GMV change split into traffic (glance views), conversion (CR), price (ASP) and sales without glance views. The split is LMDI, so the parts add up exactly to the change. An info icon explains the calculation. Next to it, the product-mix treemap (*Cơ cấu sản phẩm*): one tile per Main PL, the 7 biggest in colour and the rest light grey, with GMV, share and CM3 % on each tile; a click filters by that Main PL and fades the others.
+  - **Vì sao thay đổi (why it changed):** GMV change split into traffic (glance views), conversion (CR), price (ASP) and sales without glance views. The split is LMDI, so the parts add up exactly to the change. An info icon explains the calculation. Next to it, *Cơ cấu GMV theo Main PL*: ranked bars in the GMV blue, largest first, with GMV, share of total and CM3 % per row; the 12 biggest get a row and the rest fold into “Khác”. A click filters by that Main PL and dims the others.
   - **Trend.**
   - **Drivers:** a table by Main PL / Old PL / SKU showing ΔGMV, its split, %MKT/GMV and CM3 %. It replaces the old ranking table. Beside it, *kéo giảm / kéo tăng* lists the top 10 each way at the same level as the table (Main PL, Old PL or SKU), names those that stopped selling, and a click drills down like the table.
   - **Profit & MKT:** CM3 vs GMV, the burn map and the full *MKT cao, CM3 thấp* table.
@@ -155,7 +155,7 @@ One page that scrolls top to bottom. Every section follows the period chosen in 
   - The old Product Performance period selector (default 30 days) is gone: its GMV, Ads and TACOS columns, and the ads part of Suggested Action, use the period of the scope bar.
   - The separate 7-day KPI tiles, 7-day waterfall and Top Movers tables are gone; the 7-day preset covers them.
   - The YoY growth bar chart is gone; the SKU movers panel shows the same SKUs with $ and % change.
-- **Drill-down:** clicking a driver row or a treemap tile filters the whole tab (Main PL → Old PL → SKU); the breadcrumb steps back up. SKU rows open the SKU detail, which starts with the same Suggested Action, DOC and trend as the table.
+- **Drill-down:** clicking a driver row, a movers row or a Main PL in the mix list filters the whole tab (Main PL → Old PL → SKU); the breadcrumb steps back up. SKU rows open the SKU detail, which starts with the same Suggested Action, DOC and trend as the table.
 - **Nothing is collapsed or hidden behind a toggle.**
 - **Metrics and rules are unchanged** from the two old tabs:
   - The metric definitions and the RPCs (`sales_by_sku`, `sales_trend`).
