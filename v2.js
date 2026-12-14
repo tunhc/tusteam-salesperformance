@@ -784,8 +784,8 @@ function spBuild(){
     <section class="pp-sec" id="paOverview">
       <div class="pp-h"><h2 id="spPeriodTitle">Tổng quan</h2><span class="pp-q">Kỳ này đang ra sao so với kỳ so sánh?</span></div>
       <div class="pp-kpis" id="spTiles"></div>
-      <div class="pp-kpis2" id="spTiles2"></div>
       <div class="pp-cap">Đường nhỏ trong mỗi ô: 12 tháng gần nhất theo tháng (điểm cuối là tháng đang chạy nên thường thấp hơn).</div>
+      <div class="pp-strip" id="spStrip"></div>
     </section>
 
     <section class="pp-sec" id="paWhy">
@@ -1134,6 +1134,17 @@ function withCm3Trend(r, scope){
 //      plus the old Product Performance tile "SKU tăng / giảm" ----
 const KPI_MAIN = ['gmv','units','asp','mktGmv','cm3','cm3Pct'];
 const KPI_MORE = ['mkt','ads','tacos','acos','ctr','acr','promo','promoGmv','ads_units','glance_views','cr'];
+// Secondary metrics: one compact cell each (value + change), no sparkline
+function stripCell(k, c, p){
+  const gvMax = V2.state.gvMax; let v = M[k].f(c[k]), d = deltaHtml(c[k], p[k], M[k].inv, M[k].rate), title = '';
+  if(k === 'glance_views' || k === 'cr'){
+    if(!(c.glance_views > 0)){ v = '—'; d = '<span class="dl flat">không có GV</span>'; title = 'Kỳ này chỉ có file hourly (không có cột glance view)' + (gvMax ? '; GV có tới ' + dm(gvMax) : ''); }
+    else if(gvMax && SP.to > gvMax){ title = 'Chỉ tính trên ngày có GV (tới ' + dm(gvMax) + '); sau đó file hourly không có GV'; if(k === 'glance_views') d = '<span class="dl flat">tới ' + dm(gvMax) + '</span>'; }
+  }
+  if(!M[k].rate && isNum(c[k]) && isNum(p[k]) && p[k] > 0 && p[k] < Math.abs(c[k]) * .05){ d = '<span class="dl flat">kỳ so sánh ≈ 0</span>'; title = `Kỳ so sánh chỉ có ${M[k].f(p[k])}, % thay đổi không có ý nghĩa`; }
+  else if(isNum(p[k]) && !title) title = 'Kỳ so sánh: ' + M[k].f(p[k]);
+  return `<div class="pp-sc"${title ? ` title="${esc(title)}"` : ''}><span class="k">${M[k].l}</span><b>${v}</b>${d}</div>`;
+}
 async function spTiles(scope){
   const c = aggFor(scope, SP.cur), p = aggFor(scope, SP.prev), cmp = cmpLabel();
   const tile = (k, big) => {
@@ -1144,15 +1155,15 @@ async function spTiles(scope){
   };
   const grow = SP.rows.filter(r => r.prevGmv > 0 && r.gmv - r.prevGmv > 0).length, decl = SP.rows.filter(r => r.prevGmv > 0 && r.gmv - r.prevGmv < 0).length;
   $('#spTiles').innerHTML = KPI_MAIN.map(k => tile(k, true)).join('');
-  $('#spTiles2').innerHTML = KPI_MORE.map(k => tile(k, false)).join('') +
-    `<div class="tile" title="Số SKU có GMV ở kỳ so sánh mà GMV kỳ này cao hơn / thấp hơn"><div class="k">SKU tăng / giảm</div><div class="v"><span class="pp-pos">${grow}</span> / <span class="pp-neg">${decl}</span></div><div class="d"><span>${cmp} · SKU có data kỳ so sánh</span></div></div>`;
+  $('#spStrip').innerHTML = `<div class="pp-strip-l">Chỉ số phụ<small>${cmp}</small></div>` + KPI_MORE.map(k => stripCell(k, c, p)).join('') +
+    `<div class="pp-sc" title="Số SKU có GMV ở kỳ so sánh mà GMV kỳ này cao hơn / thấp hơn"><span class="k">SKU tăng / giảm</span><b><span class="pp-pos">${grow}</span> / <span class="pp-neg">${decl}</span></b><span class="pp-sc-n">SKU có data kỳ so sánh</span></div>`;
   const tok = SP.tok;
   try {
     const to = SP.to, from = addMonths(to.slice(0, 8) + '01', -11);
     const tr = await rpcAll('sales_trend', {p_from: from, p_to: to, p_grain: 'month', p_skus: skuParam(scope)});
     if(tok !== SP.tok) return;
     const rows = tr.map(r => derive(addInto(emptyAgg(), withCm3Trend(r, scope))));
-    $$('#ppA .pp-kpis .spk, #ppA .pp-kpis2 .spk').forEach(el => { el.innerHTML = spark(rows.map(a => a[el.dataset.k]), '#2a78d6'); el.title = '12 tháng gần nhất'; });
+    $$('#ppA .pp-kpis .spk').forEach(el => { el.innerHTML = spark(rows.map(a => a[el.dataset.k]), '#2a78d6'); el.title = '12 tháng gần nhất'; });
   } catch(e){ console.warn(e); }
 }
 
