@@ -145,7 +145,8 @@ One tab with two modes, switched at the top of the scope bar. The choice is reme
   - **Overview:** main and secondary KPI tiles with sparklines, and SKUs up / down.
   - **Vì sao thay đổi (why it changed):** GMV change split into traffic (glance views), conversion (CR), price (ASP) and sales without glance views. The split is LMDI, so the parts add up exactly to the change. Includes a waterfall chart and short findings.
   - **Trend.**
-  - **Drivers:** a table by Main PL / Old PL / SKU showing ΔGMV, its split, %MKT/GMV and CM3 %. It replaces the old ranking table. Beside it, *SKU kéo giảm / kéo tăng* lists the top 10 SKUs each way, either period vs comparison or last 7 days vs the 7 before, and names SKUs that stopped selling. Below them are the product-mix treemap and the YoY growth chart.
+  - **Drivers:** a table by Main PL / Old PL / SKU showing ΔGMV, its split, %MKT/GMV and CM3 %. It replaces the old ranking table. Beside it, *SKU kéo giảm / kéo tăng* lists the top 10 SKUs each way, either period vs comparison or last 7 days vs the 7 before, and names SKUs that stopped selling.
+  - **Cơ cấu sản phẩm và tăng trưởng:** product-mix treemap (Main PL → Old PL, one colour per Main PL, GMV and CM3 % on each tile) and the YoY growth chart.
   - **Profit & MKT:** CM3 vs GMV, the burn map and the full *MKT cao, CM3 thấp* table.
   - **Relationship explorer.**
   - **Inventory:** stock projection, then the full stock table. Cover is drawn as an inline bar with marks at 4 and 16 weeks, and the table adds a stock-out date.

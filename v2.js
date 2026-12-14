@@ -713,7 +713,7 @@ try { const m = localStorage.getItem('ppMode'); if(m === 'period' || m === 'toda
 const PERIODS = [['mtd','MTD'],['7','7 ngày'],['30','30 ngày'],['90','90 ngày'],['lm','Tháng trước'],['qtd','QTD'],['ytd','YTD'],['12m','12 tháng']];
 const B_PERIODS = [['7','7 ngày'],['30','30 ngày'],['90','90 ngày'],['mtd','MTD'],['ytd','YTD']];
 const JUMPS = {
-  period:[['paOverview','Tổng quan'],['paWhy','Vì sao thay đổi'],['paTrend','Xu hướng'],['paDrivers','Đóng góp'],['paProfit','Lợi nhuận & MKT'],['paRel','Tương quan'],['paInv','Tồn kho'],['paSku','Bảng SKU']],
+  period:[['paOverview','Tổng quan'],['paWhy','Vì sao thay đổi'],['paTrend','Xu hướng'],['paDrivers','Đóng góp'],['paMix','Cơ cấu'],['paProfit','Lợi nhuận & MKT'],['paRel','Tương quan'],['paInv','Tồn kho'],['paSku','Bảng SKU']],
   today:[['pbOverview','7 ngày gần nhất'],['pbMovers','Top movers'],['pbList','Danh sách SKU']],
 };
 function periodRange(p){
@@ -821,8 +821,12 @@ function spBuild(){
         <div id="spMovers"></div>
       </div>
       </div>
-      <div class="grid2 pp-g">
-        <div class="card"><h3>Product mix · Old Product Line</h3><div class="hint">Diện tích = GMV, màu = CM3 % (đỏ âm, xám hòa vốn, xanh tốt; xám nhạt = chưa có cost stack). Rê chuột xem GMV, units, %MKT/GMV, ACOS, CM3. Bấm một ô để lọc cả tab theo Old PL đó.</div><div id="spTree" class="plot tall"></div></div>
+    </section>
+
+    <section class="pp-sec" id="paMix">
+      <div class="pp-h"><h2>Cơ cấu sản phẩm và tăng trưởng</h2><span class="pp-q">GMV đang nằm ở nhóm nào, và SKU nào tăng hoặc giảm mạnh nhất?</span></div>
+      <div class="grid2">
+        <div class="card"><h3>Product mix · Main PL → Old PL</h3><div class="hint">Diện tích = GMV. Mỗi màu là một Main PL (7 nhóm GMV lớn nhất; các nhóm còn lại màu xám), các ô bên trong là Old PL. Mỗi ô ghi GMV và CM3 %; rê chuột xem thêm units, %MKT/GMV, ACOS, CM3 $ và thay đổi so với kỳ so sánh. Bấm tên Main PL để lọc theo Main PL, bấm một ô Old PL để lọc theo Old PL.</div><div id="spTree" class="plot tall"></div></div>
         <div class="card"><h3 id="spYoyTitle">Tăng trưởng GMV so với kỳ so sánh</h3><div class="hint" id="spYoyHint"></div><div id="spYoy" class="plot tall"></div></div>
       </div>
     </section>
@@ -1301,26 +1305,43 @@ function spMovers(){
   $$('#spMovers .pp-mv').forEach(el => { el.onclick = () => openSkuDetail(el.dataset.sku); el.onkeydown = e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); openSkuDetail(el.dataset.sku); } }; });
 }
 function spTree(){
+  // Main PL → Old PL. Each Main PL gets its own colour (the Inventory tab's palette, ranked by GMV;
+  // past the 7th the groups are grey), Old PL tiles sit inside it. CM3 % is in every label and tooltip.
   const scope = spScope('spl');
-  const cur = groupAgg(scope, r => r.subPL, SP.cur), prev = groupAgg(scope, r => r.subPL, SP.prev);
-  const items = [...cur].filter(([, e]) => e.a.gmv > 0).sort((a, b) => b[1].a.gmv - a[1].a.gmv);
-  const ROOT = 'Tất cả';
-  const labels = [ROOT, ...items.map(([k]) => k)];
-  const maxAbs = Math.max(.05, ...items.map(([, e]) => Math.abs(e.a.cm3Pct)).filter(isNum));
-  const col = [0, ...items.map(([, e]) => isNum(e.a.cm3Pct) ? e.a.cm3Pct : null)];
-  draw('spTree', [{
-    type:'treemap', labels, parents: labels.map((l, i) => i ? ROOT : ''), values:[items.reduce((t, [, e]) => t + e.a.gmv, 0), ...items.map(([, e]) => e.a.gmv)], branchvalues:'total',
-    marker:{colors: col.map(v => v === null ? 0 : v), colorscale:divScale, cmin:-maxAbs, cmax:maxAbs, cmid:0, pad:{t:0, l:0, r:0, b:0},
-      line:{width: labels.map(l => l === SP.spl ? 4 : 2), color: labels.map(l => l === SP.spl ? '#FF7000' : '#fff')},
-      colorbar:{title:{text:'CM3 %', font:{size:10.5, color:PAL.muted}}, tickformat:'.0%', thickness:10, len:.8, outlinewidth:0, tickfont:{color:PAL.muted}}},
-    customdata:[[0,0,0,0,0,0,NaN], ...items.map(([k, e]) => { const p = prev.get(k); return [e.a.gmv, e.a.units, e.a.mktGmv, e.a.acos, e.a.cm3, e.a.cm3Pct, p && p.a.gmv ? e.a.gmv / p.a.gmv - 1 : NaN]; })],
-    text:['', ...items.map(([, e]) => `${f$(e.a.gmv)}<br>CM3 ${isNum(e.a.cm3Pct) ? fP(e.a.cm3Pct) : '—'}`)], texttemplate:'<b>%{label}</b><br>%{text}', textfont:{family:'Calibri, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif', size:11.5, color:PAL.ink},
-    hovertemplate:'<b>%{label}</b><br>GMV: %{customdata[0]:$,.0f} (so sánh %{customdata[6]:+.1%})<br>Units: %{customdata[1]:,.0f}<br>%MKT/GMV: %{customdata[2]:.1%}<br>ACOS: %{customdata[3]:.1%}<br>CM3: %{customdata[4]:$,.0f} · %{customdata[5]:.1%}<extra>Bấm để lọc</extra>',
-    tiling:{pad:2}, pathbar:{visible:false},
-  }], lay({margin:{l:0, r:0, t:0, b:0}, height:520}));
+  const cur = groupAgg(scope, r => (r.mainPL || '(trống)') + '\u0001' + (r.subPL || '(trống)'), SP.cur), prev = groupAgg(scope, r => (r.mainPL || '(trống)') + '\u0001' + (r.subPL || '(trống)'), SP.prev);
+  const mains = new Map();
+  [...cur].filter(([, e]) => e.a.gmv > 0).forEach(([k, e]) => { const [m, sp] = k.split('\u0001'); if(!mains.has(m)) mains.set(m, {gmv:0, kids:[]}); const M_ = mains.get(m); M_.gmv += e.a.gmv; M_.kids.push({k, sp, e, p: prev.get(k)}); });
+  const ranked = [...mains.entries()].sort((x, y) => y[1].gmv - x[1].gmv);
+  const CAT8 = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6'], GREY = '#A3ACB8', darkText = new Set(['#eda100', '#e87ba4', GREY]);
+  const mAgg = new Map([...groupAgg(scope, r => r.mainPL || '(trống)', SP.cur)]), mPrev = groupAgg(scope, r => r.mainPL || '(trống)', SP.prev);
+  const ids = [], labels = [], parents = [], values = [], colors = [], text = [], tcol = [], lw = [], lc = [], cd = [];
+  const cdOf = (a, p) => [a.gmv, a.units, a.mktGmv, a.acos, a.cm3, a.cm3Pct, p && p.gmv ? a.gmv / p.gmv - 1 : NaN];
+  ranked.forEach(([m, M_], i) => {
+    const c = i < CAT8.length ? CAT8[i] : GREY, a = (mAgg.get(m) || {a:{}}).a, pm = mPrev.get(m);
+    ids.push('M\u0001' + m); labels.push(m); parents.push(''); values.push(M_.gmv); colors.push(c); tcol.push(darkText.has(c) ? PAL.ink : '#fff');
+    text.push(`<b>${esc(m)}</b> · ${f$(M_.gmv)}`); lw.push(SP.mpl === m ? 4 : 3); lc.push(SP.mpl === m ? '#FF7000' : '#fff'); cd.push(cdOf(a, pm && pm.a));
+    M_.kids.sort((x, y) => y.e.a.gmv - x.e.a.gmv).forEach(kd => {
+      ids.push('S\u0001' + kd.k); labels.push(kd.sp); parents.push('M\u0001' + m); values.push(kd.e.a.gmv); colors.push(c); tcol.push(darkText.has(c) ? PAL.ink : '#fff');
+      text.push(`<b>${esc(kd.sp)}</b><br>${f$(kd.e.a.gmv)}<br>CM3 ${isNum(kd.e.a.cm3Pct) ? fP(kd.e.a.cm3Pct) : '—'}`);
+      lw.push(SP.spl === kd.sp ? 4 : 1.5); lc.push(SP.spl === kd.sp ? '#FF7000' : 'rgba(255,255,255,.85)'); cd.push(cdOf(kd.e.a, kd.p && kd.p.a));
+    });
+  });
   const el = $('#spTree');
+  if(!ids.length){ if(window.Plotly && el.data) Plotly.purge(el); el.innerHTML = '<div class="v2-note pp-empty">Không có doanh số trong phạm vi này.</div>'; return; }
+  draw('spTree', [{
+    type:'treemap', ids, labels, parents, values, branchvalues:'total', sort:false,
+    marker:{colors, pad:{t:22, l:3, r:3, b:3}, line:{width:lw, color:lc}},
+    customdata:cd, text, texttemplate:'%{text}', textposition:'top left',
+    textfont:{family:'Calibri, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif', size:11.5, color:tcol},
+    hovertemplate:'<b>%{label}</b><br>GMV: %{customdata[0]:$,.0f} (so sánh %{customdata[6]:+.1%})<br>Units: %{customdata[1]:,.0f}<br>%MKT/GMV: %{customdata[2]:.1%}<br>ACOS: %{customdata[3]:.1%}<br>CM3: %{customdata[4]:$,.0f} · %{customdata[5]:.1%}<extra>Bấm để lọc</extra>',
+    tiling:{pad:2}, pathbar:{visible:false}, maxdepth:2,
+  }], lay({margin:{l:0, r:0, t:0, b:0}, height:520}));
   if(el.removeAllListeners) el.removeAllListeners('plotly_treemapclick');
-  if(el.on) el.on('plotly_treemapclick', ev => { const pl = ev.points[0].label; if(pl !== ROOT){ SP.spl = SP.spl === pl ? '' : pl; if(SP.spl) SP.drv = 'sku'; SP.invSel = null; renderSP(false); } return false; });
+  if(el.on) el.on('plotly_treemapclick', ev => { const id = ev.points[0].id || '', [kind, m, sp] = id.split('\u0001');
+    if(kind === 'M'){ SP.mpl = SP.mpl === m ? '' : m; SP.spl = ''; SP.drv = SP.mpl ? 'spl' : 'mpl'; }
+    else if(kind === 'S'){ SP.spl = SP.spl === sp ? '' : sp; if(SP.spl) SP.drv = 'sku'; }
+    else return false;
+    SP.invSel = null; renderSP(false); return false; });
 }
 // ---- GMV growth of the 25 SKUs that moved most (the old Product Performance YoY chart; follows "So với") ----
 function spYoy(){
