@@ -12,8 +12,8 @@ Live Amazon Vendor/Seller sales dashboard for Yes4All — targets vs. actuals by
 | `supabase_schema.sql` | Table definitions + Row Level Security policies. Run once per Supabase project. |
 | `ingest.py` | Loads new source files (follow-up Excel, target HTML, sales Excel) into Supabase. |
 | `SETUP_DATABASE.md` | Full setup walkthrough — Supabase project, keys, first data load. |
-| `v2.js` | v2 modules loaded by `index.html`: global quick search, Tracking extras (DOC value, issue monitor, action labels), Sales Performance, Weekly Review, Ads recommendations, Market. |
-| `v3.js` | v3 modules: AI chat box (bottom-right), Product Performance BI charts, CM3 price calculator (Market tab), Projects quick entry. |
+| `v2.js` | v2 modules loaded by `index.html`: global quick search, Tracking extras (DOC value, issue monitor, action labels), Product Performance (the former Sales Performance and Product Performance tabs, merged), Weekly Review, Ads recommendations, Market. |
+| `v3.js` | v3 modules: AI chat box (bottom-right), CM3 price calculator (Market tab), Projects quick entry, live race / BTR renderers. |
 | `supabase_schema_v2.sql` | v2 tables, history lock, weekly snapshot function, aggregate RPCs. Run once after `supabase_schema.sql`; safe to re-run. |
 | `supabase_schema_v3.sql` | v3 tables: chat sessions/messages, read-only `ai_query` for the chat, action logs, `project_updates`, `cm3_cost_stack`. Run after v2; safe to re-run. |
 | `market_research.py` | Extracts every table and written analysis from the Strategy Plan workbooks and HTML market reports (used by `ingest_v2.py --market-dir`). Cost/CM3 columns are dropped. |
@@ -130,6 +130,39 @@ Parser checks (Node 22.18+): `node --test supabase/functions/pull-hourly/hourly.
 5. Check: `select * from ingest_runs order by ran_at desc limit 20;` — `ok` = loaded, `skipped` = file unchanged, `error` = message says why.
 
 Each run replaces exactly the days present in the file (one transaction); days before `data_locks.lock_before` are never touched.
+
+## Product Performance tab (Sales Performance + Product Performance, merged)
+
+One page that scrolls top to bottom. Every section follows the period chosen in the scope bar; to look at the last 7 days, pick the *7 ngày* preset. `index.html#sp` (the old Sales Performance link) opens this tab. Monthly target and pace stay in Tracking Target only.
+
+- **Scope bar (sticky):**
+  - Period presets or a custom range, and a comparison (same period last year / previous period).
+  - PIC → Main PL → Old PL: each list only offers values that exist under the one above.
+  - Channel, Lifecycle, a search box (SKU / ASIN / name / PL / PIC) and Exclude SPT.
+  - The breadcrumb line always states the scope, SKU count and dates.
+  - Once you scroll, the bar folds to that line; *Bộ lọc ▾* opens it again.
+- **Sections, top to bottom:**
+  - **Overview:** main KPI tiles with sparklines (3 × 2) and a strip of secondary metrics including SKUs up / down. Beside them, *Đọc nhanh*: short findings that link to the matching section, filter or SKU.
+  - **Vì sao thay đổi (why it changed):** GMV change split into traffic (glance views), conversion (CR), price (ASP) and sales without glance views. The split is LMDI, so the parts add up exactly to the change. An info icon explains the calculation. Next to it, *Cơ cấu GMV theo Main PL*: a treemap in one hue, darker meaning a bigger share of GMV (5 steps of the dashboard blue, text contrast at least 6:1). Each tile shows GMV, share and CM3 %. Main PLs with at least 3% of GMV get a tile (up to 10; on phones at least 5%, up to 6); the rest fold into a grey “Khác” tile, and long names on small tiles wrap onto two lines. A click filters by that Main PL and fades the others.
+  - **Trend.**
+  - **Drivers:** a table by Main PL / Old PL / SKU showing ΔGMV, its split, %MKT/GMV and CM3 %. It replaces the old ranking table. Beside it, *kéo giảm / kéo tăng* lists the top 10 each way at the same level as the table (Main PL, Old PL or SKU), names those that stopped selling, and a click drills down like the table.
+  - **Profit & MKT:** CM3 vs GMV, the burn map and the full *MKT cao, CM3 thấp* table.
+  - **Relationship explorer.**
+  - **Inventory:** stock projection, then the full stock table. Cover is drawn as an inline bar with marks at 4 and 16 weeks, and the table adds a stock-out date.
+  - **SKU table:** every column of the old Sales Performance table plus the old Product Performance columns (Suggested Action, Trend 7 ngày, DOC). Above it are the old health chips and Suggested Action chips, which filter the table. Rows are the SKUs either old table showed; *Hiện cả SKU không có dữ liệu* shows every SKU in scope. Two exports: the old *SKU breakdown* file (now with Trend, DOC and Suggested Action added) and the old *Product Performance* file.
+- **Changes from the two old tabs, on request:**
+  - No Target section.
+  - The old Product Performance period selector (default 30 days) is gone: its GMV, Ads and TACOS columns, and the ads part of Suggested Action, use the period of the scope bar.
+  - The separate 7-day KPI tiles, 7-day waterfall and Top Movers tables are gone; the 7-day preset covers them.
+  - The YoY growth bar chart is gone; the SKU movers panel shows the same SKUs with $ and % change.
+- **Drill-down:** clicking a driver row, a movers row or a treemap tile filters the whole tab (Main PL → Old PL → SKU); the breadcrumb steps back up. SKU rows open the SKU detail, which starts with the same Suggested Action, DOC and trend as the table.
+- **Nothing is collapsed or hidden behind a toggle.**
+- **Metrics and rules are unchanged** from the two old tabs:
+  - The metric definitions and the RPCs (`sales_by_sku`, `sales_trend`).
+  - The CM3 estimate and the Suggested Action rule.
+  - Trend: always the latest 7 days vs the 7 before, ±15 %, whatever period is chosen.
+  - Burn: GMV ≥ $100, has a cost stack, %MKT/GMV above the median and CM3 % below the median.
+- When a comparison value is under 5 % of the current one, the tile shows "kỳ so sánh ≈ 0" instead of a huge percentage.
 
 ## BTR Tracking tab (Amazon Born To Run)
 
