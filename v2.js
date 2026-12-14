@@ -824,10 +824,9 @@ function spBuild(){
     </section>
 
     <section class="pp-sec" id="paMix">
-      <div class="pp-h"><h2>Cơ cấu sản phẩm và tăng trưởng</h2><span class="pp-q">GMV đang nằm ở nhóm nào, và SKU nào tăng hoặc giảm mạnh nhất?</span></div>
-      <div class="grid2">
+      <div class="pp-h"><h2>Cơ cấu sản phẩm</h2><span class="pp-q">GMV đang nằm ở nhóm nào, và nhóm nào có lãi?</span></div>
+      <div>
         <div class="card"><h3>Product mix · Main PL → Old PL</h3><div class="hint">Diện tích = GMV. Mỗi màu là một Main PL (7 nhóm GMV lớn nhất; các nhóm còn lại màu xám), các ô bên trong là Old PL. Mỗi ô ghi GMV và CM3 %; rê chuột xem thêm units, %MKT/GMV, ACOS, CM3 $ và thay đổi so với kỳ so sánh. Bấm tên Main PL để lọc theo Main PL, bấm một ô Old PL để lọc theo Old PL.</div><div id="spTree" class="plot tall"></div></div>
-        <div class="card"><h3 id="spYoyTitle">Tăng trưởng GMV so với kỳ so sánh</h3><div class="hint" id="spYoyHint"></div><div id="spYoy" class="plot tall"></div></div>
       </div>
     </section>
 
@@ -1103,7 +1102,7 @@ async function renderA(refetch, tok){
   spBurn();
   spCrumbs(scope);
   $('#spPeriodTitle').textContent = `Tổng quan · ${dm(SP.from)}/${SP.from.slice(0, 4)} → ${dm(SP.to)}/${SP.to.slice(0, 4)}`;
-  spTiles(scope); spWhy(scope); spTrend(); spDrivers(); spMovers(); spTree(); spYoy(); spCm3(); spBurnMap(); spBurnTable(); spRel(); spInv(); spSkuTable();
+  spTiles(scope); spWhy(scope); spTrend(); spDrivers(); spMovers(); spTree(); spCm3(); spBurnMap(); spBurnTable(); spRel(); spInv(); spSkuTable();
 }
 function spEnrich(scope){
   return scope.map(k => {
@@ -1342,22 +1341,6 @@ function spTree(){
     else if(kind === 'S'){ SP.spl = SP.spl === sp ? '' : sp; if(SP.spl) SP.drv = 'sku'; }
     else return false;
     SP.invSel = null; renderSP(false); return false; });
-}
-// ---- GMV growth of the 25 SKUs that moved most (the old Product Performance YoY chart; follows "So với") ----
-function spYoy(){
-  const cmpTxt = SP.compare === 'yoy' ? 'cùng kỳ năm trước' : 'kỳ liền trước';
-  const pts = SP.rows.map(r => ({sku:r.sku, name:r.productName || '', gmv:r.gmv, ly:r.prevGmv, d:r.gmv - r.prevGmv, yoy: r.prevGmv ? r.gmv / r.prevGmv - 1 : NaN}));
-  const stopped = pts.filter(p => p.ly > 50 && p.gmv <= 0).sort((a, b) => b.ly - a.ly);
-  const y = pts.filter(p => p.ly > 50 && p.gmv > 0 && isNum(p.yoy)).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 25).sort((a, b) => a.yoy - b.yoy);
-  $('#spYoyTitle').textContent = `Tăng trưởng GMV so với ${cmpTxt}`;
-  $('#spYoyHint').innerHTML = `25 SKU thay đổi GMV lớn nhất (theo $), chỉ tính SKU còn bán kỳ này. Vạch giữa là 0%: phải tăng, trái giảm. Bấm một thanh để mở chi tiết SKU.${stopped.length ? ` <b>${stopped.length} SKU không còn doanh số</b> so với ${cmpTxt} (GMV kỳ so sánh ${f$(stopped.reduce((t, p) => t + p.ly, 0))}): ${stopped.slice(0, 8).map(p => esc(p.sku)).join(', ')}${stopped.length > 8 ? '…' : ''}.` : ''}`;
-  if(!y.length){ const el = $('#spYoy'); if(window.Plotly && el.data) Plotly.purge(el); el.innerHTML = '<div class="v2-note pp-empty">Không có SKU nào có doanh số ở cả hai kỳ.</div>'; return; }
-  draw('spYoy', [{type:'bar', orientation:'h', y:y.map(p => p.sku), x:y.map(p => Math.max(-1, Math.min(2, p.yoy))), marker:{color:y.map(p => p.yoy >= 0 ? '#2a78d6' : '#D64545')},
-    text:y.map(p => (p.yoy >= 0 ? '+' : '') + (p.yoy * 100).toFixed(0) + '%'), textposition:'outside', textfont:{size:10, color:PAL.muted}, cliponaxis:false,
-    customdata:y.map(p => [p.name.slice(0, 55), p.gmv, p.ly, p.d]), hovertemplate:`<b>%{y}</b> %{customdata[0]}<br>GMV %{customdata[1]:$,.0f} vs ${SP.compare === 'yoy' ? 'LY' : 'kỳ trước'} %{customdata[2]:$,.0f}<br>Δ %{customdata[3]:$,.0f}<extra></extra>`}],
-    lay({xaxis:ax({tickformat:'.0%', zeroline:true, zerolinecolor:'#C9CED6', zerolinewidth:2, range:[-1.15, 2.25], title:{text:`${SP.compare === 'yoy' ? 'YoY' : 'So với kỳ trước'} % (cắt ở −100% / +200%)`, font:{size:11}}}), yaxis:ax({automargin:true, tickfont:{size:10}}), margin:{l:8, r:30, t:8, b:44}, showlegend:false, height:Math.max(520, y.length * 18 + 70),
-      shapes:[{type:'rect', xref:'x', yref:'paper', x0:-1.15, x1:0, y0:0, y1:1, fillcolor:'rgba(214,69,69,.04)', line:{width:0}, layer:'below'}, {type:'rect', xref:'x', yref:'paper', x0:0, x1:2.25, y0:0, y1:1, fillcolor:'rgba(42,120,214,.04)', line:{width:0}, layer:'below'}]}));
-  spClick('spYoy', ev => ev.points[0].y);
 }
 function spClick(id, skuOf){ const el = $('#' + id); if(el.removeAllListeners) el.removeAllListeners('plotly_click'); if(el.on) el.on('plotly_click', ev => { const s = skuOf(ev); if(s) openSkuDetail(s); }); }
 // ---- CM3 vs GMV and the burn map (old Product Performance charts) ----
