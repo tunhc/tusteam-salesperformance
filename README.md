@@ -142,11 +142,10 @@ One page that scrolls top to bottom. Every section follows the period chosen in 
   - The breadcrumb line always states the scope, SKU count and dates.
   - Once you scroll, the bar folds to that line; *Bộ lọc ▾* opens it again.
 - **Sections, top to bottom:**
-  - **Overview:** main KPI tiles with sparklines, and a strip of secondary metrics including SKUs up / down.
-  - **Vì sao thay đổi (why it changed):** GMV change split into traffic (glance views), conversion (CR), price (ASP) and sales without glance views. The split is LMDI, so the parts add up exactly to the change. An info icon explains the calculation. Next to it, short findings that link to the matching section, filter or SKU.
+  - **Overview:** main KPI tiles with sparklines (3 × 2) and a strip of secondary metrics including SKUs up / down. Beside them, *Đọc nhanh*: short findings that link to the matching section, filter or SKU.
+  - **Vì sao thay đổi (why it changed):** GMV change split into traffic (glance views), conversion (CR), price (ASP) and sales without glance views. The split is LMDI, so the parts add up exactly to the change. An info icon explains the calculation. Next to it, the product-mix treemap (*Cơ cấu sản phẩm*): one tile per Main PL, the 7 biggest in colour and the rest light grey, with GMV, share and CM3 % on each tile; a click filters by that Main PL and fades the others.
   - **Trend.**
   - **Drivers:** a table by Main PL / Old PL / SKU showing ΔGMV, its split, %MKT/GMV and CM3 %. It replaces the old ranking table. Beside it, *kéo giảm / kéo tăng* lists the top 10 each way at the same level as the table (Main PL, Old PL or SKU), names those that stopped selling, and a click drills down like the table.
-  - **Cơ cấu sản phẩm:** product-mix treemap, one tile per Main PL (the 7 biggest in colour, the rest light grey; GMV, share and CM3 % on each tile; click filters by that Main PL and fades the others).
   - **Profit & MKT:** CM3 vs GMV, the burn map and the full *MKT cao, CM3 thấp* table.
   - **Relationship explorer.**
   - **Inventory:** stock projection, then the full stock table. Cover is drawn as an inline bar with marks at 4 and 16 weeks, and the table adds a stock-out date.

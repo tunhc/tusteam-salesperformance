@@ -710,7 +710,7 @@ const SP = { from:null, to:null, period:'mtd', compare:'yoy', pic:'', mpl:'', sp
   sortKey:'gmv', sortDir:-1, cur:new Map(), prev:new Map(), key:'', tok:0, rows:[], burn:new Set(), burnMed:null, drv:'mpl', drvSort:'auto',
   wKey:'', w1:new Map(), w2:new Map(), health:null, act:null, showAll:false, pendingGo:null };
 const PERIODS = [['mtd','MTD'],['7','7 ngày'],['30','30 ngày'],['90','90 ngày'],['lm','Tháng trước'],['qtd','QTD'],['ytd','YTD'],['12m','12 tháng']];
-const JUMPS = [['paOverview','Tổng quan'],['paWhy','Vì sao thay đổi'],['paTrend','Xu hướng'],['paDrivers','Đóng góp'],['paMix','Cơ cấu'],['paProfit','Lợi nhuận & MKT'],['paRel','Tương quan'],['paInv','Tồn kho'],['paSku','Bảng SKU']];
+const JUMPS = [['paOverview','Tổng quan'],['paWhy','Vì sao thay đổi'],['paTrend','Xu hướng'],['paDrivers','Đóng góp'],['paProfit','Lợi nhuận & MKT'],['paRel','Tương quan'],['paInv','Tồn kho'],['paSku','Bảng SKU']];
 function periodRange(p){
   const mx = V2.state.maxDate || todayISO(); let f = mx, t = mx;
   if(p === 'mtd') f = mx.slice(0, 8) + '01';
@@ -763,16 +763,21 @@ function spBuild(){
   <div class="pp-pane" id="ppA">
     <section class="pp-sec" id="paOverview">
       <div class="pp-h"><h2 id="spPeriodTitle">Tổng quan</h2><span class="pp-q">Kỳ này đang ra sao so với kỳ so sánh?</span></div>
-      <div class="pp-kpis" id="spTiles"></div>
-      <div class="pp-cap">Đường nhỏ trong mỗi ô: 12 tháng gần nhất theo tháng (điểm cuối là tháng đang chạy nên thường thấp hơn).</div>
-      <div class="pp-strip" id="spStrip"></div>
+      <div class="pp-ovgrid">
+        <div class="pp-ov-main">
+          <div class="pp-kpis" id="spTiles"></div>
+          <div class="pp-cap">Đường nhỏ trong mỗi ô: 12 tháng gần nhất theo tháng (điểm cuối là tháng đang chạy nên thường thấp hơn).</div>
+          <div class="pp-strip" id="spStrip"></div>
+        </div>
+        <div class="card pp-ins-card"><h3>Đọc nhanh</h3><div class="hint">Tự tổng hợp từ số liệu đang lọc. Bấm một dòng để đi tới phần chi tiết.</div><div id="spInsights"></div></div>
+      </div>
     </section>
 
     <section class="pp-sec" id="paWhy">
-      <div class="pp-h"><h2>Vì sao GMV thay đổi?</h2><span class="pp-q">Do traffic, chuyển đổi hay giá bán, và nhóm nào kéo số?</span></div>
+      <div class="pp-h"><h2>Vì sao GMV thay đổi?</h2><span class="pp-q">Do traffic, chuyển đổi hay giá bán, và GMV đang nằm ở nhóm nào?</span></div>
       <div class="grid-5-7">
         <div class="card"><h3 class="pp-h3i"><span id="spWfTitle">Phân rã thay đổi GMV</span>${WF_HOWTO.replace(/__ID__/g, 'spWfHow')}</h3><div class="hint" id="spWfHint"></div><div id="spWf" class="plot"></div></div>
-        <div class="card"><h3>Đọc nhanh</h3><div class="hint">Tự tổng hợp từ số liệu đang lọc. Bấm một dòng để đi tới phần chi tiết.</div><div id="spInsights"></div></div>
+        <div class="card" id="paMix"><h3>Cơ cấu sản phẩm · Main PL</h3><div class="hint">Diện tích = GMV của mỗi Main PL; nhãn ghi GMV, % trên tổng và CM3 %. 7 nhóm lớn nhất có màu riêng, các nhóm nhỏ màu xám nhạt (ô quá nhỏ ẩn nhãn, rê chuột để xem). Bấm một ô để lọc cả tab theo Main PL đó, bấm lại để bỏ lọc.</div><div id="spTree" class="plot"></div></div>
       </div>
     </section>
 
@@ -800,13 +805,6 @@ function spBuild(){
         <div class="hint" id="spMoverHint"></div>
         <div id="spMovers"></div>
       </div>
-      </div>
-    </section>
-
-    <section class="pp-sec" id="paMix">
-      <div class="pp-h"><h2>Cơ cấu sản phẩm</h2><span class="pp-q">GMV đang nằm ở nhóm nào, và nhóm nào có lãi?</span></div>
-      <div>
-        <div class="card"><h3>Product mix · Main PL</h3><div class="hint">Diện tích = GMV của mỗi Main PL; nhãn ghi GMV, % trên tổng và CM3 %. 7 nhóm lớn nhất có màu riêng, các nhóm nhỏ màu xám nhạt (ô quá nhỏ ẩn nhãn, rê chuột để xem). Bấm một ô để lọc cả tab theo Main PL đó, bấm lại để bỏ lọc. Chi tiết theo Old PL xem ở bảng Đóng góp.</div><div id="spTree" class="plot"></div></div>
       </div>
     </section>
 
@@ -985,7 +983,7 @@ function drawWf(id, g0, g1, D, l0, l1){
     text:[f$(g0), ...steps.map(s => sgn$(s[1])), f$(g1)], textposition:'outside', cliponaxis:false, textfont:{size:11, color:PAL.ink},
     connector:{line:{color:'#C9CED6', width:1, dash:'dot'}}, increasing:{marker:{color:PAL.good}}, decreasing:{marker:{color:PAL.crit}}, totals:{marker:{color:'#2a78d6'}},
     hovertemplate:'%{x}: %{text}<extra></extra>'}],
-    lay({showlegend:false, height:330, margin:{l:56, r:10, t:22, b:36}, xaxis:ax({tickfont:{size:11, color:PAL.ink}}), yaxis:ax({tickprefix:'$', tickformat:'~s', range:[Math.max(0, lo - span * .9), hi + span * .45]})}));
+    lay({showlegend:false, height:innerWidth > 1100 ? 440 : 330, margin:{l:56, r:10, t:22, b:36}, xaxis:ax({tickfont:{size:11, color:PAL.ink}}), yaxis:ax({tickprefix:'$', tickformat:'~s', range:[Math.max(0, lo - span * .9), hi + span * .45]})}));
 }
 const WF_HOWTO = `<span class="pp-info" tabindex="0" role="button" aria-label="Cách tính phân rã GMV" aria-describedby="__ID__"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="7.25" y="7" width="1.5" height="4.5" rx=".6" fill="currentColor"/><circle cx="8" cy="4.9" r=".95" fill="currentColor"/></svg><span class="pp-info-pop" role="tooltip" id="__ID__"><b>Cách tính</b> (trên tổng của nhóm đang lọc, kỳ này so với kỳ so sánh)<ul><li>CR = units ÷ glance views (chỉ units của ngày có GV); ASP = GMV ÷ units; GMV có GV = GV × CR × ASP.</li><li>Mỗi cột = L × ln(chỉ số kỳ này ÷ kỳ so sánh), với L = (G₁ − G₀) ÷ ln(G₁ ÷ G₀) và G = GMV có GV. Vì ln GV + ln CR + ln ASP = ln G nên ba cột cộng lại đúng bằng G₁ − G₀, không có phần dư.</li><li>Không có GV = phần doanh số không có GV kỳ này − kỳ so sánh.</li><li>Cách đọc: “Traffic −$10K” nghĩa là nếu chỉ lượt xem thay đổi, CR và giá giữ nguyên, thì GMV đổi khoảng −$10K.</li><li>Vì tính trên tổng nhóm, CR và ASP gồm cả thay đổi cơ cấu sản phẩm (SKU rẻ bán nhiều lên thì ASP nhóm giảm dù không SKU nào giảm giá). Muốn biết SKU nào kéo số, xem bảng Đóng góp ở cấp SKU: cột Do traffic / Do CR / Do giá được tính riêng cho từng SKU.</li><li>Một kỳ có doanh số mà không có GV: không tách được. Một bên không có doanh số (listing mới hoặc đã ngừng bán): toàn bộ phần chênh tính vào Traffic.</li></ul></span></span>`;
 const wfNote = (to) => `GMV = Glance views × CR × ASP. Mỗi cột giữa là phần GMV thay đổi do một yếu tố; các phần cộng lại đúng bằng mức thay đổi (phân rã LMDI). “Không có GV” = doanh số của SKU hoặc ngày không ghi nhận glance view (vd. kênh SPT). Trục dọc không bắt đầu từ 0.${V2.state.gvMax && to > V2.state.gvMax ? ` Glance view chỉ có tới ${dm(V2.state.gvMax)}; doanh số sau ngày đó nằm ở “Không có GV”.` : ''}`;
