@@ -195,7 +195,10 @@ test("daily days with ads only (sales not closed yet) are dropped", () => {
   // a day where only some SKUs sold is kept whole
   const partial = dropOpenDays(aggregate([dailyUSA, { ...open, report_date: "2026-12-08", sku: "TEST2" }], ["TEST", "TEST2"], "daily"));
   assert.deepEqual(partial.openDays, []);
-  assert.equal(partial.res.out.length, 2);
+  assert.equal(partial.res.out.length, 2);  // glance views and ads with no sales for any SKU: still open (sales not closed yet)
+  const gvOnly = dropOpenDays(aggregate([dailyUSA, { ...open, glance_views: 150 }], ["TEST"], "daily"));
+  assert.deepEqual(gvOnly.openDays, ["2026-12-09"]);
+  assert.deepEqual(gvOnly.res.out.map((x) => x.date), ["2026-12-08"]);
 });
 
 test("daily days sold before their traffic (no glance view for any SKU) are GV open", () => {
