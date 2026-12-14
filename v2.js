@@ -815,7 +815,7 @@ function spBuild(){
         <div class="hint" id="spDrvHint"></div>
         <div class="tablewrap" style="max-height:520px"><table id="spDrv" class="pp-drv pp-tbl"></table></div>
       </div>
-      <div class="card">
+      <div class="card pp-mvcard">
         <div class="pp-card-h"><h3>SKU kéo giảm / kéo tăng</h3>${tog('spMover', [['cmp','Kỳ vs kỳ so sánh'],['7d','7 ngày vs 7 ngày trước']], 'm')}</div>
         <div class="hint" id="spMoverHint"></div>
         <div id="spMovers"></div>
