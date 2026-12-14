@@ -232,10 +232,12 @@ export function aggregate(rawRows: Row[], managed: Iterable<string>, sourceFile:
   return { ...a.finish(), layout: L };
 }
 
-// A daily export's newest days can carry ads only (sales not closed yet). Days without any
-// units, GMV or glance views are not final: drop them (and their ASIN rows) so the hourly file keeps them.
+// A daily export's newest days can carry ads, and sometimes glance views, before their sales close.
+// Days without any units or GMV for any SKU are not final: drop them (and their ASIN rows) so the
+// hourly file keeps them. Glance views alone do not close a day: on 2026-12-10 the export gave glance
+// views and ads with 0 sales for every SKU, and loading it wiped that day's sales.
 export function dropOpenDays<T extends { out: DayRow[]; asinDays: AsinRow[] }>(res: T): { res: T; openDays: string[] } {
-  const sold = new Set(res.out.filter((r) => r.units || r.gmv || r.glance_views).map((r) => r.date));
+  const sold = new Set(res.out.filter((r) => r.units || r.gmv).map((r) => r.date));
   const openDays = [...new Set(res.out.map((r) => r.date))].filter((d) => !sold.has(d)).sort();
   if (!openDays.length) return { res, openDays };
   return { res: { ...res, out: res.out.filter((r) => sold.has(r.date)), asinDays: res.asinDays.filter((r) => sold.has(r.date)) }, openDays };
