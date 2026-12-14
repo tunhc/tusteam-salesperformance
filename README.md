@@ -133,37 +133,35 @@ Each run replaces exactly the days present in the file (one transaction); days b
 
 ## Product Performance tab (Sales Performance + Product Performance, merged)
 
-One tab with two modes, switched at the top of the scope bar. The choice is remembered in the browser. `index.html#sp` (the old Sales Performance link) opens this tab. Monthly target and pace stay in Tracking Target only.
+One page that scrolls top to bottom. Every section follows the period chosen in the scope bar; to look at the last 7 days, pick the *7 ngày* preset. `index.html#sp` (the old Sales Performance link) opens this tab. Monthly target and pace stay in Tracking Target only.
 
-- **Scope bar (sticky, both modes follow it):**
-  - Time controls depend on the mode.
+- **Scope bar (sticky):**
+  - Period presets or a custom range, and a comparison (same period last year / previous period).
   - PIC → Main PL → Old PL: each list only offers values that exist under the one above.
   - Channel, Lifecycle, a search box (SKU / ASIN / name / PL / PIC) and Exclude SPT.
   - The breadcrumb line always states the scope, SKU count and dates.
-  - Once you scroll, the bar folds to the mode switch and that line; *Bộ lọc ▾* opens it again.
-- **Phân tích kỳ (period analysis).** The time controls are period presets or a custom range, plus a comparison (same period last year / previous period). Sections, top to bottom:
-  - **Overview:** main and secondary KPI tiles with sparklines, and SKUs up / down.
-  - **Vì sao thay đổi (why it changed):** GMV change split into traffic (glance views), conversion (CR), price (ASP) and sales without glance views. The split is LMDI, so the parts add up exactly to the change. Includes a waterfall chart and short findings.
+  - Once you scroll, the bar folds to that line; *Bộ lọc ▾* opens it again.
+- **Sections, top to bottom:**
+  - **Overview:** main KPI tiles with sparklines, and a strip of secondary metrics including SKUs up / down.
+  - **Vì sao thay đổi (why it changed):** GMV change split into traffic (glance views), conversion (CR), price (ASP) and sales without glance views. The split is LMDI, so the parts add up exactly to the change. An info icon explains the calculation. Next to it, short findings that link to the matching section, filter or SKU.
   - **Trend.**
-  - **Drivers:** a table by Main PL / Old PL / SKU showing ΔGMV, its split, %MKT/GMV and CM3 %. It replaces the old ranking table. Beside it, *SKU kéo giảm / kéo tăng* lists the top 10 SKUs each way, either period vs comparison or last 7 days vs the 7 before, and names SKUs that stopped selling.
-  - **Cơ cấu sản phẩm:** product-mix treemap, one tile per Main PL (the 7 biggest in colour, the rest light grey; GMV, share and CM3 % on each tile; click filters by that Main PL and fades the others). The old YoY growth bar chart was dropped on request: the SKU movers panel shows the same SKUs with $ and % change.
+  - **Drivers:** a table by Main PL / Old PL / SKU showing ΔGMV, its split, %MKT/GMV and CM3 %. It replaces the old ranking table. Beside it, *SKU kéo giảm / kéo tăng* lists the top 10 SKUs each way and names SKUs that stopped selling.
+  - **Cơ cấu sản phẩm:** product-mix treemap, one tile per Main PL (the 7 biggest in colour, the rest light grey; GMV, share and CM3 % on each tile; click filters by that Main PL and fades the others).
   - **Profit & MKT:** CM3 vs GMV, the burn map and the full *MKT cao, CM3 thấp* table.
   - **Relationship explorer.**
   - **Inventory:** stock projection, then the full stock table. Cover is drawn as an inline bar with marks at 4 and 16 weeks, and the table adds a stock-out date.
-  - **SKU table:** every column of the old Sales Performance table, with the same Excel export.
-- **Hành động hôm nay (daily, for PICs).** Always the last 7 days against the 7 before, ending on the last loaded day. The table period (7 / 30 / 90 days, MTD, YTD; default 30) applies only to the Ads Spend and GMV columns. Sections:
-  - 7-day KPI tiles, quick-read findings and the 7-day GMV waterfall.
-  - Top decliners and top gainers.
-  - The old Product Performance list: health chips, Suggested Action chips, the hide-no-data toggle (with a count of hidden rows), the same columns, default sort and Excel export.
-- **Drill-down:**
-  - Clicking a driver row or a treemap cell filters the whole tab (Main PL → Old PL → SKU); the breadcrumb steps back up.
-  - Findings link to the matching section, filter or SKU.
-  - SKU links open the SKU detail, which starts with the same Suggested Action, DOC and trend as the list.
-- **Nothing is collapsed or hidden behind a toggle.** Every table of the two old tabs is on the page, with at least the same information.
+  - **SKU table:** every column of the old Sales Performance table plus the old Product Performance columns (Suggested Action, Trend 7 ngày, DOC). Above it are the old health chips and Suggested Action chips, which filter the table. Rows are the SKUs either old table showed; *Hiện cả SKU không có dữ liệu* shows every SKU in scope. Two exports: the old *SKU breakdown* file (now with Trend, DOC and Suggested Action added) and the old *Product Performance* file.
+- **Changes from the two old tabs, on request:**
+  - No Target section.
+  - The old Product Performance period selector (default 30 days) is gone: its GMV, Ads and TACOS columns, and the ads part of Suggested Action, use the period of the scope bar.
+  - The separate 7-day KPI tiles, 7-day waterfall and Top Movers tables are gone; the 7-day preset covers them.
+  - The YoY growth bar chart is gone; the SKU movers panel shows the same SKUs with $ and % change.
+- **Drill-down:** clicking a driver row or a treemap tile filters the whole tab (Main PL → Old PL → SKU); the breadcrumb steps back up. SKU rows open the SKU detail, which starts with the same Suggested Action, DOC and trend as the table.
+- **Nothing is collapsed or hidden behind a toggle.**
 - **Metrics and rules are unchanged** from the two old tabs:
   - The metric definitions and the RPCs (`sales_by_sku`, `sales_trend`).
   - The CM3 estimate and the Suggested Action rule.
-  - Trend: last 7 days vs the 7 before, ±15 %.
+  - Trend: always the latest 7 days vs the 7 before, ±15 %, whatever period is chosen.
   - Burn: GMV ≥ $100, has a cost stack, %MKT/GMV above the median and CM3 % below the median.
 - When a comparison value is under 5 % of the current one, the tile shows "kỳ so sánh ≈ 0" instead of a huge percentage.
 
