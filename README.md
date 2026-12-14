@@ -133,13 +133,38 @@ Each run replaces exactly the days present in the file (one transaction); days b
 
 ## Product Performance tab (Sales Performance + Product Performance, merged)
 
-One tab answers, top to bottom: how the period went → are we on target → how it trended → which product lines / SKUs drove it → which SKUs need action → stock outlook → relationships. `index.html#sp` (the old Sales Performance link) opens this tab.
+One tab with two modes, switched at the top of the scope bar. The choice is remembered in the browser. `index.html#sp` (the old Sales Performance link) opens this tab. Monthly target and pace stay in Tracking Target only.
 
-- **Scope bar (sticky, every section follows it):** period presets or a custom range, comparison (same period last year / previous period), PIC → Main PL → Old PL (each list only offers values that exist under the one above), and *Bộ lọc khác* (Channel, Lifecycle, Exclude SPT). The breadcrumb line under it always states the scope, SKU count and dates. It folds to that one line once you scroll; *Bộ lọc ▾* opens it again. Exclude SPT starts from the Tracking Target choice so both tabs show the same target numbers.
-- **Target & tiến độ** uses the Tracking Target month and Base / Stretch setting (changing them here changes them there): MTD actual, run-rate (MTD ÷ days elapsed × days in month), target and today's pace per Main PL or PIC. It does not follow the period of the scope bar.
-- **Drill-down:** clicking a row in the target list or the drivers table filters the whole tab (Main PL → Old PL → SKU); the breadcrumb steps back up. SKU rows, movers and the drivers table at SKU level open the SKU detail (trend vs LY, recommendations, stock), which starts with the same Suggested Action as the table.
-- **Quick filters in the SKU section** apply to that table only: declining / growing / stable (GMV of the last 7 days vs the 7 before, ±15 %, windows ending on the last day of the period), stock risk (DOC OOS / < 14 days), overstock (DOC > 90 days), *MKT cao, CM3 thấp* (%MKT/GMV above and CM3 % below the scope's medians, SKUs with GMV ≥ $100 and a cost stack) and run-rate < 70 % of the monthly target.
-- Metric definitions, RPCs (`sales_by_sku`, `sales_trend`), the CM3 estimate and the Suggested Action rule are the ones the two old tabs used. The old CM3-vs-GMV and burn-map scatters are presets of the relationship explorer.
+- **Scope bar (sticky, both modes follow it):**
+  - Time controls depend on the mode.
+  - PIC → Main PL → Old PL: each list only offers values that exist under the one above.
+  - Channel, Lifecycle, a search box (SKU / ASIN / name / PL / PIC) and Exclude SPT.
+  - The breadcrumb line always states the scope, SKU count and dates.
+  - Once you scroll, the bar folds to the mode switch and that line; *Bộ lọc ▾* opens it again.
+- **Phân tích kỳ (period analysis).** The time controls are period presets or a custom range, plus a comparison (same period last year / previous period). Sections, top to bottom:
+  - **Overview:** main and secondary KPI tiles with sparklines, and SKUs up / down.
+  - **Vì sao thay đổi (why it changed):** GMV change split into traffic (glance views), conversion (CR), price (ASP) and sales without glance views. The split is LMDI, so the parts add up exactly to the change. Includes a waterfall chart and short findings.
+  - **Trend.**
+  - **Drivers:** a table by Main PL / Old PL / SKU showing ΔGMV, its split, %MKT/GMV and CM3 %. It replaces the old ranking table. Next to it are the product-mix treemap and the YoY growth chart.
+  - **Profit & MKT:** CM3 vs GMV, the burn map and the full *MKT cao, CM3 thấp* table.
+  - **Relationship explorer.**
+  - **Inventory:** stock projection, then the full stock table. Cover is drawn as an inline bar with marks at 4 and 16 weeks, and the table adds a stock-out date.
+  - **SKU table:** every column of the old Sales Performance table, with the same Excel export.
+- **Hành động hôm nay (daily, for PICs).** Always the last 7 days against the 7 before, ending on the last loaded day. The table period (7 / 30 / 90 days, MTD, YTD; default 30) applies only to the Ads Spend and GMV columns. Sections:
+  - 7-day KPI tiles, quick-read findings and the 7-day GMV waterfall.
+  - Top decliners and top gainers.
+  - The old Product Performance list: health chips, Suggested Action chips, the hide-no-data toggle (with a count of hidden rows), the same columns, default sort and Excel export.
+- **Drill-down:**
+  - Clicking a driver row or a treemap cell filters the whole tab (Main PL → Old PL → SKU); the breadcrumb steps back up.
+  - Findings link to the matching section, filter or SKU.
+  - SKU links open the SKU detail, which starts with the same Suggested Action, DOC and trend as the list.
+- **Nothing is collapsed or hidden behind a toggle.** Every table of the two old tabs is on the page, with at least the same information.
+- **Metrics and rules are unchanged** from the two old tabs:
+  - The metric definitions and the RPCs (`sales_by_sku`, `sales_trend`).
+  - The CM3 estimate and the Suggested Action rule.
+  - Trend: last 7 days vs the 7 before, ±15 %.
+  - Burn: GMV ≥ $100, has a cost stack, %MKT/GMV above the median and CM3 % below the median.
+- When a comparison value is under 5 % of the current one, the tile shows "kỳ so sánh ≈ 0" instead of a huge percentage.
 
 ## BTR Tracking tab (Amazon Born To Run)
 
