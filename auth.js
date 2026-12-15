@@ -122,6 +122,11 @@
     return error ? error.message : null;
   };
 
+  // Who sees what (team_members.role): a "pic" account opens the home and the dashboard tabs on its own
+  // products (pic_name = the 2-word name in skus.pic); "manager" / "leader" see the whole team.
+  window.ttMyPic = () => { const p = TT_AUTH.profile; return p && p.role === 'pic' && p.pic_name ? p.pic_name : ''; };
+  window.ttIsLead = () => { const p = TT_AUTH.profile; return !!p && (p.role === 'manager' || p.role === 'leader'); };
+
   window.ttRequireLogin = async function(sb){
     TT_AUTH.sb = sb;
     const {data: {session}} = await sb.auth.getSession();

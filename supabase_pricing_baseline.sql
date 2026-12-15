@@ -4,7 +4,11 @@
 --   price_reference      "RRP tham chiếu" (column U) per SKU from Yes4All_Optimal_Pricing_SKU.xlsx,
 --                        the fixed price the Issue monitor compares against
 --   keepa_prices         current Buy Box price per ASIN from the Keepa export (US_Keepa_Raw_Auto.xlsx:
---                        column E = ASIN, column Z = "Buy Box: Current"); loaded by pull-inventory
+--                        column E = ASIN, column Z = "Buy Box: Current"); loaded by pull-inventory.
+--                        Also the ranks for the portal home: main rank (Sales Rank: Current, 30 / 90 days avg.,
+--                        Categories: Root) and sub rank (Sales Rank: Subcategory Sales Ranks)
+--   keepa_rank_daily     one row per ASIN of ours (skus.asin) per US day, the last load of the day:
+--                        rank up / down and the 30-day sparkline on the portal home
 --   forecast_baseline_*  the inventory file used when the month's target was built
 --                        (e.g. Yes4All_US_Inventory_10282026.xlsx for Nov-2026): stock per SKU and
 --                        incoming per week; Tracking Target compares today's supply with it
@@ -38,6 +42,23 @@ create table if not exists keepa_prices (
   loaded_at        timestamptz not null default now()
 );
 create index if not exists idx_keepa_prices_sku on keepa_prices(sku);
+alter table keepa_prices add column if not exists sales_rank_30d numeric;   -- "Sales Rank: 30 days avg."
+alter table keepa_prices add column if not exists sales_rank_90d numeric;   -- "Sales Rank: 90 days avg."
+alter table keepa_prices add column if not exists root_category  text;      -- "Categories: Root"
+alter table keepa_prices add column if not exists sub_category   text;      -- first sub-category of "Sales Rank: Subcategory Sales Ranks"
+alter table keepa_prices add column if not exists sub_rank       numeric;   -- its rank
+alter table keepa_prices add column if not exists sub_ranks_raw  text;      -- the cell as exported (all sub-categories)
+
+create table if not exists keepa_rank_daily (
+  asin         text not null,
+  day          date not null,     -- US Pacific day of the load
+  sku          text,
+  sales_rank   numeric,
+  sub_category text,
+  sub_rank     numeric,
+  loaded_at    timestamptz not null default now(),
+  primary key (asin, day)
+);
 
 create table if not exists forecast_baseline_inventory (
   month        date not null,    -- target month (first day)
@@ -58,7 +79,7 @@ create table if not exists forecast_baseline_incoming (
 );
 
 do $$ declare t text; begin
-  foreach t in array array['price_reference','keepa_prices','forecast_baseline_inventory','forecast_baseline_incoming'] loop
+  foreach t in array array['price_reference','keepa_prices','keepa_rank_daily','forecast_baseline_inventory','forecast_baseline_incoming'] loop
     execute format('alter table %I enable row level security', t);
     execute format('drop policy if exists "public read %1$s" on %1$I', t);
     execute format('create policy "public read %1$s" on %1$I for select using (true)', t);
@@ -72,13 +93,23 @@ declare n int;
 begin
   delete from keepa_prices where true;
   insert into keepa_prices (asin, sku, buybox_current, buybox_30d, buybox_90d, buybox_seller, amazon_current, new_current,
-                            sales_rank, rating, rating_count, keepa_updated_at, file_refreshed)
+                            sales_rank, rating, rating_count, keepa_updated_at, file_refreshed,
+                            sales_rank_30d, sales_rank_90d, root_category, sub_category, sub_rank, sub_ranks_raw)
   select distinct on (asin) asin, sku, buybox_current, buybox_30d, buybox_90d, buybox_seller, amazon_current, new_current,
-         sales_rank, rating, rating_count, keepa_updated_at, file_refreshed
+         sales_rank, rating, rating_count, keepa_updated_at, file_refreshed,
+         sales_rank_30d, sales_rank_90d, root_category, sub_category, sub_rank, sub_ranks_raw
   from jsonb_to_recordset(p_rows) as r(asin text, sku text, buybox_current numeric, buybox_30d numeric, buybox_90d numeric, buybox_seller text,
-       amazon_current numeric, new_current numeric, sales_rank numeric, rating numeric, rating_count numeric, keepa_updated_at timestamp, file_refreshed text)
+       amazon_current numeric, new_current numeric, sales_rank numeric, rating numeric, rating_count numeric, keepa_updated_at timestamp, file_refreshed text,
+       sales_rank_30d numeric, sales_rank_90d numeric, root_category text, sub_category text, sub_rank numeric, sub_ranks_raw text)
   where asin is not null order by asin, keepa_updated_at desc nulls last;
   get diagnostics n = row_count;
+  -- rank history of our own listings: the day's last load wins
+  insert into keepa_rank_daily as d (asin, day, sku, sales_rank, sub_category, sub_rank)
+  select k.asin, (now() at time zone 'America/Los_Angeles')::date, s.sku, k.sales_rank, k.sub_category, k.sub_rank
+  from keepa_prices k join (select distinct on (asin) asin, sku from skus where asin is not null order by asin, sku) s on s.asin = k.asin
+  where k.sales_rank is not null or k.sub_rank is not null
+  on conflict (asin, day) do update set sku = excluded.sku, sales_rank = excluded.sales_rank, sub_category = excluded.sub_category,
+    sub_rank = excluded.sub_rank, loaded_at = now();
   insert into ingest_runs (source, status, file_hash, rows_in, rows_loaded, message)
   values (coalesce(p_source, 'keepa'), 'ok', p_hash, jsonb_array_length(p_rows), n, format('keepa: %s ASIN', n));
   return n;
@@ -120,6 +151,13 @@ begin
   return jsonb_build_object('month', p_month, 'skus', a, 'incoming_rows', b);
 end $$;
 
+-- start the rank history today from the ranks already loaded (no-op when today is there)
+insert into keepa_rank_daily (asin, day, sku, sales_rank, sub_category, sub_rank)
+select k.asin, (now() at time zone 'America/Los_Angeles')::date, s.sku, k.sales_rank, k.sub_category, k.sub_rank
+from keepa_prices k join (select distinct on (asin) asin, sku from skus where asin is not null order by asin, sku) s on s.asin = k.asin
+where k.sales_rank is not null or k.sub_rank is not null
+on conflict (asin, day) do nothing;
+
 revoke execute on function replace_keepa_prices(jsonb, text, text) from public, anon, authenticated;
 revoke execute on function replace_price_reference(jsonb, text) from public, anon, authenticated;
 revoke execute on function set_forecast_baseline(date, jsonb, jsonb, timestamp, text) from public, anon, authenticated;
@@ -136,7 +174,7 @@ $$;
 grant execute on function forecast_baseline_months() to anon, authenticated;
 
 do $$ declare t text; begin
-  foreach t in array array['price_reference','keepa_prices','forecast_baseline_inventory','forecast_baseline_incoming'] loop
+  foreach t in array array['price_reference','keepa_prices','keepa_rank_daily','forecast_baseline_inventory','forecast_baseline_incoming'] loop
     execute format('grant select on %I to ai_reader', t);
   end loop;
 exception when undefined_object then null; end $$;

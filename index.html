@@ -16,12 +16,18 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="portal.css?v=2">
+<link rel="stylesheet" href="portal.css?v=3">
 </head>
 <body data-page="home">
-<!-- Portal home: quick links to the dashboard tabs, team, knowledge hub. Shell, login and content come from portal.js -->
+<!-- Portal home: greeting + US clock, month progress per PIC, live race, product line ranking, Amazon news.
+     Shell and login come from portal.js / auth.js, the data parts from home.js and live-race.js -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="auth.js?v=3"></script>
-<script src="portal.js?v=2"></script>
+<script src="auth.js?v=4"></script>
+<!-- charts of the live race -->
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<script>window.Plotly || document.write('<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"><\/script>');</script>
+<script src="live-race.js?v=1"></script>
+<script src="home.js?v=1"></script>
+<script src="portal.js?v=3"></script>
 </body>
 </html>

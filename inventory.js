@@ -434,6 +434,8 @@ INV.render = async function(){
     try { await load(); }
     catch(e){ IV.data = null; host.querySelector('#ivBody').innerHTML = `<tr><td colspan="15" style="padding:18px;color:var(--muted)">${h.missingSchema(e) ? 'Chưa có bảng: chạy <b>supabase_inventory_tracking.sql</b> trong SQL Editor.' : 'Không tải được: ' + h.esc(e.message || e)}</td></tr>`; return; }
     compute();
+    // a PIC opens the tab on their own products (auth.js ttMyPic), once
+    if(!IV.picInit){ IV.picInit = true; const mine = window.ttMyPic ? ttMyPic() : ''; if(mine && IV.rows.some(r => r.pic === mine)) IV.pic = mine; }
     if(IV.pic && !IV.rows.some(r => r.pic === IV.pic)) IV.pic = '';
     trimFilters();
     fillFilters();

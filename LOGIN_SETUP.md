@@ -50,6 +50,19 @@ Dán file **`team_seed.sql`** (gửi riêng, **không để trong repo** vì có
 
 Hoặc thêm dòng của người đó vào `team_seed.sql` rồi chạy lại file. Chạy lại an toàn: không reset mật khẩu của người đã có tài khoản.
 
+## Bước 3b — Dữ liệu cho trang chủ (bản tin Amazon, ranking Keepa)
+
+Chạy trong SQL Editor, theo thứ tự:
+1. **`supabase_home.sql`**: bảng `amazon_news`. Mọi thành viên đọc được; chỉ tài khoản `manager` / `leader` trong `team_members` đăng, ghim và xóa tin.
+2. **`supabase_pricing_baseline.sql`** (chạy lại): thêm cột rank trung bình 30/90 ngày, category gốc và sub rank vào `keepa_prices`. Thêm bảng `keepa_rank_daily` lưu rank mỗi ngày cho ASIN của team, để trang chủ biết rank tăng hay giảm so với 7 ngày trước. Lịch sử bắt đầu từ hôm chạy; trong 7 ngày đầu, trang chủ so với rank trung bình 30 ngày của Keepa.
+3. Deploy lại hàm đọc file Keepa:
+   ```bash
+   supabase functions deploy pull-inventory
+   ```
+   Từ lần nạp file Keepa tiếp theo, hàm đọc thêm các cột `Sales Rank: 30 days avg.`, `Sales Rank: 90 days avg.`, `Categories: Root` và `Sales Rank: Subcategory Sales Ranks`. Nếu file chưa có cột nào trong số này, thêm cột đó vào bản export Keepa.
+
+Cả 3 bước an toàn với site đang chạy. Nếu đã chạy PART B (bước 5) thì chạy lại PART B sau bước 2.
+
 ## Bước 4 — Merge code lên `main` (GitHub Pages)
 
 Sau khi merge, ai mở dashboard hay portal cũng phải đăng nhập. Database lúc này vẫn còn mở, nên đây là lúc kiểm tra:

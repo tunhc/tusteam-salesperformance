@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#002859">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="auth.js?v=3"></script>
+<script src="auth.js?v=4"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
 <script>window.Plotly || document.write('<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"><\/script>');</script>
@@ -337,7 +337,7 @@ tr.sub td:first-child{padding-left:28px}
 <!-- ======================= TAB 1: SALES PERFORMANCE ======================= -->
 <section id="view-sales" class="view active">
 
-  <div id="liveRace"></div>
+  <!-- the live race moved to the portal home (index.html, live-race.js) -->
 
   <div class="filterbar">
     <div class="fld"><label>Month</label><select id="fMonth"></select></div>
@@ -1113,6 +1113,18 @@ function updateDependentSelects(){
   const mplVal = mplSel.value;
   const rowsForSpl = mplVal ? rowsForMpl.filter(r=>r.mainPL===mplVal) : rowsForMpl;
   fillSelectPreserve('fSubPL', uniqFrom(rowsForSpl, 'subPL'), prevSpl);
+}
+// PIC filters of Tracking Target, Ads and Product Performance. A PIC opens them on their own name
+// (ttMyPic in auth.js: role "pic" in team_members); managers / leaders keep All.
+const PIC_SELECTS = ['fPic','adsFPic','perfFPic'];
+function applyMyPic(values){
+  const mine = window.ttMyPic ? ttMyPic() : '';
+  PIC_SELECTS.forEach((id, i)=>{
+    const sel = document.getElementById(id); if(!sel) return;
+    const want = values ? values[i] : mine;
+    if(want && [...sel.options].some(o=>o.value===want)) sel.value = want;
+  });
+  if(document.getElementById('fPic').value) updateDependentSelects();
 }
 function refreshFilterSelects(){
   const prevLc = document.getElementById('fLifecycle').value;
@@ -2547,11 +2559,13 @@ async function boot(){
 
     refreshFilterSelects();
     refreshAdsPicSelect();
-    renderAdsTab();
     refreshPerfSelects();
+    applyMyPic();   // a PIC opens every tab on their own products (auth.js ttMyPic), "All" stays one click away
+    renderAdsTab();
     renderPerfTab();
 
     monthSel.addEventListener('change', async ()=>{
+      const keepPic = PIC_SELECTS.map(id=>document.getElementById(id).value);
       await loadMonth(monthSel.value);
       if(window.V2 && V2.afterLoadMonth) await V2.afterLoadMonth();
       renderHeaderAsOf();
@@ -2560,6 +2574,7 @@ async function boot(){
       refreshFilterSelects();
       refreshAdsPicSelect();
       refreshPerfSelects();
+      applyMyPic(keepPic);   // the PIC picked before the month change stays
       adsExpanded.clear();
       renderAll();
       renderAdsTab();

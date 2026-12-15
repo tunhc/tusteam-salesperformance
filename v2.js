@@ -756,7 +756,10 @@ function spBuild(){
   $('#spFrom').value = SP.from; $('#spTo').value = SP.to;
   const fill = (id, vals) => { const el = $(id); vals.forEach(v => { const o = document.createElement('option'); o.value = v; o.textContent = v; el.appendChild(o); }); };
   const uq = k => [...new Set(ROWS.map(r => r[k]).filter(Boolean))].sort();
-  fill('#spPic', uq('pic')); fill('#spMpl', uq('mainPL')); fill('#spSpl', uq('subPL')); fill('#spCh', uq('channel')); fill('#spLc', uq('lifecycle'));
+  fill('#spPic', uq('pic'));
+  // a PIC opens the tab on their own products (auth.js ttMyPic)
+  { const mine = window.ttMyPic ? ttMyPic() : ''; if(mine && uq('pic').includes(mine)){ SP.pic = mine; $('#spPic').value = mine; } }
+  fill('#spMpl', uq('mainPL')); fill('#spSpl', uq('subPL')); fill('#spCh', uq('channel')); fill('#spLc', uq('lifecycle'));
   ['#spCx','#spCy','#spCs'].forEach(id => { const el = $(id); ['gmv','units','asp','mkt','ads','promo','ads_units','glance_views','cm3','mktGmv','tacos','acos','promoGmv','cr','cm3Pct','cm3Unit','mktUnit','gmvYoy'].forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = M[k].l; el.appendChild(o); }); });
   const onDates = () => { SP.from = $('#spFrom').value || SP.from; SP.to = $('#spTo').value || SP.to; if(SP.from > SP.to){ [SP.from, SP.to] = [SP.to, SP.from]; $('#spFrom').value = SP.from; $('#spTo').value = SP.to; } renderSP(); };
   $('#spFrom').onchange = onDates; $('#spTo').onchange = onDates;

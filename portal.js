@@ -49,11 +49,11 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':
 const PEOPLE = [
   {id:'tu', name:'Nguyễn Hoàng Cẩm Tú', short:'Cẩm Tú', role:'E-Commerce Manager', grade:'M', unit:'Management', c:['#002859','#2A5A99'], lines:['Toàn bộ portfolio SSO'], focus:['Chiến lược kênh','Target & P&L','Vendor + Seller Central'], user:'tunhc1', reports:null},
   {id:'qa', name:'Trịnh Quế Anh', short:'Quế Anh', role:'E-commerce Leader', grade:'G5', unit:'Sales', c:['#C85400','#FF8A2B'], lines:['Điều phối 4 group'], focus:['Weekly review','Kế hoạch promotion','Coaching team'], user:'anhtq1', reports:'tu'},
-  {id:'nhu', name:'Bùi Lâm Tố Như', short:'Tố Như', role:'Senior E-commerce Specialist', grade:'G4', unit:'Sales', c:['#00806A','#00B894'], lines:['Balance'], extra:'Content management', focus:['Balance boards & pads','Listing content','A+ / Brand Store'], user:'nhublt', reports:'qa', gmv:1.12, tgt:1.20},
-  {id:'nhi', name:'Diệp Tuyết Nhi', short:'Tuyết Nhi', role:'Senior E-commerce Specialist', grade:'G3', unit:'Sales', c:['#1B5FB8','#4C9AF0'], lines:['Dumbbells'], focus:['Standard / Neoprene Dumbbells','Deal planning','Inventory health'], user:'nhidt', reports:'qa', gmv:2.31, tgt:2.25},
-  {id:'thu', name:'Lâm Anh Thư', short:'Anh Thư', role:'E-commerce Specialist', grade:'G3', unit:'Sales', c:['#6A4CE2','#9887EF'], lines:['Kettlebells'], extra:'Advertising management', focus:['Kettlebells','Sponsored Products / Brands','Ads playbook'], user:'thula', reports:'qa', gmv:0.94, tgt:1.02},
-  {id:'khang', name:'Trương Bảo Khang', short:'Bảo Khang', role:'E-commerce Fresher', grade:'Intern', unit:'Sales', c:['#B04A7A','#EE7FAC'], lines:['Cable – Attachments'], extra:'Dashboard / AI', focus:['Cable attachments, D-handles','Dashboard & automation','AI assistant'], user:'khangtb', reports:'qa', gmv:0.41, tgt:0.40},
-  {id:'an', name:'Trịnh Thanh An', short:'Thanh An', role:'E-commerce Fresher', grade:'Intern', unit:'Projects', c:['#A06A00','#F2A600'], lines:['Ankle'], extra:'Social Branding', focus:['Ankle weights','Social branding','Creator content'], user:'antt1', reports:'tu', gmv:0.18, tgt:0.21},
+  {id:'nhu', name:'Bùi Lâm Tố Như', short:'Tố Như', role:'Senior E-commerce Specialist', grade:'G4', unit:'Sales', c:['#00806A','#00B894'], lines:['Balance'], extra:'Content management', focus:['Balance boards & pads','Listing content','A+ / Brand Store'], user:'nhublt', pic:'Như Bùi', reports:'qa', gmv:1.12, tgt:1.20},
+  {id:'nhi', name:'Diệp Tuyết Nhi', short:'Tuyết Nhi', role:'Senior E-commerce Specialist', grade:'G3', unit:'Sales', c:['#1B5FB8','#4C9AF0'], lines:['Dumbbells'], focus:['Standard / Neoprene Dumbbells','Deal planning','Inventory health'], user:'nhidt', pic:'Nhi Diệp', reports:'qa', gmv:2.31, tgt:2.25},
+  {id:'thu', name:'Lâm Anh Thư', short:'Anh Thư', role:'E-commerce Specialist', grade:'G3', unit:'Sales', c:['#6A4CE2','#9887EF'], lines:['Kettlebells'], extra:'Advertising management', focus:['Kettlebells','Sponsored Products / Brands','Ads playbook'], user:'thula', pic:'Thư Lâm', reports:'qa', gmv:0.94, tgt:1.02},
+  {id:'khang', name:'Trương Bảo Khang', short:'Bảo Khang', role:'E-commerce Fresher', grade:'Intern', unit:'Sales', c:['#B04A7A','#EE7FAC'], lines:['Cable – Attachments'], extra:'Dashboard / AI', focus:['Cable attachments, D-handles','Dashboard & automation','AI assistant'], user:'khangtb', pic:'Khang Trương', reports:'qa', gmv:0.41, tgt:0.40},
+  {id:'an', name:'Trịnh Thanh An', short:'Thanh An', role:'E-commerce Fresher', grade:'Intern', unit:'Projects', c:['#A06A00','#F2A600'], lines:['Ankle'], extra:'Social Branding', focus:['Ankle weights','Social branding','Creator content'], user:'antt1', pic:'An Trịnh', reports:'tu', gmv:0.18, tgt:0.21},
 ];
 const P = Object.fromEntries(PEOPLE.map(p => [p.id, p]));
 const initials = n => { const w = n.split(' '); return (w[w.length-2][0] + w[w.length-1][0]).toUpperCase(); };
@@ -175,22 +175,20 @@ const legend = items => `<div class="legend">${items.map(([n, c, dash]) => `<spa
 function segToggle(id){ const s = document.getElementById(id); if (s) s.onclick = e => { const b = e.target.closest('button'); if (b) s.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); }; }
 
 /* ---------- HOME ---------- */
+// Data parts (progress, live race, ranking, Amazon news) are filled by home.js after login.
+const myPerson = () => window.TT_AUTH && PEOPLE.find(p => p.user === TT_AUTH.username);
 PAGES.home = () => {
   const h = new Date().getHours(), hi = h < 11 ? 'Chào buổi sáng' : h < 14 ? 'Chào buổi trưa' : h < 18 ? 'Chào buổi chiều' : 'Chào buổi tối';
   const today = new Date().toLocaleDateString('vi-VN', {weekday:'long', day:'2-digit', month:'2-digit', year:'numeric'});
-  const name = (window.TT_AUTH && TT_AUTH.name) || '';
-  const tiles = [
-    {href:DASH + '#sales', ic:'sales', col:'#257de0', t:'Sales Performance', d:'Target, BTR, tồn kho, lịch sử bán, weekly review và ads.', links:DASH_TABS.slice(0, 6).map(t => [DASH + '#' + t.tab, t.label.replace(' Tracking', '').replace(' Performance', '')])},
-    {href:DASH + '#mk', ic:'market', col:'#00a888', t:'Market', d:'Dữ liệu thị trường & đối thủ, brand map, price ladder, máy tính CM3.', links:[[DASH + '#mk', 'Mở Market']]},
-    {href:'org.html', ic:'team', col:'#6a4ce2', t:'Team & People', d:'Sơ đồ tổ chức, phân công portfolio và hồ sơ từng thành viên.', links:[['org.html', 'Org chart'], ['people.html', 'Portfolio']]},
-    {href:'handbooks.html', ic:'book', col:'#f47230', t:'Knowledge Hub', d:'Handbook kênh, promotion, quảng cáo, listing và từ điển Q&A.', links:[['handbooks.html', 'Handbooks'], ['glossary.html', 'Q&A A–Z']]},
-  ];
+  const me = myPerson(), full = (window.TT_AUTH && TT_AUTH.name) || '';
+  const name = me ? me.short : full.split(' ').slice(-1)[0] || '';
   return `
   <section class="hero">
     <div>
-      <div class="eyebrow" style="color:#FFB077">${hi}${name ? ', ' + esc(name) : ''} 👋</div>
-      <h1>TusTeam Portal</h1>
-      <p>Mọi số liệu sales, tồn kho, thị trường và tài liệu của team SSO Amazon US ở một nơi. Hôm nay là ${today}.</p>
+      <div class="eyebrow" style="color:#FFB077">TusTeam Portal · ${today}</div>
+      <h1>${hi}${name ? ', ' + esc(name) : ''} 👋</h1>
+      <p>${me ? esc(me.role) + (me.lines ? ' · ' + esc(me.lines.join(', ')) : '') : 'Sales, tồn kho, thị trường và tài liệu của team SSO Amazon US ở một nơi.'}</p>
+      <div class="usclock" id="usClock" title="Giờ Mỹ: Pacific (Los Angeles, giờ của file sales) và Eastern"></div>
       <div class="acts">
         <a class="btn pri" href="${DASH}#sales">${svg('target')}Mở Tracking Target</a>
         <a class="btn" href="${DASH}#wr">${svg('edit')}Điền Weekly Review</a>
@@ -203,13 +201,22 @@ PAGES.home = () => {
     </div>
   </section>
 
-  <div class="tiles">${tiles.map(t => `<a class="tile" href="${t.href}"><span class="arr">${svg('arrow', 'width="18" height="18"')}</span><span class="ic" style="background:${t.col}1A;color:${t.col}">${svg(t.ic)}</span><h3>${t.t}</h3><p>${t.d}</p><div class="links">${t.links.map(([h, l]) => `<span data-href="${h}">${l}</span>`).join('')}</div></a>`).join('')}</div>
+  <div class="mt" id="hmProgress"></div>
+  <div class="mt" id="hmLive"></div>
+  <div class="mt" id="hmRank"></div>
 
-  <div class="mt">
+  <div class="g g-8-4 mt">
+    <div id="hmNews"></div>
     <div class="card"><div class="ch"><div><h3>Knowledge Hub</h3><div class="hint">${HANDBOOKS.length} handbook · ${TERMS.length} thuật ngữ Q&A</div></div><a class="btn" href="handbooks.html">Tất cả</a></div>
-      <div class="feed kb3">${HANDBOOKS.map(hb => `<a class="it" href="${hb.link || 'handbooks.html?id=' + hb.id}" ${hb.link ? 'target="_blank"' : ''}><span class="dot" style="background:${hb.c}1A;color:${hb.c}">${svg(hb.ic, 'width="16" height="16"')}</span><div><div class="t">${hb.t}</div><div class="s">${P[hb.owner].short} · cập nhật ${hb.upd}</div></div></a>`).join('')}</div>
+      <div class="feed">${HANDBOOKS.map(hb => `<a class="it" href="${hb.link || 'handbooks.html?id=' + hb.id}" ${hb.link ? 'target="_blank"' : ''}><span class="dot" style="background:${hb.c}1A;color:${hb.c}">${svg(hb.ic, 'width="16" height="16"')}</span><div><div class="t">${hb.t}</div><div class="s">${P[hb.owner].short} · cập nhật ${hb.upd}</div></div></a>`).join('')}</div>
     </div>
   </div>`;
+};
+PAGES.home.after = () => {
+  // PIC name (skus.pic) → avatar + role, for the per-PIC table
+  window.TT_PEOPLE_BY_PIC = Object.fromEntries(PEOPLE.filter(p => p.pic || (p.info && p.info.pic_name)).map(p => [(p.info && p.info.pic_name) || p.pic, {avatar:avatar(p, 30), role:p.role}]));
+  if (window.HOME) HOME.mount(TT_AUTH.sb);
+  else document.getElementById('hmProgress').innerHTML = '<div class="card">Không tải được home.js.</div>';
 };
 
 /* ---------- ORG + PEOPLE ---------- */
@@ -305,7 +312,7 @@ function infoHTML(p){
 }
 async function loadTeamInfo(sb){
   try{
-    const {data, error} = await sb.from('team_members').select('username, display_name, phone, birthday, onboard_date, avatar_url, role, active');
+    const {data, error} = await sb.from('team_members').select('username, display_name, pic_name, phone, birthday, onboard_date, avatar_url, role, active');
     if (error || !data) return;
     const by = Object.fromEntries(data.map(r => [r.username, r]));
     PEOPLE.forEach(p => { if (by[p.user]) p.info = by[p.user]; });
