@@ -1,14 +1,15 @@
 /* =====================================================================
-   TusTeam Portal — shared shell for every portal page (portal/*.html).
+   TusTeam Portal — shared shell for every portal page (index.html, org.html, people.html, handbooks.html, glossary.html).
    Each page is its own URL; the login is the same Supabase session the
-   dashboard (../index.html) uses, kept in this browser, so the team logs in
+   dashboard (dashboard.html) uses, kept in this browser, so the team logs in
    once for the whole site. Sales and Market open the existing dashboard tabs.
    Page:  <body data-page="org"> … <script src="portal.js"></script>
+   The site root (index.html) is the portal home; the dashboard is dashboard.html.
 ===================================================================== */
 'use strict';
 const SUPABASE_URL = 'https://zlksfonvnxqxdumwlysf.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inpsa3Nmb252bnhxeGR1bXdseXNmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU5ODYxOTUsImV4cCI6MjEwMTU2MjE5NX0.3cYQh3YudltZwyeawJPH7Oj8v-Qt48Eqnu2vWARIiio';
-const DASH = '../index.html';
+const DASH = 'dashboard.html';
 
 /* ---------- Icons ---------- */
 const I = {
@@ -46,13 +47,13 @@ const pct = (v, d=1) => (v*100).toFixed(d) + '%';
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
 const PEOPLE = [
-  {id:'tu', name:'Nguyễn Hoàng Cẩm Tú', short:'Cẩm Tú', role:'E-Commerce Manager', grade:'M', unit:'Management', c:['#002859','#2A5A99'], lines:['Toàn bộ portfolio SSO'], focus:['Chiến lược kênh','Target & P&L','Vendor + Seller Central'], since:'2019', reports:null},
-  {id:'qa', name:'Trịnh Quế Anh', short:'Quế Anh', role:'E-commerce Leader', grade:'G5', unit:'Sales', c:['#C85400','#FF8A2B'], lines:['Điều phối 4 group'], focus:['Weekly review','Kế hoạch promotion','Coaching team'], since:'2021', reports:'tu'},
-  {id:'nhu', name:'Bùi Lâm Tố Như', short:'Tố Như', role:'Senior E-commerce Specialist', grade:'G4', unit:'Sales', c:['#00806A','#00B894'], lines:['Balance'], extra:'Content management', focus:['Balance boards & pads','Listing content','A+ / Brand Store'], since:'2021', reports:'qa', gmv:1.12, tgt:1.20},
-  {id:'nhi', name:'Diệp Tuyết Nhi', short:'Tuyết Nhi', role:'Senior E-commerce Specialist', grade:'G3', unit:'Sales', c:['#1B5FB8','#4C9AF0'], lines:['Dumbbells'], focus:['Standard / Neoprene Dumbbells','Deal planning','Inventory health'], since:'2022', reports:'qa', gmv:2.31, tgt:2.25},
-  {id:'thu', name:'Lâm Anh Thư', short:'Anh Thư', role:'E-commerce Specialist', grade:'G3', unit:'Sales', c:['#6A4CE2','#9887EF'], lines:['Kettlebells'], extra:'Advertising management', focus:['Kettlebells','Sponsored Products / Brands','Ads playbook'], since:'2022', reports:'qa', gmv:0.94, tgt:1.02},
-  {id:'khang', name:'Trương Bảo Khang', short:'Bảo Khang', role:'E-commerce Fresher', grade:'Intern', unit:'Sales', c:['#B04A7A','#EE7FAC'], lines:['Cable – Attachments'], extra:'Dashboard / AI', focus:['Cable attachments, D-handles','Dashboard & automation','AI assistant'], since:'2025', reports:'qa', gmv:0.41, tgt:0.40},
-  {id:'an', name:'Trịnh Thanh An', short:'Thanh An', role:'E-commerce Fresher', grade:'Intern', unit:'Projects', c:['#A06A00','#F2A600'], lines:['Ankle'], extra:'Social Branding', focus:['Ankle weights','Social branding','Creator content'], since:'2025', reports:'tu', gmv:0.18, tgt:0.21},
+  {id:'tu', name:'Nguyễn Hoàng Cẩm Tú', short:'Cẩm Tú', role:'E-Commerce Manager', grade:'M', unit:'Management', c:['#002859','#2A5A99'], lines:['Toàn bộ portfolio SSO'], focus:['Chiến lược kênh','Target & P&L','Vendor + Seller Central'], user:'tunhc1', reports:null},
+  {id:'qa', name:'Trịnh Quế Anh', short:'Quế Anh', role:'E-commerce Leader', grade:'G5', unit:'Sales', c:['#C85400','#FF8A2B'], lines:['Điều phối 4 group'], focus:['Weekly review','Kế hoạch promotion','Coaching team'], user:'anhtq1', reports:'tu'},
+  {id:'nhu', name:'Bùi Lâm Tố Như', short:'Tố Như', role:'Senior E-commerce Specialist', grade:'G4', unit:'Sales', c:['#00806A','#00B894'], lines:['Balance'], extra:'Content management', focus:['Balance boards & pads','Listing content','A+ / Brand Store'], user:'nhublt', reports:'qa', gmv:1.12, tgt:1.20},
+  {id:'nhi', name:'Diệp Tuyết Nhi', short:'Tuyết Nhi', role:'Senior E-commerce Specialist', grade:'G3', unit:'Sales', c:['#1B5FB8','#4C9AF0'], lines:['Dumbbells'], focus:['Standard / Neoprene Dumbbells','Deal planning','Inventory health'], user:'nhidt', reports:'qa', gmv:2.31, tgt:2.25},
+  {id:'thu', name:'Lâm Anh Thư', short:'Anh Thư', role:'E-commerce Specialist', grade:'G3', unit:'Sales', c:['#6A4CE2','#9887EF'], lines:['Kettlebells'], extra:'Advertising management', focus:['Kettlebells','Sponsored Products / Brands','Ads playbook'], user:'thula', reports:'qa', gmv:0.94, tgt:1.02},
+  {id:'khang', name:'Trương Bảo Khang', short:'Bảo Khang', role:'E-commerce Fresher', grade:'Intern', unit:'Sales', c:['#B04A7A','#EE7FAC'], lines:['Cable – Attachments'], extra:'Dashboard / AI', focus:['Cable attachments, D-handles','Dashboard & automation','AI assistant'], user:'khangtb', reports:'qa', gmv:0.41, tgt:0.40},
+  {id:'an', name:'Trịnh Thanh An', short:'Thanh An', role:'E-commerce Fresher', grade:'Intern', unit:'Projects', c:['#A06A00','#F2A600'], lines:['Ankle'], extra:'Social Branding', focus:['Ankle weights','Social branding','Creator content'], user:'antt1', reports:'tu', gmv:0.18, tgt:0.21},
 ];
 const P = Object.fromEntries(PEOPLE.map(p => [p.id, p]));
 const initials = n => { const w = n.split(' '); return (w[w.length-2][0] + w[w.length-1][0]).toUpperCase(); };
@@ -120,7 +121,7 @@ function shell(){
 }
 function renderRail(){
   const cur = FLAT.find(f => f.id === PAGE) || FLAT[0];
-  let h = `<a class="logo" href="index.html" title="Trang chủ"><span class="mark"><img src="../assets/logo.png" alt="Yes4All"></span><span><b>TusTeam Portal</b><small>Yes4All · SSO Amazon US</small></span></a>`;
+  let h = `<a class="logo" href="index.html" title="Trang chủ"><span class="mark"><img src="assets/logo.png" alt="Yes4All"></span><span><b>TusTeam Portal</b><small>Yes4All · SSO Amazon US</small></span></a>`;
   NAV.forEach((n, idx) => {
     if (idx === 1) h += `<div class="gl">Workspaces</div>`;
     if (!n.kids){ h += `<a class="nav ${cur.id === n.id ? 'on' : ''}" href="${n.href}">${svg(n.icon)}<span>${n.label}</span>${n.href.startsWith(DASH) ? '<em class="ext">Dashboard</em>' : ''}</a>`; return; }
@@ -204,12 +205,9 @@ PAGES.home = () => {
 
   <div class="tiles">${tiles.map(t => `<a class="tile" href="${t.href}"><span class="arr">${svg('arrow', 'width="18" height="18"')}</span><span class="ic" style="background:${t.col}1A;color:${t.col}">${svg(t.ic)}</span><h3>${t.t}</h3><p>${t.d}</p><div class="links">${t.links.map(([h, l]) => `<span data-href="${h}">${l}</span>`).join('')}</div></a>`).join('')}</div>
 
-  <div class="g g2 mt">
-    <div class="card"><div class="ch"><div><h3>Team</h3><div class="hint">${PEOPLE.length} thành viên · bấm để xem hồ sơ</div></div><a class="btn" href="org.html">Org chart</a></div>
-      <div class="people">${PEOPLE.map(p => `<div class="person" data-person="${p.id}">${avatar(p, 34)}<div><b>${p.short}</b><small>${p.lines[0]}</small></div></div>`).join('')}</div>
-    </div>
+  <div class="mt">
     <div class="card"><div class="ch"><div><h3>Knowledge Hub</h3><div class="hint">${HANDBOOKS.length} handbook · ${TERMS.length} thuật ngữ Q&A</div></div><a class="btn" href="handbooks.html">Tất cả</a></div>
-      <div class="feed">${HANDBOOKS.slice(0, 4).map(hb => `<a class="it" href="${hb.link || 'handbooks.html?id=' + hb.id}" ${hb.link ? 'target="_blank"' : ''}><span class="dot" style="background:${hb.c}1A;color:${hb.c}">${svg(hb.ic, 'width="16" height="16"')}</span><div><div class="t">${hb.t}</div><div class="s">${P[hb.owner].short} · cập nhật ${hb.upd}</div></div></a>`).join('')}</div>
+      <div class="feed kb3">${HANDBOOKS.map(hb => `<a class="it" href="${hb.link || 'handbooks.html?id=' + hb.id}" ${hb.link ? 'target="_blank"' : ''}><span class="dot" style="background:${hb.c}1A;color:${hb.c}">${svg(hb.ic, 'width="16" height="16"')}</span><div><div class="t">${hb.t}</div><div class="s">${P[hb.owner].short} · cập nhật ${hb.upd}</div></div></a>`).join('')}</div>
     </div>
   </div>`;
 };
@@ -284,6 +282,36 @@ PAGES.people = () => header('Team', 'Portfolio nhân sự', 'Mỗi thành viên:
     ${p.gmv ? `<div style="display:flex;justify-content:space-between;margin-top:10px;font-size:12px"><span style="color:var(--muted)">% target tháng</span><b>${pct(p.gmv/p.tgt, 0)}</b></div><div class="bar" style="margin-top:4px"><i style="width:${Math.min(100, p.gmv/p.tgt*100)}%;background:var(--s1)"></i></div>` : ''}
     <div class="tags">${p.focus.map(t => `<span>${t}</span>`).join('')}</div></div></div>`).join('')}</div>`;
 
+/* Personal info lives in Supabase (team_members), not in this public file:
+   loaded after login and shown only to logged-in members. */
+const loginEmail = p => p.user + '@yes4all.com';
+const fmtDate = d => { if (!d) return '—'; const [y, m, dd] = String(d).slice(0, 10).split('-'); return `${dd}/${m}/${y}`; };
+function tenure(d){
+  if (!d) return '—';
+  const days = Math.floor((Date.now() - new Date(d + 'T00:00:00')) / 864e5);
+  if (days < 0) return 'Sắp onboard';
+  const y = Math.floor(days / 365), mo = Math.floor((days % 365) / 30.4);
+  return `${days.toLocaleString('vi-VN')} ngày` + (y || mo ? ` (${y ? y + ' năm ' : ''}${mo ? mo + ' tháng' : ''})`.replace(' )', ')') : '');
+}
+function infoHTML(p){
+  const i = p.info || {};
+  const row = (k, v) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`;
+  return `<div class="info">${row('Email', `<a href="mailto:${esc(loginEmail(p))}">${esc(loginEmail(p))}</a>`)}
+    ${row('Điện thoại', i.phone ? `<a href="tel:${esc(i.phone)}">${esc(i.phone)}</a>` : '—')}
+    ${row('Sinh nhật', fmtDate(i.birthday))}
+    ${row('Ngày onboard', fmtDate(i.onboard_date))}
+    ${row('Thâm niên', tenure(i.onboard_date))}</div>
+    ${p.info ? '' : '<div class="hint" style="margin-top:6px">Chưa tải được thông tin từ bảng team_members.</div>'}`;
+}
+async function loadTeamInfo(sb){
+  try{
+    const {data, error} = await sb.from('team_members').select('username, display_name, phone, birthday, onboard_date, avatar_url, role, active');
+    if (error || !data) return;
+    const by = Object.fromEntries(data.map(r => [r.username, r]));
+    PEOPLE.forEach(p => { if (by[p.user]) p.info = by[p.user]; });
+  }catch(_){}
+}
+
 function openPerson(id){
   const p = P[id]; if (!p) return;
   const mgr = p.reports ? P[p.reports] : null, kids = PEOPLE.filter(c => c.reports === id);
@@ -292,13 +320,14 @@ function openPerson(id){
   d.innerHTML = `<div class="cv" style="background:linear-gradient(120deg,${p.c[0]},${p.c[1]})"><button class="ib x" data-close aria-label="Đóng">✕</button></div>
   <div class="bd">${avatar(p, 84)}
     <h2>${p.name}</h2><div style="color:var(--muted)">${p.role} · <b style="color:var(--ink)">${p.grade}</b> · ${p.unit}</div>
-    <div style="display:flex;gap:8px;margin-top:12px"><button class="btn">✉ Nhắn tin</button><a class="btn" href="${DASH}#sales">Xem dashboard</a></div>
+    <div style="display:flex;gap:8px;margin-top:12px"><a class="btn" href="mailto:${esc(loginEmail(p))}">✉ Email</a><a class="btn" href="${DASH}#sales">Xem dashboard</a></div>
     ${p.gmv ? `<div class="sec"><h4>KPI tháng 12</h4><div class="stat3"><div><span>GMV MTD</span><b>${fmt$(p.gmv*1e5*2.1)}</b></div><div><span>% target</span><b style="color:${p.gmv/p.tgt >= .97 ? 'var(--good)' : 'var(--crit)'}">${pct(p.gmv/p.tgt, 0)}</b></div><div><span>SKU</span><b>${pls.reduce((a, b) => a + b.skus, 0) || '—'}</b></div></div></div>` : ''}
     ${pls.length ? `<div class="sec"><h4>Portfolio</h4><div class="tw"><table><thead><tr><th>Product line</th><th class="n">GMV</th><th class="n">%</th></tr></thead><tbody>${pls.map(x => `<tr><td>${x.pl}</td><td class="n">${fmt$(x.gmv)}</td><td class="n">${pct(x.gmv/x.tgt, 0)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
     <div class="sec"><h4>Phụ trách</h4><div class="tags">${[...p.lines, ...(p.extra ? [p.extra] : []), ...p.focus].map(t => `<span>${t}</span>`).join('')}</div></div>
     <div class="sec"><h4>Quan hệ báo cáo</h4>${mgr ? `<div class="person" data-person="${mgr.id}" style="display:inline-flex">${avatar(mgr, 28)}<div><b>${mgr.short}</b><small>Quản lý trực tiếp</small></div></div>` : '<span style="color:var(--muted)">—</span>'}
       ${kids.length ? `<div class="people" style="margin-top:8px">${kids.map(k => `<div class="person" data-person="${k.id}">${avatar(k, 28)}<div><b>${k.short}</b><small>${k.lines[0]}</small></div></div>`).join('')}</div>` : ''}</div>
-    <div class="sec"><h4>Dấu mốc</h4><div class="tl"><div><b>Tham gia Yes4All</b><small>${p.since}</small></div><div><b>Phụ trách ${p.lines[0]}</b><small>Hiện tại</small></div>${p.extra ? `<div><b>Thêm: ${p.extra}</b><small>2026</small></div>` : ''}</div></div>
+    <div class="sec"><h4>Thông tin</h4>${infoHTML(p)}</div>
+    <div class="sec"><h4>Dấu mốc</h4><div class="tl">${p.info && p.info.onboard_date ? `<div><b>Onboard Yes4All</b><small>${fmtDate(p.info.onboard_date)}</small></div>` : ''}<div><b>Phụ trách ${p.lines[0]}</b><small>Hiện tại</small></div>${p.extra ? `<div><b>Thêm: ${p.extra}</b><small>Hiện tại</small></div>` : ''}</div></div>
     <div class="callout" style="font-size:12px">GMV / % target trên trang này đang là số mẫu. Ảnh đại diện và thông tin cá nhân sẽ lấy từ bảng <code>team_members</code> (Supabase).</div>
   </div>`;
   d.classList.add('on'); d.setAttribute('aria-hidden', 'false'); document.getElementById('scrim').classList.add('on');
@@ -312,8 +341,8 @@ const HANDBOOKS = [
   {id:'promotion', t:'Promotion', d:'Lightning Deal, Best Deal, Coupon, Prime Day / PBDD — điều kiện, chi phí, lịch.', c:'#f47230', ic:'cal', owner:'qa', upd:'12/12', sec:['Các loại promotion','Điều kiện & phí','Lịch promotion 2027','Đo hiệu quả deal','Sai lầm thường gặp']},
   {id:'advertising', t:'Advertising', d:'SP, SB, SBV, SD — cấu trúc campaign, bidding, ngưỡng ACOS theo lifecycle.', c:'#6a4ce2', ic:'ads', owner:'thu', upd:'11/12', sec:['Cấu trúc campaign','Bidding & budget','ACOS mục tiêu','Search term harvesting','Báo cáo tuần']},
   {id:'listing', t:'Listing content', d:'Title, bullet, A+, hình ảnh, video, Brand Store — chuẩn nội dung Yes4All.', c:'#00a888', ic:'edit', owner:'nhu', upd:'28/11', sec:['Chuẩn title & bullet','Bộ ảnh bắt buộc','A+ Content','Video & Brand Store','Checklist trước khi submit']},
-  {id:'inventory', t:'Inventory & ETA', d:'Sellable stock, ETA 4 chặng, pending PO, quy tắc tranh chấp 6 tháng.', c:'#0B3E7A', ic:'box', owner:'khang', upd:'05/12', link:'../eta-sellable.html', sec:[]},
-  {id:'btr', t:'Born To Run', d:'Chương trình BTR, Sell-through Period, công thức Retention Fee, Flex.', c:'#C85400', ic:'run', owner:'qa', upd:'20/11', link:'../born-to-run.html', sec:[]},
+  {id:'inventory', t:'Inventory & ETA', d:'Sellable stock, ETA 4 chặng, pending PO, quy tắc tranh chấp 6 tháng.', c:'#0B3E7A', ic:'box', owner:'khang', upd:'05/12', link:'eta-sellable.html', sec:[]},
+  {id:'btr', t:'Born To Run', d:'Chương trình BTR, Sell-through Period, công thức Retention Fee, Flex.', c:'#C85400', ic:'run', owner:'qa', upd:'20/11', link:'born-to-run.html', sec:[]},
 ];
 PAGES.handbooks = () => header('Knowledge Hub', 'Handbooks', 'Tài liệu chuẩn của team. Mỗi handbook có người phụ trách cập nhật và ngày sửa cuối.',
   `<input type="search" id="hbSearch" placeholder="Tìm trong handbook…" style="width:240px"><button class="btn pri">${svg('plus')}Handbook mới</button>`) + `
@@ -461,6 +490,7 @@ function runCmd(c){ closeCmd(); if (!c) return;
     document.getElementById('page').innerHTML = '<div class="card">Không tải được thư viện đăng nhập (supabase-js). Kiểm tra kết nối mạng rồi tải lại trang.</div>';
     return;
   }
-  const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-  ttRequireLogin(sb).then(user => { if (!user) return; renderUser(); render(); });
+  // persistSession: logged in once per browser, shared with dashboard.html, until "Đăng xuất"
+  const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {auth:{persistSession:true, autoRefreshToken:true, storage:window.localStorage}});
+  ttRequireLogin(sb).then(async user => { if (!user) return; renderUser(); await loadTeamInfo(sb); render(); });
 })();

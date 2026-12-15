@@ -17,15 +17,15 @@
 
 -- ============================ PART A =================================
 
--- 1. Login names are turned into an address for Supabase Auth: "thu.lam"
---    → "thu.lam@yes4all.com". Must match LOGIN_DOMAIN at the top of auth.js.
---    No email is ever sent; the address is only an identifier.
+-- 1. Login = the company email (or just the part before @): "thula" →
+--    "thula@yes4all.com". Must match LOGIN_DOMAIN at the top of auth.js.
 create or replace function login_domain() returns text language sql immutable as $$ select 'yes4all.com'::text $$;
 
 -- 2. Team directory = who may log in. Add the row FIRST, then create the
---    account (Authentication → Users → Add user). role: manager | leader | pic | viewer
+--    account (Authentication → Users → Add user, or team_seed.sql kept outside git).
+--    role: manager | leader | pic | viewer
 create table if not exists team_members (
-  username     text primary key check (username = lower(username) and username !~ '\s'),
+  username     text primary key check (username = lower(username) and username !~ '\s'),   -- part before @ of the company email, e.g. 'thula'
   display_name text not null,
   pic_name     text,                 -- 2-word PIC name as in the data, e.g. 'Thư Lâm'
   team         text default 'Team Cẩm Tú',
@@ -34,6 +34,10 @@ create table if not exists team_members (
   active       boolean not null default true,   -- false = locked out at once
   created_at   timestamptz not null default now()
 );
+-- personal info shown on each person's profile in the portal (visible to logged-in members only)
+alter table team_members add column if not exists phone text;
+alter table team_members add column if not exists birthday date;
+alter table team_members add column if not exists onboard_date date;
 alter table team_members enable row level security;
 
 -- login address of a team_members row

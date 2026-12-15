@@ -308,3 +308,14 @@ a.it{text-decoration:none;color:inherit}
 .pwf input{font-family:inherit;font-size:14px;border:1px solid var(--line);border-radius:9px;padding:9px 10px;background:var(--surface);color:var(--ink)}
 @media (max-width:1180px){.hero{grid-template-columns:1fr}}
 @media (max-width:860px){.quick .qg{grid-template-columns:1fr}}
+
+/* person info + home knowledge grid */
+.info{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.info .kv{display:flex;justify-content:space-between;gap:12px;padding:8px 12px;border-bottom:1px solid var(--line);font-size:13px}
+.info .kv:last-child{border-bottom:0}
+.info .kv span{color:var(--muted)}
+.info .kv b{font-weight:600;text-align:right}
+.info a{color:var(--s1);text-decoration:none}
+.feed.kb3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:24px}
+.feed.kb3 .it{border-bottom:1px solid var(--line)}
+@media (max-width:860px){.feed.kb3{grid-template-columns:1fr}}

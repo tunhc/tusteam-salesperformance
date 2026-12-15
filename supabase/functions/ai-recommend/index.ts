@@ -9,7 +9,7 @@
 // Deploy: Supabase → Edge Functions → Deploy new function "ai-recommend",
 // paste this file. Keep "Verify JWT" ON (the dashboard sends the anon key).
 // Secrets (Edge Functions → Secrets):
-//   ANTHROPIC_API_KEY   your Claude API key (never put it in index.html)
+//   ANTHROPIC_API_KEY   your Claude API key (never put it in dashboard.html)
 //   ANTHROPIC_WORKSPACE_ID  only for API keys not scoped to a workspace
 //   AI_DAILY_LIMIT      optional, max new answers per day (default 150)
 // SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY are provided by Supabase.

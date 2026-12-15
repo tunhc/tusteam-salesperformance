@@ -1,5 +1,5 @@
 // =====================================================================
-// auth.js — team login (username + password), remembered on this browser.
+// auth.js — team login (company email + password), remembered on this browser.
 //
 // Usage (after supabase-js is loaded and `sb` is created):
 //     const user = await ttRequireLogin(sb);
@@ -15,7 +15,7 @@
 // =====================================================================
 (function(){
   'use strict';
-  // "thu.lam" is sent to Supabase as "thu.lam@<LOGIN_DOMAIN>". Must match
+  // "thula" is sent to Supabase as "thula@<LOGIN_DOMAIN>". Must match
   // login_domain() in supabase_auth.sql. A full address typed with @ is used as is.
   const LOGIN_DOMAIN = 'yes4all.com';
 
@@ -24,7 +24,6 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;'}[c]));
   const toEmail = u => { u = String(u || '').trim().toLowerCase(); return u.includes('@') ? u : u + '@' + LOGIN_DOMAIN; };
   const toUser = e => { e = String(e || '').toLowerCase(); return e.endsWith('@' + LOGIN_DOMAIN) ? e.slice(0, -LOGIN_DOMAIN.length - 1) : e; };
-  const base = () => location.pathname.includes('/portal/') ? '../' : '';
 
   function css(){
     if(document.getElementById('tt-auth-css')) return;
@@ -61,11 +60,11 @@
     let el = document.getElementById('tt-login');
     if(!el){ el = document.createElement('div'); el.id = 'tt-login'; el.className = 'tt-login'; document.body.appendChild(el); }
     el.innerHTML = `<div class="box" role="dialog" aria-labelledby="ttLoginH">
-      <div class="hd"><div class="tt-mark"><img src="${base()}assets/logo.png" alt="Yes4All"></div>
+      <div class="hd"><div class="tt-mark"><img src="assets/logo.png" alt="Yes4All"></div>
         <h1 id="ttLoginH">TusTeam Portal</h1>
         <p>Đăng nhập một lần, trình duyệt này sẽ nhớ cho lần sau.</p></div>
       <form id="ttForm" autocomplete="on">
-        <label>Tên đăng nhập<input type="text" id="ttUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="VD: thu.lam" value="${esc(username || '')}" required></label>
+        <label>Email công ty / tên đăng nhập<input type="text" id="ttUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="VD: thula hoặc thula@yes4all.com" value="${esc(username || '')}" required></label>
         <label>Mật khẩu<input type="password" id="ttPass" name="password" autocomplete="current-password" required></label>
         ${error ? `<div class="err" role="alert">${error}</div>` : ''}
         <button class="go" type="submit" id="ttGo">Đăng nhập</button>
@@ -88,6 +87,35 @@
     };
   }
 
+  // First login with the default password: choose a new one before going on.
+  function showFirstPassword(sb){
+    css();
+    let el = document.getElementById('tt-login');
+    if(!el){ el = document.createElement('div'); el.id = 'tt-login'; el.className = 'tt-login'; document.body.appendChild(el); }
+    el.innerHTML = `<div class="box" role="dialog" aria-labelledby="ttPwH">
+      <div class="hd"><div class="tt-mark"><img src="assets/logo.png" alt="Yes4All"></div>
+        <h1 id="ttPwH">Đặt mật khẩu của bạn</h1>
+        <p>Đây là lần đăng nhập đầu tiên bằng mật khẩu mặc định. Hãy đặt mật khẩu riêng (ít nhất 8 ký tự).</p></div>
+      <form id="ttPwForm" autocomplete="on">
+        <label>Mật khẩu mới<input type="password" id="ttP1" autocomplete="new-password" minlength="8" required></label>
+        <label>Nhập lại<input type="password" id="ttP2" autocomplete="new-password" minlength="8" required></label>
+        <div id="ttPwErr"></div>
+        <button class="go" type="submit" id="ttPwGo">Lưu và vào portal</button>
+      </form>
+      <div class="foot"><a href="#" id="ttPwOut" style="color:inherit">Đăng xuất</a></div></div>`;
+    el.querySelector('#ttP1').focus();
+    el.querySelector('#ttPwOut').onclick = async e => { e.preventDefault(); await sb.auth.signOut(); location.reload(); };
+    el.querySelector('#ttPwForm').onsubmit = async e => {
+      e.preventDefault();
+      const a = el.querySelector('#ttP1').value, b = el.querySelector('#ttP2').value, m = el.querySelector('#ttPwErr');
+      if(a !== b){ m.innerHTML = '<div class="err">Hai mật khẩu không khớp.</div>'; return; }
+      const btn = el.querySelector('#ttPwGo'); btn.disabled = true;
+      const {error} = await sb.auth.updateUser({password: a, data: {must_change_password: false}});
+      if(error){ btn.disabled = false; m.innerHTML = `<div class="err">${esc(error.message)}</div>`; return; }
+      location.reload();
+    };
+  }
+
   window.ttLogout = async function(){ const sb = TT_AUTH.sb; if(sb) await sb.auth.signOut(); location.reload(); };
   window.ttChangePassword = async function(newPass){
     const {error} = await TT_AUTH.sb.auth.updateUser({password: newPass});
@@ -107,6 +135,8 @@
       // account exists but was removed from / deactivated in team_members
       else if(!error && data === null){ await sb.auth.signOut(); showLogin(sb, 'Tài khoản này đã bị khóa. Liên hệ quản lý team.', TT_AUTH.username); return null; }
     }catch(_){}
+    // accounts created with the shared default password must set their own first
+    if(u.user_metadata?.must_change_password){ showFirstPassword(sb); return null; }
     document.getElementById('tt-login')?.remove();
     sb.auth.onAuthStateChange(ev => { if(ev === 'SIGNED_OUT') showLogin(sb); });
     return u;

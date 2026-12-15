@@ -633,7 +633,7 @@ function rsDraw(host, d){
 const LV = {date:null, dates:[], follow:true, by:'pic', mode:'day', rows:null, key:'', lastHour:{}, cur:null, playing:false, timer:null, clock:null, lastRefresh:0,
   // Base / Stretch target of the race (targets_monthly.stretch_*), remembered in this browser, separate from the Target section's switch
   target:(() => { try { return localStorage.getItem('lvTarget') === 'stretch' ? 'stretch' : 'base'; } catch(e){ return 'base'; } })()};
-// stretch data loaded for the month on screen (index.html sets HAS_STRETCH in loadMonth)
+// stretch data loaded for the month on screen (dashboard.html sets HAS_STRETCH in loadMonth)
 const liveHasStretch = () => typeof HAS_STRETCH !== 'undefined' && HAS_STRETCH;
 const LIVE_C = {gmv:'#d95926', gmv2:'#FF8A3D', mkt:'#3987e5', ok:'#199e70', ink:'#E8EEF7', mute:'#8A97AD', grid:'#1E2B44', y:'#7C8BA6', w:'#5A6A86'};
 const LIVE_POLL_MS = 5 * 60 * 1000;

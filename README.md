@@ -2,17 +2,17 @@
 
 Live Amazon Vendor/Seller sales dashboard for Yes4All — targets vs. actuals by PIC/Product Line, inventory health, weekly review + action tracker, market research, an AI chat box, and Projects tracking. Reads and writes a Supabase (Postgres) backend directly from the browser.
 
-**Live site:** `https://tunhc.github.io/tusteam-salesperformance/` (enable in repo Settings → Pages → source: `main` / root, if not already on).
+**Live site:** `https://tunhc.github.io/tusteam-salesperformance/` is the TusTeam Portal; the dashboard is `…/dashboard.html` (old `…/#tab` links redirect there). Enable in repo Settings → Pages → source: `main` / root, if not already on.
 
 ## Files
 
 | File | Purpose |
 |---|---|
-| `index.html` | The dashboard itself. Self-contained — open directly in a browser, or serve via GitHub Pages. |
+| `dashboard.html` | The dashboard itself (tabs: Tracking Target, BTR, Inventory, Sales Performance, Weekly Review, Ads, Product Performance, Market). |
 | `supabase_schema.sql` | Table definitions + Row Level Security policies. Run once per Supabase project. |
 | `ingest.py` | Loads new source files (follow-up Excel, target HTML, sales Excel) into Supabase. |
 | `SETUP_DATABASE.md` | Full setup walkthrough — Supabase project, keys, first data load. |
-| `v2.js` | v2 modules loaded by `index.html`: global quick search, Tracking extras (DOC value, issue monitor, action labels), Sales Performance, Weekly Review, Ads recommendations, Market. |
+| `v2.js` | v2 modules loaded by `dashboard.html`: global quick search, Tracking extras (DOC value, issue monitor, action labels), Sales Performance, Weekly Review, Ads recommendations, Market. |
 | `v3.js` | v3 modules: AI chat box (bottom-right), Product Performance BI charts, CM3 price calculator (Market tab), Projects quick entry. |
 | `supabase_schema_v2.sql` | v2 tables, history lock, weekly snapshot function, aggregate RPCs. Run once after `supabase_schema.sql`; safe to re-run. |
 | `supabase_schema_v3.sql` | v3 tables: chat sessions/messages, read-only `ai_query` for the chat, action logs, `project_updates`, `cm3_cost_stack`. Run after v2; safe to re-run. |
@@ -28,18 +28,19 @@ Live Amazon Vendor/Seller sales dashboard for Yes4All — targets vs. actuals by
 | `born-to-run.html` | Reference page on Amazon Born to Run (program, Sell-through Period, Retention Fee formula, Returns, Flex), linked from the BTR Tracking tab. Source: Vendor Central Born to Run Program Policy. |
 | `supabase_kb.sql` | AI knowledge hub: `kb_articles` (one article per topic, with its dashboard page and source link) read by the chat before answering policy questions. Starts with the Born to Run article. Safe to re-run; re-run after editing an article. |
 | `supabase/functions/ai-chat/` | Edge Function behind the chat box: answers data questions with read-only SQL, other questions as an Amazon specialist. |
-| `auth.js` + `supabase_auth.sql` + `LOGIN_SETUP.md` | Team login (username + password, accounts created by the manager, remembered on each browser). `index.html` and the portal show the login screen before loading data; `supabase_auth.sql` refuses accounts not in `team_members` and, once run in full, locks every table to logged-in team members. Follow `LOGIN_SETUP.md` in order. |
-| `portal/` | TusTeam Portal: home (`portal/index.html`), `org.html`, `people.html`, `handbooks.html`, `glossary.html`, sharing `portal.js` / `portal.css`. Sales and Market open the dashboard tabs (`index.html#<tab>`); same login as the dashboard. GMV / % target on the org chart and portfolio are sample numbers. |
+| `auth.js` + `supabase_auth.sql` + `LOGIN_SETUP.md` | Team login (company email + password, remembered on each browser; first login sets a personal password). Every page shows the login screen before loading data; `supabase_auth.sql` refuses accounts not in `team_members` and, once run in full, locks every table to logged-in team members. Follow `LOGIN_SETUP.md` in order. The account seed (`team_seed.sql`) holds personal data and is never committed. |
+| `index.html`, `org.html`, `people.html`, `handbooks.html`, `glossary.html` + `portal.js` / `portal.css` | TusTeam Portal (site root). Sales and Market open the dashboard tabs (`dashboard.html#<tab>`); same login as the dashboard. Phone / birthday / onboard date come from `team_members` after login. GMV / % target on the org chart and portfolio are sample numbers. |
 | `prototype/redesign.html` | Early layout proposal with generated sample data (kept for reference). |
 
 ## Security — read before touching this repo
 
-This repo is **public**. That's fine for `index.html` — it only contains the Supabase **anon** key, which is meant to be public and is restricted by Row Level Security (read-only on sales data, read+write only on notes, actions, projects and chat logs).
+This repo is **public**. That's fine for `dashboard.html` / the portal — they only contain the Supabase **anon** key, which is meant to be public and is restricted by Row Level Security (read-only on sales data, read+write only on notes, actions, projects and chat logs).
 
 **Never commit any of the following:**
 - The Supabase `service_role` key (bypasses all security — only used locally/by Claude when running `ingest.py`, never in this repo).
 - Generated `*_upsert.sql` files (`followup_upsert.sql`, `target_upsert.sql`, `sales_upsert.sql`) — these contain real SKU-level sales and target figures. They're one-time-use files you paste into the Supabase SQL Editor and discard; the database is the source of truth, not git history.
 - Raw source files (the Amazon Follow-up Excel, SSO planning HTML/Excel exports) — same reason.
+- `team_seed.sql` or any file with team phone numbers, birthdays or passwords.
 
 ## Updating data
 
