@@ -92,14 +92,20 @@ const KDEF = {
 const css = document.createElement('style');
 css.textContent = `
 #view-mk{--mk-top:50px}
-.mk-scope{position:sticky;top:var(--mk-top);z-index:40;border-left:4px solid var(--navy);padding:10px 14px;margin-bottom:12px;gap:8px 12px}
-.mk-scope .mk-views .cv-btn{font-size:12.5px;padding:7px 14px}
-.mk-scope .mk-cap{display:flex;flex-direction:column;justify-content:center;font-size:11px;color:var(--muted);max-width:150px;line-height:1.3;padding-right:12px;border-right:1px solid var(--line);align-self:stretch}
-.mk-scope .mk-cap b{color:var(--navy);font-size:11.5px}
+.mk-scope{position:sticky;top:var(--mk-top);z-index:40;border-left:4px solid var(--navy);padding:9px 14px;margin-bottom:6px;gap:8px 10px}
+.mk-scope .mk-views .cv-btn{font-size:12px;padding:6px 9px}
+/* selects share the row: each field starts from a small basis and grows, so the bar stays on one line
+   down to about 1050 px of content and wraps tidily below that */
+.mk-scope .fld{min-width:0}
+#mkScope select{min-width:0;width:100%;max-width:none}
+.mk-scope .f-pic{flex:1 1 84px;max-width:170px}
+.mk-scope .f-main{flex:1 1 100px;max-width:210px}
+.mk-scope .f-line{flex:2 1 140px;max-width:300px}
+.mk-scope .f-cmp{flex:0 1 110px}
 .mk-scope .fld.key select{border-color:#FFC38F;background:#FFF8F2;font-weight:700}
-.mk-scope select{min-width:108px;max-width:190px}
-.mk-scope #mkLine{min-width:200px;max-width:250px}
 .mk-scope label.mk-chk{text-transform:none;letter-spacing:0;font-size:12.5px;font-weight:600;color:var(--ink);align-self:flex-end}
+.mk-under{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;margin:0 2px 12px;font-size:11.5px;color:var(--muted)}
+.mk-under b{color:var(--navy)}
 .mk-chk{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--ink);cursor:pointer;padding:7px 0;white-space:nowrap;text-transform:none;letter-spacing:0}
 .mk-fresh{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-self:center;justify-content:flex-end}
 .mk-src{font-size:10.5px;font-weight:700;border-radius:6px;padding:2px 7px;background:#EEF1F5;color:var(--muted);white-space:nowrap}
@@ -264,8 +270,14 @@ css.textContent = `
 .mk-g2.even{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 #view-mk .card{margin-bottom:14px}
 @media (max-width:1280px){.mk-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.mk-kpis .tile:nth-child(3n) .mk-pop{left:auto;right:-10px}.mk-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media (max-width:1100px){.mk-g2,.mk-g2.even,.mk-calc{grid-template-columns:minmax(0,1fr)}.mk-fresh{margin-left:0}.mk-acts{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 0}.mk-alert:nth-child(2n){border-right:0}.mk-alert:nth-child(2n+1){padding-left:0}}
-@media (max-width:760px){.mk-acts{grid-template-columns:minmax(0,1fr)}.mk-alert{border-right:0;padding:0}.mk-kpis,.mk-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.mk-scope{position:static}.mk-scope .mk-cap{border-right:0;max-width:none}.mk-form{grid-template-columns:1fr 1fr}.mk-form .two{grid-column:1/-1}.mk-gb{grid-template-columns:minmax(70px,110px) minmax(0,1fr) 56px}}
+/* deep dive: market mix table beside the landscape chart only while the Managerial view is wide enough
+   (measured on the view itself, so the dashboard's left menu is accounted for) */
+#mkMgr{container-type:inline-size}
+@container (max-width:1180px){.mk-mixrow{grid-template-columns:minmax(0,1fr)}}
+#mkMix th,#mkMix td{padding:7px 8px}
+#mkMix td small{margin-left:5px;color:var(--muted);font-weight:400;font-variant-numeric:tabular-nums}
+@media (max-width:1100px){.mk-g2,.mk-g2.even,.mk-calc{grid-template-columns:minmax(0,1fr)}.mk-acts{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 0}.mk-alert:nth-child(2n){border-right:0}.mk-alert:nth-child(2n+1){padding-left:0}}
+@media (max-width:760px){.mk-acts{grid-template-columns:minmax(0,1fr)}.mk-alert{border-right:0;padding:0}.mk-kpis,.mk-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.mk-scope{position:static}.mk-form{grid-template-columns:1fr 1fr}.mk-form .two{grid-column:1/-1}.mk-gb{grid-template-columns:minmax(70px,110px) minmax(0,1fr) 56px}}
 `;
 document.head.appendChild(css);
 
@@ -993,7 +1005,7 @@ function buildMgr(){
     <div class="mk-deep" id="mkDeep"><div><div class="section-title">Product line deep dive</div><h2 id="mkDeepName"></h2></div><div class="mk-ctl" id="mkDeepCtl"></div></div>
     <div id="mkLocalM"></div>
     <div class="tiles mk-kpis" id="mkLKpis"></div>
-    <div class="mk-g2 even">
+    <div class="mk-g2 mk-mixrow">
       <div class="card"><div class="mk-head"><div><h3>Market mix theo spec</h3><div class="hint" id="mkMixSub"></div></div><div class="mk-ctl"><label for="mkMixDim">Theo</label><select id="mkMixDim"></select><span id="mkMixMetricW"></span></div></div>
         <div class="tablewrap" style="max-height:420px"><table id="mkMix"><thead></thead><tbody></tbody></table></div></div>
       <div class="card"><div class="mk-head"><div><h3 id="mkLandTitle">Giá vs số bán · competitive landscape</h3><div class="hint" id="mkLandSub"></div></div><div class="mk-ctl"><span id="mkLandModeW"></span></div></div>
@@ -1168,16 +1180,19 @@ function drawMix(l){
     const ys = r.val ? r.y / r.val : 0;
     return ys < S0 * .5 ? '<span class="badge red" title="Share Yes4All ở nhóm này dưới một nửa share chung">Under-index</span>' : ys > S0 * 1.5 ? '<span class="badge green" title="Share Yes4All ở nhóm này trên 1.5 lần share chung">Strong</span>' : '<span class="badge gray">In line</span>';
   };
-  t.tHead.innerHTML = `<tr><th>${esc(d.brand ? 'Brand' : d.vr ? 'Variation' : d.label)}</th><th>Thị trường <small style="font-weight:400;text-transform:none">(cam = Yes4All)</small></th><th class="num">% thị trường</th>${hasPrev ? `<th class="num" title="So với ${cmpL()}">Tăng trưởng</th>` : ''}<th class="num">${d.vr ? 'Brand' : 'ASIN'}</th><th class="num">${d.vr ? 'Giá' : 'ASP'}</th>${d.brand ? '' : '<th class="num">Y4A</th><th class="num">Y4A share</th>'}<th>Tín hiệu</th></tr>`;
-  t.tBodies[0].innerHTML = rows.map(r => { const g = isNum(r.prev) && r.prev > 0 ? r.val / r.prev - 1 : NaN, col = d.brand ? colorOf(l, r.v) : '#C9D3E0';
+  // compact columns: the share of the market sits next to the size, the ASIN / brand count next to the name,
+  // and Yes4All's size and share of the group in one cell (its ASP in the tooltip)
+  const cntL = d.vr ? 'brand' : 'ASIN';
+  t.tHead.innerHTML = `<tr><th>${esc(d.brand ? 'Brand' : d.vr ? 'Variation' : d.label)}</th><th title="Thanh = quy mô của nhóm; phần cam = Yes4All. % = phần của nhóm trong tổng đang hiện.">Thị trường · %</th>${hasPrev ? `<th class="num" title="So với ${cmpL()}">Tăng trưởng</th>` : ''}<th class="num" title="${d.vr ? 'Trung vị giá các brand' : 'Doanh thu ÷ units'}">${d.vr ? 'Giá' : 'ASP'}</th>${d.brand ? '' : '<th class="num" title="Doanh thu (hoặc units) của Yes4All trong nhóm và share của Yes4All trong nhóm">Yes4All · share</th>'}<th>Tín hiệu</th></tr>`;
+  t.tBodies[0].innerHTML = rows.map(r => { const g = isNum(r.prev) && r.prev > 0 ? r.val / r.prev - 1 : NaN, col = d.brand ? colorOf(l, r.v) : '#C9D3E0', cnt = d.vr ? r.n : r.asins;
     return `<tr class="${click && r.v !== UNM ? 'clickable' : ''}${set.has(r.v) ? ' sel' : ''}"${click && r.v !== UNM ? ` data-mixv="${esc(JSON.stringify([d.key, r.v]))}" title="Lọc deep dive theo ${esc(r.v)}"` : ''}>
-      <td><b${r.v === UNM ? ' class="mk-warn"' : ''}>${esc(r.v)}</b></td>
-      <td><div class="mk-mixbar"><span style="width:${Math.max(2, r.val / mx * 120).toFixed(0)}px;background:${d.brand && r.v !== 'Yes4All' ? col : '#C9D3E0'}"><i style="width:${r.val ? (r.y / r.val * 100).toFixed(1) : 0}%"></i></span><b style="font-variant-numeric:tabular-nums">${fv(r.val)}</b></div></td>
-      <td class="num">${T ? fP(r.val / T) : '—'}</td>${hasPrev ? `<td class="num">${isNum(g) ? `<span class="${sgn(g)}">${pc(g)}</span>` : mut}</td>` : ''}
-      <td class="num">${isNum(d.vr ? r.n : r.asins) ? (d.vr ? r.n : r.asins) : mut}</td><td class="num">${isNum(r.asp) ? f$2(r.asp) : mut}</td>
-      ${d.brand ? '' : `<td class="num">${r.y ? `<span class="mk-y4a" style="font-weight:700">${fv(r.y)}</span>${isNum(r.yAsp) && isNum(r.asp) ? ` <small style="color:var(--muted)">@${f$2(r.yAsp)}</small>` : ''}` : mut}</td><td class="num">${r.y && r.val ? fP(r.y / r.val) : mut}</td>`}<td>${signal(r)}</td></tr>`; }).join('')
-    || `<tr><td colspan="9" class="v2-note" style="text-align:center;padding:18px">Không có số bán nào khớp bộ lọc trong kỳ này.</td></tr>`;
-  el('mkMixSub').textContent = sub + (d.brand || d.vr ? '' : ` Share chung của Yes4All trong phạm vi: ${fP(S0)}.`);
+      <td><b${r.v === UNM ? ' class="mk-warn"' : ''}>${esc(r.v)}</b>${isNum(cnt) ? `<small>${cnt} ${cntL}</small>` : ''}</td>
+      <td><div class="mk-mixbar"><span style="width:${Math.max(2, r.val / mx * 72).toFixed(0)}px;background:${d.brand && r.v !== 'Yes4All' ? col : '#C9D3E0'}"><i style="width:${r.val ? (r.y / r.val * 100).toFixed(1) : 0}%"></i></span><b style="font-variant-numeric:tabular-nums">${fv(r.val)}</b><small>${T ? fP(r.val / T) : ''}</small></div></td>
+      ${hasPrev ? `<td class="num">${isNum(g) ? `<span class="${sgn(g)}">${pc(g)}</span>` : mut}</td>` : ''}
+      <td class="num">${isNum(r.asp) ? f$2(r.asp) : mut}</td>
+      ${d.brand ? '' : `<td class="num"${isNum(r.yAsp) ? ` title="ASP Yes4All ${f$2(r.yAsp)}"` : ''}>${r.y ? `<span class="mk-y4a" style="font-weight:700">${fv(r.y)}</span><small>${r.val ? fP(r.y / r.val) : ''}</small>` : mut}</td>`}<td>${signal(r)}</td></tr>`; }).join('')
+    || `<tr><td colspan="6" class="v2-note" style="text-align:center;padding:18px">Không có số bán nào khớp bộ lọc trong kỳ này.</td></tr>`;
+  el('mkMixSub').textContent = sub + ' Thanh = quy mô nhóm, phần cam = Yes4All.' + (d.brand || d.vr ? '' : ` Share chung của Yes4All trong phạm vi: ${fP(S0)}.`);
 }
 // ---- competitive landscape
 // Axis of a positive measure. Linear while the values stay within about one order of magnitude; beyond that a log
@@ -1505,16 +1520,15 @@ function saveSchema(l){
 // ---------------------------------------------------------------- shell, scope bar, orchestration
 function buildShell(v){
   v.innerHTML = `<div class="filterbar mk-scope" id="mkScope">
-      <div class="cv-toggle mk-views" id="mkViews" role="group" aria-label="Chế độ xem"><button type="button" class="cv-btn" data-v="daily">Daily · PIC view</button><button type="button" class="cv-btn" data-v="managerial">Managerial view</button></div>
-      <div class="mk-cap"><b>Phạm vi</b><span id="mkCap"></span></div>
-      <div class="fld"><label for="mkPic">PIC</label><select id="mkPic"></select></div>
-      <div class="fld"><label for="mkMain">Main PL</label><select id="mkMain"></select></div>
-      <div class="fld key"><label for="mkLine" id="mkLineLbl">Product line</label><select id="mkLine"></select></div>
+      <div class="fld"><label>Chế độ xem</label><div class="cv-toggle mk-views" id="mkViews" role="group" aria-label="Chế độ xem"><button type="button" class="cv-btn" data-v="daily">Daily · PIC view</button><button type="button" class="cv-btn" data-v="managerial">Managerial view</button></div></div>
+      <div class="fld f-pic"><label for="mkPic">PIC</label><select id="mkPic"></select></div>
+      <div class="fld f-main"><label for="mkMain">Main PL</label><select id="mkMain"></select></div>
+      <div class="fld key f-line"><label for="mkLine" id="mkLineLbl">Product line</label><select id="mkLine"></select></div>
       <div class="fld"><label id="mkPeriodLbl">Kỳ</label><span id="mkPeriodW"></span></div>
-      <div class="fld"><label for="mkCmp">So với</label><select id="mkCmp"><option value="prev">Kỳ liền trước</option><option value="yoy">Cùng kỳ năm trước</option></select></div>
+      <div class="fld f-cmp"><label for="mkCmp">So với</label><select id="mkCmp"><option value="prev">Kỳ liền trước</option><option value="yoy">Cùng kỳ năm trước</option></select></div>
       <label class="mk-chk" title="Bỏ các SKU kênh SPT khỏi số nội bộ (CM3, tồn kho) và khỏi ASIN Yes4All. Lọc Channel trong product line sẽ thay cho lựa chọn này."><input type="checkbox" id="mkNoSpt"> Exclude SPT</label>
-      <div class="mk-fresh" id="mkFresh"></div>
     </div>
+    <div class="mk-under"><span><b>Phạm vi</b> · <span id="mkCap"></span></span><div class="mk-fresh" id="mkFresh"></div></div>
     <div id="mkMsg"></div><div id="mkDaily"></div><div id="mkMgr" hidden></div>
     <details class="mk-lib" id="mkLib" hidden><summary>Thư viện nghiên cứu: bảng gốc trong file của product line này</summary><div id="mkLibHost"></div></details>
     <div id="mkDrawer"></div>`;
@@ -1535,7 +1549,7 @@ function drawScope(){
   el('mkLineLbl').textContent = mgr ? 'Product line (deep dive)' : 'Product line';
   el('mkPeriodW').innerHTML = seg('mkPeriod', PERIODS.map(p => [p[0], p[0], false, p[1] + ' gần nhất mà nguồn có dữ liệu']), S.period[S.view]);
   el('mkCmp').value = S.cmp; el('mkNoSpt').checked = S.nospt;
-  el('mkCap').textContent = mgr ? 'Cả portfolio. Product line chọn line để deep dive.' : 'Áp dụng cho mọi khối bên dưới.';
+  el('mkCap').textContent = mgr ? 'bộ lọc trên áp dụng cho cả portfolio; Product line chọn line để deep dive' : 'bộ lọc trên áp dụng cho mọi khối bên dưới';
   el('mkPic').title = el('mkMain').title = 'Product line không có SKU của team chỉ hiện khi để Tất cả PIC và Tất cả Main PL';
   const l = lineBy(S.line), today = todayISO(), old = d => d && (Date.parse(today) - Date.parse(d)) / 864e5 > 45, chips = [];
   if(l) chips.push(l.asOf ? `<span class="mk-src${old(l.asOf) ? ' old' : ''}" title="File nghiên cứu là dữ liệu tĩnh. Kỳ được tính lùi từ tháng cuối mà nguồn của product line có dữ liệu, không phải từ hôm nay.">Market data tới <b>${dmy(l.asOf)}</b></span>`
