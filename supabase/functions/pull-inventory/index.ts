@@ -9,6 +9,9 @@
 //    also refreshes skus.salable_*, inventory_snapshot, incoming_weekly and asin_inventory.
 //  • KEEPA export (US_Keepa_Raw_Auto.xlsx): column E = ASIN, column Z = "Buy Box: Current" → keepa_prices
 //    (prices.ts, replace_keepa_prices). Tracking Target compares it with the reference RRP.
+//  • KEEPA MASTER DATA (Data team, daily ~7:00, "Keepa Master Data -- USA.xlsx", header asin … buy_box_current … run_time):
+//    only our ASINs (skus + team_amz 'Team Cẩm Tú') → keepa_master + keepa_master_daily (replace_keepa_master,
+//    supabase_keepa_master.sql). The full market file is ~250 MB: post a filtered export (see README).
 //  • OPTIMAL PRICING (Yes4All_Optimal_Pricing_SKU.xlsx, sheet "Optimal pricing"): column U = "RRP tham chiếu"
 //    → price_reference (replace_price_reference).
 //  • OLD inventory report: "Yes4All_US_Inventory" / "USA Inventory Y4A-AMZ.xlsx" (sheet report).
@@ -35,7 +38,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { makeInventoryParser } from "./inventory.ts";
 import { isTracker, parseTracker } from "./tracker.ts";
-import { findKeepaSheet, isPricing, parseKeepa, parsePricing } from "./prices.ts";
+import { findKeepaMasterSheet, findKeepaSheet, isPricing, parseKeepa, parseKeepaMaster, parsePricing } from "./prices.ts";
 import { openWorkbook, readSheetRows } from "./xlsx.ts";
 
 const json = (body: unknown, status = 200) =>
@@ -139,11 +142,13 @@ Deno.serve(async (req) => {
     const wbo = await openWorkbook(bytes);
     const sheets = wbo.sheets.map((s) => s.name);
     const tracker = isTracker(sheets), pricing = !tracker && isPricing(sheets);
-    const keepaSheet = !tracker && !pricing ? await findKeepaSheet(bytes, wbo) : null;
+    const masterSheet = !tracker && !pricing ? await findKeepaMasterSheet(bytes, wbo) : null;
+    const keepaSheet = !tracker && !pricing && !masterSheet ? await findKeepaSheet(bytes, wbo) : null;
     const forecastMonth = (req.headers.get("x-forecast-month") || "").trim().slice(0, 7);
     if (forecastMonth && !/^\d{4}-\d{2}$/.test(forecastMonth)) throw new Error("x-forecast-month phải dạng YYYY-MM (vd 2026-12)");
     if (tracker) source = "auto: tracker " + (fileName || "For_Sales_Incoming_Tracker");
     else if (pricing) source = "auto: pricing " + (fileName || "Optimal_Pricing_SKU");
+    else if (masterSheet) source = "auto: keepa master " + (fileName || "Keepa Master Data -- USA");
     else if (keepaSheet) source = "auto: keepa " + (fileName || "Keepa");
     else if (forecastMonth) source = `auto: forecast baseline ${forecastMonth} ` + (fileName || "inventory");
 
@@ -179,6 +184,16 @@ Deno.serve(async (req) => {
       return json({ ok: true, format: "tracker", counts, warn, result: data });
     }
 
+    // ---------------- Keepa Master Data (Data team, daily): our ASINs → keepa_master ----------------
+    if (masterSheet) {
+      const k = await parseKeepaMaster(bytes, wbo, masterSheet);
+      if (!k.rows.length) throw new Error("File Keepa Master không có dòng ASIN nào");
+      const info = { format: "keepa master", sheet: masterSheet, runTime: k.runTime, asins: k.rows.length };
+      if (dryRun) return json({ ok: true, dryRun: true, fileHash: hash, ...info });
+      const { data, error } = await db.rpc("replace_keepa_master", { p_rows: k.rows, p_source: source, p_hash: hash });
+      if (error) throw new Error(error.message);
+      return json({ ok: true, ...info, result: data });
+    }
     // ---------------- Keepa export: Buy Box price per ASIN ----------------
     if (keepaSheet) {
       const k = await parseKeepa(bytes, wbo, keepaSheet);

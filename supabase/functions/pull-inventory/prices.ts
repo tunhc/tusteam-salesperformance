@@ -108,3 +108,81 @@ export async function parsePricing(bytes: Uint8Array, wb: Workbook) {
     .filter((r) => r.sku);
   return { rows, refCol: cU };
 }
+
+// =====================================================================
+// Keepa Master Data (USA): the Data team's Keepa API dump, refreshed every morning. One sheet ("USA"),
+// header on row 1 in snake_case (team_amz, asin, …, buy_box_current, monthlysold, …, run_time), the whole
+// tracked market. replace_keepa_master() keeps only our ASINs (skus + team_amz = 'Team Cẩm Tú').
+// Dates are Excel serials; lightning deals in Keepa minutes (since 2011-01-01 UTC); -1 / -2 = no data.
+// =====================================================================
+const MASTER_KEYS = ["asin", "buy_box_current", "run_time"];
+
+/** Name of the sheet whose first row is the Keepa Master header, or null. */
+export async function findKeepaMasterSheet(bytes: Uint8Array, wb: Workbook): Promise<string | null> {
+  for (const s of wb.sheets) {
+    let first: string[] = [];
+    await readSheetRows(bytes, (h) => { first = h; return false; }, () => {}, s.name, wb);
+    const h = first.map((c) => String(c ?? "").trim().toLowerCase());
+    if (MASTER_KEYS.every((k) => h.includes(k))) return s.name;
+  }
+  return null;
+}
+
+const KEEPA_EPOCH = Date.UTC(2011, 0, 1);
+const keepaMin = (v: unknown): string | null => {
+  const x = typeof v === "number" ? v : parseFloat(String(v ?? ""));
+  return Number.isFinite(x) && x > 0 ? new Date(KEEPA_EPOCH + x * 60000).toISOString() : null;
+};
+const pos = (v: unknown): number | null => { const x = num(v); return x !== null && x >= 0 ? x : null; };   // -1 / -2 = none
+const int = (v: unknown): number | null => { const x = pos(v); return x === null ? null : Math.round(x); };
+const bool = (v: unknown): boolean | null => {
+  if (v === null || v === undefined || v === "") return null;
+  if (typeof v === "boolean") return v;
+  const s = String(v).trim().toLowerCase();
+  return s === "1" || s === "true" ? true : s === "0" || s === "false" ? false : null;
+};
+/** "[-10, 0]" → 10 % off; "[1867, 0]" → $18.67 off (one-time coupon; the second number is Subscribe & Save). */
+export function parseCoupon(v: unknown): { coupon: string | null; coupon_pct: number | null; coupon_amount: number | null } {
+  const raw = txt(v);
+  const m = raw?.match(/^\[\s*(-?\d+(?:\.\d+)?)/);
+  const x = m ? parseFloat(m[1]) : NaN;
+  return { coupon: raw, coupon_pct: x < 0 ? -x : null, coupon_amount: x > 0 ? Math.round(x) / 100 : null };
+}
+
+export async function parseKeepaMaster(bytes: Uint8Array, wb: Workbook, sheet: string) {
+  const rows: Record<string, unknown>[] = [];
+  let h: string[] = [];
+  const want = new Set(["team_amz", "asin", "title", "brand", "parentasin", "leaf_cat_name", "category_tree", "buy_box_current", "buy_box_avg30",
+    "buy_box_avg90", "buy_box_avg180", "buy_box_seller_id", "buy_box_is_amazon", "buy_box_is_fba", "buy_box_availability_message", "list_price_current",
+    "new_price_current", "buy_box_saving_basis", "buy_box_saving_basis_type", "buy_box_saving_percentage", "monthlysold", "sales_rank_drops_30",
+    "sales_rank_drops_90", "sales_rank_drops_180", "sales_rank_drops_365", "total_offer_count", "coupon", "lightning_deal_start_keepa",
+    "lightning_deal_end_keepa", "stock_amazon", "stock_buy_box", "availabilityamazon", "fba_pick_and_pack_fee", "referralfeepercentage", "lastupdate", "run_time"]);
+  let idx: number[] = [];
+  await readSheetRows(bytes, (head) => {
+    h = head.map((c) => String(c ?? "").trim().toLowerCase());
+    idx = h.map((k, i) => (want.has(k) ? i : -1)).filter((i) => i >= 0);
+    return idx;   // read only the columns we use (the file has ~120, some with long text)
+  }, (r) => {
+    const o: Record<string, Cell> = {};
+    for (const ci of idx) o[h[ci]] = r[ci] ?? null;   // cells keep their column position
+    const asin = txt(o.asin);
+    if (!asin || !ASIN.test(asin)) return;
+    const tree = txt(o.category_tree);
+    rows.push({
+      asin, team_amz: txt(o.team_amz), title: txt(o.title)?.slice(0, 300) ?? null, brand: txt(o.brand), parent_asin: txt(o.parentasin),
+      root_category: tree ? tree.split("›")[0].trim() : null, leaf_category: txt(o.leaf_cat_name), category_tree: tree,
+      buybox_current: pos(o.buy_box_current), buybox_30d: pos(o.buy_box_avg30), buybox_90d: pos(o.buy_box_avg90), buybox_180d: pos(o.buy_box_avg180),
+      buybox_seller_id: txt(o.buy_box_seller_id), buybox_is_amazon: bool(o.buy_box_is_amazon), buybox_is_fba: bool(o.buy_box_is_fba),
+      buybox_availability: txt(o.buy_box_availability_message), list_price: pos(o.list_price_current), new_price: pos(o.new_price_current),
+      saving_basis: pos(o.buy_box_saving_basis), saving_basis_type: txt(o.buy_box_saving_basis_type), saving_pct: pos(o.buy_box_saving_percentage),
+      monthly_sold: int(o.monthlysold), rank_drops_30: int(o.sales_rank_drops_30), rank_drops_90: int(o.sales_rank_drops_90),
+      rank_drops_180: int(o.sales_rank_drops_180), rank_drops_365: int(o.sales_rank_drops_365), offer_count: int(o.total_offer_count),
+      ...parseCoupon(o.coupon), deal_start: keepaMin(o.lightning_deal_start_keepa), deal_end: keepaMin(o.lightning_deal_end_keepa),
+      stock_amazon: int(o.stock_amazon), stock_buybox: int(o.stock_buy_box),
+      availability_amazon: (() => { const x = num(o.availabilityamazon); return x === null ? null : Math.round(x); })(),
+      fba_fee: pos(o.fba_pick_and_pack_fee), referral_pct: pos(o.referralfeepercentage),
+      keepa_last_update: stamp(o.lastupdate), run_time: stamp(o.run_time),
+    });
+  }, sheet, wb);
+  return { rows, runTime: rows.reduce((m, r) => ((r.run_time as string) > m ? (r.run_time as string) : m), "") };
+}
