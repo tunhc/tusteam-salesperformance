@@ -37,10 +37,10 @@ drop policy if exists "member read amazon_news" on amazon_news;
 drop policy if exists "lead insert amazon_news" on amazon_news;
 drop policy if exists "lead update amazon_news" on amazon_news;
 drop policy if exists "lead delete amazon_news" on amazon_news;
-create policy "member read amazon_news"  on amazon_news for select to authenticated using (public.is_member());
-create policy "lead insert amazon_news"  on amazon_news for insert to authenticated with check (public.is_lead());
-create policy "lead update amazon_news"  on amazon_news for update to authenticated using (public.is_lead()) with check (public.is_lead());
-create policy "lead delete amazon_news"  on amazon_news for delete to authenticated using (public.is_lead());
+create policy "member read amazon_news"  on amazon_news for select to authenticated using ((select public.is_member()));
+create policy "lead insert amazon_news"  on amazon_news for insert to authenticated with check ((select public.is_lead()));
+create policy "lead update amazon_news"  on amazon_news for update to authenticated using ((select public.is_lead())) with check ((select public.is_lead()));
+create policy "lead delete amazon_news"  on amazon_news for delete to authenticated using ((select public.is_lead()));
 
 revoke all on amazon_news from anon;
 grant select, insert, update, delete on amazon_news to authenticated;
@@ -74,7 +74,7 @@ create table if not exists amazon_news_scans (
 create index if not exists idx_amazon_news_scans on amazon_news_scans (ran_at desc);
 alter table amazon_news_scans enable row level security;
 drop policy if exists "member read amazon_news_scans" on amazon_news_scans;
-create policy "member read amazon_news_scans" on amazon_news_scans for select to authenticated using (public.is_member());
+create policy "member read amazon_news_scans" on amazon_news_scans for select to authenticated using ((select public.is_member()));
 revoke all on amazon_news_scans from anon;
 grant select on amazon_news_scans to authenticated;
 

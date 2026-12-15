@@ -138,7 +138,7 @@ async function load(){
   // sales start as soon as the date bounds are known, in parallel with the inventory tables
   // (they used to wait for the inventory to finish first)
   const needSales = c === 'USA' && (!IV.sales || !IV.daily);
-  const sales = !needSales ? null : sb.rpc('sales_date_bounds').then(b => b.data && b.data[0] && b.data[0].max_date, e => { console.warn(e); return null; })
+  const sales = !needSales ? null : (window.V2 && V2.maxDateP ? V2.maxDateP() : sb.rpc('sales_date_bounds').then(b => b.data && b.data[0] && b.data[0].max_date, e => { console.warn(e); return null; }))   // shared with the dashboard's own lookup (v2.js coreFetch)
     .then(async max => {
       if(!max) return;
       const key = cacheKey(c, max), hit = !IV.noCache && readSalesCache(key);
@@ -160,19 +160,11 @@ async function load(){
   IV.loadedFor = c;
   await sales;
 }
-// all rows of a table, pages fetched in parallel (count first, then ranges ordered by id);
-// falls back to the page-by-page helper if the count is not available
+// all rows of a table: the first page brings the row count, the other pages are then fetched in parallel
+// ordered by id (fetchAllRows in dashboard.js, page size = the server's row cap); page by page if that fails
 async function selectPar(table, build){
-  const h = H(), size = 1000;
-  try {
-    const {count, error} = await build(sb.from(table).select('id', {count: 'exact', head: true}));
-    if(error || typeof count !== 'number') throw error || new Error('no count');
-    const pages = await Promise.all(Array.from({length: Math.max(1, Math.ceil(count / size))}, (_, i) =>
-      build(sb.from(table).select('*')).order('id', {ascending: true}).range(i * size, i * size + size - 1).then(r => { if(r.error) throw r.error; return r.data || []; })));
-    const all = pages.flat();
-    if(all.length < count) throw new Error('short read');   // rows changed while reading: read again page by page
-    return all;
-  } catch(e){ return h.selectAll(table, build); }
+  try { return await fetchAllRows(o => build(sb.from(table).select('*', o)).order('id', {ascending: true})); }
+  catch(e){ return H().selectAll(table, build); }
 }
 // ---- browser cache of the sales history (it changes once a day): reused while the latest sales date,
 // the country and the follow-up SKU list are the same, for at most CACHE_H hours. "↻ Tải lại" bypasses it.
@@ -547,7 +539,7 @@ function build(host){
   $('#ivRisk').onchange = e => { IV.risk = e.target.value; re(); };
   $('#ivEta').onchange = e => { IV.etaMode = e.target.value; compute(); re(); };
   $('#ivQ').oninput = e => { IV.q = e.target.value.trim().toLowerCase(); re(); };
-  $('#ivReload').onclick = () => { IV.data = null; IV.sales = null; IV.daily = null; IV.noCache = true; IV.hist = new Map(); INV.render(); };
+  $('#ivReload').onclick = () => { if(window.V2 && V2.clearMemo) V2.clearMemo(); IV.data = null; IV.sales = null; IV.daily = null; IV.noCache = true; IV.hist = new Map(); INV.render(); };
   $('#ivExport').onclick = exportXlsx;
   $('#ivAi').onclick = () => askAi(false);
   host.querySelectorAll('#ivMode .cv-btn').forEach(b => b.onclick = () => { IV.mode = b.dataset.m; paintWeekly(); });
@@ -1083,6 +1075,7 @@ function detail(){
 
 // ---------------------------------------------------------------- export + AI
 function exportXlsx(){
+  if(!window.XLSX) return ttWithXLSX(exportXlsx);   // SheetJS loads on first use (dash-shell.js)
   if(typeof XLSX === 'undefined') return;
   const rows = filtered(), wb = XLSX.utils.book_new(), yr = IV.daily ? IV.daily.year : (IV.logDate || iso(new Date())).slice(0, 4);
   rows.forEach(r => { if(r.inc4 == null) r.inc4 = sumQ(r.lines.filter(l => srcOk(l) && typeof l.bucket === 'number' && l.bucket < 4)); });

@@ -725,6 +725,7 @@ function btrRender(){
   document.querySelectorAll('#btrTable thead th[data-k]').forEach(th => th.setAttribute('aria-sort', th.dataset.k === BT.sort ? (BT.dir > 0 ? 'ascending' : 'descending') : 'none'));
 }
 function btrExport(){
+  if(!window.XLSX) return ttWithXLSX(btrExport);   // SheetJS loads on first use (dash-shell.js)
   const rows = btrFiltered(); if(!rows.length || typeof XLSX === 'undefined') return;
   const data = [];
   rows.forEach(r => {
