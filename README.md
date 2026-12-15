@@ -2,19 +2,20 @@
 
 Live Amazon Vendor/Seller sales dashboard for Yes4All — targets vs. actuals by PIC/Product Line, inventory health, weekly review + action tracker, market research, an AI chat box, and Projects tracking. Reads and writes a Supabase (Postgres) backend directly from the browser.
 
-**Live site:** `https://tunhc.github.io/tusteam-salesperformance/` (enable in repo Settings → Pages → source: `main` / root, if not already on).
+**Live site:** `https://tunhc.github.io/tusteam-salesperformance/` is the TusTeam Portal; each dashboard tab is its own page (`tracking-target.html`, `btr-tracking.html`, …); old `…/#tab` and `dashboard.html#tab` links redirect there. Enable in repo Settings → Pages → source: `main` / root, if not already on.
 
 ## Files
 
 | File | Purpose |
 |---|---|
-| `index.html` | The dashboard itself. Self-contained — open directly in a browser, or serve via GitHub Pages. |
+| `tracking-target.html`, `btr-tracking.html`, `inventory-tracking.html`, `sales-performance.html`, `weekly-review.html`, `ads-performance.html`, `product-performance.html`, `market.html` (+ hidden `projects.html`) | One page per dashboard tab. Each sets `DASH_TAB` and loads the shared files below. A left menu (same items as the portal menu) replaces the old row of tabs. |
+| `dashboard.css`, `dash-shell.js`, `dashboard.js` | Shared by every dashboard page: the styles, the left menu + header + views markup, and the main script (formerly all inside `dashboard.html`). `dashboard.html` now only forwards old links (`dashboard.html#btr`) to the matching page. |
 | `supabase_schema.sql` | Table definitions + Row Level Security policies. Run once per Supabase project. |
 | `ingest.py` | Loads new source files (follow-up Excel, target HTML, sales Excel) into Supabase. |
 | `SETUP_DATABASE.md` | Full setup walkthrough — Supabase project, keys, first data load. |
-| `v2.js` | v2 modules loaded by `index.html`: global quick search, Tracking extras (DOC value, issue monitor, action labels), Sales Performance, Weekly Review, Ads recommendations, tab routing and the shared helpers (`V2.h`). |
-| `v3.js` | v3 modules: AI chat box (bottom-right), Product Performance BI charts, the CM3 cost cascade (`V3.cm3Calc`) and research library used by the Market tab, Projects quick entry. |
-| `market.js` | Market tab (`window.MKT`): Daily / PIC view and Managerial view. See "Market tab" below. |
+| `v2.js` | v2 modules loaded by every dashboard page: global quick search, Tracking extras (DOC value, issue monitor, action labels), Sales Performance, Weekly Review, Ads recommendations, tab routing and the shared helpers (`V2.h`). |
+| `v3.js` | v3 modules: Product Performance BI charts, the CM3 cost cascade (`V3.cm3Calc`) and research library used by the Market tab, Projects quick entry. |
+| `market.js` | Market tab (`window.MKT`), loaded by `market.html`: Daily / PIC view and Managerial view. See "Market tab" below. |
 | `supabase_schema_v2.sql` | v2 tables, history lock, weekly snapshot function, aggregate RPCs. Run once after `supabase_schema.sql`; safe to re-run. |
 | `supabase_schema_v3.sql` | v3 tables: chat sessions/messages, read-only `ai_query` for the chat, action logs, `project_updates`, `cm3_cost_stack`. Run after v2; safe to re-run. |
 | `market_research.py` | Extracts every table and written analysis from the Strategy Plan workbooks and HTML market reports (used by `ingest_v2.py --market-dir`). Cost/CM3 columns are dropped. |
@@ -25,20 +26,25 @@ Live Amazon Vendor/Seller sales dashboard for Yes4All — targets vs. actuals by
 | `supabase_weekly_targets.sql` | Weekly targets for the Weekly Review (`targets_weekly`) and `freeze_review_week` using them (the last week of a month runs to the month end). Safe to re-run. |
 | `supabase_btr.sql` | BTR Tracking tab (Amazon Born To Run): `btr_offers` (keyed by Offer + ASIN: one Offer can hold several ASINs), `asin_inventory`, `sales_asin_daily` + `replace_sales_asin_days`. Safe to re-run. `ingest_v2.py --btr <Born-to-run Alert.xlsx>` keeps the rows of Sales Manager `Nguyen Tu` (`--btr-manager`) that have a Sell-through start date, shortens Sales PIC to the dashboard's 2-word name (Lâm Anh Thư → Thư Lâm) and maps ASIN → SKU from the follow-up (`skus.asin`). |
 | `inventory.js` + `supabase_inventory_tracking.sql` + `supabase/functions/pull-inventory/` | Inventory Tracking tab: stock, incoming by the new ETA logic (Amazon vs Y4A warehouse), delayed POs/containers, per-SKU forecast + stock projection, AI suggestions; the tracker file is uploaded from the tab. |
-| `eta-sellable.html` | Reference page on the Incoming Tracker and ETA sellable logic (sellable stock, 4-leg ETA, pending PO / FIFO, physical and on-time status, 6-month dispute rule), linked from the Inventory Tracking tab ("Hiểu thêm về ETA"). Source: the ETA Sellable Logic deck. |
-| `born-to-run.html` | Reference page on Amazon Born to Run (program, Sell-through Period, Retention Fee formula, Returns, Flex), linked from the BTR Tracking tab. Source: Vendor Central Born to Run Program Policy. |
+| `eta-sellable.html` | Reference page on the Incoming Tracker and ETA sellable logic (sellable stock, 4-leg ETA, pending PO / FIFO, physical and on-time status, 6-month dispute rule), part of the Inventory handbook in the Knowledge Hub (`handbooks.html?id=inventory&doc=eta`), linked from the Inventory Tracking tab ("Hiểu thêm về ETA"). Opened directly, it redirects to the hub. Source: the ETA Sellable Logic deck. |
+| `born-to-run.html` | Reference page on Amazon Born to Run (program, Sell-through Period, Retention Fee formula, Returns, Flex), part of the Inventory handbook in the Knowledge Hub (`handbooks.html?id=inventory&doc=btr`), linked from the BTR Tracking tab. Opened directly, it redirects to the hub. Source: Vendor Central Born to Run Program Policy. |
 | `supabase_kb.sql` | AI knowledge hub: `kb_articles` (one article per topic, with its dashboard page and source link) read by the chat before answering policy questions. Starts with the Born to Run article. Safe to re-run; re-run after editing an article. |
+| `ai-chat.js` + `supabase_chat.sql` | The "Hỏi AI" box on every portal page (home, team, Knowledge Hub, dashboard pages): full-screen mode, hide (— or Esc), chat history of the whole team ("Của tôi" / "Cả team") with search over questions and answers; each chat belongs to the logged-in account, which can rename or delete only its own. Run `supabase_chat.sql` once. |
 | `supabase/functions/ai-chat/` | Edge Function behind the chat box: answers data questions with read-only SQL, other questions as an Amazon specialist. |
+| `auth.js` + `supabase_auth.sql` + `LOGIN_SETUP.md` | Team login (company email + password, remembered on each browser; first login sets a personal password). Every page shows the login screen before loading data; `supabase_auth.sql` refuses accounts not in `team_members` and, once run in full, locks every table to logged-in team members. Follow `LOGIN_SETUP.md` in order. The account seed (`team_seed.sql`) holds personal data and is never committed. |
+| `index.html`, `org.html`, `people.html`, `handbooks.html`, `glossary.html` + `portal.js` / `portal.css` | TusTeam Portal (site root). Sales and Market open the dashboard pages (`tracking-target.html`, …); same login as the dashboard. Phone / birthday / onboard date come from `team_members` after login. GMV / % target on the org chart and portfolio are sample numbers. |
+| `home.js` + `live-race.js` + `supabase_home.sql` | Portal home: greeting, US clock (Pacific + Eastern), month progress (GMV vs target, MKT spent vs budget, %MKT/GMV vs target, CM3 estimate with the dashboard's cost-stack formula), the live race (moved from Tracking Target), product line ranking (Keepa main rank + sub rank with the date Keepa logged it, change vs ~7 days ago from `keepa_rank_daily`, GMV / MKT / CM3 / sell-through MTD) and the Amazon news board (`amazon_news`). A `pic` account sees its own products; `manager` / `leader` see the team and each PIC. The dashboard tabs (Tracking Target, Sales Performance, BTR, Inventory, Ads, Product Performance) also open on the PIC's own name (`ttMyPic()` in `auth.js`), "All" one click away. |
 | `prototype/redesign.html` | Early layout proposal with generated sample data (kept for reference). |
 
 ## Security — read before touching this repo
 
-This repo is **public**. That's fine for `index.html` — it only contains the Supabase **anon** key, which is meant to be public and is restricted by Row Level Security (read-only on sales data, read+write only on notes, actions, projects and chat logs).
+This repo is **public**. That's fine for the dashboard pages / the portal — they only contain the Supabase **anon** key, which is meant to be public and is restricted by Row Level Security (read-only on sales data, read+write only on notes, actions, projects and chat logs).
 
 **Never commit any of the following:**
 - The Supabase `service_role` key (bypasses all security — only used locally/by Claude when running `ingest.py`, never in this repo).
 - Generated `*_upsert.sql` files (`followup_upsert.sql`, `target_upsert.sql`, `sales_upsert.sql`) — these contain real SKU-level sales and target figures. They're one-time-use files you paste into the Supabase SQL Editor and discard; the database is the source of truth, not git history.
 - Raw source files (the Amazon Follow-up Excel, SSO planning HTML/Excel exports) — same reason.
+- `team_seed.sql` or any file with team phone numbers, birthdays or passwords.
 
 ## Updating data
 
@@ -161,14 +167,14 @@ How the tab counts:
 - Monthly Ads / Promo: from Dec.2026 the file's "Sau update" block (BY:BZ, the sums of the revised weekly Ads / Promo runs) is used, so the monthly MKT target equals the weekly split.
 - **Stretch target** (Dec.2026 on, columns Y:AB "Stretch target units / GMV / Ads budget / promotion budget"): run `supabase_stretch_target.sql` once, then either the full load above (22_targets also writes `stretch_*`) or, for a month whose base target is already loaded, only the stretch part:
   `python ingest_v2.py --out sql_out --stretch-target "SSO_US_<Mon>.<year> Target_<date>.xlsx" --target-month 2026-12-01` → `24_stretch_targets_<yyyy_mm>.sql` (updates the SKUs already in `targets_monthly` for the month, nothing else).
-  The Tracking tab's **Base target / Stretch target** toggle (next to the Target title) switches the target cards, gauges, run-rates, PIC / Product line progress, the SKU table and its export; the choice is remembered per browser. Months without stretch data keep Base (button disabled). The live race has its own Base / Stretch switch (remembered separately). The file has no weekly stretch split, so Lost sales / Tồn cao / Issue monitor and the Weekly Review stay on the base target.
+  The Tracking tab's **Base target / Stretch target** toggle (next to the Target title) switches the target cards, gauges, run-rates, PIC / Product line progress, the SKU table and its export; the choice is remembered per browser. Months without stretch data keep Base (button disabled). The live race (now on the portal home, `live-race.js`) has its own Base / Stretch switch (remembered separately). The file has no weekly stretch split, so Lost sales / Tồn cao / Issue monitor and the Weekly Review stay on the base target.
 - **Exclude SPT channel** (Tracking and Ads Performance tabs) is on by default; after that each tab remembers the last choice in the browser. Reset filters turns it back on.
 - Weekly Review: the "Target theo tuần" table lists the month's weeks with target vs actual GMV / Ads / Promo / units; the weekly snapshot groups its columns by what they are measured against (GMV vs target, Ads vs ads budget, Promo vs promo budget). Months without weekly targets fall back to the monthly target prorated per day.
 
 
 ## Market tab (market intelligence)
 
-Code: `market.js`. Flow: Portfolio → Product line → Spec → SKU / ASIN. No table, RPC or pipeline was added for it; it only reads what the dashboard already had.
+Code: `market.js`, loaded by `market.html` (menu Sales Performance → Market; same login as the other dashboard pages). Flow: Portfolio → Product line → Spec → SKU / ASIN. No table, RPC or pipeline was added for it; it only reads what the dashboard already had.
 
 **Two views.** *Daily · PIC view*: KPI row, Action center, Sales mix theo spec, giá / units theo tuần, Bảng ASIN, Competitor price-drop alerts. *Managerial view*: portfolio KPIs, Market opportunity map (quality of growth = Share Δ × Δ CM3 %, or attractiveness = size × growth), Growth gap, Portfolio scorecard, then a deep dive of one product line (KPIs, Market mix theo spec, competitive landscape / price ladder, máy tính Giá → CM3).
 
@@ -181,7 +187,7 @@ Code: `market.js`. Flow: Portfolio → Product line → Spec → SKU / ASIN. No 
 | Market size, share, growth, sales mix, price / units by week | `market_asin_weekly` (ASIN × week), else `market_brand_monthly` (brand × month), else `market_variation` (one period only: size and share, no growth) |
 | ASIN list and specs (Size, Color, Material, Type…) | competitor tables in `market_tables` + Yes4All SKUs of the line |
 | Current price, 30 / 90-day average, BSR, rating | `keepa_prices` (snapshot) |
-| GMV, CM3 %, Δ CM3 of Yes4All | `sales_trend_by_sku` RPC (month grain) + the existing CM3 estimate, on the same months as the market data of the line |
+| GMV, CM3 %, Δ CM3 of Yes4All | `sales_trend_by_sku` RPC (month grain, last 27 months, one month per call because longer ranges can hit the database statement timeout for signed-in users) + the existing CM3 estimate, on the same months as the market data of the line |
 | Giá → CM3 calculator | `cm3_inputs` RPC (cost stack V9.8) + weekly price / units history of the SKU |
 | Stock signal in Action center | DOC of the SKUs already on the page |
 

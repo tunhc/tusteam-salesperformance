@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Yes4All &middot; Projects</title>
+<link rel="icon" href="assets/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<meta name="theme-color" content="#002859">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="auth.js?v=4"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<script>window.Plotly || document.write('<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"><\/script>');</script>
+<script>
+// Version from this page's Last-Modified date (changes on every GitHub Pages deploy), so a merge reaches
+// browsers instead of a cached copy of the shared dashboard files.
+window.DASH_V = encodeURIComponent(Date.parse(document.lastModified) || Date.now());
+document.write('<link rel="stylesheet" href="dashboard.css?v=' + DASH_V + '">');
+</script>
+</head>
+<body>
+<script>window.DASH_TAB = 'projects';</script>
+<script>document.write('<script src="dash-shell.js?v=' + DASH_V + '"><\/script>');</script>
+<!-- v2 modules load before the main script so boot() can call V2 hooks -->
+<script>
+['v2.js', 'v3.js', 'inventory.js', 'dashboard.js', 'ai-chat.js'].forEach(function(f){ document.write('<script src="' + f + '?v=' + DASH_V + '"><\/script>'); });
+</script>
+</body>
+</html>

@@ -1,0 +1,639 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<script>
+// This page belongs to the Knowledge Hub (Promotion handbook) and is shown inside it.
+// Opened on its own it goes to the hub, keeping the #section.
+(function(){ if (window.top === window) location.replace('handbooks.html?id=promotion&doc=promo' + location.hash);
+  else document.documentElement.className += ' embed'; })();
+</script>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Amazon Promotion 1P &amp; 3P · Yes4All</title>
+<meta name="description" content="Cẩm nang Amazon Promotion 1P & 3P: giá tham chiếu, funding, biểu phí 2026–2027, ma trận cộng dồn và chiến lược triển khai.">
+<link rel="icon" href="assets/favicon.ico" sizes="any">
+<meta name="theme-color" content="#002859">
+<style>
+:root{
+  --navy:#002859; --navy-2:#0B3E7A; --orange:#FF7000; --orange-dark:#E06400; --orange-bg:#FFF3EA;
+  --ink:#1B2733; --muted:#66707C; --line:#E4E5E6; --bg:#F6F7F8; --card:#FFFFFF;
+  --green:#1E8E5A; --green-bg:#E7F5EE; --red:#D64545; --red-bg:#FBEAEA; --amber:#8A6508; --amber-bg:#FBF3DF;
+  --shadow:0 2px 10px rgba(0,40,89,.07);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Calibri, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif;font-size:15px;line-height:1.6}
+header.top{background:linear-gradient(120deg,var(--navy) 0%,var(--navy-2) 100%);color:#fff;padding:22px 16px}
+header.top .in{max-width:1040px;margin:0 auto}
+header.top a.back{color:#FFD2AE;text-decoration:none;font-size:13px;font-weight:700}
+header.top h1{margin:6px 0 4px;font-size:28px;line-height:1.2}
+header.top p{margin:0;color:#D6E0EE;max-width:760px}
+.src{margin-top:12px;font-size:13px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.22);border-radius:10px;padding:8px 12px;display:inline-block;max-width:100%;overflow-wrap:anywhere}
+.src a{color:#fff;font-weight:700}
+.wrap{max-width:1040px;margin:0 auto;padding:20px 16px 40px;display:grid;grid-template-columns:220px minmax(0,1fr);gap:24px}
+nav.toc{position:sticky;top:16px;align-self:start;font-size:13.5px}
+html.embed header.top a.back{display:none}
+html.embed header.top{border-radius:0}
+html.embed body{background:#F6F7F8}
+nav.toc b{display:block;color:var(--muted);font-size:11px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:6px}
+nav.toc a{display:block;color:var(--navy);text-decoration:none;padding:4px 0 4px 10px;border-left:2px solid var(--line)}
+nav.toc a:hover{border-left-color:var(--orange);color:var(--orange-dark)}
+main section{background:var(--card);border-radius:14px;box-shadow:var(--shadow);padding:20px 22px;margin-bottom:16px;scroll-margin-top:12px}
+h2{margin:0 0 10px;color:var(--navy);font-size:20px}
+h3{margin:16px 0 6px;color:var(--navy);font-size:16px}
+p{margin:6px 0}
+ul,ol{margin:6px 0;padding-left:22px}
+li{margin:3px 0}
+code,.f{font-family:Consolas, "SFMono-Regular", Menlo, monospace;font-size:13px;background:#EEF1F5;border-radius:6px;padding:1px 6px}
+pre.f{display:block;padding:12px 14px;white-space:pre-wrap;line-height:1.55;overflow-x:auto;border-left:3px solid var(--orange)}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:8px 0}
+th,td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}
+th{background:#F2F4F7;color:var(--navy);font-weight:700}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.tw{overflow-x:auto}
+.note{border-radius:10px;padding:10px 14px;margin:10px 0;font-size:14px}
+.note.warn{background:var(--amber-bg);border-left:4px solid #B8860B}
+.note.info{background:#EAF2FB;border-left:4px solid var(--navy-2)}
+.note.ok{background:var(--green-bg);border-left:4px solid var(--green)}
+.note.bad{background:var(--red-bg);border-left:4px solid var(--red)}
+.pill{display:inline-block;font-size:12px;font-weight:800;padding:1px 8px;border-radius:10px;background:var(--orange-bg);color:var(--orange-dark)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.box{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.box h3{margin-top:0}
+.timeline{display:flex;gap:0;margin:10px 0;font-size:13px;flex-wrap:wrap}
+.timeline div{flex:1 1 120px;padding:8px 10px;border-top:4px solid var(--navy-2);background:#F7F9FC}
+.timeline div:nth-child(2){border-top-color:var(--orange)}
+.timeline div:nth-child(3){border-top-color:#B8860B}
+.timeline b{display:block;color:var(--navy)}
+footer{max-width:1040px;margin:0 auto;padding:0 16px 30px;color:var(--muted);font-size:13px}
+footer a{color:var(--navy);font-weight:700;overflow-wrap:anywhere}
+@media (max-width:820px){
+  .wrap{grid-template-columns:minmax(0,1fr)}
+  nav.toc{position:static;background:var(--card);border-radius:14px;padding:12px 14px;box-shadow:var(--shadow)}
+  .grid2{grid-template-columns:1fr}
+      main section{padding:16px}
+}
+
+nav.toc a.l3{padding-left:20px;font-size:12.5px;color:#3B4B5E}
+h4{margin:14px 0 6px;color:var(--navy-2);font-size:15px}
+.note.info p{margin:4px 0}
+.tw table{min-width:640px}
+td p,th p{margin:0}
+</style>
+</head>
+<body>
+<header class="top"><div class="in">
+  <h1>CẨM NANG TOÀN DIỆN VỀ AMAZON PROMOTION (1P &amp; 3P)</h1>
+  <p>Cơ chế Giá tham chiếu, Funding, Biểu phí 2026–2027, Ma trận Cộng dồn &amp; Chiến lược Triển khai Thực chiến</p>
+  <div class="src">Cấu trúc tài liệu: Phần 1 ưu tiên Quy định &amp; Chính sách chính thức từ Amazon | Phần 2 &amp; 3 bổ sung Dữ liệu tài chính &amp; Chiến thuật từ các Agency</div>
+</div></header>
+<div class="wrap">
+<nav class="toc"><b>Mục lục</b><a href="#s1" class="l2">Tóm tắt Điều hành (Executive Summary)</a><a href="#s2" class="l2">Phần 1: Quy định &amp; Cơ chế Chính thức từ Amazon (1P &amp; 3P)</a><a href="#s1-1" class="l3">1.1 Bản chất khác biệt giữa 3P (Seller Central) và 1P (Vendor Central)</a><a href="#s1-2" class="l3">1.2 Danh mục đầy đủ các loại Promotion trên 3P (Seller Central)</a><a href="#s1-3" class="l3">1.3 Danh mục công cụ Promotion trên 1P (Vendor Central)</a><a href="#s1-4" class="l3">1.4 Tách biệt Chuyên sâu: Lightning Deal (LD) vs. Best Deal (BD)</a><a href="#s1-5" class="l3">1.5 Cơ chế Giá tham chiếu (Reference Pricing) &amp; Luật Đáy 30/60 ngày</a><a href="#s1-6" class="l3">1.6 Quy tắc Cộng dồn Khuyến mãi (Stacking Rules)</a><a href="#s1-7" class="l3">1.7 Cập nhật Chính sách Phí &amp; Thanh toán Năm 2027 cho 3P</a><a href="#s3" class="l2">Phần 2: Phân tích Tài chính, Điểm hòa vốn &amp; Chi phí ẩn (Dữ liệu Agency)</a><a href="#s2-1" class="l3">2.1 Kênh 3P: Toán học Điểm hòa vốn $24 và Hiệu suất Phí Deal</a><a href="#s2-2" class="l3">2.2 Kênh 1P: Cơ chế Co-op, DFP và Chi phí ẩn 3%–11% sau PO</a><a href="#s4" class="l2">Phần 3: Chiến lược &amp; Playbook Triển khai Hiệu quả (Dữ liệu Agency)</a><a href="#s3-1" class="l3">3.1 Chiến lược Chuyên biệt cho Kênh 3P (Seller Central)</a><a href="#s3-2" class="l3">3.2 Chiến lược Chuyên biệt cho Kênh 1P (Vendor Central)</a><a href="#s3-3" class="l3">3.3 Chiến lược Mô hình Kết hợp Hybrid (1P + 3P)</a><a href="#s3-4" class="l3">3.4 Chiến thuật Tăng giá (Bao gồm 'Tăng giá để Giảm giá') &amp; Rủi ro Mất Buy Box</a><a href="#s3-5" class="l3">3.5 Playbook Sự kiện Đỉnh điểm (Prime Day 4 ngày, PBDD, BFCM)</a><a href="#s3-6" class="l3">3.6 Lịch Sự kiện Dự kiến Năm 2027 &amp; Mốc Chuẩn bị (2027 Event Calendar)</a></nav>
+<main>
+
+<section id="s1"><h2>Tóm tắt Điều hành (Executive Summary)</h2>
+<p>Hệ sinh thái khuyến mãi (Promotion) của Amazon giai đoạn 2026–2027 vận hành theo hai cơ chế tài chính và kiểm soát tách biệt giữa <strong>3P (Seller Central)</strong> — nơi người bán tự định giá bán lẻ nhưng chịu phí nền tảng theo cấu trúc hiệu suất — và <strong>1P (Vendor Central)</strong> — nơi Amazon giữ vai trò nhà bán lẻ tự quyết giá cuối, còn nhà cung cấp (Vendor) tài trợ chi phí giảm giá thông qua thỏa thuận thương mại (Co-op/ContraCoGS) hoặc khấu trừ theo từng đơn vị thực bán.</p>
+<p>Trong giai đoạn 2025–2027, Amazon triển khai 3 đợt tái cấu trúc lớn làm thay đổi hoàn toàn bài toán biên lợi nhuận: <strong>(1) Chuyển biểu phí 3P sang mô hình phí cố định + phần trăm doanh số</strong> (Coupons, Deals từ 02/06/2025; mở rộng sang Buy X Get Y / Percentage Off từ 15/01/2027 và chuyển sang chu kỳ thu phí hàng tháng từ 02/2027); <strong>(2) Siết chặt chuẩn xác thực giá gạch ngang</strong> qua hai bản cập nhật List Price (23/04/2026) và Typical Price / ngưỡng quá nửa chu kỳ 90 ngày (18/05/2026); và <strong>(3) Kiểm soát gắt gao giá ngoại sàn (Competitive External Price)</strong> gây rủi ro ẩn Buy Box trên 3P và kích hoạt truy thu Price Protection trên 1P.</p>
+<div class="note info">
+<tr class="header">
+<th><h4>Phạm vi nguồn dữ liệu trong tài liệu</h4>
+<p><strong>• Nguồn ưu tiên #1 — Tài liệu chính thức từ Amazon:</strong> Quy định công cụ Promotion (Seller Central &amp; Vendor Central), cơ chế Reference Price (List Price, Typical Price, Was Price, 30-day Lowest Price), quy tắc Stacking và thông báo biểu phí 2026–2027 (thị trường Mỹ là chuẩn tham chiếu chính, kèm lưu ý Canada, EU, Nhật Bản).</p>
+<p><strong>• Nguồn bổ trợ #2 — Dữ liệu thực nghiệm &amp; Playbook từ các Agency:</strong> Tính toán điểm hòa vốn ($24 cho Coupon 3P), chi phí ẩn 3%–11% sau PO trên 1P, xác suất mất Buy Box khi tăng giá theo từng ngưỡng, hiệu suất sự kiện 4 ngày (Prime Day), chiến thuật 3P/1P/Hybrid và khung lịch dự kiến năm 2027.</p></div>
+</section><section id="s2"><h2>Phần 1: Quy định &amp; Cơ chế Chính thức từ Amazon (1P &amp; 3P)</h2>
+<h3 id="s1-1">1.1. Bản chất khác biệt giữa 3P (Seller Central) và 1P (Vendor Central)</h3>
+<div class="tw"><table>
+
+<thead>
+<tr class="header">
+<th><strong>Tiêu chí cốt lõi</strong></th>
+<th><strong>3P (Seller Central)</strong></th>
+<th><strong>1P (Vendor Central)</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>Quyền sở hữu hàng &amp; Định giá bán lẻ</strong></td>
+<td>Người bán sở hữu tồn kho và tự ấn định giá bán lẻ (chịu kiểm soát Buy Box và Pricing Health).</td>
+<td>Amazon mua đứt hàng (wholesale), sở hữu tồn kho và toàn quyền ấn định giá bán lẻ cuối cùng.</td>
+</tr>
+<tr class="even">
+<td><strong>Cơ chế Tài trợ (Funding)</strong></td>
+<td>Trực tiếp trừ vào doanh thu bán lẻ + trả phí nền tảng cố định và biến phí % theo từng công cụ.</td>
+<td>Tài trợ qua Vendor-Funded Sales Discount (VFSD) theo từng đơn vị thực bán hoặc gói Co-op/ContraCoGS (AVN).</td>
+</tr>
+<tr class="odd">
+<td><strong>Danh mục công cụ tự phục vụ</strong></td>
+<td>Đầy đủ: Price Discounts, PED, Lightning Deals, Best Deals, Coupons, BTP, BXGY, Percentage Off, Social Media Promo Code, SnS, Outlet.</td>
+<td>Tinh giản hơn: Price Discounts, Lightning Deals, Best Deals (tại Promotion Central), Coupons và SnS (qua Co-op). Không có PED tự tạo, BTP hay Social Promo Code.</td>
+</tr>
+<tr class="even">
+<td><strong>Chu kỳ thu phí &amp; Dòng tiền</strong></td>
+<td>Chu kỳ đối soát 14 ngày. Từ 02/2027, toàn bộ phí promotion chuyển sang thu gộp hàng tháng sau ngày 10.</td>
+<td>Khấu trừ trực tiếp vào công nợ thanh toán qua cơ chế DFP (Deducted From Payment) theo kỳ Net-30 đến Net-90.</td>
+</tr>
+<tr class="odd">
+<td><strong>Tác động khi sàn ngoài giảm giá</strong></td>
+<td>Amazon ẩn Buy Box (Featured Offer Suppression) nếu giá cao hơn Competitive External Price.</td>
+<td>Thuật toán 1P tự động hạ giá bán lẻ theo đối thủ và có thể truy thu phần hụt biên lợi nhuận qua điều khoản Price Protection.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="s1-2">1.2. Danh mục đầy đủ các loại Promotion trên 3P (Seller Central)</h3>
+<p>Trên Seller Central, Amazon chia khuyến mãi thành hai nhóm cơ chế hiển thị: <strong>Price Discounts</strong> (giảm trực tiếp vào giá bán có thời hạn và giới hạn số lượng, hiển thị giá gạch ngang) và <strong>Promotions</strong> (giảm giá có điều kiện tại giỏ hàng như mua theo số lượng, tặng kèm hoặc nhập mã). Từ tháng 01/2025, <strong>Prime Exclusive Discounts (PED)</strong> và <strong>Amazon Business Deals</strong> đã được hợp nhất vào chung menu <em>Advertising &gt; Price Discounts</em>.</p>
+<p><strong>Lưu ý về Mức giảm tối thiểu (Minimum Discount):</strong> Đối với các công cụ Deals (Lightning Deal, Best Deal) và sự kiện lớn, phần trăm tối thiểu chỉ là ngưỡng sàn; hệ thống Amazon tự động tính một mức trần giá khuyến mãi (<strong>Maximum Deal Price</strong>) riêng cho từng ASIN dựa trên Giá tham chiếu (Reference Price) và lịch sử giá thấp nhất 30–60 ngày gần nhất.</p>
+<div class="tw"><table>
+
+<thead>
+<tr class="header">
+<th><strong>Loại Promotion (3P)</strong></th>
+<th><strong>Cơ chế hiển thị</strong></th>
+<th><strong>Mức giảm tối thiểu &amp; Quy tắc giá</strong></th>
+<th><strong>Điều kiện &amp; Thời lượng</strong></th>
+<th><strong>Phí nền tảng (US 2026–2027)</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>Price Discounts<br />
+(Thường &amp; Business)</strong></td>
+<td>Hạ trực tiếp giá bán; hiện giá gạch ngang nếu có Reference Price hợp lệ.</td>
+<td>Ngày thường: ≥5% so với giá hiện tại, Reference Price và đáy phi khuyến mãi 30 ngày. Business Deal dịp BFCM: ≥15% off Reference Price + ≥5% off Business Price.</td>
+<td>Rating ≥3 sao (Business ≥3.5 sao), hàng Mới. Chạy 1–30 ngày; cài được giới hạn số lượng bán.</td>
+<td>Miễn phí nền tảng ($0) vào ngày thường (kể cả Business Deal dịp BFCM).</td>
+</tr>
+<tr class="even">
+<td><strong>Prime Exclusive Price Discounts (PED)</strong></td>
+<td>Hiển thị giá ưu đãi và huy hiệu Prime cho thành viên Prime trên SERP &amp; PDP.</td>
+<td>Ngày thường: ≥5% off Reference Price &amp; đáy 30 ngày (phải rẻ hơn Price Discount thường ≥5% nếu chạy song song). Peak: 10% (Prime Day) – 15% (BFCM), ≤ đáy 60 ngày &amp; thấp hơn ≥5% đáy 30 ngày.</td>
+<td>Đủ điều kiện Prime (FBA hoặc FBM đạt chuẩn); rating ≥3 sao hoặc chưa có rating. Nộp trễ nhất 6–12h trước khi hết sự kiện.</td>
+<td>Ngày thường: kiểm tra trực tiếp trên Seller Central (một số nguồn ghi nhận $0, số khác $100). Sự kiện đỉnh điểm 2026: $100 + 1.5% doanh số (trần $5,000).</td>
+</tr>
+<tr class="odd">
+<td><strong>Coupons</strong></td>
+<td>Nhãn xanh lá trên trang tìm kiếm &amp; PDP; khách bấm 'Clip' để giảm ở checkout.</td>
+<td>5%–50% giá hiện tại; giá sau coupon phải thấp hơn ≥5% so với Was Price / giá thấp nhất gần đây.</td>
+<td>Tài khoản Professional, rating ≥3.5 sao. Tối đa 90 ngày, gộp tối đa 200 ASIN/coupon; tự tắt khi hết ngân sách.</td>
+<td>$5 cố định/coupon + 2.5% doanh số coupon (từ 02/06/2025; trần $2,000 dịp Prime Day). Amazon JP từ 06/02/2026: ¥150 + 1.5% (trần ¥25,000).</td>
+</tr>
+<tr class="even">
+<td><strong>Lightning Deals (LD)</strong></td>
+<td>Huy hiệu đỏ Deals, đồng hồ đếm ngược &amp; thanh '% đã nhận' trên Today's Deals.</td>
+<td>Hệ thống tính Max Deal Price; thường ≥15%–20% ngày thường và ≥20% dịp BFCM; ≤ đáy 60 ngày và thấp hơn ≥5% đáy 30 ngày.</td>
+<td>Theo lời mời Deals Dashboard; rating ≥4 sao (một số thị trường ≥3 sao); chuẩn kho trước ≥7 ngày. Chạy 4–12h (Amazon chọn giờ); cooldown ≥7 ngày.</td>
+<td>Ngày thường: $70/ngày + 1% doanh số (trần $2,000). Peak 2026: $100/deal ($50 nếu nộp Early Bird) + 1.5% doanh số (trần $5,000).</td>
+</tr>
+<tr class="odd">
+<td><strong>Best Deals (BD / 7-Day Deals)</strong></td>
+<td>Huy hiệu Deals trên trang tìm kiếm và trang sự kiện Today's Deals.</td>
+<td>Hệ thống tính Max Deal Price; thường ≥8% (JP) đến ≥15% dịp BFCM (≥30% được ưu tiên hiển thị thêm); ≤ đáy 60 ngày và thấp hơn ≥5% đáy 30 ngày.</td>
+<td>Theo lời mời Deals Dashboard; rating ≥3.5–4 sao. Chạy 1–14 ngày liên tiếp (nới từ 7 ngày trước 06/2025); cooldown ≥21 ngày.</td>
+<td>Ngày thường: $70/ngày + 1% doanh số (trần $2,000). Peak 2026: $100/deal ($50 Early Bird) + 1.5% doanh số (trần $5,000).</td>
+</tr>
+<tr class="even">
+<td><strong>Promotions:<br />
+Percentage Off, BXGY &amp; Social Media Promo Code</strong></td>
+<td>Không hiện giá gạch ngang; hiện thông báo ưu đãi ở PDP hoặc trang đích riêng theo mã.</td>
+<td>Social Promo Code: 5%–80% giá hiện tại. Percentage Off / BXGY: linh hoạt tới 9 bậc (không dùng Claim Code thì Percentage Off chỉ áp từ 2 sản phẩm trở lên).</td>
+<td>Percentage Off/BXGY: tối đa 180 ngày. Social Media Promo Code: tối đa 30 ngày.</td>
+<td>Trước 15/01/2027: $0. Từ 15/01/2027: BXGY &amp; Percentage Off thu $5 cố định + 2.0% doanh số tại US (trần $2,000).</td>
+</tr>
+<tr class="odd">
+<td><strong>Brand Tailored Promotions (BTP)</strong></td>
+<td>Hiển thị riêng cho tệp khách hàng mục tiêu; không đổi giá công khai.</td>
+<td>10%–50% giá bán hiện tại.</td>
+<td>Brand Registry (Brand Representative); tệp khách ≥1,000 người; rating ≥2.5 sao (1–4 review) hoặc ≥3 sao (5+ review). Tối đa 20 chương trình đồng thời, dài tối đa 90 ngày (hẹn trước ≥48h).</td>
+<td>Miễn phí cài đặt ($0); người bán tự tài trợ phần giảm giá theo ngân sách.</td>
+</tr>
+<tr class="even">
+<td><strong>Subscribe &amp; Save (SnS)</strong></td>
+<td>Huy hiệu đăng ký giao định kỳ trên PDP.</td>
+<td>Người bán chọn tài trợ 0%, 5% hoặc 10% (Amazon cộng thêm +5% nếu khách nhận ≥5 SP/lần giao → tối đa 15%).</td>
+<td>Brand Registry, tỷ lệ còn hàng (in-stock rate) &gt;90%; FBA tự động tham gia (mặc định 0%), FBM nộp đơn. Chu kỳ giao 1–6 tháng.</td>
+<td>Miễn phí nền tảng ($0); người bán chịu phần chiết khấu 0%/5%/10%.</td>
+</tr>
+<tr class="odd">
+<td><strong>Outlet Deals &amp; Points (JP)</strong></td>
+<td>Outlet xả kho dư thừa; Points Deal hoàn điểm riêng tại thị trường Nhật Bản.</td>
+<td>Outlet thường yêu cầu giảm sâu xả kho (30%+); Points Deal hoàn điểm 10%–50% (cao hơn mức điểm đang cài).</td>
+<td>Outlet theo lời mời tồn kho dư; Points Deal thiết lập tại Point Central.</td>
+<td>Points Deal miễn phí tạo (người bán chịu chi phí điểm thưởng).</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="s1-3">1.3. Danh mục công cụ Promotion trên 1P (Vendor Central)</h3>
+<div class="tw"><table>
+
+<thead>
+<tr class="header">
+<th><strong>Công cụ Promotion (1P)</strong></th>
+<th><strong>Nơi thiết lập &amp; Cơ chế</strong></th>
+<th><strong>Mức giảm tối thiểu &amp; Quy tắc giá</strong></th>
+<th><strong>Thời lượng &amp; Cơ chế Funding</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>Price Discounts (1P)</strong></td>
+<td>Tạo tại Promotion Central (Merchandising &gt; Promotions).</td>
+<td>Giá sau giảm và chiết khấu tối thiểu do Promotion Central tự kiểm tra theo Reference Price và đáy 30 ngày của ASIN.</td>
+<td>Chạy tối đa 31 ngày (đặt lịch trước tối đa 2 tháng, trễ nhất 24h trước giờ chạy). Vendor tài trợ theo từng đơn vị thực bán (VFSD); tài liệu Vendor Central nêu không thu phụ phí ngoài khoản giảm giá.</td>
+</tr>
+<tr class="even">
+<td><strong>Lightning Deals (1P)</strong></td>
+<td>Tạo tại Promotion Central (Merchandising &gt; Promotions).</td>
+<td>Phải thấp hơn ít nhất 5% so với đáy 30 ngày, đáp ứng trần Reference Price, rating ≥4 sao và đạt ngưỡng dự báo doanh số hệ thống (thường quanh ~$5,000).</td>
+<td>Chạy 4–12 giờ. Vendor tài trợ chiết khấu trên từng đơn vị thực bán. Phí slot/phí nền tảng tùy sự kiện hoặc theo thỏa thuận hợp đồng (một số nguồn EDI ghi nhận khung phí tương đương 3P).</td>
+</tr>
+<tr class="odd">
+<td><strong>Best Deals (1P)</strong></td>
+<td>Tạo tại Promotion Central (Merchandising &gt; Promotions).</td>
+<td>Tối thiểu 10% so với giá web Amazon và đáp ứng ngưỡng kiểm tra Reference Price 30 ngày.</td>
+<td>Kéo dài tới 14 ngày (2 tuần). Vendor tài trợ chiết khấu trên từng đơn vị thực bán trong suốt khung ngày hiệu lực.</td>
+</tr>
+<tr class="even">
+<td><strong>Coupons (1P)</strong></td>
+<td>Tạo riêng trong mục Coupons của Vendor Central (không cần Vendor Manager duyệt trước).</td>
+<td>Tuân theo chuẩn Reference Price (thường 5%–50% và thấp hơn giá tham chiếu quy định).</td>
+<td>Giảm theo % hoặc số tiền cố định ($ off); hiển thị trên SERP, PDP và trang Coupons. Vendor chịu tiền giảm giá + phí quy đổi theo ngân sách đặt trước.</td>
+</tr>
+<tr class="odd">
+<td><strong>Prime Exclusive Discounts (1P)</strong></td>
+<td>Không có công cụ tự tạo riêng cho Vendor.</td>
+<td>Áp dụng theo quy tắc của Price Discounts hoặc Best Deals 1P khi chạy sự kiện.</td>
+<td>Để tham gia sự kiện Prime, Vendor triển khai qua Price Discounts, Best Deals, Coupons hoặc gói Co-op (SPA/FLEX) đàm phán trong hợp đồng AVN.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="s1-4">1.4. Tách biệt Chuyên sâu: Lightning Deal (LD) vs. Best Deal (BD)</h3>
+<p>Mặc dù cùng hiển thị huy hiệu đỏ trên trang <em>Today's Deals</em>, Lightning Deal và Best Deal khác nhau căn bản về mức tài trợ tối thiểu, thời lượng chạy, chu kỳ hồi (cooldown), cấu trúc phí và tác động lên thứ hạng từ khóa (BSR). Không nên gộp chung hai công cụ này khi lập kế hoạch ngân sách.</p>
+<div class="tw"><table>
+
+<thead>
+<tr class="header">
+<th><strong>Tiêu chí so sánh</strong></th>
+<th><strong>Lightning Deal (LD)</strong></th>
+<th><strong>Best Deal (BD / Trước đây là 7-Day Deal)</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>Bản chất &amp; Tâm lý mua hàng</strong></td>
+<td>Tạo cú sốc khan hiếm (FOMO) với đồng hồ đếm ngược và thanh tiến độ '% đã nhận'. Khách ra quyết định gấp trong vài giờ.</td>
+<td>Tạo lực đẩy bền vững (Sustained Velocity) với huy hiệu Deals suốt nhiều ngày liên tiếp. Khách có thời gian cân nhắc, so sánh.</td>
+</tr>
+<tr class="even">
+<td><strong>Thời lượng chạy</strong></td>
+<td>4 đến 12 giờ. Amazon tự ấn định khung giờ chạy (có rủi ro rơi vào khung giờ thấp điểm ban đêm/rạng sáng).</td>
+<td>3P: 1 đến 14 ngày liên tiếp (người bán chọn được ngày bắt đầu từ 06/2025). 1P: kéo dài tối đa 14 ngày (2 tuần).</td>
+</tr>
+<tr class="odd">
+<td><strong>Chu kỳ hồi (Cooldown)</strong></td>
+<td>Cách nhau tối thiểu 7 ngày trên cùng một ASIN.</td>
+<td>Cách nhau tối thiểu 21 ngày trên cùng một ASIN.</td>
+</tr>
+<tr class="even">
+<td><strong>Minimum Discount (3P)</strong></td>
+<td>Hệ thống tính Max Deal Price; thông thường ≥15%–20% ngày thường và ≥20% dịp sự kiện lớn (BFCM), kèm chuẩn ≤ đáy 60 ngày &amp; thấp hơn ≥5% đáy 30 ngày.</td>
+<td>Hệ thống tính Max Deal Price; thường từ ≥8% (JP) đến ≥15% dịp BFCM (≥30% được ưu tiên thêm hiển thị), kèm chuẩn ≤ đáy 60 ngày &amp; thấp hơn ≥5% đáy 30 ngày.</td>
+</tr>
+<tr class="odd">
+<td><strong>Minimum Funding &amp; Điều kiện (1P)</strong></td>
+<td>Phải đánh bại giá thấp nhất 30 ngày ít nhất 5%, rating ≥4 sao và đạt ngưỡng dự báo doanh số hệ thống (~$5,000/slot).</td>
+<td>Tối thiểu 10% so với giá web Amazon và vượt qua ngưỡng kiểm tra giá tham chiếu 30 ngày của Promotion Central.</td>
+</tr>
+<tr class="even">
+<td><strong>Cấu trúc phí nền tảng (3P US)</strong></td>
+<td>Ngày thường: $70/ngày + 1% doanh số (trần $2,000). Peak 2026: $100/deal ($50 Early Bird) + 1.5% doanh số (trần $5,000).</td>
+<td>Ngày thường: $70 × số ngày chạy + 1% doanh số (trần $2,000). Peak 2026: $100/deal ($50 Early Bird) + 1.5% doanh số (trần $5,000).</td>
+</tr>
+<tr class="odd">
+<td><strong>Tác động lên Organic Rank (BSR)</strong></td>
+<td>Tăng vọt tức thì trong 1 ngày nhưng dễ rớt hạng lại sau 48–72 giờ nếu không có quảng cáo PPC nâng đỡ.</td>
+<td>Kéo thứ hạng tìm kiếm tự nhiên bền vững hơn rõ rệt nhờ duy trì tốc độ bán đều đặn nhiều ngày liên tiếp.</td>
+</tr>
+<tr class="even">
+<td><strong>Rủi ro tài chính lớn nhất</strong></td>
+<td>Bị xếp khung giờ xấu vẫn mất phí cứng $70–$100 không hoàn lại; hoặc hết tồn kho quá sớm làm gãy đà.</td>
+<td>Nếu chạy dài 14 ngày trên SKU bán chậm, phí cứng đội lên $980 ($70 × 14) chưa tính 1% biến phí; đồng thời ăn mòn quỹ ngày giảm giá (ngưỡng 45/90 ngày).</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="s1-5">1.5. Cơ chế Giá tham chiếu (Reference Pricing) &amp; Luật Đáy 30/60 ngày</h3>
+<p>Để hiển thị <strong>giá gạch ngang (strikethrough price)</strong> và vượt qua bộ lọc kiểm duyệt khuyến mãi, Amazon áp dụng đồng thời 3 lớp tham chiếu:</p>
+<ul>
+<li><p><strong>List Price (RRP tại Anh/EU) — Cập nhật hiệu lực 23/04/2026:</strong> Là giá bán lẻ đề xuất do thương hiệu/người bán nhập vào. Từ 23/04/2026, Amazon chỉ xác thực và hiển thị List Price nếu có bằng chứng giao dịch thực tế ở đúng mức giá đó tại các nhà bán lẻ bên ngoài, hoặc có lịch sử khách hàng mua trên Amazon khi sản phẩm giữ Featured Offer (Buy Box) ở mức List Price đó. Nếu không xác thực được, Amazon tự động ẩn giá gạch ngang mà không báo trước.</p></li>
+<li><p><strong>Typical Price / Was Price (Median Price tại EU) — Cập nhật hiệu lực 18/05/2026:</strong> Là chỉ số động do hệ thống Amazon tự tính bằng giá trung vị (median) của các giao dịch phi khuyến mãi mà khách hàng thực tế đã trả trong 90 ngày gần nhất. Bản cập nhật 18/05/2026 bổ sung hai quy định quan trọng:</p></li>
+<li><blockquote>
+<p><strong>Ngưỡng gãy 50% trong cửa sổ 90 ngày:</strong> Nếu sản phẩm bán dưới mức giá phi khuyến mãi thông thường quá nửa số ngày trong chu kỳ 90 ngày (từ 46 ngày trở lên), Amazon sẽ ngừng loại trừ giá khuyến mãi và gộp toàn bộ giao dịch vào phép tính trung vị, kéo tụt Typical Price xuống ngang giá sale. Để khôi phục, sản phẩm cần bán nguyên giá trở lại trong khoảng 90 ngày.</p>
+</blockquote></li>
+<li><blockquote>
+<p><strong>Giảm giá không gắn nhãn bị tính là giá thường:</strong> Mọi đợt giảm giá (kể cả tạo bằng Price Discount) nhưng không được quảng bá như một khuyến mãi có huy hiệu sự kiện đều bị tính trực tiếp vào Typical Price. Các công cụ được bảo vệ (loại trừ khỏi Typical Price nếu không vi phạm ngưỡng &gt;45 ngày) gồm: Brand Tailored Promotions (BTP), Subscribe &amp; Save, BXGY, mã khuyến mãi (Claim Code) và các Deal sự kiện đỉnh điểm.</p>
+</blockquote></li>
+<li><p><strong>Luật Giá thấp nhất 30 ngày &amp; 60 ngày (30/60-Day Lowest Price):</strong> Price Discounts ngày thường yêu cầu giá sau giảm thấp hơn ≥5% so với đáy phi khuyến mãi 30 ngày (tính trên tất cả người bán của ASIN đó), ≥5% giá hiện tại và ≥5% Reference Price xác thực. Coupons yêu cầu giá sau giảm thấp hơn ≥5% Was Price. Với các sự kiện đỉnh điểm (như Prime Day và BFCM 2026 tại Mỹ), Amazon siết điều kiện giá deal phải bằng hoặc thấp hơn đáy 60 ngày và thấp hơn ít nhất 5% so với đáy 30 ngày. Ngoại lệ đáng chú ý: ở Prime Big Deal Days tháng 10/2026, Amazon cam kết giá giảm tháng 10 không bị tính làm mốc cản cho Black Friday và bỏ điều kiện bắt buộc đang giữ Featured Offer khi nộp deal.</p></li>
+</ul>
+<h3 id="s1-6">1.6. Quy tắc Cộng dồn Khuyến mãi (Stacking Rules)</h3>
+<p>Các khuyến mãi được phép cộng dồn trên Amazon áp dụng <strong>tuần tự theo cấp số nhân (sequentially)</strong> chứ không cộng trực tiếp phần trăm. Ví dụ: sản phẩm $100 chạy Price Discount 20% (còn $80) kèm Coupon 10% (giảm thêm 10% của $80 = $8) → khách trả <strong>$72 (tổng giảm 28%)</strong>. Quan trọng hơn, người bán phải <strong>trả phí riêng cho cả hai công cụ</strong> và Amazon không hoàn phí nếu cộng dồn xảy ra ngoài ý muốn.</p>
+<div class="tw"><table>
+
+<thead>
+<tr class="header">
+<th><strong>Cặp kết hợp khuyến mãi</strong></th>
+<th><strong>Hành xử hệ thống</strong></th>
+<th><strong>Tác động thực tế &amp; Rủi ro cần kiểm soát</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>Coupon + Price Discount (gồm PED)</strong></td>
+<td>Tự động cộng dồn (không tắt được)</td>
+<td>Bắt buộc tắt Coupon trước khi Price Discount/PED chạy để tránh giảm kép và chịu cả phí PED lẫn phí Coupon 2.5%.</td>
+</tr>
+<tr class="even">
+<td><strong>Coupon + LD / BD / Outlet / JP Points</strong></td>
+<td>Tự động cộng dồn</td>
+<td>Để sót Coupon khi Deal lên sóng sẽ làm cháy biên lợi nhuận và bị tính đồng thời cả phí Deal lẫn phí Coupon.</td>
+</tr>
+<tr class="odd">
+<td><strong>BXGY + Price Discount</strong></td>
+<td>Tự động cộng dồn</td>
+<td>Giá hạ theo Price Discount trước rồi mới áp điều kiện Mua X Tặng Y.</td>
+</tr>
+<tr class="even">
+<td><strong>BTP + Deals / Coupons không mã</strong></td>
+<td>Tự động cộng dồn</td>
+<td>Hai mã BTP không cộng dồn với nhau (chọn ưu đãi cao nhất), nhưng BTP tự động cộng dồn lên các khuyến mãi mở không mã.</td>
+</tr>
+<tr class="odd">
+<td><strong>Subscribe &amp; Save + Seller-funded Deals</strong></td>
+<td>Tự động cộng dồn</td>
+<td>Đơn giao định kỳ rơi đúng ngày chạy Best Deal được hưởng cả giá Deal lẫn % chiết khấu SnS.</td>
+</tr>
+<tr class="even">
+<td><strong>Coupon + Percentage Off hoặc BXGY</strong></td>
+<td>Người bán tự chọn</td>
+<td>Tùy chọn 'Yes, allow stacking' (cộng dồn tuần tự) hoặc 'No, don't allow stacking' (chỉ áp mức giảm cao hơn).</td>
+</tr>
+<tr class="odd">
+<td><strong>LD / BD + Price Discount</strong></td>
+<td>Không cộng dồn (Giá tốt nhất thắng)</td>
+<td>Khuyến mãi có giá cuối rẻ hơn sẽ hiển thị; ưu đãi còn lại bị ẩn đi.</td>
+</tr>
+<tr class="even">
+<td><strong>2 Price Discounts / 2 Percentage Off / Percentage Off + BXGY</strong></td>
+<td>Không cộng dồn</td>
+<td>Hệ thống tự động chọn duy nhất một ưu đãi có lợi nhất cho người mua.</td>
+</tr>
+<tr class="odd">
+<td><strong>PED + Price Discount thường</strong></td>
+<td>Không cộng dồn</td>
+<td>Chỉ chạy song song khi giá PED thấp hơn giá Price Discount thường ≥5% (khách Prime thấy PED, khách thường thấy Price Discount).</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Lưu ý:</strong> <em>Tài liệu chính thức của Amazon chưa quy định rõ tương tác giữa Price Discount và Percentage Off; người bán cần luôn kiểm tra màn hình xem trước giá cuối trước khi kích hoạt đồng thời.</em></p>
+<h3 id="s1-7">1.7. Cập nhật Chính sách Phí &amp; Thanh toán Năm 2027 cho 3P</h3>
+<div class="note info">
+<tr class="header">
+<th><h4>Hai thay đổi chính sách phí lớn có hiệu lực ngay Quý 1/2027 (Mỹ, Canada &amp; EU)</h4>
+<p><strong>1. Biểu phí mới cho Buy X, Get Y (BXGY) &amp; Percentage Off — Hiệu lực 15/01/2027:</strong> Chuyển sang mô hình thu phí hai thành phần tương tự Coupons và Deals, tách biệt với tiền tài trợ chiết khấu cho khách. Mức phí: Mỹ (US) = $5 cố định + 2.0% doanh số sau giảm (trần biến phí $2,000); Canada = CAD 2 + 1.0% (trần CAD 300); Anh/Đức/Pháp/Ý/Tây Ban Nha = £2/€2 + 0.2% (trần £100/€100; miễn tại Hà Lan, Ba Lan, Thụy Điển, Bỉ, Ireland). Phí cố định $5 vẫn bị thu ngay cả khi không phát sinh đơn hàng và biến phí 2% không hoàn lại khi khách trả hàng. Chỉ được miễn phí nếu hủy trước giờ bắt đầu hoặc toàn bộ sản phẩm bị khóa hiển thị suốt thời gian chạy.</p>
+<p><strong>2. Chu kỳ Thanh toán Phí Promotion Hàng tháng — Hiệu lực từ Tháng 02/2027:</strong> Toàn bộ phí khuyến mãi trên Seller Central (Deals, Price Discounts, Coupons, BXGY) chuyển từ cơ chế thu sau 10 ngày kết thúc chiến dịch sang thu gộp một lần mỗi tháng sau ngày 10 hàng tháng. Với Coupons/BXGY: phí cố định thu vào kỳ đầu tiên sau khi tạo, biến phí thu theo doanh số phát sinh của tháng trước đó. Với Deals/Price Discounts: thu trọn gói vào kỳ tháng đầu tiên sau khi kết thúc. Đặc biệt, toàn bộ phí phát sinh trong Tháng 01/2027 được hoãn sang thu gộp vào kỳ đầu tiên Tháng 02/2027, khiến dòng tiền chi phí tháng 2 cao hơn bình thường.</p></div>
+</section><section id="s3"><h2>Phần 2: Phân tích Tài chính, Điểm hòa vốn &amp; Chi phí ẩn (Dữ liệu Agency)</h2>
+<h3 id="s2-1">2.1. Kênh 3P: Toán học Điểm hòa vốn $24 và Hiệu suất Phí Deal</h3>
+<ul>
+<li><p><strong>Điểm hòa vốn của Coupon ở mức giá $24:</strong> Với cấu trúc mới ($5 cố định + 2.5% doanh số), xét riêng phần biến phí trên mỗi lượt đổi, mức 2.5% đúng bằng mức phí cũ $0.60 tại ngưỡng giá sau giảm là $24 (2.5% × $24 = $0.60). Ở phân khúc dưới $20–$22 với sản lượng lớn, người bán trả ít phí hơn trước; ngược lại, với sản phẩm $40 bán 100 đơn qua coupon ($4,000 doanh số), tổng phí mới lên tới $5 + $100 = $105, tăng 75% so với mức $60 cũ.</p></li>
+<li><p><strong>Hiệu ứng đòn bẩy sản lượng của Lightning Deal &amp; Best Deal:</strong> Do phí cố định ($70/ngày thường; $100 dịp Peak) không hoàn lại khi bán chậm và biến phí (1%–1.5%) không hoàn khi trả hàng, các mô hình phân tích agency (Adbrew) chỉ ra một Lightning Deal mùa đỉnh điểm nếu chỉ đạt $2,000 doanh số sẽ tốn $130 phí (chiếm 6.5% doanh thu); nhưng nếu đạt $50,000 doanh số, tổng phí là $850 (chỉ chiếm 1.7% doanh thu). Với sản phẩm tầm trung–cao bán mạnh, Best Deal (1% biến phí) thường tối ưu chi phí nền tảng hơn Coupon (2.5% biến phí) khi vượt ngưỡng sản lượng hòa vốn.</p></li>
+</ul>
+<h3 id="s2-2">2.2. Kênh 1P: Cơ chế Co-op, DFP và Chi phí ẩn 3%–11% sau PO</h3>
+<ul>
+<li><p><strong>Cấu trúc Co-op / ContraCoGS (đàm phán AVN hàng năm):</strong> Thường bao gồm 5 cấu phần: trợ cấp vận chuyển/hư hỏng (freight/damage), thưởng sản lượng (volume incentives), thanh toán thẳng (straight payments), trợ cấp khuyến mãi (SPA/FLEX — hạch toán dưới dạng VFSD theo đơn vị bán ra trong kỳ deal) và Price Protection (Amazon truy thu phần lợi nhuận bị hụt khi buộc phải hạ giá bán lẻ theo đối thủ ngoài sàn).</p></li>
+<li><p><strong>Áp lực DFP &amp; Thất thoát khấu trừ sau đơn hàng:</strong> Dữ liệu vận hành cộng đồng Vendor ghi nhận khoảng 98.5% nhà cung cấp 1P chịu cơ chế DFP (Deducted From Payment — trừ thẳng công nợ trước khi đối soát). Theo ước tính từ các nền tảng đối soát 1P (ShopCtrl, Threecolts), tổng chi phí ẩn quay ngược về Amazon sau PO thường chiếm 3%–11% doanh thu gộp 1P (trong đó 2%–5% đến từ các khoản khấu trừ chưa được đòi lại), gồm: phạt tuân thủ vận hành/nhãn mác/ASN (1%–4%), sai lệch giá PPV &amp; Co-op (1%–4%), khiếu nại thiếu hàng PQV (0.5%–3%), cùng 40%–70% giá trị có thể tranh chấp nhưng bị bỏ qua do đối soát thủ công. Ngoài ra, khuyến mãi 1P làm tăng đột biến lượng PO/ASN/hóa đơn, kéo theo chi phí giao dịch EDI tăng theo.</p></li>
+</ul>
+<div class="note info">
+<tr class="header">
+<th><h4>Công thức đo lường Chi phí Thực trên 1P (Net Amazon Cost %)</h4>
+<p>Net Amazon Cost (%) = (Chi phí thỏa thuận + Tổng khấu trừ gộp - Khoản đòi lại thành công + Giá trị hợp lệ bị bỏ lỡ) ÷ Doanh thu gộp 1P</p>
+<p><strong>Mốc thời hạn khiếu nại bắt buộc nhớ:</strong> Chargeback phải khiếu nại trong vòng 30 ngày (tối đa 2 lần kháng nghị); thiếu hàng PQV có giới hạn 2 năm và phải nộp từng dòng đơn lẻ.</p></div>
+</section><section id="s4"><h2>Phần 3: Chiến lược &amp; Playbook Triển khai Hiệu quả (Dữ liệu Agency)</h2>
+<p>Về bằng chứng hiệu suất nền tảng: tài liệu Amazon ghi nhận Coupon trên Vendor Central mang lại mức tăng doanh số trung bình <strong>+11%</strong>, còn Subscribe &amp; Save ở mức giảm 10%–15% giúp tăng chuyển đổi tới <strong>1.8 lần</strong>. Các agency (SupplyKick, SellerVine) nhận định huy hiệu đỏ 'Deal' tạo lực đẩy CTR, CVR và giữ hạng tự nhiên (organic rank) mạnh hơn nhãn xanh Coupon, dù hiện chưa có nghiên cứu đối chứng độc lập công bố tỷ lệ quy đổi chuẩn hóa giữa các định dạng trên cùng một tập sản phẩm.</p>
+<h3 id="s3-1">3.1. Chiến lược Chuyên biệt cho Kênh 3P (Seller Central)</h3>
+<h4>A. Ma trận chọn công cụ 3P theo Phân khúc giá &amp; Mục tiêu kinh doanh</h4>
+<div class="tw"><table>
+
+<thead>
+<tr class="header">
+<th><strong>Tình huống / Phân khúc SKU (3P)</strong></th>
+<th><strong>Công cụ ưu tiên</strong></th>
+<th><strong>Lý do lựa chọn &amp; Lưu ý biên lợi nhuận</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>Sản phẩm giá thấp (&lt;$20–$24) hoặc mới ra mắt (&lt;30 đánh giá)</strong></td>
+<td>Coupons</td>
+<td>Biến phí 2.5% rẻ hơn mức $0.60 cũ ở phân khúc &lt;$24; không đòi hỏi 4 sao như Deal; nhãn xanh giúp kéo CTR ban đầu trên SERP.</td>
+</tr>
+<tr class="even">
+<td><strong>SKU giá trung–cao ($25–$50+) tốc độ bán mạnh (&gt;20 đơn/ngày)</strong></td>
+<td>Best Deals (3–7 hoặc 7–14 ngày)</td>
+<td>Biến phí 1% rẻ hơn 2.5% của Coupon khi sản lượng lớn; duy trì huy hiệu Deals nhiều ngày giúp kéo Organic Rank bền vững hơn Lightning Deal.</td>
+</tr>
+<tr class="odd">
+<td><strong>Đẩy chuyển đổi ngày thường 1–4 tuần (SKU &gt;$25) không tốn phí nền tảng</strong></td>
+<td>Price Discounts (All Customers)</td>
+<td>Miễn phí nền tảng ($0), có giá gạch ngang rõ ràng và khóa được số lượng đơn. Cần giới hạn tổng ngày chạy công khai &lt;45 ngày/90 ngày để giữ Typical Price.</td>
+</tr>
+<tr class="even">
+<td><strong>SKU giá cao (&gt;$50) hoặc cần kích cầu quanh năm không hỏng giá gốc</strong></td>
+<td>Brand Tailored Promotions (BTP)</td>
+<td>Miễn phí nền tảng ($0) và không làm tụt Typical Price. Chạy đợt ngắn 7–14 ngày theo tệp: 10–15% Cart Abandoners, 10–12% Repeat, 12–15% High-Spend, 15–20% At-Risk/Potential New (giữ nhóm holdout để đo doanh số tăng thêm thực chất).</td>
+</tr>
+<tr class="odd">
+<td><strong>Tham gia sự kiện lớn (Prime Day, PBDD, BFCM) không có lời mời Deal hoặc cần linh hoạt</strong></td>
+<td>Prime Exclusive Price Discounts (PED)</td>
+<td>Tạo được cho mọi ASIN đạt chuẩn Prime đến sát giờ (6–12h trước khi hết sự kiện), có huy hiệu Prime sự kiện.</td>
+</tr>
+<tr class="even">
+<td><strong>Xả tồn kho nhanh (&gt;180 ngày) hoặc tạo cú hích BSR ngắn hạn cho Hero SKU</strong></td>
+<td>Lightning Deals (LD) hoặc Outlet Deals</td>
+<td>Tạo độ khan hiếm FOMO 4–12 giờ. Chỉ dùng LD cho SKU bán mạnh để gánh phí cứng $70–$100; dùng Outlet xả hàng tránh phí lưu kho tăng từ 01/02/2027.</td>
+</tr>
+<tr class="odd">
+<td><strong>Kéo traffic ngoại sàn (TikTok, Meta, KOLs, Email) vào Amazon</strong></td>
+<td>Social Media Promo Codes</td>
+<td>Tạo link trang đích riêng tự áp mã giảm 5%–80% ở checkout giúp giảm rớt đơn mà không lộ khuyến mãi công khai trên PDP.</td>
+</tr>
+<tr class="even">
+<td><strong>Tăng giá trị đơn hàng (AOV) &amp; bán kèm đa sản phẩm</strong></td>
+<td>Percentage Off (tiered) / BXGY</td>
+<td>Khuyến khích mua ≥2 sản phẩm (tối đa 9 bậc). Từ 15/01/2027 phải cộng thêm $5 + 2.0% phí nền tảng vào P&amp;L, chỉ nên chạy cho combo giá trị cao.</td>
+</tr>
+<tr class="odd">
+<td><strong>Hàng tiêu dùng lặp lại cần khóa LTV</strong></td>
+<td>Subscribe &amp; Save (SnS)</td>
+<td>Nâng tài trợ từ mặc định 0% lên 5% hoặc 10% (tổng giảm 10%–15% khi gộp +5% từ Amazon), giữ in-stock &gt;90% và theo dõi tỷ lệ rơi rụng từ đơn lần 1 → lần 2.</td>
+</tr>
+<tr class="even">
+<td><strong>Bán buôn, đơn hàng doanh nghiệp (B2B)</strong></td>
+<td>Amazon Business Deals &amp; Quantity Discounts</td>
+<td>Hiển thị riêng cho tài khoản doanh nghiệp, không mất phí nền tảng kể cả dịp BFCM và không ảnh hưởng Typical Price B2C.</td>
+</tr>
+</tbody>
+</table></div>
+<h4>B. Kỷ luật bảo vệ Typical Price (45/90 ngày) &amp; Anti-Stacking trên 3P</h4>
+<ul>
+<li><p><strong>Quản trị quỹ ngày giảm giá:</strong> Theo dõi chính xác số ngày giảm giá công khai trên từng ASIN để luôn dưới ngưỡng 45 ngày trong chu kỳ 90 ngày (nghỉ bán nguyên giá 4–6 tuần giữa các đợt); ưu tiên dùng BTP hoặc công cụ có huy hiệu sự kiện thay vì hạ giá trực tiếp không nhãn.</p></li>
+<li><p><strong>Khóa Stacking trước giờ G:</strong> Tắt toàn bộ Coupon và BTP không mã ít nhất 12–24 giờ trước khi Deal, PED hoặc Price Discount kích hoạt.</p></li>
+</ul>
+<h3 id="s3-2">3.2. Chiến lược Chuyên biệt cho Kênh 1P (Vendor Central)</h3>
+<ul>
+<li><p><strong>Cài Coupon theo số tiền cố định ($ off) thay vì phần trăm (% off):</strong> Theo khuyến nghị từ agency SPINS, vì Amazon có quyền tự thay đổi giá bán lẻ bất cứ lúc nào, cài % off khiến số tiền Vendor tài trợ biến động khó lường; cài $ off giúp khóa chặt trần chi phí tài trợ trên mỗi đơn vị quy đổi.</p></li>
+<li><p><strong>Khóa khung ngày &amp; ngân sách qua Promotion Central:</strong> Ưu tiên tự thiết lập Price Discounts (tối đa 31 ngày) và Best Deals (tối đa 14 ngày, giảm ≥10%) trực tiếp trên Promotion Central để giới hạn chính xác ngày bắt đầu/kết thúc và chỉ trả funding cho đơn vị thực bán thay vì cấp ngân sách Co-op mở.</p></li>
+<li><p><strong>Kiểm soát giá bán lẻ ngoài sàn để tránh Price Protection:</strong> Giám sát chặt giá tại Walmart, Target và website thương hiệu. Nếu sàn ngoài hạ giá, Amazon sẽ tự động match giá và truy thu phần biên lợi nhuận bị hụt từ Vendor.</p></li>
+<li><p><strong>Quy trình đối soát hậu sự kiện:</strong> Ngay sau khi kết thúc mỗi đợt Deal/Coupon 1P, xuất báo cáo sản lượng thực bán đúng khung giờ hiệu lực để đối chiếu với hóa đơn DFP/Co-op, kịp thời khiếu nại chargeback (trong 30 ngày) và PQV nhằm chặn thất thoát 3%–11% doanh thu.</p></li>
+</ul>
+<h3 id="s3-3">3.3. Chiến lược Mô hình Kết hợp Hybrid (1P + 3P)</h3>
+<p>Với các thương hiệu lớn chịu áp lực Co-op/Price Protection hoặc có nguy cơ nằm dưới ngưỡng doanh thu 5–10 triệu USD/năm trong các đợt Amazon cắt giảm tài khoản 1P (như đợt hiệu lực từ 02/08/2026 theo ghi nhận của eBrands), mô hình <strong>Hybrid</strong> mang lại khả năng bảo vệ biên lợi nhuận tối ưu nhất:</p>
+<ul>
+<li><p><strong>Phân vai danh mục (Catalog Segmentation):</strong> Giữ trên 1P các SKU chủ lực cồng kềnh, nặng ký, luân chuyển ổn định (tận dụng lợi thế logistics của Amazon). Chuyển sang 3P các SKU mới ra mắt, các gói combo/bundle độc quyền và các SKU nhạy cảm giá cần dùng PED, BTP hoặc kiểm soát chặt giá bán lẻ.</p></li>
+<li><p><strong>Chống xung đột Buy Box &amp; Reference Price giữa hai kênh:</strong> Không bán trùng hệt một mã ASIN/UPC trên cả 1P và 3P nếu không kiểm soát được giá bán lẻ của 1P, vì 1P hạ giá sẽ làm tụt đáy 30 ngày và Typical Price chung của cả ASIN trên 3P. Tách mã theo quy cách đóng gói (pack size, màu sắc, bundle riêng).</p></li>
+<li><p><strong>Dự phòng chuyển đổi 60–90 ngày:</strong> Nếu chuyển đổi toàn phần từ 1P sang 3P, doanh nghiệp cần dự trù kịch bản doanh thu giảm tạm thời khoảng 15%–25% trong 60–90 ngày đầu (theo ước tính của eBrands) để tái lập chiến dịch quảng cáo và lịch sử hiển thị trên Seller Central.</p></li>
+</ul>
+<h3 id="s3-4">3.4. Chiến thuật Tăng giá (Bao gồm 'Tăng giá để Giảm giá') &amp; Rủi ro Mất Buy Box</h3>
+<p>Chiến thuật <strong>'tăng giá ảo sát ngày Sale để tạo cảm giác giảm sâu'</strong> không còn hiệu quả từ năm 2026 do 3 hàng rào khóa chặt của Amazon: (1) Xác thực List Price bắt buộc từ 23/04/2026 (tự nhập MSRP ảo sẽ bị ẩn giá gạch ngang không báo trước và rủi ro cảnh báo tài khoản); (2) Độ trễ 90 ngày của Typical Price (cần duy trì trên 45–90 ngày mới dịch chuyển trung vị); và (3) Bộ lọc đáy 30/60 ngày ép trần giá Deal theo mức giá cũ. Nghiêm trọng hơn, tăng giá đột ngột làm tăng vọt nguy cơ bị ẩn Buy Box (Featured Offer Suppression) theo nghiên cứu từng giờ của TickVee:</p>
+<div class="tw"><table>
+
+<thead>
+<tr class="header">
+<th><strong>Mức độ tăng giá trong một lần điều chỉnh</strong></th>
+<th><strong>Tác động đến xác suất bị ẩn Buy Box trong giờ đó</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>Tăng 1% đến 5%</strong></td>
+<td>Tăng thêm 0.63 điểm phần trăm nguy cơ mất Buy Box.</td>
+</tr>
+<tr class="even">
+<td><strong>Tăng 5% đến 10%</strong></td>
+<td>Tăng thêm 1.90 điểm phần trăm (xác suất bị ẩn cao gấp 24 lần so với không tăng giá).</td>
+</tr>
+<tr class="odd">
+<td><strong>Tăng 10% trở lên</strong></td>
+<td>Tăng thêm 4.29 điểm phần trăm (xác suất bị ẩn cao gấp 53 lần).</td>
+</tr>
+</tbody>
+</table></div>
+<p><em>Lưu ý: Ngay cả mức tăng nhỏ $0.50–$1.00 vẫn có thể mất Buy Box nếu giá mới vượt quá List Price, Typical Price hoặc Competitive External Price tại các sàn ngoài.</em></p>
+<h4>5 Tactics Tăng giá Hợp lệ và An toàn (3P &amp; 1P)</h4>
+<ul>
+<li><p><strong>1. Kiểm tra Pricing Health &amp; xử lý giá ngoại sàn trước khi tăng (3P):</strong> Vào Pricing Health &gt; Pricing Opportunities để đối chiếu giá mục tiêu với List Price, Typical Price, Average Selling Price (60 ngày) và Competitive External Price. Nếu giá đối thủ ngoại sàn Amazon quét bị lỗi thời/hết hàng, gửi yêu cầu gỡ qua công cụ tự phục vụ (xử lý trong ~30 phút) trước khi chỉnh giá.</p></li>
+<li><p><strong>2. Tăng giá đồng bộ ở kênh ngoại sàn trước 30–60 ngày (Cả 3P &amp; 1P):</strong> Nâng MSRP/giá bán trên website D2C và các nhà bán lẻ bên ngoài (cùng tiền tệ) trước 30–60 ngày. Trên 3P, việc này tạo bằng chứng xác thực List Price mới; trên 1P, thuật toán Amazon sẽ tự kéo giá bán lẻ lên theo, tạo tiền đề để Vendor Manager phê duyệt tăng giá vốn (Cost Price Increase - CPI).</p></li>
+<li><p><strong>3. Tăng từng bước nhỏ (1%–5% hoặc $1–$3) &amp; chuẩn bị nền giá sớm 60–90 ngày (3P):</strong> Chia nhỏ mức tăng 1%–5% hoặc dùng A/B test Manage Your Experiments ($1–$3 trong 4–8 tuần) để đo Contribution Margin ròng (tăng $2 với phí giới thiệu 15% giữ lại $1.70 ròng, thường vẫn tăng tổng lợi nhuận dù sản lượng giảm nhẹ ~10%). Muốn nâng nền giá trước Prime Day/BFCM, mức giá cao mới phải ổn định trước tối thiểu 60–90 ngày.</p></li>
+<li><p><strong>4. Chiến thuật 'Neo giá gốc' thay vì 'Hạ giá rồi kéo lên lại' (3P):</strong> Giữ Your Price cố định ở giá mục tiêu và chỉ dùng BTP, Subscribe &amp; Save, BXGY hoặc Deal sự kiện ngắn hạn (&lt;30–40 ngày/90 ngày) để tránh phải tăng giá lại sau sale. Tận dụng thời điểm tồn kho mỏng để tăng nhẹ giá nhằm bảo vệ hàng và nâng dần lịch sử giá.</p></li>
+<li><p><strong>5. Xử lý tăng giá vốn &amp; phòng vệ biên lợi nhuận trên 1P:</strong> Khi nộp Edit Item Costs (CPI), đính kèm đầy đủ bảng giải trình chi phí (thuế quan, nguyên liệu, vận chuyển) cùng kế hoạch tăng List Price tương ứng. Nếu Amazon vẫn từ chối, các phương án thay thế từ agency gồm: Re-SKUing (bán hết tồn kho mã cũ rồi đặt trạng thái permanently unavailable để ngưng PO thay vì từ chối PO), đóng gói combo (bundling), hoặc chuyển mã mới sang 3P. Tuyệt đối tránh hạ giá vốn khi Amazon đang ôm tồn kho lớn để tránh bị truy thu Price Protection.</p></li>
+</ul>
+<h3 id="s3-5">3.5. Playbook Sự kiện Đỉnh điểm (Prime Day 4 ngày, PBDD, BFCM)</h3>
+<p>Dữ liệu thực tế từ <strong>Prime Day 2026 (23–26/06/2026)</strong> trên tập khách hàng của agency Acadia cho thấy khi sự kiện kéo dài 4 ngày, sức mua trải đều hơn thay vì dồn hết vào ngày đầu: tổng doanh thu tăng <strong>+23% YoY</strong> và cao hơn nền trước sự kiện <strong>+185%</strong> (Ngày 1: +259%, Ngày 2: +171%, Ngày 3: +140%, Ngày 4: +169%), trong đó <strong>Ngày 2 (+30% YoY) và Ngày 3 (+28% YoY)</strong> đạt tốc độ tăng trưởng so với năm trước cao nhất. Nhóm thương hiệu có chạy Deal đạt mức tăng doanh số gấp ~2.5 lần nhóm chỉ hưởng lưu lượng tự nhiên (+116% so với +46% theo dữ liệu Prime Day 2025 của Acadia).</p>
+<ul>
+<li><p><strong>Bước 1 — Phân tầng chiết khấu (Deep on Heroes, Measured Everywhere Else):</strong> Dồn mức giảm 30%–40% cho các Hero ASIN có CVR tốt và đủ tồn kho để kéo hạng tự nhiên; phần danh mục còn lại giữ mức 15%–20% qua PED/Coupon (3P) hoặc Price Discount giới hạn ngân sách (1P).</p></li>
+<li><p><strong>Bước 2 — Khóa hạn nộp sớm &amp; mốc tồn kho:</strong> Nộp Best Deal/Lightning Deal trước hạn Early Bird để giảm $50 phí mở deal; đưa hàng vào FBA/AWD sớm 2–4 tuần (1P chốt PO sớm 4–6 tuần); cài PED/Price Discount trước giờ chạy ít nhất 6 giờ.</p></li>
+<li><p><strong>Bước 3 — Điều phối PPC theo nhịp 4 ngày:</strong> Tăng dần ngân sách quảng cáo 7–10 ngày trước sự kiện; trong sự kiện ưu tiên ngân sách cho ASIN có huy hiệu Deal/PED; riêng từ Ngày 2 đến Ngày 4, giữ ngân sách cho khung giờ cao điểm buổi tối (từ ~18:00 PST trở đi).</p></li>
+<li><p><strong>Bước 4 — Chống Stacking &amp; Chống lỗi Suppression:</strong> Tắt toàn bộ Coupon và BTP không mã trước khi Deal lên sóng; theo dõi tab 'Needs Attention' liên tục 2 tuần trước giờ G và tuyệt đối không hạ List Price, không đóng listing hoặc thêm child ASIN mới khi Deal đang ở trạng thái Upcoming.</p></li>
+<li><p><strong>Bước 5 — Post-Mortem &amp; Đối soát:</strong> Trả giá 3P về mức gốc ngay sau sự kiện để đếm lại chu kỳ bảo vệ Typical Price và kiểm tra sao kê phí hàng tháng (sau ngày 10 từ 02/2027). Đối chiếu sản lượng thực bán 1P với hóa đơn DFP/Co-op để khiếu nại ngay nếu có sai lệch.</p></li>
+</ul>
+<h3 id="s3-6">3.6. Lịch Sự kiện Dự kiến Năm 2027 &amp; Mốc Chuẩn bị (2027 Event Calendar)</h3>
+<p>Lưu ý: Tính đến tháng 12/2026, Amazon chưa công bố chính thức ngày diễn ra các đại tiệc độc quyền năm 2027 (Big Spring Sale, Prime Day, PBDD). Bảng dưới đây tách bạch rõ giữa <strong>mốc ngày cố định</strong> (lịch lễ Mỹ &amp; mốc chính sách Amazon) và <strong>khung dự kiến</strong> theo chu kỳ nhiều năm.</p>
+<div class="tw"><table>
+
+<thead>
+<tr class="header">
+<th><strong>Giai đoạn 2027</strong></th>
+<th><strong>Sự kiện / Cột mốc</strong></th>
+<th><strong>Trạng thái &amp; Thời gian</strong></th>
+<th><strong>Hành động chuẩn bị Promotion &amp; Tồn kho trọng tâm</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>Q1 (Tháng 1–3)</strong></td>
+<td>Thay đổi phí FBA &amp; Phí BXGY/Percentage Off (3P)</td>
+<td>Cố định: 15/01/2027</td>
+<td>Tính lại biên lợi nhuận sau mức tăng FBA (+$0.19/đơn bình quân) và phí mới $5 + 2% cho BXGY/Percentage Off; loại bỏ mã giảm đa sản phẩm biên mỏng.</td>
+</tr>
+<tr class="even">
+<td><strong>Q1 (Tháng 1–3)</strong></td>
+<td>Chu kỳ thu phí Promotion Hàng tháng &amp; Phí Lưu kho (3P)</td>
+<td>Cố định: 01/02/2027<br />
+(thu sau ngày 10 hàng tháng)</td>
+<td>Dự trù dòng tiền tháng 2 do phí promotion tháng 1 được dồn sang kỳ thu tháng 2; xả hàng tồn kho &gt;180 ngày trước 01/02 bằng Outlet/LD.</td>
+</tr>
+<tr class="odd">
+<td><strong>Q1 (Tháng 1–3)</strong></td>
+<td>Valentine's Day</td>
+<td>Cố định: 14/02/2027</td>
+<td>Chạy Coupon hoặc Price Discount 10–15% cho nhóm quà tặng, làm đẹp, phụ kiện đầu tháng 2.</td>
+</tr>
+<tr class="even">
+<td><strong>Q1 (Tháng 1–3)</strong></td>
+<td>Amazon Big Spring Sale<br />
+(Lễ Phục Sinh 28/03/2027)</td>
+<td>Dự kiến: ~24–31/03/2027<br />
+(chu kỳ 25–31/03 năm 2025–2026)</td>
+<td>Hạn nộp Deal thường vào giữa tháng 3 (~2 tuần trước sự kiện); phù hợp xả hàng chuyển mùa bằng Outlet Deals, Best Deals hoặc Price Discounts.</td>
+</tr>
+<tr class="odd">
+<td><strong>Q2 (Tháng 4–6)</strong></td>
+<td>Mother's Day &amp; Memorial Day (US)</td>
+<td>Cố định: 09/05 &amp; 31/05/2027</td>
+<td>Đẩy Coupon/BTP (3P) hoặc Coupon $ off (1P) cho nhóm quà tặng, gia dụng, ngoài trời.</td>
+</tr>
+<tr class="even">
+<td><strong>Q2 (Tháng 4–6)</strong></td>
+<td>Father's Day (US/UK)</td>
+<td>Cố định: 20/06/2027</td>
+<td>Chạy Price Discount ngắn ngày và Social Media Promo Code cho nhóm công nghệ, phụ kiện nam.</td>
+</tr>
+<tr class="odd">
+<td><strong>Q2–Q3 (Tháng 6–7)</strong></td>
+<td>Amazon Prime Day 2027</td>
+<td>Dự kiến: Cuối T6 (như 23–26/06/2026) hoặc Giữa T7 (~12–18/07/2027)</td>
+<td>Vùng đệm bắt buộc từ đầu tháng 5: ngừng giảm sâu công khai ít nhất 30–45 ngày để giữ đáy 30/60 ngày &amp; Typical Price; nộp Deal trước 1–2 tháng; nhập kho FBA/AWD sớm 3–4 tuần (1P chốt PO sớm 4–6 tuần).</td>
+</tr>
+<tr class="even">
+<td><strong>Q3 (Tháng 7–9)</strong></td>
+<td>Independence Day, Back-to-School &amp; Labor Day</td>
+<td>Cố định: 04/07 (nghỉ 05/07), 06/09/2027; BTS giữa T7–giữa T9</td>
+<td>Dùng BTP và Coupon cho hàng học đường, gia đình; giữ giá ổn định từ cuối tháng 8 để bảo vệ giá tham chiếu cho Q4.</td>
+</tr>
+<tr class="odd">
+<td><strong>Q4 (Tháng 10–12)</strong></td>
+<td>Prime Big Deal Days (PBDD)</td>
+<td>Dự kiến: ~05–06/10/2027<br />
+(chu kỳ 06–07/10/2026)</td>
+<td>Hạn nộp LD/BD thường đóng vào đầu–giữa tháng 9. Dùng PBDD làm nóng tệp retargeting Q4 và test giá cho Hero SKU.</td>
+</tr>
+<tr class="even">
+<td><strong>Q4 (Tháng 10–12)</strong></td>
+<td>Halloween &amp; Singles' Day (11.11)</td>
+<td>Cố định: 31/10 &amp; 11/11/2027</td>
+<td>Chốt mốc nhập kho FBA/AWD cho Black Friday thường rơi vào giữa đến cuối tháng 10.</td>
+</tr>
+<tr class="odd">
+<td><strong>Q4 (Tháng 10–12)</strong></td>
+<td>Thanksgiving, Black Friday &amp; Cyber Monday (BFCM)</td>
+<td>Cố định: 25/11, 26/11, 29/11/2027 (29 ngày tới Giáng sinh)</td>
+<td>Hạn nộp Deal thường đóng giữa tháng 11. Phân tầng chiết khấu 30–40% cho Hero ASIN; khóa Stacking Coupon + Deal và đối soát chặt 1P/3P sau sự kiện.</td>
+</tr>
+<tr class="even">
+<td><strong>Q4 (Tháng 10–12)</strong></td>
+<td>Mùa Giáng sinh &amp; Boxing Day</td>
+<td>Cố định: Cuối tuần lớn 18–19/12; Giáng sinh 25/12; sau lễ 26/12</td>
+<td>Chuyển sang BTP, Price Discounts hoặc Outlet Deals sau Cyber Monday để xả tồn kho mùa lễ mà không tốn phí cứng Deal cao điểm.</td>
+</tr>
+</tbody>
+</table></div>
+</section>
+</main>
+</div>
+</body>
+</html>

@@ -9,7 +9,7 @@
 // Deploy: Supabase → Edge Functions → Deploy new function "ai-recommend",
 // paste this file. Keep "Verify JWT" ON (the dashboard sends the anon key).
 // Secrets (Edge Functions → Secrets):
-//   ANTHROPIC_API_KEY   your Claude API key (never put it in index.html)
+//   ANTHROPIC_API_KEY   your Claude API key (never put it in dashboard.html)
 //   ANTHROPIC_WORKSPACE_ID  only for API keys not scoped to a workspace
 //   AI_DAILY_LIMIT      optional, max new answers per day (default 150)
 // SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY are provided by Supabase.
@@ -33,6 +33,20 @@ Quy tắc:
 - Nếu tồn kho thấp (cover < 2 tuần) thì không khuyến nghị tăng ads cho SKU đó.
 - Tối đa 8 khuyến nghị, sắp theo mức ưu tiên.`;
 
+// Team login check (LOGIN_SETUP.md). Off until the secret REQUIRE_LOGIN=true is set,
+// so this can be deployed before the login screen is live.
+// deno-lint-ignore no-explicit-any
+async function memberUser(req: Request, db: any) {
+  if ((Deno.env.get("REQUIRE_LOGIN") ?? "").toLowerCase() !== "true") return { email: "" };
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  if (!token) return null;
+  const { data, error } = await db.auth.getUser(token);   // the anon key is not a user: fails here
+  const email = data?.user?.email;
+  if (error || !email) return null;
+  const { data: ok } = await db.rpc("is_member_email", { e: email });
+  return ok === true ? { email } : null;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   const json = (body: unknown, status = 200) =>
@@ -52,6 +66,7 @@ Deno.serve(async (req) => {
   if (contextText.length > 60000) return json({ error: "Context too large (max 60k chars)" }, 413);
 
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  if (!(await memberUser(req, db))) return json({ error: "Cần đăng nhập dashboard để dùng AI." }, 401);
 
   if (!force) {
     const { data: cached } = await db.from("ai_recommendations").select("answer, model, created_at")

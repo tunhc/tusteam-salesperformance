@@ -328,16 +328,32 @@ async function loadCore(){
   D.keepaAt = kp.reduce((m, r) => (r.keepa_updated_at && r.keepa_updated_at > m ? r.keepa_updated_at : m), '') || null;
   D.ready = true;
 }
-// Monthly sales of every SKU (3 calendar years) for the CM3 side of the portfolio. Loaded in the background.
+// Monthly sales of every SKU for the CM3 side of the portfolio. Loaded in the background.
+// 27 months back from the current month: enough for a 12-month window compared with the same months a year
+// earlier. One month per call (about 0.6 s each), three calls at a time, up to two retries: a year or even a
+// quarter in one call can run into the database statement timeout (about 8 s) for signed-in users.
+const INT_MONTHS = 27;
+async function pooled(calls, par, tries){
+  const out = []; let i = 0;
+  const one = async k => { for(let t = 1; ; t++){ try { return await calls[k](); } catch(e){ if(t >= tries) throw e; } } };
+  const run = async () => { while(i < calls.length){ const k = i++; out[k] = await one(k); } };
+  await Promise.all(Array.from({length: Math.min(par, calls.length)}, run));
+  return out;
+}
 function loadInternal(){
   if(D.int) return Promise.resolve();
   if(D.intLoading) return D.intLoading;
-  const h = H(), mx = (root.V2.state && root.V2.state.maxDate) || todayISO(), y = +mx.slice(0, 4);
-  D.intLoading = Promise.all([y - 2, y - 1, y].map(yy => h.rpcAll('sales_trend_by_sku', {p_from: yy + '-01-01', p_to: yy === y ? mx : yy + '-12-31', p_grain: 'month', p_skus: null})))
+  const h = H(), mx = (root.V2.state && root.V2.state.maxDate) || todayISO(), first = mAdd(mx, 1 - INT_MONTHS);
+  const calls = [];
+  for(let m = first; m <= mx; m = mAdd(m, 1)){
+    const end = addDaysIso(mAdd(m, 1), -1), to = end < mx ? end : mx, from = m;
+    calls.push(() => h.rpcAll('sales_trend_by_sku', {p_from: from, p_to: to, p_grain: 'month', p_skus: null}));
+  }
+  D.intLoading = pooled(calls, 3, 3)
     .then(parts => {
       const m = new Map();
       parts.flat().forEach(r => { let b = m.get(r.sku); if(!b) m.set(r.sku, b = new Map()); b.set(String(r.period).slice(0, 10), r); });
-      D.int = m; D.intFirst = (y - 2) + '-01-01';
+      D.int = m; D.intFirst = first;
       // last complete month of internal sales
       const monthEnd = mx.slice(0, 8) + String(H().daysIn(mx)).padStart(2, '0');
       D.intLast = mx === monthEnd ? mx.slice(0, 8) + '01' : mAdd(mx, -1);

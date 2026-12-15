@@ -1,6 +1,6 @@
 // =====================================================================
 // Yes4All Sales Dashboard — v2 modules
-// Loaded after the main <script> in index.html and shares its globals
+// Loaded after the main <script> in dashboard.js and shares its globals
 // (sb, ROWS, DATA, COLOR, fmtMoney, fmtInt, addDaysIso, todayISO, ...).
 //   · Global quick search (SKU / ASIN / product name) for every tab
 //   · Tracking Target extras: DOC inventory value, issue monitor, action labels
@@ -79,7 +79,7 @@ async function selectAll(table, build){
   }
   return all;
 }
-// selectAll with the pages after the first fetched in parallel (fetchAllRows in index.html).
+// selectAll with the pages after the first fetched in parallel (fetchAllRows in dashboard.js).
 // keys: the table's unique key columns, so the parallel pages never overlap.
 function selectPar(table, build, keys){
   return fetchAllRows(o => { let q = sb.from(table).select('*', o); if(build) q = build(q); keys.forEach(k => { q = q.order(k, {ascending:true}); }); return q; });
@@ -756,7 +756,10 @@ function spBuild(){
   $('#spFrom').value = SP.from; $('#spTo').value = SP.to;
   const fill = (id, vals) => { const el = $(id); vals.forEach(v => { const o = document.createElement('option'); o.value = v; o.textContent = v; el.appendChild(o); }); };
   const uq = k => [...new Set(ROWS.map(r => r[k]).filter(Boolean))].sort();
-  fill('#spPic', uq('pic')); fill('#spMpl', uq('mainPL')); fill('#spSpl', uq('subPL')); fill('#spCh', uq('channel')); fill('#spLc', uq('lifecycle'));
+  fill('#spPic', uq('pic'));
+  // a PIC opens the tab on their own products (auth.js ttMyPic)
+  { const mine = window.ttMyPic ? ttMyPic() : ''; if(mine && uq('pic').includes(mine)){ SP.pic = mine; $('#spPic').value = mine; } }
+  fill('#spMpl', uq('mainPL')); fill('#spSpl', uq('subPL')); fill('#spCh', uq('channel')); fill('#spLc', uq('lifecycle'));
   ['#spCx','#spCy','#spCs'].forEach(id => { const el = $(id); ['gmv','units','asp','mkt','ads','promo','ads_units','glance_views','cm3','mktGmv','tacos','acos','promoGmv','cr','cm3Pct','cm3Unit','mktUnit','gmvYoy'].forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = M[k].l; el.appendChild(o); }); });
   const onDates = () => { SP.from = $('#spFrom').value || SP.from; SP.to = $('#spTo').value || SP.to; if(SP.from > SP.to){ [SP.from, SP.to] = [SP.to, SP.from]; $('#spFrom').value = SP.from; $('#spTo').value = SP.to; } renderSP(); };
   $('#spFrom').onchange = onDates; $('#spTo').onchange = onDates;

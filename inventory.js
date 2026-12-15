@@ -434,6 +434,8 @@ INV.render = async function(){
     try { await load(); }
     catch(e){ IV.data = null; host.querySelector('#ivBody').innerHTML = `<tr><td colspan="15" style="padding:18px;color:var(--muted)">${h.missingSchema(e) ? 'Chưa có bảng: chạy <b>supabase_inventory_tracking.sql</b> trong SQL Editor.' : 'Không tải được: ' + h.esc(e.message || e)}</td></tr>`; return; }
     compute();
+    // a PIC opens the tab on their own products (auth.js ttMyPic), once
+    if(!IV.picInit){ IV.picInit = true; const mine = window.ttMyPic ? ttMyPic() : ''; if(mine && IV.rows.some(r => r.pic === mine)) IV.pic = mine; }
     if(IV.pic && !IV.rows.some(r => r.pic === IV.pic)) IV.pic = '';
     trimFilters();
     fillFilters();
@@ -452,7 +454,7 @@ function build(host){
       <div class="fld"><label for="ivEta">ETA</label><select id="ivEta"><option value="file">ETA trong file</option><option value="safe">ETA thận trọng (+ độ trễ TB)</option></select></div>
       <div class="fld"><label for="ivQ">Tìm SKU / tên</label><input id="ivQ" type="search" placeholder="VD: DXD3, Kettlebell…"></div>
       <div class="fld"><label>&nbsp;</label><button class="btn small" id="ivReload" type="button" title="Tải lại toàn bộ từ database, kể cả số bán đang lưu tạm trên máy">↻ Tải lại</button></div>
-      <div class="fld"><label>&nbsp;</label><a class="btr-learn" href="eta-sellable.html" target="_blank" rel="noopener">&#128216; Hiểu thêm về ETA</a></div>
+      <div class="fld"><label>&nbsp;</label><a class="btr-learn" href="handbooks.html?id=inventory&doc=eta" target="_blank" rel="noopener">&#128216; Hiểu thêm về ETA</a></div>
     </div>
     <div class="btr-src iv-asof" id="ivSrc"></div>
     <div class="card iv-hero">
