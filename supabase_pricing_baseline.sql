@@ -47,7 +47,8 @@ alter table keepa_prices add column if not exists sales_rank_90d numeric;   -- "
 alter table keepa_prices add column if not exists root_category  text;      -- "Categories: Root"
 alter table keepa_prices add column if not exists sub_category   text;      -- first sub-category of "Sales Rank: Subcategory Sales Ranks"
 alter table keepa_prices add column if not exists sub_rank       numeric;   -- its rank
-alter table keepa_prices add column if not exists sub_ranks_raw  text;      -- the cell as exported (all sub-categories)
+alter table keepa_prices add column if not exists sub_ranks_raw  text;      -- the cell as exported ("# 6 | Plates")
+alter table keepa_prices add column if not exists sub_rank_at    timestamp; -- "Sales Rank: Subcategory Sales Ranks Log Time": when Keepa logged it
 
 create table if not exists keepa_rank_daily (
   asin         text not null,
@@ -56,9 +57,11 @@ create table if not exists keepa_rank_daily (
   sales_rank   numeric,
   sub_category text,
   sub_rank     numeric,
+  sub_rank_at  timestamp,
   loaded_at    timestamptz not null default now(),
   primary key (asin, day)
 );
+alter table keepa_rank_daily add column if not exists sub_rank_at timestamp;
 
 create table if not exists forecast_baseline_inventory (
   month        date not null,    -- target month (first day)
@@ -94,22 +97,22 @@ begin
   delete from keepa_prices where true;
   insert into keepa_prices (asin, sku, buybox_current, buybox_30d, buybox_90d, buybox_seller, amazon_current, new_current,
                             sales_rank, rating, rating_count, keepa_updated_at, file_refreshed,
-                            sales_rank_30d, sales_rank_90d, root_category, sub_category, sub_rank, sub_ranks_raw)
+                            sales_rank_30d, sales_rank_90d, root_category, sub_category, sub_rank, sub_ranks_raw, sub_rank_at)
   select distinct on (asin) asin, sku, buybox_current, buybox_30d, buybox_90d, buybox_seller, amazon_current, new_current,
          sales_rank, rating, rating_count, keepa_updated_at, file_refreshed,
-         sales_rank_30d, sales_rank_90d, root_category, sub_category, sub_rank, sub_ranks_raw
+         sales_rank_30d, sales_rank_90d, root_category, sub_category, sub_rank, sub_ranks_raw, sub_rank_at
   from jsonb_to_recordset(p_rows) as r(asin text, sku text, buybox_current numeric, buybox_30d numeric, buybox_90d numeric, buybox_seller text,
        amazon_current numeric, new_current numeric, sales_rank numeric, rating numeric, rating_count numeric, keepa_updated_at timestamp, file_refreshed text,
-       sales_rank_30d numeric, sales_rank_90d numeric, root_category text, sub_category text, sub_rank numeric, sub_ranks_raw text)
+       sales_rank_30d numeric, sales_rank_90d numeric, root_category text, sub_category text, sub_rank numeric, sub_ranks_raw text, sub_rank_at timestamp)
   where asin is not null order by asin, keepa_updated_at desc nulls last;
   get diagnostics n = row_count;
   -- rank history of our own listings: the day's last load wins
-  insert into keepa_rank_daily as d (asin, day, sku, sales_rank, sub_category, sub_rank)
-  select k.asin, (now() at time zone 'America/Los_Angeles')::date, s.sku, k.sales_rank, k.sub_category, k.sub_rank
+  insert into keepa_rank_daily as d (asin, day, sku, sales_rank, sub_category, sub_rank, sub_rank_at)
+  select k.asin, (now() at time zone 'America/Los_Angeles')::date, s.sku, k.sales_rank, k.sub_category, k.sub_rank, k.sub_rank_at
   from keepa_prices k join (select distinct on (asin) asin, sku from skus where asin is not null order by asin, sku) s on s.asin = k.asin
   where k.sales_rank is not null or k.sub_rank is not null
   on conflict (asin, day) do update set sku = excluded.sku, sales_rank = excluded.sales_rank, sub_category = excluded.sub_category,
-    sub_rank = excluded.sub_rank, loaded_at = now();
+    sub_rank = excluded.sub_rank, sub_rank_at = excluded.sub_rank_at, loaded_at = now();
   insert into ingest_runs (source, status, file_hash, rows_in, rows_loaded, message)
   values (coalesce(p_source, 'keepa'), 'ok', p_hash, jsonb_array_length(p_rows), n, format('keepa: %s ASIN', n));
   return n;
@@ -152,8 +155,8 @@ begin
 end $$;
 
 -- start the rank history today from the ranks already loaded (no-op when today is there)
-insert into keepa_rank_daily (asin, day, sku, sales_rank, sub_category, sub_rank)
-select k.asin, (now() at time zone 'America/Los_Angeles')::date, s.sku, k.sales_rank, k.sub_category, k.sub_rank
+insert into keepa_rank_daily (asin, day, sku, sales_rank, sub_category, sub_rank, sub_rank_at)
+select k.asin, (now() at time zone 'America/Los_Angeles')::date, s.sku, k.sales_rank, k.sub_category, k.sub_rank, k.sub_rank_at
 from keepa_prices k join (select distinct on (asin) asin, sku from skus where asin is not null order by asin, sku) s on s.asin = k.asin
 where k.sales_rank is not null or k.sub_rank is not null
 on conflict (asin, day) do nothing;

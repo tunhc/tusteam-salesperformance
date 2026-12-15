@@ -54,12 +54,12 @@ Hoặc thêm dòng của người đó vào `team_seed.sql` rồi chạy lại f
 
 Chạy trong SQL Editor, theo thứ tự:
 1. **`supabase_home.sql`**: bảng `amazon_news`. Mọi thành viên đọc được; chỉ tài khoản `manager` / `leader` trong `team_members` đăng, ghim và xóa tin.
-2. **`supabase_pricing_baseline.sql`** (chạy lại): thêm cột rank trung bình 30/90 ngày, category gốc và sub rank vào `keepa_prices`. Thêm bảng `keepa_rank_daily` lưu rank mỗi ngày cho ASIN của team, để trang chủ biết rank tăng hay giảm so với 7 ngày trước. Lịch sử bắt đầu từ hôm chạy; trong 7 ngày đầu, trang chủ so với rank trung bình 30 ngày của Keepa.
+2. **`supabase_pricing_baseline.sql`** (chạy lại): thêm category, sub rank và ngày Keepa ghi sub rank vào `keepa_prices`. Thêm bảng `keepa_rank_daily` lưu rank mỗi ngày cho ASIN của team, để trang chủ biết rank tăng hay giảm so với khoảng 7 ngày trước. Lịch sử bắt đầu từ hôm chạy (đã chạy 15/12/2026, giờ VN; 14/12 giờ Mỹ).
 3. Deploy lại hàm đọc file Keepa:
    ```bash
    supabase functions deploy pull-inventory
    ```
-   Từ lần nạp file Keepa tiếp theo, hàm đọc thêm các cột `Sales Rank: 30 days avg.`, `Sales Rank: 90 days avg.`, `Categories: Root` và `Sales Rank: Subcategory Sales Ranks`. Nếu file chưa có cột nào trong số này, thêm cột đó vào bản export Keepa.
+   Từ lần nạp file `US_Keepa_Raw_Auto.xlsx` tiếp theo, hàm đọc thêm cột W `Sales Rank: Reference` (category của main rank), cột Y `Sales Rank: Subcategory Sales Ranks` (dạng `# 6 | Plates`) và cột X ngày Keepa ghi sub rank đó. Trong file hiện tại, sub rank mới nhất là khoảng 03/2026, nên trang chủ hiện sub rank kèm ngày và không so tăng/giảm khi số đã cũ hơn 14 ngày.
 
 Cả 3 bước an toàn với site đang chạy. Nếu đã chạy PART B (bước 5) thì chạy lại PART B sau bước 2.
 

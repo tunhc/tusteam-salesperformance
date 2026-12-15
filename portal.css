@@ -390,3 +390,4 @@ a.it{text-decoration:none;color:inherit}
 #hmLive .live{margin:0}
 @media (max-width:1180px){.pcards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:560px){.pcards{grid-template-columns:1fr}}
+.rkc.old b{color:var(--faint)}.stale{color:var(--warn);font-weight:600}

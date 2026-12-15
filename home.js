@@ -105,7 +105,7 @@ async function loadKeepa(){
     const since = addDays(usToday(), -35);
     const parts = await Promise.all(chunks.map(c => pageAll(() => S.sb.from('keepa_rank_daily').select('asin,day,sales_rank,sub_rank,sub_category').in('asin', c).gte('day', since).order('asin').order('day'))));
     parts.flat().forEach(h => { const l = S.hist.get(h.asin) || []; l.push(h); S.hist.set(h.asin, l); });
-    S.histOk = true;
+    S.histOk = true; S.histFrom = parts.flat().reduce((m, x) => !m || x.day < m ? x.day : m, '');
   } catch(e){ S.histOk = false; if(!missing(e)) console.warn('keepa history', e); }
 }
 async function loadNews(){
@@ -200,13 +200,20 @@ function rankNow(asin){
   const k = S.keepa.get(asin) || {}, h = S.hist.get(asin) || [];
   const cur = isNum(+k.sales_rank) && k.sales_rank !== null ? +k.sales_rank : null;
   const sub = k.sub_rank !== null && k.sub_rank !== undefined ? +k.sub_rank : null;
-  const cut = addDays(usToday(), -6);
-  const past = h.filter(x => x.day <= cut && x.day >= addDays(usToday(), -10)).pop();
+  // compare with the day closest to 7 days ago among the last 10 days (at least 1 day old: the history starts
+  // the day supabase_pricing_baseline.sql runs), else Keepa's 30-day average when the export has it
+  const today = usToday(), target = addDays(today, -7);
+  const pool = h.filter(x => x.sales_rank && x.day < today && x.day >= addDays(today, -10));
+  const past = pool.slice().sort((a, b) => Math.abs(Date.parse(a.day) - Date.parse(target)) - Math.abs(Date.parse(b.day) - Date.parse(target)))[0];
   let mainRef = null, subRef = null, ref = '';
-  if(past && past.sales_rank){ mainRef = +past.sales_rank; subRef = past.sub_rank ? +past.sub_rank : null; ref = '7 ngày trước (' + dm(past.day) + ')'; }
+  if(past){ mainRef = +past.sales_rank; subRef = past.sub_rank ? +past.sub_rank : null; ref = (past.day <= addDays(today, -6) ? '7 ngày trước' : 'ngày') + ' ' + dm(past.day); }
   else if(k.sales_rank_30d){ mainRef = +k.sales_rank_30d; ref = 'trung bình 30 ngày (Keepa)'; }
+  // Keepa logs sub ranks rarely (this export: last around 03/2026): an old one is shown with its date, without a change
+  const subAt = k.sub_rank_at ? String(k.sub_rank_at).slice(0, 10) : '';
+  const subOld = !!subAt && subAt < addDays(today, -14);
+  if(subOld || (past && past.sub_rank_at && k.sub_rank_at && String(past.sub_rank_at) === String(k.sub_rank_at))) subRef = null;
   const spark = h.filter(x => x.sales_rank).map(x => +x.sales_rank);
-  return {cur, sub, subCat:k.sub_category || '', mainRef, subRef, ref, spark, root:k.root_category || ''};
+  return {cur, sub, subCat:k.sub_category || '', subAt, subOld, mainRef, subRef, ref, spark, root:k.root_category || ''};
 }
 // rank: lower is better, so the change shown is ref − now (positive = up the list)
 function delta(now, ref){
@@ -254,7 +261,7 @@ function renderRank(){
     <td class="num"><b>${fP(a.str, 0)}</b><small>tồn ${fN(a.stock)}</small></td>`;
   const rankCells = (rk, asin) => !rk || !rk.cur ? `<td class="muted">${asin ? 'Keepa chưa có rank' : 'Chưa có ASIN'}</td><td></td>` :
     `<td><div class="rkc"><b>${rankTxt(rk.cur)}</b>${delta(rk.cur, rk.mainRef)}${sparkSvg(rk.spark)}</div><small>${esc(rk.root || 'Main category')}${rk.ref ? ' · so với ' + rk.ref : ''}</small></td>
-     <td>${rk.sub ? `<div class="rkc"><b>${rankTxt(rk.sub)}</b>${delta(rk.sub, rk.subRef)}</div><small>${esc(rk.subCat || 'Sub category')}</small>` : '<span class="muted">—</span>'}</td>`;
+     <td>${rk.sub ? `<div class="rkc${rk.subOld ? ' old' : ''}"><b>${rankTxt(rk.sub)}</b>${rk.subOld ? '' : delta(rk.sub, rk.subRef)}</div><small>${esc(rk.subCat || 'Sub category')}${rk.subAt ? ` · <span class="${rk.subOld ? 'stale' : ''}" title="Ngày Keepa ghi nhận sub rank này (cột Subcategory Sales Ranks Log Time)">Keepa ghi ${dm(rk.subAt)}/${rk.subAt.slice(2, 4)}</span>` : ''}</small>` : '<span class="muted">—</span>'}</td>`;
   const body = list.map(x => {
     const open = S.open.has(x.pl);
     const skus = open ? x.rows.slice().sort((p, q) => q.gmv - p.gmv).map(r => {
@@ -265,9 +272,9 @@ function renderRank(){
   const kt = S.keepaAt ? new Date(S.keepaAt).toLocaleString('vi-VN', {hour:'2-digit', minute:'2-digit', day:'2-digit', month:'2-digit'}) : '';
   el.innerHTML = `<div class="card"><div class="ch"><div><h3>Ranking & tóm tắt theo Product line${S.scope ? ' · ' + esc(S.scope) : ''}</h3>
       <div class="hint">Rank từ file Keepa${kt ? ' (nạp lúc ' + kt + ')' : ''}: <b>Main rank</b> = BSR trong category gốc, <b>Sub rank</b> = hạng trong sub-category. Mỗi product line hiện listing bán chạy nhất tháng có rank; bấm để xem từng SKU.
-      ▲ xanh = tăng hạng (số nhỏ đi), so với ${S.histOk ? '7 ngày trước' : 'trung bình 30 ngày của Keepa (lịch sử theo ngày bắt đầu lưu sau khi chạy SQL mới)'}. GMV / MKT / CM3 tính từ đầu tháng; STR (sell-through) = units bán ÷ (units bán + tồn hiện tại).</div></div>
+      ▲ xanh = tăng hạng (số nhỏ đi), so với ngày gần 7 ngày trước nhất trong lịch sử rank (lưu mỗi ngày từ ${S.histFrom ? dm(S.histFrom) : 'khi chạy SQL mới'}). Sub rank kèm ngày Keepa ghi nhận: Keepa cập nhật sub rank thưa, số cũ hơn 14 ngày hiện màu xám và không so sánh. GMV / MKT / CM3 tính từ đầu tháng; STR (sell-through) = units bán ÷ (units bán + tồn hiện tại).</div></div>
       <div class="ch-r"><span class="chip neu">${list.length} product line · ${nRank} ASIN có rank</span></div></div>
-    ${!hasSub && nRank ? '<div class="note">Chưa có <b>sub rank</b>: chạy lại <b>supabase_pricing_baseline.sql</b> và deploy lại hàm <b>pull-inventory</b> để lần nạp file Keepa tới đọc thêm cột Subcategory Sales Ranks.</div>' : ''}
+    ${!hasSub && nRank ? '<div class="note">Chưa có <b>sub rank</b>: deploy lại hàm <b>pull-inventory</b> để lần nạp file Keepa tới đọc thêm cột Subcategory Sales Ranks.</div>' : ''}
     <div class="ptbl rank"><table><thead><tr><th>Product line</th>${th('rank', 'Main rank')}${th('sub', 'Sub rank')}${th('gmv', 'GMV MTD', 'num')}${th('mkt', 'MKT', 'num')}${th('cm3', 'CM3', 'num')}${th('str', 'STR', 'num')}</tr></thead>
     <tbody>${body || '<tr><td colspan="7" class="muted">Không có product line nào.</td></tr>'}</tbody></table></div></div>`;
   el.querySelectorAll('tr.pl').forEach(tr => tr.onclick = e => { if(e.target.closest('a')) return; const k = tr.dataset.pl; S.open.has(k) ? S.open.delete(k) : S.open.add(k); renderRank(); });
