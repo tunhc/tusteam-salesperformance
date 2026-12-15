@@ -212,7 +212,7 @@ PAGES.home = () => {
   <div class="g g-8-4 mt">
     <div id="hmNews"></div>
     <div class="card"><div class="ch"><div><h3>Knowledge Hub</h3><div class="hint">${HANDBOOKS.length} handbook · ${TERMS.length} thuật ngữ Q&A</div></div><a class="btn" href="handbooks.html">Tất cả</a></div>
-      <div class="feed">${HANDBOOKS.map(hb => `<a class="it" href="${hb.link || 'handbooks.html?id=' + hb.id}" ${hb.link ? 'target="_blank"' : ''}><span class="dot" style="background:${hb.c}1A;color:${hb.c}">${svg(hb.ic, 'width="16" height="16"')}</span><div><div class="t">${hb.t}</div><div class="s">${P[hb.owner].short} · cập nhật ${hb.upd}</div></div></a>`).join('')}</div>
+      <div class="feed">${HANDBOOKS.map(hb => `<a class="it" href="${hb.link || 'handbooks.html?id=' + hb.id}" ${hb.link ? 'target="_blank"' : ''}><span class="dot" style="background:${hb.c}1A;color:${hb.c}">${svg(hb.ic, 'width="16" height="16"')}</span><div><div class="t">${hb.t}</div><div class="s">${hb.docs ? hb.docs.length + ' tài liệu' : hb.sec.length + ' mục'}</div></div></a>`).join('')}</div>
     </div>
   </div>`;
 };
@@ -348,31 +348,34 @@ function closeDrawer(){ document.getElementById('drawer').classList.remove('on')
 /* ---------- KNOWLEDGE ---------- */
 /* ---------- KNOWLEDGE: HANDBOOKS ---------- */
 const HANDBOOKS = [
-  {id:'channels', t:'Channels', d:'DI, DS, FBA, FBM, SPT — khi nào dùng kênh nào, cấu trúc phí, luồng hàng.', c:'#257de0', ic:'market', owner:'nhi', upd:'02/12', sec:['Tổng quan kênh','Vendor Central: DI / DS','Seller Central: FBA / FBM','Chọn kênh theo lifecycle','Checklist chuyển kênh']},
-  {id:'promotion', t:'Promotion', d:'Lightning Deal, Best Deal, Coupon, Prime Day / PBDD — điều kiện, chi phí, lịch.', c:'#f47230', ic:'cal', owner:'qa', upd:'12/12', sec:['Các loại promotion','Điều kiện & phí','Lịch promotion 2027','Đo hiệu quả deal','Sai lầm thường gặp']},
-  {id:'advertising', t:'Advertising', d:'SP, SB, SBV, SD — cấu trúc campaign, bidding, ngưỡng ACOS theo lifecycle.', c:'#6a4ce2', ic:'ads', owner:'thu', upd:'11/12', sec:['Cấu trúc campaign','Bidding & budget','ACOS mục tiêu','Search term harvesting','Báo cáo tuần']},
-  {id:'listing', t:'Listing content', d:'Title, bullet, A+, hình ảnh, video, Brand Store — chuẩn nội dung Yes4All.', c:'#00a888', ic:'edit', owner:'nhu', upd:'28/11', sec:['Chuẩn title & bullet','Bộ ảnh bắt buộc','A+ Content','Video & Brand Store','Checklist trước khi submit']},
+  {id:'channels', t:'Channels', d:'DI, DS, FBA, FBM, SPT — khi nào dùng kênh nào, cấu trúc phí, luồng hàng.', c:'#257de0', ic:'market', sec:['Tổng quan kênh','Vendor Central: DI / DS','Seller Central: FBA / FBM','Chọn kênh theo lifecycle','Checklist chuyển kênh']},
+  {id:'promotion', t:'Promotion', d:'Cẩm nang Promotion 1P & 3P: giá tham chiếu, funding, biểu phí 2026–2027, ma trận cộng dồn, playbook sự kiện và lịch 2027.', c:'#f47230', ic:'cal', sec:[],
+   docs:[{id:'promo', t:'Amazon Promotion 1P & 3P', d:'Quy định chính thức, tài chính & điểm hòa vốn, chiến lược triển khai', src:'promotion-handbook.html', ic:'cal', dash:'sales', dashLabel:'Tracking Target'}]},
+  {id:'advertising', t:'Advertising', d:'Hiểu về Amazon Advertising: cấu trúc campaign, bidding, placement, ACoS, brand defense, SQP.', c:'#6a4ce2', ic:'ads', sec:[],
+   docs:[{id:'ads', t:'Hiểu về Amazon Advertising', d:'Từ đấu giá, cấu trúc campaign tới tối ưu bid và đo lường', src:'advertising-handbook.html', ic:'ads', dash:'ads', dashLabel:'Ads Performance'}]},
+  {id:'listing', t:'Listing content', d:'Listing Content Framework v2: title, bullet, hình ảnh, A+, từ khóa cấm / hạn chế — chuẩn nội dung Yes4All.', c:'#00a888', ic:'edit', sec:[],
+   docs:[{id:'listing', t:'Listing Content Framework v2', d:'Khung nội dung listing và kiểm tra từ khóa', src:'listing-content-framework.html', ic:'edit'}]},
   // Inventory: the two reference pages are shown inside the hub (iframe), one tab each
-  {id:'inventory', t:'Inventory', d:'ETA sellable (incoming tracker, ETA 4 chặng, pending PO, quy tắc 6 tháng) và Born To Run (Sell-through, Retention Fee, Flex).', c:'#0B3E7A', ic:'box', owner:'khang', upd:'05/12', sec:[],
+  {id:'inventory', t:'Inventory', d:'ETA sellable (incoming tracker, ETA 4 chặng, pending PO, quy tắc 6 tháng) và Born To Run (Sell-through, Retention Fee, Flex).', c:'#0B3E7A', ic:'box', sec:[],
    docs:[{id:'eta', t:'Incoming Tracker & ETA Sellable', d:'Tồn khả dụng, ETA 4 chặng, pending PO & FIFO, quy tắc 6 tháng', src:'eta-sellable.html', ic:'box', dash:'inv', dashLabel:'Inventory Tracking'},
          {id:'btr', t:'Amazon Born To Run (BTR)', d:'Sell-through Period, Retention Fee, Returns, Flex', src:'born-to-run.html', ic:'run', dash:'btr', dashLabel:'BTR Tracking'}]},
 ];
 const docUrl = (hb, doc) => `handbooks.html?id=${hb}&doc=${doc}`;
-PAGES.handbooks = () => header('Knowledge Hub', 'Handbooks', 'Tài liệu chuẩn của team. Mỗi handbook có người phụ trách cập nhật và ngày sửa cuối.',
+PAGES.handbooks = () => header('Knowledge Hub', 'Handbooks', 'Tài liệu chuẩn của team về Amazon.',
   `<input type="search" id="hbSearch" placeholder="Tìm trong handbook…" style="width:240px"><button class="btn pri">${svg('plus')}Handbook mới</button>`) + `
-  <div class="g g3" id="hbGrid">${HANDBOOKS.map(h => `<a class="card hb" href="${h.link || 'handbooks.html?id=' + h.id}" ${h.link ? 'target="_blank"' : ''} data-q="${(h.t + ' ' + h.d).toLowerCase()}"><div class="cover" style="background:linear-gradient(130deg,${h.c},${h.c}CC)">${svg(h.ic)}${h.t.toUpperCase()}</div><h3>${h.t}${h.link ? ' ↗' : ''}</h3><div class="hint" style="margin:0">${h.d}</div><div class="m" style="display:flex;align-items:center;gap:6px;margin-top:4px">${avatar(P[h.owner], 20)}${P[h.owner].short} · cập nhật ${h.upd}${h.docs ? ' · ' + h.docs.length + ' tài liệu' : h.sec.length ? ' · ' + h.sec.length + ' mục' : ''}</div>${h.docs ? `<div class="tags" style="margin-top:2px">${h.docs.map(d => `<span>${d.t}</span>`).join('')}</div>` : ''}</a>`).join('')}</div>`;
+  <div class="g g3" id="hbGrid">${HANDBOOKS.map(h => `<a class="card hb" href="${h.link || 'handbooks.html?id=' + h.id}" ${h.link ? 'target="_blank"' : ''} data-q="${(h.t + ' ' + h.d).toLowerCase()}"><div class="cover" style="background:linear-gradient(130deg,${h.c},${h.c}CC)">${svg(h.ic)}${h.t.toUpperCase()}</div><h3>${h.t}${h.link ? ' ↗' : ''}</h3><div class="hint" style="margin:0">${h.d}</div><div class="m" style="display:flex;align-items:center;gap:6px;margin-top:4px">${h.docs ? h.docs.length + ' tài liệu' : h.sec.length ? h.sec.length + ' mục' : ''}</div>${h.docs ? `<div class="tags" style="margin-top:2px">${h.docs.map(d => `<span>${d.t}</span>`).join('')}</div>` : ''}</a>`).join('')}</div>`;
 PAGES.handbooks.after = () => { document.getElementById('hbSearch').oninput = e => { const q = e.target.value.toLowerCase(); document.querySelectorAll('#hbGrid .hb').forEach(a => a.style.display = a.dataset.q.includes(q) ? '' : 'none'); }; };
 PAGES.handbook = arg => {
   const h = HANDBOOKS.find(x => x.id === arg) || HANDBOOKS[1];
   if (h.docs) return docsReader(h);
-  return `<div class="ph"><div><div class="eyebrow"><a href="handbooks.html" style="text-decoration:none">Knowledge Hub / Handbooks</a></div><h1>${h.t} handbook<span class="sample">NỘI DUNG MẪU</span></h1><p style="display:flex;gap:8px;align-items:center">${avatar(P[h.owner], 22)} ${P[h.owner].name} · cập nhật ${h.upd}/2026</p></div><div style="display:flex;gap:8px"><button class="btn">${svg('edit')}Đề xuất sửa</button></div></div>
+  return `<div class="ph"><div><div class="eyebrow"><a href="handbooks.html" style="text-decoration:none">Knowledge Hub / Handbooks</a></div><h1>${h.t} handbook<span class="sample">NỘI DUNG MẪU</span></h1><p>${h.d}</p></div><div style="display:flex;gap:8px"><button class="btn">${svg('edit')}Đề xuất sửa</button></div></div>
   <div class="reader"><nav class="toc">${h.sec.map((s, i) => `<a data-sec="s${i}" class="${i ? '' : 'on'}">${s}</a>`).join('')}</nav>
   <article class="card doc">${h.sec.map((s, i) => `<section id="s${i}"><h2 ${i ? '' : 'style="margin-top:0"'}>${i+1}. ${s}</h2><p>Nội dung mục “${s}” cho ${h.t}. Mỗi mục viết ngắn gọn: quy tắc, ví dụ thật của team, và link sang dashboard liên quan.</p>${i === 1 ? `<div class="callout"><b>Lưu ý:</b> số liệu tham chiếu lấy từ tab Tracking / Ads — bấm thuật ngữ in đậm để mở Từ điển.</div>` : ''}<ul><li>Quy tắc chính áp dụng cho group</li><li>Ngưỡng / chỉ số cần theo dõi</li><li>Người duyệt và hạn chót</li></ul></section>`).join('')}</article></div>`;
 };
 function docsReader(h){
   const cur = h.docs.find(d => d.id === PARAMS.get('doc')) || h.docs[0];
   return `<div class="ph"><div><div class="eyebrow"><a href="handbooks.html" style="text-decoration:none">Knowledge Hub / Handbooks</a></div><h1>${h.t} handbook</h1><p>${h.d}</p></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="${DASH_PAGE[cur.dash]}">${svg('sales')}Mở ${cur.dashLabel}</a></div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${cur.dash ? `<a class="btn" href="${DASH_PAGE[cur.dash]}">${svg('sales')}Mở ${cur.dashLabel}</a>` : ''}</div></div>
   <div class="doctabs" role="tablist">${h.docs.map(d => `<a role="tab" aria-selected="${d === cur}" class="dt ${d === cur ? 'on' : ''}" href="${docUrl(h.id, d.id)}"><span class="ic">${svg(d.ic)}</span><span><b>${d.t}</b><small>${d.d}</small></span></a>`).join('')}</div>
   <div class="docframe"><iframe id="docFrame" title="${esc(cur.t)}" src="${cur.src}${location.hash}" loading="eager"></iframe></div>`;
 }
@@ -387,6 +390,12 @@ function fitDocFrame(){
     fit(); try{ new ResizeObserver(fit).observe(f.contentDocument.body); }catch(_){}
     setTimeout(() => { fit(); goTo(decodeURIComponent(location.hash.slice(1)), false); }, 300);
     try{ f.contentDocument.addEventListener('click', e => {
+      // docs with chapter tabs (Advertising, Listing) switch chapter in place: keep the chapter in this
+      // page's link and bring the reader back to the top of the document
+      const before = f.contentWindow.location.hash;
+      setTimeout(() => { try{ const h = f.contentWindow.location.hash; if (h === before) return;
+        history.replaceState(null, '', location.pathname + location.search + h);
+        if (f.getBoundingClientRect().top < 0) window.scrollTo({top:f.getBoundingClientRect().top + scrollY - 76}); }catch(_){} }, 0);
       const a = e.target.closest('a[href^="#"]'); if (!a) return;
       e.preventDefault(); const id = a.getAttribute('href').slice(1);
       history.replaceState(null, '', location.pathname + location.search + '#' + id); goTo(id, true);

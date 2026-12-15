@@ -391,3 +391,19 @@ a.it{text-decoration:none;color:inherit}
 @media (max-width:1180px){.pcards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:560px){.pcards{grid-template-columns:1fr}}
 .rkc.old b{color:var(--faint)}.stale{color:var(--warn);font-weight:600}
+
+/* news: AI scan status, filters, labels */
+.news .nscans{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.nscan{font-size:11.5px;color:var(--good);background:var(--good-bg);border-radius:20px;padding:1px 9px}
+.nscan.run{color:var(--orange-ink);background:var(--orange-soft)}
+.nscan.err{color:var(--crit);background:var(--crit-bg);cursor:help}
+.news .nbtns{display:flex;gap:8px;flex:none}
+.nfilter{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 8px}
+.nfilter button{border:1px solid var(--line);background:var(--surface);color:var(--muted);border-radius:20px;padding:3px 10px;font:inherit;font-size:11.5px;font-weight:600;cursor:pointer}
+.nfilter button.on{color:#fff;background:var(--c,var(--navy));border-color:var(--c,var(--navy))}
+.news .nlist{max-height:680px;overflow-y:auto}
+.nimp{font-size:11px;font-weight:700;border-radius:20px;padding:0 8px}
+.nimp.hi{color:var(--crit);background:var(--crit-bg)}.nimp.md{color:var(--warn);background:var(--warn-bg)}.nimp.lo{color:var(--muted);background:var(--surface-2)}
+.nai{color:var(--orange-ink);font-weight:800}
+.ntags{display:flex;gap:6px;flex-wrap:wrap;margin-top:5px}
+.ntags span{font-size:11px;color:var(--muted);background:var(--surface-2);border:1px solid var(--line);border-radius:6px;padding:0 6px}
