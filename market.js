@@ -980,7 +980,7 @@ function buildMgr(){
     <div class="mk-g2 even">
       <div class="card"><div class="mk-head"><div><h3>Market mix theo spec</h3><div class="hint" id="mkMixSub"></div></div><div class="mk-ctl"><label for="mkMixDim">Theo</label><select id="mkMixDim"></select><span id="mkMixMetricW"></span></div></div>
         <div class="tablewrap" style="max-height:420px"><table id="mkMix"><thead></thead><tbody></tbody></table></div></div>
-      <div class="card"><div class="mk-head"><div><h3>Giá vs số bán · competitive landscape</h3><div class="hint" id="mkLandSub"></div></div><div class="mk-ctl"><span id="mkLandModeW"></span></div></div>
+      <div class="card"><div class="mk-head"><div><h3 id="mkLandTitle">Giá vs số bán · competitive landscape</h3><div class="hint" id="mkLandSub"></div></div><div class="mk-ctl"><span id="mkLandModeW"></span></div></div>
         <div class="mk-legend" id="mkLandLg" style="justify-content:flex-start;margin:0 0 4px"></div><div id="mkLand" class="plot" style="min-height:330px"></div><div class="readout" id="mkLandRead"></div></div>
     </div>
     <div class="card" id="mkCalcCard"></div>`;
@@ -1163,51 +1163,142 @@ function drawMix(l){
     || `<tr><td colspan="9" class="v2-note" style="text-align:center;padding:18px">Không có số bán nào khớp bộ lọc trong kỳ này.</td></tr>`;
   el('mkMixSub').textContent = sub + (d.brand || d.vr ? '' : ` Share chung của Yes4All trong phạm vi: ${fP(S0)}.`);
 }
-// price vs units of the period (ASIN points; brand points when the source has no ASIN sales) or the price ladder of the file
+// ---- competitive landscape
+// Axis of a positive measure. Linear while the values stay within about one order of magnitude; beyond that a log
+// scale with 1-2-5 ticks (Plotly's automatic log ticks print every digit and pile up on a short axis).
+function scaleAxis(vals, o){
+  const h = H(), v = vals.filter(x => isNum(x) && x > 0), ttl = s => ({text:s, font:{size:11, color:C.muted}});
+  if(!v.length) return {log:false, range:[0, 1], ax:h.ax({range:[0, 1], showticklabels:false, title:ttl(o.title)})};
+  const lo = Math.min(...v), hi = Math.max(...v);
+  if(!o.canLog || hi / lo < 12){
+    const pad = (o.zero ? hi : (hi - lo) || hi * .25) * .16, range = [o.zero ? 0 : Math.max(0, lo - pad), hi + pad];
+    return {log:false, range, ax:h.ax({range, nticks:7, tickprefix:o.prefix || '', tickformat:o.tickformat || '', title:ttl(o.title)})};
+  }
+  const r0 = Math.log10(lo / 1.7), r1 = Math.log10(hi * 1.7), ticks = [];
+  for(let e = Math.floor(r0); e <= Math.ceil(r1); e++) [1, 2, 5].forEach(m => { const x = m * Math.pow(10, e), lx = Math.log10(x); if(lx >= r0 && lx <= r1) ticks.push(x); });
+  const tx = x => (o.prefix || '') + (x >= 1000 ? +(x / 1000).toPrecision(2) + 'K' : String(+x.toPrecision(2)));
+  return {log:true, range:[r0, r1], ax:h.ax({type:'log', range:[r0, r1], tickmode:'array', tickvals:ticks, ticktext:ticks.map(tx), title:ttl(o.title + ' · thang log')})};
+}
+// Direct labels for a handful of marks: per mark, the side where the label collides least with other marks and labels.
+function placeLabels(lab, marks, W, Hh){
+  const cand = [['middle right', 1, 0], ['middle left', -1, 0], ['top center', 0, -1], ['bottom center', 0, 1]], boxes = [];
+  const hit = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+  return lab.map(p => {
+    const w = p.text.length * 6.1 + 8, hh = 15; let best = null;
+    cand.forEach(([pos, dx, dy], i) => {
+      const cx = p.px + dx * (p.r + 3 + w / 2), cy = p.py + dy * (p.r + 3 + hh / 2), b = {x0:cx - w / 2, x1:cx + w / 2, y0:cy - hh / 2, y1:cy + hh / 2};
+      let cost = i * .1;
+      if(b.x0 < 0 || b.x1 > W) cost += 6; if(b.y0 < 0 || b.y1 > Hh) cost += 4;
+      boxes.forEach(o => { if(hit(b, o)) cost += 3; });
+      marks.forEach(q => { if(q !== p.mark && hit(b, {x0:q.px - q.r, x1:q.px + q.r, y0:q.py - q.r, y1:q.py + q.r})) cost += 2; });
+      if(!best || cost < best.cost) best = {pos, b, cost};
+    });
+    boxes.push(best.b); return best.pos;
+  });
+}
+// One point per ASIN (weekly source: mean weekly price and units) or per brand (brand-monthly source: revenue ÷ units, units per month)
+function landPoints(l, months){
+  const set = new Set(months);
+  if(l.kind === 'asin') return visible(l).map(it => {
+    if(!it.wk) return null; let p = 0, u = 0, rev = 0, k = 0;
+    it.wk.forEach((o, wk) => { if(!(o.p > 0) || !set.has(wk.slice(0, 7) + '-01')) return; p += o.p; u += o.u; rev += o.p * o.u; k++; });
+    return k && u > 0 ? {id:it.asin, tag:it.sku || '', brand:it.brand, y4a:it.y4a, title:it.title || '', price:p / k, units:u / k, rev:rev / k} : null; }).filter(Boolean);
+  const g = new Map();
+  filteredMonthly(l).forEach(r => { if(!set.has(r.month) || !isNum(r.units)) return; const e = g.get(r.brand) || {rev:0, u:0}; e.rev += r.rev; e.u += r.units; g.set(r.brand, e); });
+  return [...g].filter(([, e]) => e.u > 0 && e.rev > 0).map(([b, e]) => ({id:b, tag:'', brand:b, y4a:b === 'Yes4All', title:'', price:e.rev / e.u, units:e.u / months.length, rev:e.rev / months.length}));
+}
+const LAND_FIT_MIN = 8;   // a price–sales trend is only drawn and read from at least this many ASINs
+// Price vs units of the period. Brand-level sources (a handful of brands) are drawn as a positioning map with direct labels
+// and the move since the comparison period, and never get a regression; ASIN-level sources get the trend when there are enough ASINs.
 function drawLand(l){
   const h = H(), host = el('mkLand'), n = periodN('managerial'), w = windowOf(l.months, n, S.cmp);
   const canPts = (l.kind === 'asin' && l.items) || (l.kind === 'brand' && l.hasUnits && !l.unitOnly), canLad = l.vr.some(r => r.metric === 'price');
   let mode = S.land; if(mode === 'scatter' && !canPts) mode = 'ladder'; if(mode === 'ladder' && !canLad) mode = canPts ? 'scatter' : null;
-  el('mkLandModeW').innerHTML = canPts || canLad ? seg('mkLandMode', [['scatter', 'Giá × số bán', !canPts, canPts ? '' : 'Nguồn không có units theo ASIN hay brand'], ['ladder', 'Price ladder', !canLad, canLad ? '' : 'File của line này không có bảng giá theo variation']], mode) : '';
+  el('mkLandModeW').innerHTML = canPts && canLad ? seg('mkLandMode', [['scatter', 'Giá × số bán'], ['ladder', 'Price ladder']], mode) : '';
   l._elast = NaN; l._elastN = 0;
   if(!mode){
     try { Plotly.purge(host); } catch(e){}
-    host.innerHTML = pending('Pending data integration', l.kind === 'internal' ? 'Product line này chưa có file nghiên cứu thị trường. Cần giá và số bán của ASIN đối thủ để vẽ tương quan giá × số bán.' : 'Nguồn của line này không có giá kèm units theo ASIN hay brand, cũng không có bảng giá theo variation.');
+    host.innerHTML = pending('Pending data integration', l.kind === 'internal' ? 'Product line này chưa có file nghiên cứu thị trường. Cần giá và số bán của ASIN đối thủ để vẽ tương quan giá × số bán.' : l.unitOnly ? 'File của line này chỉ có units theo brand, không có giá, nên chưa vẽ được giá × số bán.' : 'Nguồn của line này không có giá kèm units theo ASIN hay brand, cũng không có bảng giá theo variation.');
     el('mkLandLg').innerHTML = ''; el('mkLandRead').innerHTML = ''; el('mkLandRead').hidden = true; el('mkLandSub').textContent = ''; return;
   }
   if(host.querySelector('.mk-pending')) host.innerHTML = '';
   el('mkLandRead').hidden = false;
-  const focus = S.focusBrand, dim = b => (focus && focus !== b ? .15 : b === 'Yes4All' ? .92 : .7);
+  const focus = S.focusBrand, dim = b => (focus && focus !== b ? .15 : b === 'Yes4All' ? .95 : .78);
   if(mode === 'ladder'){
     const L = ladderPlot(l, host, focus);
+    el('mkLandTitle').textContent = 'Price ladder · competitive landscape';
     el('mkLandLg').innerHTML = L.brands.map(b => `<button type="button" class="mk-lg${focus && focus !== b ? ' off' : ''}" data-brand="${esc(b)}" style="border-left-color:${isPlan(b) ? C.y4a : colorOf(l, b)};text-decoration:none">${esc(b)}</button>`).join('');
     el('mkLandSub').textContent = L.sub; el('mkLandRead').innerHTML = L.read;
     return;
   }
-  let pts = [], unitL = 'units / tuần', who = 'ASIN';
-  if(l.kind === 'asin'){
-    const cur = new Set(w.cur);
-    visible(l).forEach(it => { if(!it.wk) return; let p = 0, u = 0, k = 0; it.wk.forEach((o, wk) => { if(!(o.p > 0) || !cur.has(wk.slice(0, 7) + '-01')) return; p += o.p; u += o.u; k++; }); if(k && u > 0) pts.push({id:it.asin, tag:it.sku || '', brand:it.brand, y4a:it.y4a, title:it.title || '', price:p / k, units:u / k}); });
-  } else {
-    const a = sumMonthly(filteredMonthly(l), w.cur), u = new Map(); filteredMonthly(l).forEach(r => { if(w.cur.includes(r.month) && isNum(r.units)) u.set(r.brand, (u.get(r.brand) || 0) + r.units); });
-    a.by.forEach((rev, b) => { const un = u.get(b) || 0; if(un > 0 && rev > 0) pts.push({id:b, tag:'', brand:b, y4a:b === 'Yes4All', title:'', price:rev / un, units:un / w.cur.length}); });
-    unitL = 'units / tháng'; who = 'brand';
+  el('mkLandTitle').textContent = 'Giá vs số bán · competitive landscape';
+  const byBrand = l.kind !== 'asin', who = byBrand ? 'brand' : 'ASIN', per = byBrand ? 'tháng' : 'tuần', perL = w && w.curOK ? winLabel(w.cur) : 'kỳ';
+  const pts = w ? landPoints(l, w.cur) : [], prevBy = byBrand && w && w.prevOK ? new Map(landPoints(l, w.prev).map(p => [p.id, p])) : new Map();
+  const totRev = sum(pts, p => p.rev), totU = sum(pts, p => p.units), avgP = totU ? totRev / totU : NaN;
+  pts.forEach(p => { p.share = totRev ? p.rev / totRev : 0; p.prev = prevBy.get(p.id) || null; });
+  const M = {l:58, r:18, t:24, b:44}, HT = 350, W = Math.max(240, (host.clientWidth || 640) - M.l - M.r), Hh = HT - M.t - M.b;
+  const rad = p => (byBrand ? 7 + 20 * Math.sqrt(p.share) : p.y4a ? 6 : 4.5);
+  const X = scaleAxis(pts.flatMap(p => [p.price, p.prev ? p.prev.price : NaN]).concat(avgP), {prefix:'$', title:'Giá bình quân'});
+  const Y = scaleAxis(pts.flatMap(p => [p.units, p.prev ? p.prev.units : NaN]), {canLog:true, zero:true, tickformat:'~s', title:`Units / ${per}`});
+  const yv = v => (Y.log ? Math.log10(v) : v), px = v => (v - X.range[0]) / (X.range[1] - X.range[0]) * W, py = v => (1 - (yv(v) - Y.range[0]) / (Y.range[1] - Y.range[0])) * Hh;
+  pts.forEach(p => { p.px = px(p.price); p.py = py(p.units); p.r = rad(p);
+    p.moved = !!p.prev && Math.hypot(p.px - px(p.prev.price), p.py - py(p.prev.units)) > p.r + 12; });
+  // direct labels: every mark while there are few, else the Yes4All ASINs and the 3 best-selling competitors
+  const lab = (pts.length <= 12 ? pts.slice() : [...pts.filter(p => p.y4a), ...pts.filter(p => !p.y4a).sort((a, b) => b.units - a.units).slice(0, 3)]).sort((a, b) => (b.y4a - a.y4a) || b.rev - a.rev);
+  const txt = p => (byBrand ? `${p.brand} ${fP(p.share)}` : p.tag || p.brand);
+  // labels also keep clear of the arrows: the ring of the comparison period and two points along each arrow count as marks
+  const obst = pts.concat(pts.filter(p => p.moved).flatMap(p => { const x0 = px(p.prev.price), y0 = py(p.prev.units); return [0, .33, .66].map(t => ({px:x0 + (p.px - x0) * t, py:y0 + (p.py - y0) * t, r:6})); }));
+  placeLabels(lab.map(p => ({px:p.px, py:p.py, r:p.r, text:txt(p), mark:p})), obst, W, Hh).forEach((pos, i) => { lab[i].label = txt(lab[i]); lab[i].pos = pos; });
+  // trend between ASINs (constant elasticity, fitted in logs)
+  const lx = pts.map(p => Math.log(p.price)), ly = pts.map(p => Math.log(p.units));
+  const fit = !byBrand && pts.length >= LAND_FIT_MIN && new Set(pts.map(p => p.price.toFixed(2))).size >= 5 ? h.ols(lx, ly) : null;
+  const rr = fit ? h.pearson(lx, ly) : NaN, r2 = isNum(rr) ? rr * rr : NaN, sound = !!fit && isNum(fit.b) && fit.b < 0 && r2 >= .1;
+  if(sound){ l._elast = fit.b; l._elastN = pts.length; }
+  const brands = brandsOf(l).filter(b => pts.some(p => p.brand === b)), moved = pts.filter(p => p.moved), data = [];
+  if(moved.length) data.push({type:'scatter', mode:'markers', x:moved.map(p => p.prev.price), y:moved.map(p => p.prev.units), cliponaxis:false, hoverinfo:'skip',
+    marker:{size:7, color:'#fff', opacity:moved.map(p => (focus && focus !== p.brand ? .2 : 1)), line:{width:1.5, color:moved.map(p => colorOf(l, p.brand))}}});
+  brands.forEach(b => { const ps = pts.filter(p => p.brand === b);
+    data.push({type:'scatter', mode:'markers+text', name:b, x:ps.map(p => p.price), y:ps.map(p => p.units), opacity:dim(b), cliponaxis:false,
+      marker:{size:ps.map(p => 2 * p.r), color:colorOf(l, b), line:{width:1.4, color:'#fff'}},
+      text:ps.map(p => (p.label ? (p.y4a ? `<b>${esc(p.label)}</b>` : esc(p.label)) : '')), textposition:ps.map(p => p.pos || 'top center'), textfont:{size:11, color: b === 'Yes4All' ? C.y4a : C.ink},
+      customdata:ps.map(p => (byBrand ? [p.rev, p.share, p.prev ? `<br>${w.prevOK ? winLabel(w.prev) : 'Kỳ trước'}: ${f$2(p.prev.price)} · ${fN(p.prev.units)} units / tháng` : ''] : [p.id + (p.tag ? ' · ' + p.tag : ''), esc(p.title.slice(0, 60))])),
+      hovertemplate: byBrand ? `<b>${esc(b)}</b><br>Giá %{x:$.2f} · %{y:,.0f} units / tháng<br>Doanh thu %{customdata[0]:$,.0f} / tháng · share %{customdata[1]:.1%}%{customdata[2]}<extra></extra>`
+        : `<b>${esc(b)}</b> %{customdata[0]}<br>%{customdata[1]}<br>Giá %{x:$.2f} · %{y:,.0f} units / tuần<extra></extra>`}); });
+  if(fit && pts.length){ const lo = Math.min(...pts.map(p => p.price)), hi = Math.max(...pts.map(p => p.price)), xs = Array.from({length:24}, (_, i) => lo * Math.pow(hi / lo, i / 23));
+    data.push({type:'scatter', mode:'lines', name:'Xu hướng', x:xs, y:xs.map(x => Math.exp(fit.a + fit.b * Math.log(x))), line:{color:C.ink, width:1.3, dash:'dash'}, opacity: sound ? .9 : .35, hoverinfo:'skip'}); }
+  const ann = moved.map(p => ({x:p.price, y:yv(p.units), ax:p.prev.price, ay:yv(p.prev.units), xref:'x', yref:'y', axref:'x', ayref:'y', text:'', showarrow:true, arrowhead:2, arrowsize:1.1, arrowwidth:1.5,
+    arrowcolor:colorOf(l, p.brand), opacity: focus && focus !== p.brand ? .12 : .65, standoff:p.r + 1, startstandoff:4}));
+  if(isNum(avgP) && pts.length > 1) ann.push({x:avgP, xref:'x', y:1, yref:'paper', yanchor:'bottom', text:`Giá TB thị trường ${f$2(avgP)}`, showarrow:false, font:{size:10.5, color:C.muted}});
+  if(!pts.length) ann.push({text:'Không có ' + who + ' nào có số bán trong kỳ và bộ lọc này', showarrow:false, xref:'paper', yref:'paper', x:.5, y:.5, font:{size:13, color:C.muted}});
+  h.draw(host, data, h.lay({height:HT, showlegend:false, hovermode:'closest', margin:M, xaxis:X.ax, yaxis:Y.ax, annotations:ann,
+    shapes: isNum(avgP) && pts.length > 1 ? [{type:'line', xref:'x', yref:'paper', x0:avgP, x1:avgP, y0:0, y1:1, line:{color:'#98A2B3', width:1, dash:'dot'}, layer:'below'}] : []}));
+  // legend chips only where marks are not labelled one by one
+  el('mkLandLg').innerHTML = byBrand ? '' : brands.map(b => `<button type="button" class="mk-lg${focus && focus !== b ? ' off' : ''}" data-brand="${esc(b)}" style="border-left-color:${colorOf(l, b)};text-decoration:none" title="Bấm để làm nổi brand này">${esc(b)}<em>${pts.filter(p => p.brand === b).length} ASIN</em></button>`).join('');
+  el('mkLandSub').textContent = byBrand
+    ? `Mỗi bong bóng là một brand trong ${perL}: ngang = giá bình quân (doanh thu ÷ units), dọc = units / tháng, kích thước và % = share doanh thu.${moved.length ? ` Mũi tên = dịch chuyển từ ${winLabel(w.prev)} (vòng rỗng).` : ''} Theo bộ lọc Brand của product line.`
+    : `Mỗi chấm là một ASIN: giá Buy Box bình quân và units / tuần trong ${perL}, sau bộ lọc trong product line.${fit ? ' Đường gạch = xu hướng giá–số bán giữa các ASIN.' : ''} Bấm chú giải để làm nổi một brand.`;
+  // readout
+  const R = [], rankU = pts.slice().sort((a, b) => b.units - a.units), times = x => (x >= 10 ? x.toFixed(0) : x.toFixed(1));
+  if(!pts.length) R.push(`Không có ${who} nào có số bán trong kỳ và bộ lọc này.`);
+  else if(byBrand){
+    const y = pts.find(p => p.y4a);
+    if(y){
+      const d = isNum(avgP) ? y.price / avgP - 1 : NaN, near = pts.filter(p => !p.y4a).sort((a, b) => Math.abs(Math.log(a.price / y.price)) - Math.abs(Math.log(b.price / y.price)))[0];
+      R.push(`<b>Yes4All</b> ${f$2(y.price)}${isNum(d) ? (Math.abs(d) < .02 ? ', ngang giá bình quân thị trường' : `, ${d > 0 ? 'cao hơn' : 'thấp hơn'} giá bình quân thị trường ${Math.abs(d * 100).toFixed(0)}%`) : ''} · ${fN(y.units)} units / tháng, đứng ${rankU.indexOf(y) + 1}/${pts.length} về số bán · share doanh thu ${fP(y.share)}.`);
+      if(near){ const k = near.units / y.units, close = Math.abs(near.price / y.price - 1) <= .25;
+        R.push(`${close ? 'Brand gần giá nhất' : 'Không brand nào trong file ở tầm giá ±25% của Yes4All; gần nhất'}: <b>${esc(near.brand)}</b> ${f$2(near.price)}, ${fN(near.units)} units / tháng${!close ? '' : k >= 100 ? `, trong khi Yes4All chỉ ${fN(y.units)} units / tháng` : k >= 1.2 ? `, gấp ${times(k)} lần Yes4All` : k <= 1 / 1.2 ? `, bằng ${fP(k, 0)} của Yes4All` : ', tương đương Yes4All'}.`); }
+    } else R.push(`Yes4All chưa có số bán trong file ở kỳ này. Giá các brand từ ${f$2(Math.min(...pts.map(p => p.price)))} đến ${f$2(Math.max(...pts.map(p => p.price)))}; bán nhiều nhất là <b>${esc(rankU[0].brand)}</b>: ${fN(rankU[0].units)} units / tháng ở giá ${f$2(rankU[0].price)}.`);
+    const mv = pts.filter(p => p.prev).map(p => ({p, dp:p.price / p.prev.price - 1, du:p.units / p.prev.units - 1, abs:Math.abs(p.units - p.prev.units)})).sort((a, b) => b.abs - a.abs).slice(0, 3);
+    if(mv.length) R.push(`<b>Thay đổi units lớn nhất so với ${winLabel(w.prev)}:</b> ${mv.map(m => `${esc(m.p.brand)} ${fN(m.p.prev.units)} → ${fN(m.p.units)} units / tháng (${pc(m.du)}), giá ${pc(m.dp)}`).join(' · ')}.`);
+    R.push(`<span class="mk-mut">File chỉ có ${pts.length} brand nên chart này không ước tính độ co giãn giá.</span>`);
+  } else if(!fit) R.push(`Chỉ có ${pts.length} ASIN có số bán trong phạm vi lọc (cần từ ${LAND_FIT_MIN}, với ít nhất 5 mức giá khác nhau) nên chưa vẽ xu hướng giá–số bán.`);
+  else if(!sound) R.push(`Giữa ${pts.length} ASIN trong phạm vi, giá gần như không giải thích được khác biệt số bán (hệ số ${fit.b.toFixed(2)}, R² = ${r2.toFixed(2)}), nên không đọc độ co giãn từ chart này.`);
+  else {
+    R.push(`<b>Độ co giãn ≈ ${fit.b.toFixed(2)}</b> (n = ${pts.length} ASIN, R² = ${r2.toFixed(2)}): ASIN giá cao hơn 10% thường bán ít hơn khoảng ${((1 - Math.pow(1.1, fit.b)) * 100).toFixed(0)}%. Đây là tương quan giữa các ASIN, chưa tách ảnh hưởng của review, ranking hay ads.`);
+    const res = pts.filter(p => p.y4a).map(p => ({p, r:p.units / Math.exp(fit.a + fit.b * Math.log(p.price)) - 1})).sort((a, b) => Math.abs(b.r) - Math.abs(a.r)).slice(0, 4);
+    if(res.length) R.push(`<b>Yes4All so với ASIN cùng tầm giá:</b> ${res.map(x => `${esc(x.p.tag || x.p.id)} ${f$2(x.p.price)} bán ${x.r >= 0 ? 'nhiều hơn' : 'ít hơn'} <span class="${sgn(x.r)}">${Math.abs(x.r * 100).toFixed(0)}%</span>`).join(' · ')}.`);
   }
-  const fit = pts.length >= 3 && new Set(pts.map(p => p.price.toFixed(2))).size >= 3 ? h.ols(pts.map(p => Math.log(p.price)), pts.map(p => Math.log(p.units))) : null;
-  if(fit && isNum(fit.b) && l.kind === 'asin'){ l._elast = fit.b; l._elastN = pts.length; }
-  const brands = brandsOf(l).filter(b => pts.some(p => p.brand === b));
-  const data = brands.map(b => { const ps = pts.filter(p => p.brand === b);
-    return {type:'scatter', mode:'markers', name:b, x:ps.map(p => p.price), y:ps.map(p => p.units), opacity:dim(b), marker:{size: b === 'Yes4All' ? 12 : 9, color:colorOf(l, b), line:{width:1.4, color:'#fff'}},
-      customdata:ps.map(p => [p.id + (p.tag ? ' · ' + p.tag : ''), p.title.slice(0, 60)]), hovertemplate:`<b>${esc(b)}</b> %{customdata[0]}<br>%{customdata[1]}<br>Giá %{x:$.2f} · %{y:,.0f} ${unitL}<extra></extra>`}; });
-  if(fit && pts.length){ const lo = Math.min(...pts.map(p => p.price)), hi2 = Math.max(...pts.map(p => p.price)), xs = Array.from({length:24}, (_, i) => lo * Math.pow(hi2 / lo, i / 23));
-    data.push({type:'scatter', mode:'lines', name:'Xu hướng', x:xs, y:xs.map(x => Math.exp(fit.a + fit.b * Math.log(x))), line:{color:C.ink, width:1.4, dash:'dash'}, hoverinfo:'skip'}); }
-  h.draw(host, data, h.lay({showlegend:false, hovermode:'closest', margin:{l:58, r:12, t:8, b:44}, xaxis:h.ax({type:'log', tickprefix:'$', title:{text:'Giá bình quân (log)', font:{size:11, color:C.muted}}}), yaxis:h.ax({type:'log', tickformat:'~s', title:{text:unitL.charAt(0).toUpperCase() + unitL.slice(1) + ' (log)', font:{size:11, color:C.muted}}}),
-    annotations: pts.length ? [] : [{text:'Không có ' + who + ' nào có số bán trong kỳ và bộ lọc này', showarrow:false, xref:'paper', yref:'paper', x:.5, y:.5, font:{size:13, color:C.muted}}]}));
-  el('mkLandLg').innerHTML = brands.map(b => `<button type="button" class="mk-lg${focus && focus !== b ? ' off' : ''}" data-brand="${esc(b)}" style="border-left-color:${colorOf(l, b)};text-decoration:none" title="Bấm để làm nổi brand này">${esc(b)}<em>${pts.filter(p => p.brand === b).length}</em></button>`).join('');
-  el('mkLandSub').textContent = `Mỗi chấm là một ${who}: giá bình quân và ${unitL} trong ${w.curOK ? winLabel(w.cur) : 'kỳ'}, sau bộ lọc trong product line. Trục log. Đường gạch = xu hướng giá–số bán giữa các ${who}. Bấm chú giải để làm nổi một brand.`;
-  const res = fit ? pts.filter(p => p.y4a).map(p => ({p, r: p.units / Math.exp(fit.a + fit.b * Math.log(p.price)) - 1})).sort((a, b) => Math.abs(b.r) - Math.abs(a.r)).slice(0, 4) : [];
-  el('mkLandRead').innerHTML = fit ? `<b>Độ co giãn ≈ ${fit.b.toFixed(2)}</b> (n = ${pts.length} ${who}): giá cao hơn 10% thì số bán ${fit.b < 0 ? 'thấp hơn' : 'cao hơn'} khoảng ${Math.abs(fit.b * 10).toFixed(0)}%. Đây là tương quan giữa các ${who}, chưa tách ảnh hưởng của review, ranking hay ads.`
-    + (res.length ? `<br><b>Yes4All so với xu hướng:</b> ${res.map(x => `${esc(x.p.tag || x.p.id)} ${f$2(x.p.price)} <span class="${sgn(x.r)}">${pc(x.r)}</span>`).join(' · ')}` : '') : `Chưa đủ ${who} có giá khác nhau (cần từ 3) để ước tính xu hướng giá–số bán.`;
+  el('mkLandRead').innerHTML = R.join('<br>');
 }
 
 // ---- Giá → CM3 calculator (cost stack V9.8 through V3.cm3Calc)
@@ -1325,7 +1416,7 @@ function calcCompute(){
     shapes:marks.map(m => ({type:'line', xref:'x', yref:'paper', x0:m.x, x1:m.x, y0:0, y1:1, line:{color:m.col, width:m.w, dash:m.dash}})),
     annotations:[...marks.map((m, i) => ({x:Math.log10(m.x), xref:'x', yref:'paper', y:1, yanchor:'bottom', yshift:(marks.length - 1 - i) * 15, text:m.text, showarrow:false, font:{size:10.5, color:m.col}, bgcolor:'rgba(255,255,255,.85)'})),
       ...(pts.length ? [] : [{text:'SKU chưa có tuần bán hàng nào trong 2 năm qua', showarrow:false, xref:'paper', yref:'paper', x:.5, y:.5, font:{size:13, color:C.muted}}])]}));
-  el('mkcRead').innerHTML = (src === 'sku' ? `<b>Độ co giãn ≈ ${b.toFixed(2)}</b> từ ${pts.length} tuần bán của chính SKU: giá tăng 10% thì số bán giảm khoảng ${Math.abs(b * 10).toFixed(0)}%.`
+  el('mkcRead').innerHTML = (src === 'sku' ? `<b>Độ co giãn ≈ ${b.toFixed(2)}</b> từ ${pts.length} tuần bán của chính SKU: giá tăng 10% thì số bán giảm khoảng ${((1 - Math.pow(1.1, b)) * 100).toFixed(0)}%.`
       : src === 'line' ? `<b>Độ co giãn ≈ ${b.toFixed(2)}</b>, mượn từ xu hướng giá–số bán của ${l._elastN} ASIN trong product line, vì lịch sử của SKU ${own ? 'cho hệ số ' + own.b.toFixed(2) + ' (ngoài khoảng −8 đến −0.3 hoặc giá gần như không đổi)' : 'chưa đủ 6 tuần bán'}.`
       : `<b>Chưa ước tính được số bán theo giá.</b> ${pts.length < 6 ? 'SKU chưa đủ 6 tuần bán hàng' : 'Giá của SKU gần như không đổi hoặc hệ số co giãn ' + (own ? own.b.toFixed(2) : '') + ' không hợp lý'}, và product line chưa có xu hướng giá–số bán giữa các ASIN để mượn. CM3 / unit và giá hòa vốn vẫn tính đủ.`)
     + (src ? ` Đường cầu neo ở mức 4 tuần gần nhất (${fN(u4)} units / tuần tại ${f$2(p4)}). Giá tối ưu = giá cho CM3 / tháng cao nhất trong khoảng giá SKU đã từng bán (${f$2(Math.min(...ps))} – ${f$2(Math.max(...ps))}).${isNum(opt) && opt >= Math.max(...ps) * .995 ? ' Giá tối ưu đang nằm ở mức cao nhất SKU từng bán: mô hình cho thấy còn dư địa tăng giá, nhưng chưa có dữ liệu bán ở mức cao hơn để kiểm chứng.' : ''} Ước tính chưa tách mùa vụ, deal và ads.` : '')
