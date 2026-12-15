@@ -5,7 +5,7 @@
 // Flow: Portfolio → Product line → Spec → SKU / ASIN
 //   Managerial: scope bar · portfolio hero (verdict sentence, market mosaic: width = market size, orange = Yes4All
 //               share, dashed tick = share of the comparison period; KPI ribbon) · Quality of growth (Market
-//               Opportunity Map + growth dumbbell) · Portfolio scorecard · Deep dive card (verdict, brand share bar,
+//               Opportunity Map + growth gap bars) · Portfolio scorecard · Deep dive card (verdict, brand share bar,
 //               KPI ribbon) · Market mix by spec · Competitive landscape · Giá → CM3
 //   Daily/PIC : line hero (verdict, brand share bar, KPI ribbon) · Action center · Sales mix theo spec ·
 //               Giá theo tuần/tháng · Bảng ASIN (giá Keepa, BSR, rating) · Competitor price-drop alerts
@@ -335,26 +335,16 @@ css.textContent = `
 .mk-share .lab div{min-width:2px;overflow:hidden;padding-right:6px;font-size:11.5px;line-height:1.3}
 .mk-share .lab b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mk-share .lab span{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
-/* growth dumbbell: market growth (ring) vs Yes4All growth (orange), bar = the gap */
-.mk-dbax,.mk-dbr{display:grid;grid-template-columns:minmax(96px,150px) minmax(0,1fr) 66px;gap:10px;align-items:center}
-.mk-dbax{font-size:10.5px;color:var(--muted);padding:0 6px 4px;border-bottom:1px solid var(--line);margin-bottom:4px}
-.mk-dbax .tr{position:relative;height:14px}
-.mk-dbax .tr span{position:absolute;transform:translateX(-50%);white-space:nowrap}
-.mk-dbr{padding:6px;border-radius:7px;cursor:pointer;font-size:12.3px}
-.mk-dbr:hover,.mk-dbr:focus-visible{background:#F4F6F9;outline:none}
-.mk-dbr.cur{background:#FFF3EA;box-shadow:inset 3px 0 0 var(--orange)}
-.mk-dbr .nm{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mk-dbr .tr{position:relative;height:18px}
-.mk-dbr .tr u{position:absolute;top:-6px;bottom:-6px;width:0;border-left:1px solid #A3ACB8}
-.mk-dbr .tr s{position:absolute;top:7px;height:4px;border-radius:2px;opacity:.55}
-.mk-dbr .tr em{position:absolute;top:2px;width:14px;height:14px;margin-left:-7px;border-radius:50%;box-sizing:border-box}
-.mk-dbr .tr em.m{border:2.5px solid #7A8AA0;background:#fff}
-.mk-dbr .tr em.y{background:var(--y4a);border:2px solid #fff;box-shadow:0 0 0 1px var(--y4a)}
-.mk-dbr .tr em.cut::after{content:'›';position:absolute;left:15px;top:-4px;font-size:13px;font-weight:800;color:var(--muted)}
-.mk-dbr .tr em.cut.lo::after{content:'‹';left:-9px}
-.mk-dbr b{text-align:right;font-variant-numeric:tabular-nums}
-.mk-dbk{display:flex;gap:14px;font-size:11.5px;color:var(--muted);margin:2px 0 10px}
-.mk-dbk i{display:inline-block;width:11px;height:11px;border-radius:50%;vertical-align:-1px;margin-right:5px}
+/* growth gap: one bar per line from the centre (right = Yes4All grows faster than the market) */
+.mk-gb{display:grid;grid-template-columns:minmax(90px,150px) minmax(0,1fr) 62px;align-items:center;gap:10px;padding:5px 6px;border-radius:6px;cursor:pointer;font-size:12.3px}
+.mk-gb:hover,.mk-gb:focus-visible{background:#FFF3EA;outline:none}
+.mk-gb.cur{background:#FFF3EA;box-shadow:inset 4px 0 0 var(--orange)}
+.mk-gb .nm{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mk-gb .tr{position:relative;height:12px;background:#EEF1F5;border-radius:4px}
+.mk-gb .tr u{position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:#A3ACB8}
+.mk-gb .tr i{position:absolute;top:0;bottom:0;border-radius:3px}
+.mk-gb b{text-align:right;font-variant-numeric:tabular-nums}
+.mk-gb small{grid-column:2/4;color:var(--muted);font-size:11px;margin-top:-4px}
 /* share bar inside the scorecard */
 .mk-sb{display:inline-block;position:relative;width:64px;height:7px;background:#EEF1F5;border-radius:4px;vertical-align:1px;margin-right:7px}
 .mk-sb i{position:absolute;left:0;top:0;bottom:0;background:var(--y4a);border-radius:4px}
@@ -1225,8 +1215,7 @@ function buildMgr(){
     <div class="mk-g2">
       <div class="card"><div class="mk-head"><div><h3>Market opportunity map</h3><div class="hint" id="mkMapSub"></div></div><div class="mk-ctl"><span id="mkMapModeW"></span></div></div>
         <div id="mkMap" class="plot" style="min-height:420px"></div><div class="mk-qlg" id="mkMapLg"></div><div class="v2-note" id="mkMapNote" style="margin-top:6px"></div></div>
-      <div class="card"><h3 id="mkGapTitle">Growth gap theo product line</h3><div class="hint">Mỗi dòng đặt tăng trưởng thị trường (vòng xám) cạnh tăng trưởng Yes4All (chấm cam), cùng file nghiên cứu và cùng kỳ. Vạch nối xanh = Yes4All nhanh hơn, đỏ = chậm hơn; số bên phải là khoảng cách. Bấm một dòng để mở deep dive.</div>
-        <div class="mk-dbk"><span><i style="border:2.5px solid #7A8AA0;box-sizing:border-box"></i>Thị trường</span><span><i style="background:var(--y4a)"></i>Yes4All</span></div><div id="mkGap"></div></div>
+      <div class="card"><h3 id="mkGapTitle">Growth gap theo product line</h3><div class="hint">Tăng trưởng Yes4All − tăng trưởng thị trường, cùng file nghiên cứu và cùng kỳ. Thanh sang phải = Yes4All tăng nhanh hơn thị trường. Bấm một dòng để mở deep dive.</div><div id="mkGap"></div></div>
     </div>
     <div class="mk-ch"><h2 id="mkScoreTitle">Portfolio scorecard</h2><p id="mkScoreSub"></p></div>
     <div class="card" style="padding:0 !important;overflow:hidden"><div class="tablewrap" style="max-height:470px;border:0;border-radius:0"><table id="mkScore"><thead></thead><tbody></tbody></table></div></div>
@@ -1314,19 +1303,14 @@ function drawMap(stats){
 // Dumbbell: market growth (ring) and Yes4All growth (orange dot) of each line on one axis; the bar between them is the gap.
 // The axis covers the bulk of the values; a dot beyond it sits at the edge with a ‹ › mark and its value in the tooltip.
 function drawGap(stats){
-  const rows = stats.filter(s => isNum(s.gap)).sort((a, b) => b.gap - a.gap);
+  const rows = stats.filter(s => isNum(s.gap)).sort((a, b) => b.gap - a.gap), mx = Math.max(.01, ...rows.map(s => Math.abs(s.gap)));
   const none = stats.filter(s => (s.series || s.snap) && !isNum(s.gap));
-  const vals = rows.flatMap(s => [s.growth, s.yGrowth]).sort((a, b) => a - b), q = p => vals[Math.min(vals.length - 1, Math.max(0, Math.round(p * (vals.length - 1))))];
-  let lo = Math.min(-.1, vals.length ? q(.05) : 0), hi = Math.max(.1, vals.length ? q(.95) : 0); lo = Math.max(lo, -1);
-  const span = hi - lo, step = [.05, .1, .2, .25, .5, 1, 2, 5].find(x => span / x <= 5) || 10; lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
-  const X = v => (Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo) * 100, ticks = []; for(let v = lo; v <= hi + 1e-9; v += step) ticks.push(v);
   const faster = rows.filter(s => s.gap > 0).length;
   el('mkGapTitle').textContent = rows.length ? `${faster}/${rows.length} line: Yes4All tăng nhanh hơn thị trường` : 'Growth gap theo product line';
-  const dot = (cls, v) => `<em class="${cls}${v > hi ? ' cut' : v < lo ? ' cut lo' : ''}" style="left:${X(v).toFixed(2)}%"></em>`;
-  el('mkGap').innerHTML = (rows.length ? `<div class="mk-dbax" aria-hidden="true"><span></span><span class="tr">${ticks.map(v => `<span style="left:${X(v).toFixed(2)}%">${v > 0 ? '+' : ''}${Math.round(v * 100)}%</span>`).join('')}</span><span></span></div>` : '')
-    + (rows.map(s => { const a = X(s.growth), b = X(s.yGrowth);
-    return `<div class="mk-dbr${s.key === S.line ? ' cur' : ''}" data-line="${esc(s.key)}" role="button" tabindex="0" title="${esc(s.name)}: Yes4All ${pc(s.yGrowth)} · thị trường ${pc(s.growth)} · bấm để mở deep dive"><span class="nm">${esc(s.name)}</span>
-      <span class="tr"><u style="left:${X(0).toFixed(2)}%"></u><s style="left:${Math.min(a, b).toFixed(2)}%;width:${Math.abs(b - a).toFixed(2)}%;background:${s.gap >= 0 ? C.good : C.bad}"></s>${dot('m', s.growth)}${dot('y', s.yGrowth)}</span><b class="${sgn(s.gap)}">${pp(s.gap)}</b></div>`; }).join('') || pending('Data unavailable', 'Chưa có product line nào trong phạm vi đủ kỳ so sánh và có Yes4All trong file nghiên cứu.'))
+  el('mkGap').innerHTML = (rows.map(s => { const w = Math.abs(s.gap) / mx * 50;
+    return `<div class="mk-gb${s.key === S.line ? ' cur' : ''}" data-line="${esc(s.key)}" role="button" tabindex="0" title="Mở deep dive ${esc(s.name)}"><span class="nm">${esc(s.name)}</span>
+      <span class="tr"><u></u><i style="${s.gap >= 0 ? 'left:50%' : 'right:50%'};width:${w.toFixed(1)}%;background:${s.gap >= 0 ? C.good : C.bad}"></i></span><b class="${sgn(s.gap)}">${pp(s.gap)}</b>
+      <small>Yes4All ${pc(s.yGrowth)} · thị trường ${pc(s.growth)}</small></div>`; }).join('') || pending('Data unavailable', 'Chưa có product line nào trong phạm vi đủ kỳ so sánh và có Yes4All trong file nghiên cứu.'))
     + (none.length ? `<div class="v2-note" style="margin-top:8px">Chưa tính được: ${none.map(s => esc(s.name) + (s.snap ? ' (1 kỳ)' : !(s.yPrev > 0) ? ' (Yes4All chưa có doanh thu kỳ so sánh)' : ' (thiếu kỳ so sánh)')).join(' · ')}</div>` : '');
 }
 function drawScore(stats){
@@ -1977,7 +1961,7 @@ function onInput(e){
 function onKey(e){
   const t = e.target;
   if(e.key === 'Enter' && t.dataset && t.dataset.vadd != null && S.dr.draft){ const s = S.dr.draft.specs[+t.dataset.vadd], v = t.value.trim(); e.preventDefault(); if(v && !s.values.includes(v)){ s.values.push(v); drawDrSchema(lineBy(S.line)); const n = document.querySelector(`[data-vadd="${t.dataset.vadd}"]`); if(n) n.focus(); } return; }
-  if((e.key === 'Enter' || e.key === ' ') && t.matches && t.matches('.mk-dbr[data-line]')){ e.preventDefault(); pickLine(t.dataset.line, true); }
+  if((e.key === 'Enter' || e.key === ' ') && t.matches && t.matches('.mk-gb[data-line]')){ e.preventDefault(); pickLine(t.dataset.line, true); }
 }
 function bind(v){
   v.addEventListener('click', onClick); v.addEventListener('change', onChange); v.addEventListener('input', onInput); v.addEventListener('keydown', onKey);
