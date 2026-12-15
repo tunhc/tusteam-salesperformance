@@ -1,6 +1,6 @@
 // =====================================================================
 // Yes4All Sales Dashboard — v2 modules
-// Loaded after the main <script> in dashboard.html and shares its globals
+// Loaded after the main <script> in dashboard.js and shares its globals
 // (sb, ROWS, DATA, COLOR, fmtMoney, fmtInt, addDaysIso, todayISO, ...).
 //   · Global quick search (SKU / ASIN / product name) for every tab
 //   · Tracking Target extras: DOC inventory value, issue monitor, action labels
@@ -79,7 +79,7 @@ async function selectAll(table, build){
   }
   return all;
 }
-// selectAll with the pages after the first fetched in parallel (fetchAllRows in dashboard.html).
+// selectAll with the pages after the first fetched in parallel (fetchAllRows in dashboard.js).
 // keys: the table's unique key columns, so the parallel pages never overlap.
 function selectPar(table, build, keys){
   return fetchAllRows(o => { let q = sb.from(table).select('*', o); if(build) q = build(q); keys.forEach(k => { q = q.order(k, {ascending:true}); }); return q; });

@@ -2,7 +2,7 @@
 
 Sau khi làm xong các bước dưới đây:
 
-- Link chính `https://tunhc.github.io/tusteam-salesperformance/` giờ là **TusTeam Portal**. Dashboard chuyển sang `dashboard.html`, layout giữ nguyên. Link cũ dạng `…/#btr` tự chuyển sang `dashboard.html#btr`.
+- Link chính `https://tunhc.github.io/tusteam-salesperformance/` giờ là **TusTeam Portal**. Mỗi tab dashboard là một trang riêng (`tracking-target.html`, `btr-tracking.html`, …), layout giữ nguyên. Link cũ dạng `…/#btr` hay `dashboard.html#btr` tự chuyển sang đúng trang.
 - Lần đầu mở trang nào cũng thấy màn hình đăng nhập có logo ngôi sao Yes4All. Mỗi người nhập **email công ty** (gõ `thula` hay `thula@yes4all.com` đều được) và mật khẩu.
 - **Chỉ đăng nhập một lần cho mỗi trình duyệt.** Phiên đăng nhập được lưu trong trình duyệt (localStorage, tác dụng như cookie "ghi nhớ đăng nhập") và tự gia hạn. Mọi trang của site dùng chung phiên này, nên không bị hỏi lại cho tới khi bấm **Đăng xuất** hoặc xóa dữ liệu trình duyệt.
 - **Không ai tự tạo được tài khoản.** Chỉ quản lý thêm người.

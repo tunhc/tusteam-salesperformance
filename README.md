@@ -2,18 +2,19 @@
 
 Live Amazon Vendor/Seller sales dashboard for Yes4All — targets vs. actuals by PIC/Product Line, inventory health, weekly review + action tracker, market research, an AI chat box, and Projects tracking. Reads and writes a Supabase (Postgres) backend directly from the browser.
 
-**Live site:** `https://tunhc.github.io/tusteam-salesperformance/` is the TusTeam Portal; the dashboard is `…/dashboard.html` (old `…/#tab` links redirect there). Enable in repo Settings → Pages → source: `main` / root, if not already on.
+**Live site:** `https://tunhc.github.io/tusteam-salesperformance/` is the TusTeam Portal; each dashboard tab is its own page (`tracking-target.html`, `btr-tracking.html`, …); old `…/#tab` and `dashboard.html#tab` links redirect there. Enable in repo Settings → Pages → source: `main` / root, if not already on.
 
 ## Files
 
 | File | Purpose |
 |---|---|
-| `dashboard.html` | The dashboard itself (tabs: Tracking Target, BTR, Inventory, Sales Performance, Weekly Review, Ads, Product Performance, Market). |
+| `tracking-target.html`, `btr-tracking.html`, `inventory-tracking.html`, `sales-performance.html`, `weekly-review.html`, `ads-performance.html`, `product-performance.html`, `market.html` (+ hidden `projects.html`) | One page per dashboard tab. Each sets `DASH_TAB` and loads the shared files below. A left menu (same items as the portal menu) replaces the old row of tabs. |
+| `dashboard.css`, `dash-shell.js`, `dashboard.js` | Shared by every dashboard page: the styles, the left menu + header + views markup, and the main script (formerly all inside `dashboard.html`). `dashboard.html` now only forwards old links (`dashboard.html#btr`) to the matching page. |
 | `supabase_schema.sql` | Table definitions + Row Level Security policies. Run once per Supabase project. |
 | `ingest.py` | Loads new source files (follow-up Excel, target HTML, sales Excel) into Supabase. |
 | `SETUP_DATABASE.md` | Full setup walkthrough — Supabase project, keys, first data load. |
-| `v2.js` | v2 modules loaded by `dashboard.html`: global quick search, Tracking extras (DOC value, issue monitor, action labels), Sales Performance, Weekly Review, Ads recommendations, Market. |
-| `v3.js` | v3 modules: AI chat box (bottom-right), Product Performance BI charts, CM3 price calculator (Market tab), Projects quick entry. |
+| `v2.js` | v2 modules loaded by every dashboard page: global quick search, Tracking extras (DOC value, issue monitor, action labels), Sales Performance, Weekly Review, Ads recommendations, Market. |
+| `v3.js` | v3 modules: Product Performance BI charts, CM3 price calculator (Market tab), Projects quick entry. |
 | `supabase_schema_v2.sql` | v2 tables, history lock, weekly snapshot function, aggregate RPCs. Run once after `supabase_schema.sql`; safe to re-run. |
 | `supabase_schema_v3.sql` | v3 tables: chat sessions/messages, read-only `ai_query` for the chat, action logs, `project_updates`, `cm3_cost_stack`. Run after v2; safe to re-run. |
 | `market_research.py` | Extracts every table and written analysis from the Strategy Plan workbooks and HTML market reports (used by `ingest_v2.py --market-dir`). Cost/CM3 columns are dropped. |
@@ -27,15 +28,16 @@ Live Amazon Vendor/Seller sales dashboard for Yes4All — targets vs. actuals by
 | `eta-sellable.html` | Reference page on the Incoming Tracker and ETA sellable logic (sellable stock, 4-leg ETA, pending PO / FIFO, physical and on-time status, 6-month dispute rule), part of the Inventory handbook in the Knowledge Hub (`handbooks.html?id=inventory&doc=eta`), linked from the Inventory Tracking tab ("Hiểu thêm về ETA"). Opened directly, it redirects to the hub. Source: the ETA Sellable Logic deck. |
 | `born-to-run.html` | Reference page on Amazon Born to Run (program, Sell-through Period, Retention Fee formula, Returns, Flex), part of the Inventory handbook in the Knowledge Hub (`handbooks.html?id=inventory&doc=btr`), linked from the BTR Tracking tab. Opened directly, it redirects to the hub. Source: Vendor Central Born to Run Program Policy. |
 | `supabase_kb.sql` | AI knowledge hub: `kb_articles` (one article per topic, with its dashboard page and source link) read by the chat before answering policy questions. Starts with the Born to Run article. Safe to re-run; re-run after editing an article. |
+| `ai-chat.js` + `supabase_chat.sql` | The "Hỏi AI" box on every portal page (home, team, Knowledge Hub, dashboard pages): full-screen mode, hide (— or Esc), chat history of the whole team ("Của tôi" / "Cả team") with search over questions and answers; each chat belongs to the logged-in account, which can rename or delete only its own. Run `supabase_chat.sql` once. |
 | `supabase/functions/ai-chat/` | Edge Function behind the chat box: answers data questions with read-only SQL, other questions as an Amazon specialist. |
 | `auth.js` + `supabase_auth.sql` + `LOGIN_SETUP.md` | Team login (company email + password, remembered on each browser; first login sets a personal password). Every page shows the login screen before loading data; `supabase_auth.sql` refuses accounts not in `team_members` and, once run in full, locks every table to logged-in team members. Follow `LOGIN_SETUP.md` in order. The account seed (`team_seed.sql`) holds personal data and is never committed. |
-| `index.html`, `org.html`, `people.html`, `handbooks.html`, `glossary.html` + `portal.js` / `portal.css` | TusTeam Portal (site root). Sales and Market open the dashboard tabs (`dashboard.html#<tab>`); same login as the dashboard. Phone / birthday / onboard date come from `team_members` after login. GMV / % target on the org chart and portfolio are sample numbers. |
+| `index.html`, `org.html`, `people.html`, `handbooks.html`, `glossary.html` + `portal.js` / `portal.css` | TusTeam Portal (site root). Sales and Market open the dashboard pages (`tracking-target.html`, …); same login as the dashboard. Phone / birthday / onboard date come from `team_members` after login. GMV / % target on the org chart and portfolio are sample numbers. |
 | `home.js` + `live-race.js` + `supabase_home.sql` | Portal home: greeting, US clock (Pacific + Eastern), month progress (GMV vs target, MKT spent vs budget, %MKT/GMV vs target, CM3 estimate with the dashboard's cost-stack formula), the live race (moved from Tracking Target), product line ranking (Keepa main rank + sub rank with the date Keepa logged it, change vs ~7 days ago from `keepa_rank_daily`, GMV / MKT / CM3 / sell-through MTD) and the Amazon news board (`amazon_news`). A `pic` account sees its own products; `manager` / `leader` see the team and each PIC. The dashboard tabs (Tracking Target, Sales Performance, BTR, Inventory, Ads, Product Performance) also open on the PIC's own name (`ttMyPic()` in `auth.js`), "All" one click away. |
 | `prototype/redesign.html` | Early layout proposal with generated sample data (kept for reference). |
 
 ## Security — read before touching this repo
 
-This repo is **public**. That's fine for `dashboard.html` / the portal — they only contain the Supabase **anon** key, which is meant to be public and is restricted by Row Level Security (read-only on sales data, read+write only on notes, actions, projects and chat logs).
+This repo is **public**. That's fine for the dashboard pages / the portal — they only contain the Supabase **anon** key, which is meant to be public and is restricted by Row Level Security (read-only on sales data, read+write only on notes, actions, projects and chat logs).
 
 **Never commit any of the following:**
 - The Supabase `service_role` key (bypasses all security — only used locally/by Claude when running `ingest.py`, never in this repo).

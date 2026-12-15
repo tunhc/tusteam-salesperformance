@@ -1,6 +1,6 @@
 // =====================================================================
 // Yes4All Sales Dashboard — v3 modules (loaded after v2.js)
-//   · AI chat box (bottom-right): name/team gate, every question stored
+//   · AI chat box: moved to ai-chat.js (shared by every portal page)
 //   · Product Performance BI charts
 //   · Market: price → CM3 calculator with history of price vs units
 //   · Projects: one-block quick entry, parsed into a status table
@@ -13,29 +13,7 @@ const H = () => window.V2.h;
 // ------------------------------------------------------------------ CSS
 const css = document.createElement('style');
 css.textContent = `
-.chat-fab{position:fixed;right:20px;bottom:calc(20px + env(safe-area-inset-bottom,0px));z-index:250;background:var(--navy);color:#fff;border:0;border-radius:999px;padding:12px 18px;font:700 13px Calibri, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif;box-shadow:0 10px 26px rgba(0,40,89,.35);cursor:pointer;display:flex;gap:8px;align-items:center}
 [hidden]{display:none !important}
-.chat-fab .dot{width:9px;height:9px;border-radius:50%;background:var(--orange)}
-.chat-panel{position:fixed;right:20px;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:251;width:410px;max-width:calc(100vw - 32px);height:600px;max-height:calc(100vh - 120px);background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 18px 48px rgba(0,40,89,.28);display:flex;flex-direction:column;overflow:hidden}
-.chat-panel header{background:var(--navy);color:#fff;padding:11px 14px;display:flex;align-items:center;gap:8px;box-shadow:none}
-.chat-panel header b{font-size:13.5px}.chat-panel header .who{font-size:11px;color:#B9C6D6;margin-left:auto}
-.chat-panel header button{border:0;background:rgba(255,255,255,.15);color:#fff;border-radius:8px;padding:4px 8px;cursor:pointer;font-size:12px}
-.chat-body{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:9px;background:#F6F7F8}
-.chat-msg{max-width:88%;padding:8px 11px;border-radius:12px;font-size:12.6px;line-height:1.5;word-wrap:break-word}
-.chat-msg.user{align-self:flex-end;background:var(--orange);color:#fff;border-bottom-right-radius:4px;white-space:pre-wrap}
-.chat-msg.ai{align-self:flex-start;background:#fff;border:1px solid var(--line);border-bottom-left-radius:4px}
-.chat-msg.ai table{border-collapse:collapse;margin:6px 0;font-size:11.5px}.chat-msg.ai th,.chat-msg.ai td{border:1px solid var(--line);padding:3px 6px;position:static;background:#fff;color:var(--ink);white-space:nowrap;text-transform:none;letter-spacing:0;font-size:11.5px}
-.chat-msg.ai th{background:#F1F3F6;font-weight:700}
-.chat-msg.ai a{color:var(--navy);font-weight:700;text-decoration:underline}
-.chat-msg.ai ul{margin:4px 0;padding-left:18px}.chat-msg.ai code{background:#F1F3F6;border-radius:4px;padding:0 4px;font-size:11px}
-.chat-msg details{margin-top:6px;font-size:11px;color:var(--muted)}.chat-msg details pre{white-space:pre-wrap;background:#F6F7F8;border-radius:6px;padding:6px;font-size:10.5px;max-height:160px;overflow:auto}
-.chat-suggest{display:flex;flex-wrap:wrap;gap:6px}.chat-suggest button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 10px;font-size:11.5px;cursor:pointer;font-family:inherit;text-align:left}
-.chat-suggest button:hover{border-color:var(--orange)}
-.chat-input{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line);background:#fff}
-.chat-input textarea{flex:1;resize:none;height:44px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:12.6px Calibri, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif}
-.chat-input button{border:0;background:var(--orange);color:#fff;border-radius:10px;padding:0 14px;font-weight:700;cursor:pointer}
-.chat-gate{padding:18px;display:flex;flex-direction:column;gap:10px;font-size:12.5px}
-.chat-gate input,.chat-gate select{border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:13px Calibri, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif;width:100%}
 .typing{align-self:flex-start;color:var(--muted);font-size:12px;font-style:italic}
 .wf-note{font-size:11.5px;color:var(--muted)}
 .calc-grid{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:14px}
@@ -80,93 +58,7 @@ css.textContent = `
 `;
 document.head.appendChild(css);
 
-// =====================================================================
-// AI chat box
-// =====================================================================
-const CHAT_KEY = 'y4a_chat_session_v1';
-const loadSession = () => { try { return JSON.parse(localStorage.getItem(CHAT_KEY) || 'null'); } catch(e){ return null; } };
-const saveSession = s => { try { s ? localStorage.setItem(CHAT_KEY, JSON.stringify(s)) : localStorage.removeItem(CHAT_KEY); } catch(e){} };
-const SUGGEST = ['Tháng 9 năm ngoái Dumbbell Neoprene bán được bao nhiêu units?', 'Chỉ số nào đang có vấn đề cho Standard Dumbbells tuần này?', 'Top 5 SKU giảm GMV mạnh nhất 7 ngày qua so với 7 ngày trước', 'SKU nào sắp hết hàng trong 2 tuần tới?', 'Nên chạy deal hay tăng ads cho Tricep Ropes?', 'Born to Run tính retention fee thế nào?'];
-function md(text){
-  const esc = H().esc;
-  const lines = String(text || '').split('\n'); const out = []; let i = 0;
-  const link = (label, url) => /^(https?:\/\/|[\w-]+\.html(#[\w-]*)?$)/.test(url) ? `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>` : label;
-  const inline = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>')
-    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, label, url) => link(label, url));
-  while(i < lines.length){
-    const l = lines[i];
-    if(/^\s*\|.*\|\s*$/.test(l) && i + 1 < lines.length && /^\s*\|[\s:\-|]+\|\s*$/.test(lines[i + 1])){
-      const row = s => s.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
-      const head = row(l); i += 2; const body = [];
-      while(i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) body.push(row(lines[i++]));
-      out.push(`<div style="overflow-x:auto"><table><thead><tr>${head.map(h => `<th>${inline(h)}</th>`).join('')}</tr></thead><tbody>${body.map(r => `<tr>${r.map(c => `<td>${inline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
-      continue;
-    }
-    if(/^\s*[-*•]\s+/.test(l)){ const items = []; while(i < lines.length && /^\s*[-*•]\s+/.test(lines[i])) items.push(lines[i++].replace(/^\s*[-*•]\s+/, '')); out.push('<ul>' + items.map(t => `<li>${inline(t)}</li>`).join('') + '</ul>'); continue; }
-    if(/^#{1,4}\s+/.test(l)){ out.push(`<div style="font-weight:800;color:var(--navy);margin-top:4px">${inline(l.replace(/^#{1,4}\s+/, ''))}</div>`); i++; continue; }
-    out.push(l.trim() ? `<div>${inline(l)}</div>` : '<div style="height:6px"></div>'); i++;
-  }
-  return out.join('');
-}
-function buildChat(){
-  const fab = document.createElement('button'); fab.className = 'chat-fab'; fab.type = 'button'; fab.innerHTML = '<span class="dot"></span>Hỏi AI'; fab.setAttribute('aria-label', 'Mở chat với AI');
-  const panel = document.createElement('div'); panel.className = 'chat-panel'; panel.hidden = true; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Chat với AI');
-  document.body.append(fab, panel);
-  fab.onclick = () => { panel.hidden = !panel.hidden; if(!panel.hidden) renderPanel(); };
-  function renderPanel(){
-    const s = loadSession();
-    if(!s){
-      const teams = ['Team Cẩm Tú', 'Team Đồng Dinh', 'Spreetail', 'Khác'];
-      panel.innerHTML = `<header><b>Trợ lý dữ liệu & Amazon</b><button type="button" data-close>✕</button></header>
-        <div class="chat-gate"><div>Nhập tên và team trước khi bắt đầu. Mọi câu hỏi được lưu lại để team tra cứu sau.</div>
-          <label class="lbl2" for="cgName">Tên</label><input id="cgName" list="cgNames" placeholder="VD: Thư Lâm" value="${H().esc((window.TT_AUTH && (TT_AUTH.profile?.pic_name || TT_AUTH.name)) || '')}"><datalist id="cgNames">${(window.V2.PIC_LIST || []).map(n => `<option value="${H().esc(n)}">`).join('')}</datalist>
-          <label class="lbl2" for="cgTeam">Team</label><select id="cgTeam">${teams.map(t => `<option>${t}</option>`).join('')}</select>
-          <button class="btn primary" type="button" id="cgStart">Bắt đầu</button><div class="wf-note" id="cgErr"></div></div>`;
-      panel.querySelector('[data-close]').onclick = () => { panel.hidden = true; };
-      panel.querySelector('#cgStart').onclick = async () => {
-        const name = panel.querySelector('#cgName').value.trim(), team = panel.querySelector('#cgTeam').value;
-        if(!name){ panel.querySelector('#cgErr').textContent = 'Nhập tên để bắt đầu.'; return; }
-        const {data, error} = await sb.from('chat_sessions').insert({user_name: name, team}).select().single();
-        if(error){ panel.querySelector('#cgErr').textContent = H().missingSchema(error) ? 'Cần chạy supabase_schema_v3.sql trước.' : 'Không tạo được phiên: ' + error.message; return; }
-        saveSession({id: data.id, name, team}); renderPanel();
-      };
-      return;
-    }
-    panel.innerHTML = `<header><b>Trợ lý dữ liệu & Amazon</b><span class="who">${H().esc(s.name)} · ${H().esc(s.team || '')}</span><button type="button" data-new title="Phiên mới / đổi người">Đổi</button><button type="button" data-close>✕</button></header>
-      <div class="chat-body" id="chatBody"></div>
-      <div class="chat-input"><textarea id="chatIn" placeholder="Hỏi số liệu hoặc xin tư vấn Amazon… (Enter để gửi)"></textarea><button type="button" id="chatSend">Gửi</button></div>`;
-    panel.querySelector('[data-close]').onclick = () => { panel.hidden = true; };
-    panel.querySelector('[data-new]').onclick = () => { saveSession(null); renderPanel(); };
-    const body = panel.querySelector('#chatBody'), inp = panel.querySelector('#chatIn');
-    const add = (role, html) => { const d = document.createElement('div'); d.className = 'chat-msg ' + (role === 'user' ? 'user' : 'ai'); if(role === 'user') d.textContent = html; else d.innerHTML = html; body.appendChild(d); body.scrollTop = body.scrollHeight; return d; };
-    const aiHtml = (text, sql) => md(text) + (sql && sql.length ? `<details><summary>SQL đã chạy (${sql.length})</summary>${sql.map(q => `<pre>${H().esc(q)}</pre>`).join('')}</details>` : '');
-    (async () => {
-      const {data} = await sb.from('chat_messages').select('role, content, sql_used').eq('session_id', s.id).order('id', {ascending:true});
-      (data || []).forEach(m => add(m.role, m.role === 'user' ? m.content : aiHtml(m.content, m.sql_used)));
-      if(!(data || []).length){
-        add('ai', md(`Chào **${s.name}**. Mình tra được dữ liệu sales (2023 → nay), target, tồn kho, incoming, weekly review, action tracker và market. Ví dụ:`));
-        const sug = document.createElement('div'); sug.className = 'chat-suggest'; sug.innerHTML = SUGGEST.map(q => `<button type="button">${H().esc(q)}</button>`).join(''); body.appendChild(sug);
-        sug.querySelectorAll('button').forEach(b => b.onclick = () => { inp.value = b.textContent; send(); });
-      }
-    })();
-    async function send(){
-      const msg = inp.value.trim(); if(!msg) return;
-      inp.value = ''; add('user', msg);
-      const t = document.createElement('div'); t.className = 'typing'; t.textContent = 'AI đang tra dữ liệu…'; body.appendChild(t); body.scrollTop = body.scrollHeight;
-      try {
-        const {data, error} = await sb.functions.invoke('ai-chat', {body: {session_id: s.id, message: msg}});
-        if(error){ let m2 = error.message; try { const j = await error.context.json(); m2 = j.error || (j.code === 'WORKER_RESOURCE_LIMIT' ? 'Server hết thời gian xử lý (giới hạn 150 giây), câu hỏi cần quá nhiều bước truy vấn. Thử tách nhỏ câu hỏi.' : j.message) || m2; } catch(_){} throw new Error(m2); }
-        if(data && data.error) throw new Error(data.error);
-        t.remove(); add('ai', aiHtml(data.answer, data.sql));
-      } catch(e){
-        const em = String(e.message || e), setup = /ANTHROPIC_API_KEY|API key|not found|404|Failed to send/i.test(em);
-        t.remove(); add('ai', `<b>Chưa trả lời được:</b> ${H().esc(em)}<div class="wf-note">${setup ? 'Kiểm tra Edge Function <code>ai-chat</code> đã deploy và secret <code>ANTHROPIC_API_KEY</code> (xem README). ' : ''}Câu hỏi của bạn đã được lưu.</div>`); }
-    }
-    panel.querySelector('#chatSend').onclick = send;
-    inp.addEventListener('keydown', e => { if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); send(); } });
-    setTimeout(() => inp.focus(), 50);
-  }
-}
+// AI chat box: ai-chat.js (the same "Hỏi AI" box on every portal page)
 
 // =====================================================================
 // Product Performance: BI charts
@@ -432,7 +324,7 @@ function parseProject(text){
   const now = new Date();
   if(dm){ const y = dm[3] ? (dm[3].length === 2 ? 2000 + +dm[3] : +dm[3]) : now.getFullYear(); out.date = y + '-' + String(+dm[2]).padStart(2, '0') + '-' + String(+dm[1]).padStart(2, '0'); } else out.date = todayISO();
   if(!out.group){ const names = [...new Set(ROWS.flatMap(r => [r.mainPL, r.subPL]).filter(n => n && n !== 'Unclassified'))].sort((a, b) => b.length - a.length); const hit = names.find(n => all.toLowerCase().includes(n.toLowerCase())); out.group = hit || ''; }
-  if(!out.author){ try { const s = JSON.parse(localStorage.getItem('y4a_chat_session_v1') || 'null'); if(s) out.author = s.name; } catch(e){} }
+  if(!out.author && window.TT_AUTH) out.author = (TT_AUTH.profile && TT_AUTH.profile.pic_name) || TT_AUTH.name || '';
   return out;
 }
 async function renderProjects(){
@@ -851,6 +743,5 @@ function btrExport(){
 }
 
 V3.onTab = function(tab){ if(tab === 'projects') renderProjects(); if(tab === 'btr') V3.renderBtr(); if(tab === 'inv' && window.INV) INV.render(); };
-if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', buildChat); else buildChat();
 V3.parseProject = parseProject;
 })();

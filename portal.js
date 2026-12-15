@@ -1,15 +1,19 @@
 /* =====================================================================
    TusTeam Portal — shared shell for every portal page (index.html, org.html, people.html, handbooks.html, glossary.html).
    Each page is its own URL; the login is the same Supabase session the
-   dashboard (dashboard.html) uses, kept in this browser, so the team logs in
+   dashboard pages use, kept in this browser, so the team logs in
    once for the whole site. Sales and Market open the existing dashboard tabs.
    Page:  <body data-page="org"> … <script src="portal.js"></script>
-   The site root (index.html) is the portal home; the dashboard is dashboard.html.
+   The site root (index.html) is the portal home; each dashboard tab is its own page (DASH_PAGE).
 ===================================================================== */
 'use strict';
 const SUPABASE_URL = 'https://zlksfonvnxqxdumwlysf.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inpsa3Nmb252bnhxeGR1bXdseXNmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU5ODYxOTUsImV4cCI6MjEwMTU2MjE5NX0.3cYQh3YudltZwyeawJPH7Oj8v-Qt48Eqnu2vWARIiio';
-const DASH = 'dashboard.html';
+// Each dashboard tab is its own page (dash-shell.js has the same list)
+const DASH_PAGE = {sales:'tracking-target.html', btr:'btr-tracking.html', inv:'inventory-tracking.html', sp:'sales-performance.html',
+  wr:'weekly-review.html', ads:'ads-performance.html', perf:'product-performance.html', mk:'market.html', projects:'projects.html'};
+const DASH = DASH_PAGE.sales;
+const isDash = href => Object.values(DASH_PAGE).includes(href);
 
 /* ---------- Icons ---------- */
 const I = {
@@ -70,7 +74,7 @@ const PLS = [
 ];
 
 /* ---------- Navigation ----------
-   Sales / Market items open the existing dashboard tabs (index.html#<tab>),
+   Sales / Market items open the dashboard pages (tracking-target.html, …),
    whose layout is unchanged. */
 const DASH_TABS = [
   {tab:'sales', label:'Tracking Target', d:'Tiến độ target theo PIC, product line', icon:'target'},
@@ -83,8 +87,8 @@ const DASH_TABS = [
 ];
 const NAV = [
   {id:'home', label:'Trang chủ', icon:'home', href:'index.html'},
-  {id:'sales', label:'Sales Performance', icon:'sales', kids:DASH_TABS.map(t => ({id:'dash-' + t.tab, label:t.label, href:DASH + '#' + t.tab}))},
-  {id:'market', label:'Market', icon:'market', href:DASH + '#mk'},
+  {id:'sales', label:'Sales Performance', icon:'sales', kids:DASH_TABS.map(t => ({id:'dash-' + t.tab, label:t.label, href:DASH_PAGE[t.tab]}))},
+  {id:'market', label:'Market', icon:'market', href:DASH_PAGE.mk},
   {id:'team', label:'Team', icon:'team', kids:[{id:'org', label:'Org Chart', href:'org.html'}, {id:'people', label:'Portfolio nhân sự', href:'people.html'}]},
   {id:'kb', label:'Knowledge Hub', icon:'book', kids:[{id:'handbooks', label:'Handbooks', href:'handbooks.html'}, {id:'glossary', label:'Q&A · Từ điển', href:'glossary.html'}]},
 ];
@@ -124,7 +128,7 @@ function renderRail(){
   let h = `<a class="logo" href="index.html" title="Trang chủ"><span class="mark"><img src="assets/logo.png" alt="Yes4All"></span><span><b>TusTeam Portal</b><small>Yes4All · SSO Amazon US</small></span></a>`;
   NAV.forEach((n, idx) => {
     if (idx === 1) h += `<div class="gl">Workspaces</div>`;
-    if (!n.kids){ h += `<a class="nav ${cur.id === n.id ? 'on' : ''}" href="${n.href}">${svg(n.icon)}<span>${n.label}</span>${n.href.startsWith(DASH) ? '<em class="ext">Dashboard</em>' : ''}</a>`; return; }
+    if (!n.kids){ h += `<a class="nav ${cur.id === n.id ? 'on' : ''}" href="${n.href}">${svg(n.icon)}<span>${n.label}</span>${isDash(n.href) ? '<em class="ext">Dashboard</em>' : ''}</a>`; return; }
     const open = (cur.parent && cur.parent.id === n.id) || n.id === 'sales';
     h += `<div class="grp ${open ? 'open' : ''}"><button class="nav ${cur.parent && cur.parent.id === n.id ? 'on' : ''}" type="button" data-grp>${svg(n.icon)}<span>${n.label}</span><svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg></button><div class="sub">${n.kids.map(k => `<a class="nav ${cur.id === k.id ? 'on' : ''}" href="${k.href}"><span>${k.label}</span></a>`).join('')}</div></div>`;
   });
@@ -190,14 +194,14 @@ PAGES.home = () => {
       <p>${me ? esc(me.role) + (me.lines ? ' · ' + esc(me.lines.join(', ')) : '') : 'Sales, tồn kho, thị trường và tài liệu của team SSO Amazon US ở một nơi.'}</p>
       <div class="usclock" id="usClock" title="Giờ Mỹ: Pacific (Los Angeles, giờ của file sales) và Eastern"></div>
       <div class="acts">
-        <a class="btn pri" href="${DASH}#sales">${svg('target')}Mở Tracking Target</a>
-        <a class="btn" href="${DASH}#wr">${svg('edit')}Điền Weekly Review</a>
+        <a class="btn pri" href="${DASH_PAGE.sales}">${svg('target')}Mở Tracking Target</a>
+        <a class="btn" href="${DASH_PAGE.wr}">${svg('edit')}Điền Weekly Review</a>
         <a class="btn" href="glossary.html">${svg('q')}Tra thuật ngữ</a>
       </div>
     </div>
     <div class="quick">
       <div class="qh">Vào nhanh dashboard</div>
-      <div class="qg">${DASH_TABS.concat([{tab:'mk', label:'Market', d:'Thị trường & đối thủ', icon:'market'}]).map(t => `<a href="${DASH}#${t.tab}">${svg(t.icon)}<span><b>${t.label}</b><small>${t.d}</small></span></a>`).join('')}</div>
+      <div class="qg">${DASH_TABS.concat([{tab:'mk', label:'Market', d:'Thị trường & đối thủ', icon:'market'}]).map(t => `<a href="${DASH_PAGE[t.tab]}">${svg(t.icon)}<span><b>${t.label}</b><small>${t.d}</small></span></a>`).join('')}</div>
     </div>
   </section>
 
@@ -208,7 +212,7 @@ PAGES.home = () => {
   <div class="g g-8-4 mt">
     <div id="hmNews"></div>
     <div class="card"><div class="ch"><div><h3>Knowledge Hub</h3><div class="hint">${HANDBOOKS.length} handbook · ${TERMS.length} thuật ngữ Q&A</div></div><a class="btn" href="handbooks.html">Tất cả</a></div>
-      <div class="feed">${HANDBOOKS.map(hb => `<a class="it" href="${hb.link || 'handbooks.html?id=' + hb.id}" ${hb.link ? 'target="_blank"' : ''}><span class="dot" style="background:${hb.c}1A;color:${hb.c}">${svg(hb.ic, 'width="16" height="16"')}</span><div><div class="t">${hb.t}</div><div class="s">${P[hb.owner].short} · cập nhật ${hb.upd}</div></div></a>`).join('')}</div>
+      <div class="feed">${HANDBOOKS.map(hb => `<a class="it" href="${hb.link || 'handbooks.html?id=' + hb.id}" ${hb.link ? 'target="_blank"' : ''}><span class="dot" style="background:${hb.c}1A;color:${hb.c}">${svg(hb.ic, 'width="16" height="16"')}</span><div><div class="t">${hb.t}</div><div class="s">${hb.docs ? hb.docs.length + ' tài liệu' : hb.sec.length + ' mục'}</div></div></a>`).join('')}</div>
     </div>
   </div>`;
 };
@@ -327,7 +331,7 @@ function openPerson(id){
   d.innerHTML = `<div class="cv" style="background:linear-gradient(120deg,${p.c[0]},${p.c[1]})"><button class="ib x" data-close aria-label="Đóng">✕</button></div>
   <div class="bd">${avatar(p, 84)}
     <h2>${p.name}</h2><div style="color:var(--muted)">${p.role} · <b style="color:var(--ink)">${p.grade}</b> · ${p.unit}</div>
-    <div style="display:flex;gap:8px;margin-top:12px"><a class="btn" href="mailto:${esc(loginEmail(p))}">✉ Email</a><a class="btn" href="${DASH}#sales">Xem dashboard</a></div>
+    <div style="display:flex;gap:8px;margin-top:12px"><a class="btn" href="mailto:${esc(loginEmail(p))}">✉ Email</a><a class="btn" href="${DASH_PAGE.sales}">Xem dashboard</a></div>
     ${p.gmv ? `<div class="sec"><h4>KPI tháng 12</h4><div class="stat3"><div><span>GMV MTD</span><b>${fmt$(p.gmv*1e5*2.1)}</b></div><div><span>% target</span><b style="color:${p.gmv/p.tgt >= .97 ? 'var(--good)' : 'var(--crit)'}">${pct(p.gmv/p.tgt, 0)}</b></div><div><span>SKU</span><b>${pls.reduce((a, b) => a + b.skus, 0) || '—'}</b></div></div></div>` : ''}
     ${pls.length ? `<div class="sec"><h4>Portfolio</h4><div class="tw"><table><thead><tr><th>Product line</th><th class="n">GMV</th><th class="n">%</th></tr></thead><tbody>${pls.map(x => `<tr><td>${x.pl}</td><td class="n">${fmt$(x.gmv)}</td><td class="n">${pct(x.gmv/x.tgt, 0)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
     <div class="sec"><h4>Phụ trách</h4><div class="tags">${[...p.lines, ...(p.extra ? [p.extra] : []), ...p.focus].map(t => `<span>${t}</span>`).join('')}</div></div>
@@ -344,31 +348,34 @@ function closeDrawer(){ document.getElementById('drawer').classList.remove('on')
 /* ---------- KNOWLEDGE ---------- */
 /* ---------- KNOWLEDGE: HANDBOOKS ---------- */
 const HANDBOOKS = [
-  {id:'channels', t:'Channels', d:'DI, DS, FBA, FBM, SPT — khi nào dùng kênh nào, cấu trúc phí, luồng hàng.', c:'#257de0', ic:'market', owner:'nhi', upd:'02/12', sec:['Tổng quan kênh','Vendor Central: DI / DS','Seller Central: FBA / FBM','Chọn kênh theo lifecycle','Checklist chuyển kênh']},
-  {id:'promotion', t:'Promotion', d:'Lightning Deal, Best Deal, Coupon, Prime Day / PBDD — điều kiện, chi phí, lịch.', c:'#f47230', ic:'cal', owner:'qa', upd:'12/12', sec:['Các loại promotion','Điều kiện & phí','Lịch promotion 2027','Đo hiệu quả deal','Sai lầm thường gặp']},
-  {id:'advertising', t:'Advertising', d:'SP, SB, SBV, SD — cấu trúc campaign, bidding, ngưỡng ACOS theo lifecycle.', c:'#6a4ce2', ic:'ads', owner:'thu', upd:'11/12', sec:['Cấu trúc campaign','Bidding & budget','ACOS mục tiêu','Search term harvesting','Báo cáo tuần']},
-  {id:'listing', t:'Listing content', d:'Title, bullet, A+, hình ảnh, video, Brand Store — chuẩn nội dung Yes4All.', c:'#00a888', ic:'edit', owner:'nhu', upd:'28/11', sec:['Chuẩn title & bullet','Bộ ảnh bắt buộc','A+ Content','Video & Brand Store','Checklist trước khi submit']},
+  {id:'channels', t:'Channels', d:'DI, DS, FBA, FBM, SPT — khi nào dùng kênh nào, cấu trúc phí, luồng hàng.', c:'#257de0', ic:'market', sec:['Tổng quan kênh','Vendor Central: DI / DS','Seller Central: FBA / FBM','Chọn kênh theo lifecycle','Checklist chuyển kênh']},
+  {id:'promotion', t:'Promotion', d:'Cẩm nang Promotion 1P & 3P: giá tham chiếu, funding, biểu phí 2026–2027, ma trận cộng dồn, playbook sự kiện và lịch 2027.', c:'#f47230', ic:'cal', sec:[],
+   docs:[{id:'promo', t:'Amazon Promotion 1P & 3P', d:'Quy định chính thức, tài chính & điểm hòa vốn, chiến lược triển khai', src:'promotion-handbook.html', ic:'cal', dash:'sales', dashLabel:'Tracking Target'}]},
+  {id:'advertising', t:'Advertising', d:'Hiểu về Amazon Advertising: cấu trúc campaign, bidding, placement, ACoS, brand defense, SQP.', c:'#6a4ce2', ic:'ads', sec:[],
+   docs:[{id:'ads', t:'Hiểu về Amazon Advertising', d:'Từ đấu giá, cấu trúc campaign tới tối ưu bid và đo lường', src:'advertising-handbook.html', ic:'ads', dash:'ads', dashLabel:'Ads Performance'}]},
+  {id:'listing', t:'Listing content', d:'Listing Content Framework v2: title, bullet, hình ảnh, A+, từ khóa cấm / hạn chế — chuẩn nội dung Yes4All.', c:'#00a888', ic:'edit', sec:[],
+   docs:[{id:'listing', t:'Listing Content Framework v2', d:'Khung nội dung listing và kiểm tra từ khóa', src:'listing-content-framework.html', ic:'edit'}]},
   // Inventory: the two reference pages are shown inside the hub (iframe), one tab each
-  {id:'inventory', t:'Inventory', d:'ETA sellable (incoming tracker, ETA 4 chặng, pending PO, quy tắc 6 tháng) và Born To Run (Sell-through, Retention Fee, Flex).', c:'#0B3E7A', ic:'box', owner:'khang', upd:'05/12', sec:[],
+  {id:'inventory', t:'Inventory', d:'ETA sellable (incoming tracker, ETA 4 chặng, pending PO, quy tắc 6 tháng) và Born To Run (Sell-through, Retention Fee, Flex).', c:'#0B3E7A', ic:'box', sec:[],
    docs:[{id:'eta', t:'Incoming Tracker & ETA Sellable', d:'Tồn khả dụng, ETA 4 chặng, pending PO & FIFO, quy tắc 6 tháng', src:'eta-sellable.html', ic:'box', dash:'inv', dashLabel:'Inventory Tracking'},
          {id:'btr', t:'Amazon Born To Run (BTR)', d:'Sell-through Period, Retention Fee, Returns, Flex', src:'born-to-run.html', ic:'run', dash:'btr', dashLabel:'BTR Tracking'}]},
 ];
 const docUrl = (hb, doc) => `handbooks.html?id=${hb}&doc=${doc}`;
-PAGES.handbooks = () => header('Knowledge Hub', 'Handbooks', 'Tài liệu chuẩn của team. Mỗi handbook có người phụ trách cập nhật và ngày sửa cuối.',
+PAGES.handbooks = () => header('Knowledge Hub', 'Handbooks', 'Tài liệu chuẩn của team về Amazon.',
   `<input type="search" id="hbSearch" placeholder="Tìm trong handbook…" style="width:240px"><button class="btn pri">${svg('plus')}Handbook mới</button>`) + `
-  <div class="g g3" id="hbGrid">${HANDBOOKS.map(h => `<a class="card hb" href="${h.link || 'handbooks.html?id=' + h.id}" ${h.link ? 'target="_blank"' : ''} data-q="${(h.t + ' ' + h.d).toLowerCase()}"><div class="cover" style="background:linear-gradient(130deg,${h.c},${h.c}CC)">${svg(h.ic)}${h.t.toUpperCase()}</div><h3>${h.t}${h.link ? ' ↗' : ''}</h3><div class="hint" style="margin:0">${h.d}</div><div class="m" style="display:flex;align-items:center;gap:6px;margin-top:4px">${avatar(P[h.owner], 20)}${P[h.owner].short} · cập nhật ${h.upd}${h.docs ? ' · ' + h.docs.length + ' tài liệu' : h.sec.length ? ' · ' + h.sec.length + ' mục' : ''}</div>${h.docs ? `<div class="tags" style="margin-top:2px">${h.docs.map(d => `<span>${d.t}</span>`).join('')}</div>` : ''}</a>`).join('')}</div>`;
+  <div class="g g3" id="hbGrid">${HANDBOOKS.map(h => `<a class="card hb" href="${h.link || 'handbooks.html?id=' + h.id}" ${h.link ? 'target="_blank"' : ''} data-q="${(h.t + ' ' + h.d).toLowerCase()}"><div class="cover" style="background:linear-gradient(130deg,${h.c},${h.c}CC)">${svg(h.ic)}${h.t.toUpperCase()}</div><h3>${h.t}${h.link ? ' ↗' : ''}</h3><div class="hint" style="margin:0">${h.d}</div><div class="m" style="display:flex;align-items:center;gap:6px;margin-top:4px">${h.docs ? h.docs.length + ' tài liệu' : h.sec.length ? h.sec.length + ' mục' : ''}</div>${h.docs ? `<div class="tags" style="margin-top:2px">${h.docs.map(d => `<span>${d.t}</span>`).join('')}</div>` : ''}</a>`).join('')}</div>`;
 PAGES.handbooks.after = () => { document.getElementById('hbSearch').oninput = e => { const q = e.target.value.toLowerCase(); document.querySelectorAll('#hbGrid .hb').forEach(a => a.style.display = a.dataset.q.includes(q) ? '' : 'none'); }; };
 PAGES.handbook = arg => {
   const h = HANDBOOKS.find(x => x.id === arg) || HANDBOOKS[1];
   if (h.docs) return docsReader(h);
-  return `<div class="ph"><div><div class="eyebrow"><a href="handbooks.html" style="text-decoration:none">Knowledge Hub / Handbooks</a></div><h1>${h.t} handbook<span class="sample">NỘI DUNG MẪU</span></h1><p style="display:flex;gap:8px;align-items:center">${avatar(P[h.owner], 22)} ${P[h.owner].name} · cập nhật ${h.upd}/2026</p></div><div style="display:flex;gap:8px"><button class="btn">${svg('edit')}Đề xuất sửa</button></div></div>
+  return `<div class="ph"><div><div class="eyebrow"><a href="handbooks.html" style="text-decoration:none">Knowledge Hub / Handbooks</a></div><h1>${h.t} handbook<span class="sample">NỘI DUNG MẪU</span></h1><p>${h.d}</p></div><div style="display:flex;gap:8px"><button class="btn">${svg('edit')}Đề xuất sửa</button></div></div>
   <div class="reader"><nav class="toc">${h.sec.map((s, i) => `<a data-sec="s${i}" class="${i ? '' : 'on'}">${s}</a>`).join('')}</nav>
   <article class="card doc">${h.sec.map((s, i) => `<section id="s${i}"><h2 ${i ? '' : 'style="margin-top:0"'}>${i+1}. ${s}</h2><p>Nội dung mục “${s}” cho ${h.t}. Mỗi mục viết ngắn gọn: quy tắc, ví dụ thật của team, và link sang dashboard liên quan.</p>${i === 1 ? `<div class="callout"><b>Lưu ý:</b> số liệu tham chiếu lấy từ tab Tracking / Ads — bấm thuật ngữ in đậm để mở Từ điển.</div>` : ''}<ul><li>Quy tắc chính áp dụng cho group</li><li>Ngưỡng / chỉ số cần theo dõi</li><li>Người duyệt và hạn chót</li></ul></section>`).join('')}</article></div>`;
 };
 function docsReader(h){
   const cur = h.docs.find(d => d.id === PARAMS.get('doc')) || h.docs[0];
   return `<div class="ph"><div><div class="eyebrow"><a href="handbooks.html" style="text-decoration:none">Knowledge Hub / Handbooks</a></div><h1>${h.t} handbook</h1><p>${h.d}</p></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="${DASH}#${cur.dash}">${svg('sales')}Mở ${cur.dashLabel}</a></div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${cur.dash ? `<a class="btn" href="${DASH_PAGE[cur.dash]}">${svg('sales')}Mở ${cur.dashLabel}</a>` : ''}</div></div>
   <div class="doctabs" role="tablist">${h.docs.map(d => `<a role="tab" aria-selected="${d === cur}" class="dt ${d === cur ? 'on' : ''}" href="${docUrl(h.id, d.id)}"><span class="ic">${svg(d.ic)}</span><span><b>${d.t}</b><small>${d.d}</small></span></a>`).join('')}</div>
   <div class="docframe"><iframe id="docFrame" title="${esc(cur.t)}" src="${cur.src}${location.hash}" loading="eager"></iframe></div>`;
 }
@@ -383,6 +390,12 @@ function fitDocFrame(){
     fit(); try{ new ResizeObserver(fit).observe(f.contentDocument.body); }catch(_){}
     setTimeout(() => { fit(); goTo(decodeURIComponent(location.hash.slice(1)), false); }, 300);
     try{ f.contentDocument.addEventListener('click', e => {
+      // docs with chapter tabs (Advertising, Listing) switch chapter in place: keep the chapter in this
+      // page's link and bring the reader back to the top of the document
+      const before = f.contentWindow.location.hash;
+      setTimeout(() => { try{ const h = f.contentWindow.location.hash; if (h === before) return;
+        history.replaceState(null, '', location.pathname + location.search + h);
+        if (f.getBoundingClientRect().top < 0) window.scrollTo({top:f.getBoundingClientRect().top + scrollY - 76}); }catch(_){} }, 0);
       const a = e.target.closest('a[href^="#"]'); if (!a) return;
       e.preventDefault(); const id = a.getAttribute('href').slice(1);
       history.replaceState(null, '', location.pathname + location.search + '#' + id); goTo(id, true);
@@ -469,9 +482,9 @@ function openTerm(name){
 /* ---------- Command palette ---------- */
 const CMD = [
   {g:'Trang', t:'Trang chủ', s:'Portal', href:'index.html'},
-  ...DASH_TABS.map(t => ({g:'Dashboard', t:t.label, s:t.d, href:DASH + '#' + t.tab})),
-  {g:'Dashboard', t:'Market', s:'Thị trường & đối thủ', href:DASH + '#mk'},
-  ...FLAT.filter(f => !f.href.startsWith(DASH) && f.id !== 'home').map(f => ({g:'Trang', t:f.label, s:f.parent ? f.parent.label : '', href:f.href})),
+  ...DASH_TABS.map(t => ({g:'Dashboard', t:t.label, s:t.d, href:DASH_PAGE[t.tab]})),
+  {g:'Dashboard', t:'Market', s:'Thị trường & đối thủ', href:DASH_PAGE.mk},
+  ...FLAT.filter(f => !isDash(f.href) && f.id !== 'home').map(f => ({g:'Trang', t:f.label, s:f.parent ? f.parent.label : '', href:f.href})),
   ...PEOPLE.map(p => ({g:'Người', t:p.name, s:p.role, person:p.id})),
   ...TERMS.map(t => ({g:'Thuật ngữ', t:t[0] + ' — ' + t[1], s:t[5], term:t[0]})),
   ...HANDBOOKS.map(h => ({g:'Handbook', t:h.t, s:'Knowledge Hub', href:'handbooks.html?id=' + h.id})),
@@ -527,7 +540,7 @@ function runCmd(c){ closeCmd(); if (!c) return;
     document.getElementById('page').innerHTML = '<div class="card">Không tải được thư viện đăng nhập (supabase-js). Kiểm tra kết nối mạng rồi tải lại trang.</div>';
     return;
   }
-  // persistSession: logged in once per browser, shared with dashboard.html, until "Đăng xuất"
+  // persistSession: logged in once per browser, shared with the dashboard pages, until "Đăng xuất"
   const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {auth:{persistSession:true, autoRefreshToken:true, storage:window.localStorage}});
   ttRequireLogin(sb).then(async user => { if (!user) return; renderUser(); await loadTeamInfo(sb); render(); });
 })();

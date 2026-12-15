@@ -5,7 +5,8 @@
 //       a PIC sees their own products; manager / leader see the team and every PIC (auth.js ttIsLead)
 //   · Live race (live-race.js, moved here from the dashboard's Tracking Target)
 //   · Product line ranking: Keepa main rank (BSR) + sub rank, up / down, with GMV, MKT, CM3, sell-through
-//   · Amazon news (amazon_news, supabase_home.sql): everyone reads, manager / leader post
+//   · Amazon news (amazon_news, supabase_home.sql): AI scans Amazon US news every morning
+//     (edge function amazon-news-scan, labelled + stored); manager / leader can scan now, post, pin, delete
 // Same numbers as the dashboard: targets_monthly (base target), sales_daily, skus (PIC, product line,
 // stock, CM3 cost stack: CM3 = units × cm3_unit_base − (ads × 0.985 + promo), SPT lane without MKT).
 // =====================================================================
@@ -13,7 +14,7 @@
 'use strict';
 const HOME = window.HOME = {};
 const S = {sb:null, month:'', asOf:'', day:0, dim:30, rows:[], hidden:new Set(), keepa:new Map(), hist:new Map(), keepaAt:'', histOk:false,
-  news:[], newsOk:true, lead:false, mine:'', scope:'', open:new Set(), sort:'gmv', dir:-1, newsForm:false, loading:false, err:''};
+  news:[], newsOk:true, scanLast:null, scanOk:null, scanning:false, newsCat:'', lead:false, mine:'', scope:'', open:new Set(), sort:'gmv', dir:-1, newsForm:false, loading:false, err:''};
 
 // ---------------------------------------------------------------- helpers
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -114,6 +115,12 @@ async function loadNews(){
     if(r.error) throw r.error;
     S.news = r.data || []; S.newsOk = true;
   } catch(e){ S.news = []; S.newsOk = !missing(e); if(S.newsOk) console.warn('news', e); }
+  // last AI scan (amazon_news_scans): shown in the header so "no new item" reads as checked, not stale
+  try {
+    const q = await S.sb.from('amazon_news_scans').select('ran_at,finished_at,status,added,found,message').order('ran_at', {ascending:false}).limit(10);
+    if(q.error) throw q.error;
+    S.scanLast = (q.data || [])[0] || null; S.scanOk = (q.data || []).find(x => x.status === 'ok') || null;
+  } catch(e){ S.scanLast = S.scanOk = null; }
 }
 
 // ---------------------------------------------------------------- aggregates
@@ -186,7 +193,7 @@ function renderProgress(){
   const sel = S.lead ? `<label class="scope">Xem theo <select id="hmScope"><option value="">Cả team</option>${pics.map(p => `<option ${p === S.scope ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label>` : '';
   el.innerHTML = `<div class="card"><div class="ch"><div><h3>Tiến độ ${mLbl} · ${esc(who)}</h3>
       <div class="hint">${S.asOf ? `Số tới hết ngày ${dm(S.asOf)} (ngày ${S.day}/${S.dim}, giờ Mỹ) · vạch dọc trên thanh = mức cần có tới hôm nay (${Math.round(frac() * 100)}% tháng)` : 'Tháng này chưa có số bán'} · target Base.${!S.lead && S.mine ? ' Bạn đang xem sản phẩm của mình (' + esc(S.mine) + ').' : ''}</div></div>
-      <div class="ch-r">${sel}<a class="btn" href="dashboard.html#sales">Mở Tracking Target</a></div></div>
+      <div class="ch-r">${sel}<a class="btn" href="tracking-target.html">Mở Tracking Target</a></div></div>
     ${cards(a)}
     ${S.lead ? `<h4 class="sub-h">Theo từng PIC <span>bấm một dòng để xem riêng PIC đó</span></h4>${picTable()}` : ''}
   </div>`;
@@ -282,30 +289,60 @@ function renderRank(){
 }
 
 // ---------------------------------------------------------------- Amazon news
-const CATS = [['Policy', '#257de0'], ['Fees', '#c53030'], ['Promotion', '#f47230'], ['Advertising', '#6a4ce2'], ['Listing', '#00a888'], ['Inventory', '#a06a00'], ['Khác', '#5f6b7c']];
-const catColor = c => (CATS.find(x => x[0] === c) || CATS[CATS.length - 1])[1];
+// labels written by the AI scan (amazon-news-scan CATEGORIES) + the older manual ones
+const CATS = [['Phí & thanh toán', '#c53030'], ['Chính sách', '#257de0'], ['Promotion & Deals', '#f47230'], ['Quảng cáo', '#6a4ce2'], ['Listing & nội dung', '#00a888'],
+  ['FBA & tồn kho', '#a06a00'], ['Vendor Central (1P)', '#0B3E7A'], ['Sự kiện & mùa vụ', '#d6336c'], ['Công cụ & báo cáo', '#2b8a8a'], ['Khác', '#5f6b7c'],
+  ['Policy', '#257de0'], ['Fees', '#c53030'], ['Promotion', '#f47230'], ['Advertising', '#6a4ce2'], ['Listing', '#00a888'], ['Inventory', '#a06a00']];
+const catColor = c => (CATS.find(x => x[0] === c) || ['', '#5f6b7c'])[1];
+const fdt = t => { const d = new Date(t); return isNaN(d) ? '' : d.toLocaleString('vi-VN', {timeZone:'Asia/Ho_Chi_Minh', day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'}); };
+async function scanNow(){
+  S.scanning = true; renderNews();
+  const r = await S.sb.functions.invoke('amazon-news-scan', {body:{}});
+  if(r.error){ S.scanning = false; renderNews(); alert('Không chạy được quét tin: ' + (r.error.context && r.error.context.status === 401 ? 'chỉ quản lý / leader.' : r.error.message)); return; }
+  if(r.data && r.data.skipped){ S.scanning = false; renderNews(); alert(r.data.message); return; }
+  // the scan runs 1–3 minutes in the background: check every 15 s, up to 5 minutes
+  const t0 = Date.now();
+  const poll = async () => {
+    await loadNews();
+    if(S.scanLast && S.scanLast.status === 'running' && Date.now() - t0 < 5 * 60000){ renderNews(); setTimeout(poll, 15000); return; }
+    S.scanning = false; renderNews();
+  };
+  setTimeout(poll, 20000);
+}
 function renderNews(){
   const el = document.getElementById('hmNews'); if(!el) return;
   const fd = d => d ? dm(d) + '/' + d.slice(0, 4) : '';
-  const items = S.news.map(n => `<div class="nw${n.pinned ? ' pin' : ''}"><div class="nh"><span class="ncat" style="--c:${catColor(n.category)}">${esc(n.category || 'Khác')}</span><span class="nd">${n.pinned ? '📌 ' : ''}${fd(n.published_on)}</span>
+  const cats = [...new Set(S.news.map(n => n.category || 'Khác'))];
+  if(S.newsCat && !cats.includes(S.newsCat)) S.newsCat = '';
+  const shown = S.news.filter(n => !S.newsCat || (n.category || 'Khác') === S.newsCat);
+  const impact = v => v ? `<span class="nimp ${v === 'Cao' ? 'hi' : v === 'Thấp' ? 'lo' : 'md'}">Ảnh hưởng ${esc(v.toLowerCase())}</span>` : '';
+  const items = shown.map(n => `<div class="nw${n.pinned ? ' pin' : ''}"><div class="nh"><span class="ncat" style="--c:${catColor(n.category)}">${esc(n.category || 'Khác')}</span>${impact(n.impact)}<span class="nd">${n.pinned ? '📌 ' : ''}${fd(n.published_on)}${n.source_name ? ' · ' + esc(n.source_name) : ''}${n.source === 'ai' ? ' · <b class="nai" title="AI tìm và tóm tắt từ nguồn bên dưới">AI</b>' : ''}</span>
       ${S.lead ? `<span class="nact"><button type="button" data-pin="${n.id}" title="${n.pinned ? 'Bỏ ghim' : 'Ghim lên đầu'}">${n.pinned ? 'Bỏ ghim' : 'Ghim'}</button><button type="button" data-del="${n.id}" title="Xóa tin">Xóa</button></span>` : ''}</div>
-      <div class="nt">${n.url ? `<a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">${esc(n.title)} ↗</a>` : esc(n.title)}</div>${n.summary ? `<div class="ns">${esc(n.summary)}</div>` : ''}</div>`).join('');
+      <div class="nt">${n.url ? `<a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">${esc(n.title)} ↗</a>` : esc(n.title)}</div>${n.summary ? `<div class="ns">${esc(n.summary)}</div>` : ''}${(n.tags || []).length ? `<div class="ntags">${n.tags.map(t => `<span>#${esc(t)}</span>`).join('')}</div>` : ''}</div>`).join('');
+  const last = S.scanLast, ok = S.scanOk;
+  const running = last && last.status === 'running' && Date.now() - Date.parse(last.ran_at) < 10 * 60000;
+  const scanLine = S.scanning || running ? '<span class="nscan run">AI đang quét tin Amazon…</span>'
+    : ok ? `<span class="nscan">AI quét lúc ${fdt(ok.finished_at || ok.ran_at)} · ${ok.added ? ok.added + ' tin mới' : 'không có tin mới, đang hiện các tin gần nhất'}</span>${last && last.status === 'error' ? `<span class="nscan err" title="${esc(last.message || '')}">Lần quét ${fdt(last.ran_at)} bị lỗi</span>` : ''}`
+    : last && last.status === 'error' ? `<span class="nscan err" title="${esc(last.message || '')}">Lần quét ${fdt(last.ran_at)} bị lỗi</span>` : '';
   const form = S.lead && S.newsForm ? `<form class="nform" id="hmNewsForm">
       <input name="title" required maxlength="200" placeholder="Tiêu đề, VD: Amazon đổi phí FBA từ 15/01">
-      <div class="row"><select name="category">${CATS.map(c => `<option>${c[0]}</option>`).join('')}</select><input name="published_on" type="date" value="${new Date().toISOString().slice(0, 10)}"><input name="url" type="url" placeholder="Link nguồn (Seller Central, Vendor Central…)"></div>
+      <div class="row"><select name="category">${CATS.slice(0, 10).map(c => `<option>${c[0]}</option>`).join('')}</select><input name="published_on" type="date" value="${new Date().toISOString().slice(0, 10)}"><input name="url" type="url" placeholder="Link nguồn (Seller Central, Vendor Central…)"></div>
       <textarea name="summary" rows="3" maxlength="1200" placeholder="Tóm tắt: thay đổi gì, ảnh hưởng gì tới team, cần làm gì"></textarea>
       <div class="row end"><span id="hmNewsErr" class="err"></span><button type="button" class="btn" id="hmNewsCancel">Hủy</button><button class="btn pri" type="submit">Đăng tin</button></div></form>` : '';
-  el.innerHTML = `<div class="card news"><div class="ch"><div><h3>Bản tin update của Amazon</h3><div class="hint">Thay đổi chính sách, phí, promotion, quảng cáo… team cần biết.${S.lead ? '' : ' Quản lý / leader cập nhật.'}</div></div>
-      ${S.lead && S.newsOk ? `<button class="btn pri" type="button" id="hmNewsAdd">${S.newsForm ? 'Đang soạn…' : '+ Thêm tin'}</button>` : ''}</div>
+  el.innerHTML = `<div class="card news"><div class="ch"><div><h3>Bản tin update của Amazon</h3><div class="hint">AI quét tin Amazon US mỗi sáng (phí, chính sách, promotion, quảng cáo, FBA, Vendor Central…), gắn nhãn và lưu lại.</div>${scanLine ? `<div class="nscans">${scanLine}</div>` : ''}</div>
+      ${S.lead && S.newsOk ? `<div class="nbtns"><button class="btn" type="button" id="hmNewsScan" ${S.scanning ? 'disabled' : ''}>${S.scanning ? 'Đang quét…' : '↻ Quét ngay'}</button><button class="btn pri" type="button" id="hmNewsAdd">${S.newsForm ? 'Đang soạn…' : '+ Thêm tin'}</button></div>` : ''}</div>
+    ${cats.length > 1 ? `<div class="nfilter"><button type="button" data-cat="" class="${S.newsCat ? '' : 'on'}">Tất cả</button>${cats.map(c => `<button type="button" data-cat="${esc(c)}" class="${S.newsCat === c ? 'on' : ''}" style="--c:${catColor(c)}">${esc(c)}</button>`).join('')}</div>` : ''}
     ${!S.newsOk ? '<div class="note">Chưa có bảng tin: chạy <b>supabase_home.sql</b> trong Supabase SQL Editor.</div>' : ''}
-    ${form}<div class="nlist">${items || (S.newsOk ? '<div class="muted">Chưa có tin nào.</div>' : '')}</div></div>`;
+    ${form}<div class="nlist">${items || (S.newsOk ? '<div class="muted">Chưa có tin nào. AI sẽ quét vào sáng mai' + (S.lead ? ', hoặc bấm Quét ngay' : '') + '.</div>' : '')}</div></div>`;
+  const scan = document.getElementById('hmNewsScan'); if(scan) scan.onclick = scanNow;
+  el.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { S.newsCat = b.dataset.cat; renderNews(); });
   const add = document.getElementById('hmNewsAdd'); if(add) add.onclick = () => { S.newsForm = true; renderNews(); const t = el.querySelector('input[name=title]'); if(t) t.focus(); };
   const cancel = document.getElementById('hmNewsCancel'); if(cancel) cancel.onclick = () => { S.newsForm = false; renderNews(); };
   const f = document.getElementById('hmNewsForm');
   if(f) f.onsubmit = async e => {
     e.preventDefault();
     const d = Object.fromEntries(new FormData(f)); const btn = f.querySelector('button[type=submit]'); btn.disabled = true;
-    const row = {title:d.title.trim(), category:d.category, summary:d.summary.trim() || null, url:d.url.trim() || null, published_on:d.published_on || null};
+    const row = {title:d.title.trim(), category:d.category, summary:d.summary.trim() || null, url:d.url.trim() || null, published_on:d.published_on || null, source:'manual'};
     const r = await S.sb.from('amazon_news').insert(row);
     if(r.error){ btn.disabled = false; document.getElementById('hmNewsErr').textContent = /row-level|permission/i.test(r.error.message) ? 'Chỉ quản lý / leader đăng được tin.' : r.error.message; return; }
     S.newsForm = false; await loadNews(); renderNews();
