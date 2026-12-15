@@ -2,6 +2,12 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
+<script>
+// This page belongs to the Knowledge Hub (Inventory handbook) and is shown inside it.
+// Opened on its own (old links, chat answers) it goes to the hub, keeping the #section.
+(function(){ if (window.top === window) location.replace('handbooks.html?id=inventory&doc=eta' + location.hash);
+  else document.documentElement.className += ' embed'; })();
+</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ETA Sellable · Yes4All</title>
 <meta name="description" content="Incoming Tracker và ETA Sellable: cách tính tồn kho khả dụng, ETA sellable theo 4 chặng, pending PO, physical status và cách tab Inventory Tracking dùng các con số.">
@@ -27,6 +33,9 @@ header.top p{margin:0;color:#D6E0EE;max-width:760px}
 .src a{color:#fff;font-weight:700}
 .wrap{max-width:1040px;margin:0 auto;padding:20px 16px 40px;display:grid;grid-template-columns:220px minmax(0,1fr);gap:24px}
 nav.toc{position:sticky;top:16px;align-self:start;font-size:13.5px}
+html.embed header.top a.back{display:none}
+html.embed header.top{border-radius:0}
+html.embed body{background:#F6F7F8}
 nav.toc b{display:block;color:var(--muted);font-size:11px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:6px}
 nav.toc a{display:block;color:var(--navy);text-decoration:none;padding:4px 0 4px 10px;border-left:2px solid var(--line)}
 nav.toc a:hover{border-left-color:var(--orange);color:var(--orange-dark)}
@@ -73,7 +82,7 @@ footer a{color:var(--navy);font-weight:700;overflow-wrap:anywhere}
 </head>
 <body>
 <header class="top"><div class="in">
-  <a class="back" href="./#inv">← Về Inventory Tracking</a>
+  <a class="back" href="dashboard.html#inv">← Về Inventory Tracking</a>
   <h1>Incoming Tracker &amp; ETA Sellable</h1>
   <p>Tồn kho khả dụng được tính thế nào, ETA sellable được dựng từ đâu, trạng thái và mức trễ của một lô hàng nghĩa là gì, và cách tab Inventory Tracking dùng các con số này.</p>
   <div class="src">Nguồn: tài liệu “ETA Sellable Logic” (Incoming Tracker &amp; ETA Sellable Logic, 17 slide) · file <b>USA_SSO_For Sale_Incoming tracker.xlsx</b> · Leadtime_SLA_E2E.xlsx · Amazon CDS report</div>

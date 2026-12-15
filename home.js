@@ -1,0 +1,345 @@
+// =====================================================================
+// TusTeam Portal · home page data (loaded by index.html after portal.js)
+//   · US clock in the hero
+//   · Month progress: GMV vs target, MKT spent vs target, %MKT/GMV vs target, CM3 (estimate)
+//       a PIC sees their own products; manager / leader see the team and every PIC (auth.js ttIsLead)
+//   · Live race (live-race.js, moved here from the dashboard's Tracking Target)
+//   · Product line ranking: Keepa main rank (BSR) + sub rank, up / down, with GMV, MKT, CM3, sell-through
+//   · Amazon news (amazon_news, supabase_home.sql): everyone reads, manager / leader post
+// Same numbers as the dashboard: targets_monthly (base target), sales_daily, skus (PIC, product line,
+// stock, CM3 cost stack: CM3 = units × cm3_unit_base − (ads × 0.985 + promo), SPT lane without MKT).
+// =====================================================================
+(function(){
+'use strict';
+const HOME = window.HOME = {};
+const S = {sb:null, month:'', asOf:'', day:0, dim:30, rows:[], hidden:new Set(), keepa:new Map(), hist:new Map(), keepaAt:'', histOk:false,
+  news:[], newsOk:true, lead:false, mine:'', scope:'', open:new Set(), sort:'gmv', dir:-1, newsForm:false, loading:false, err:''};
+
+// ---------------------------------------------------------------- helpers
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const isNum = v => typeof v === 'number' && Number.isFinite(v);
+const div = (a, b) => (b ? a / b : NaN);
+const f$ = v => !isNum(v) ? '—' : (v < 0 ? '−$' : '$') + (Math.abs(v) >= 1e6 ? (Math.abs(v) / 1e6).toFixed(2) + 'M' : Math.abs(v) >= 1e4 ? (Math.abs(v) / 1e3).toFixed(1) + 'K' : Math.round(Math.abs(v)).toLocaleString('en-US'));
+const fP = (v, d = 1) => !isNum(v) ? '—' : (v * 100).toFixed(d) + '%';
+const fN = v => !isNum(v) ? '—' : Math.round(v).toLocaleString('en-US');
+const dm = iso => iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : '';
+const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const dimOf = iso => new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7), 0)).getUTCDate();
+// today in the US (Pacific), the day the sales files are on
+const usToday = () => new Intl.DateTimeFormat('en-CA', {timeZone:'America/Los_Angeles', year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date());
+const amz = asin => 'https://www.amazon.com/dp/' + encodeURIComponent(asin);
+async function pageAll(make){
+  const size = 1000; let all = [], from = 0;
+  for(;;){ const {data, error} = await make().range(from, from + size - 1); if(error) throw error; all = all.concat(data || []); if(!data || data.length < size) break; from += size; }
+  return all;
+}
+const missing = e => /does not exist|Could not find|schema cache|42P01|42883|42703|PGRST20/.test(String(e && (e.message || e.code || e)));
+
+// ---------------------------------------------------------------- US clock (hero)
+function clockHTML(){
+  const now = new Date();
+  const part = (tz, o) => new Intl.DateTimeFormat('en-US', Object.assign({timeZone:tz, hour12:false}, o)).formatToParts(now).reduce((a, p) => (a[p.type] = p.value, a), {});
+  const pt = part('America/Los_Angeles', {hour:'2-digit', minute:'2-digit', second:'2-digit', weekday:'short', day:'2-digit', month:'2-digit', timeZoneName:'short'});
+  const et = part('America/New_York', {hour:'2-digit', minute:'2-digit', timeZoneName:'short'});
+  const vn = part('Asia/Ho_Chi_Minh', {hour:'2-digit', minute:'2-digit'});
+  const h = x => x === '24' ? '00' : x;
+  return `<span class="uc-flag" aria-hidden="true">🇺🇸</span><span>Bây giờ ở Mỹ</span><b class="uc-t">${h(pt.hour)}:${pt.minute}<small>:${pt.second}</small></b>`
+    + `<span class="uc-z">${pt.timeZoneName} · ${pt.weekday} ${pt.day}/${pt.month}</span><span class="uc-s">East coast ${h(et.hour)}:${et.minute} ${et.timeZoneName} · VN ${h(vn.hour)}:${vn.minute}</span>`;
+}
+let clockTimer = null;
+HOME.startClock = function(){
+  const tick = () => { const el = document.getElementById('usClock'); if(el) el.innerHTML = clockHTML(); else clearInterval(clockTimer); };
+  clearInterval(clockTimer); tick(); clockTimer = setInterval(tick, 1000);
+};
+
+// ---------------------------------------------------------------- load
+async function load(){
+  const sb = S.sb, today = usToday();
+  const mr = await sb.from('targets_monthly').select('month').lte('month', today.slice(0, 7) + '-01').order('month', {ascending:false}).limit(1);
+  if(mr.error) throw mr.error;
+  S.month = mr.data && mr.data[0] ? mr.data[0].month : '';
+  if(!S.month) throw new Error('Chưa có file target nào trong Supabase.');
+  const next = addDays(S.month, dimOf(S.month));
+  const [skus, targets, sales] = await Promise.all([
+    pageAll(() => sb.from('skus').select('*').order('sku')),
+    pageAll(() => sb.from('targets_monthly').select('*').eq('month', S.month).order('sku')),
+    pageAll(() => sb.from('sales_daily').select('sku,date,units,gmv,ads,promo').gte('date', S.month).lt('date', next).order('id')),
+  ]);
+  const tBy = new Map(targets.map(t => [t.sku, t]));
+  const aBy = new Map();
+  let asOf = '';
+  sales.forEach(r => { const a = aBy.get(r.sku) || {units:0, gmv:0, ads:0, promo:0}; a.units += +r.units || 0; a.gmv += +r.gmv || 0; a.ads += +r.ads || 0; a.promo += +r.promo || 0; aBy.set(r.sku, a); if(r.date > asOf) asOf = r.date; });
+  S.asOf = asOf; S.dim = dimOf(S.month); S.day = asOf ? +asOf.slice(8, 10) : 0;
+  // SKUs "Inactived" in the follow-up stay off, as on the dashboard (R9SH kept: it still has a target)
+  const inactive = k => /^inactiv/i.test(String(k.lifecycle || '').trim()) && k.sku !== 'R9SH';
+  S.hidden = new Set(skus.filter(inactive).map(k => k.sku));
+  S.rows = skus.filter(k => !inactive(k)).map(k => {
+    const t = tBy.get(k.sku) || {}, a = aBy.get(k.sku) || {units:0, gmv:0, ads:0, promo:0};
+    const base = k.cm3_unit_base == null || k.cm3_unit_base === '' ? null : +k.cm3_unit_base, spt = k.cm3_lane === 'SPT';
+    const cm3 = (u, ads, promo) => base === null ? 0 : u * base - (spt ? 0 : ads * 0.985 + promo);
+    const tUnits = +t.target_units || 0, tGmv = +t.target_gmv || 0, tAds = +t.ads_target || 0, tPromo = +t.promo_target || 0;
+    return {
+      sku:k.sku, asin:k.asin || '', pic:k.pic || 'Unassigned', mainPL:k.main_pl || 'Unclassified', subPL:k.sub_pl || '', name:k.product_name || '',
+      stock:(+k.salable_y4a || 0) + (+k.salable_amz || 0), hasCm3:base !== null,
+      units:a.units, gmv:a.gmv, mkt:a.ads + a.promo, cm3:cm3(a.units, a.ads, a.promo), cm3g:base === null ? 0 : a.gmv,
+      tUnits, tGmv, tMkt:tAds + tPromo, tCm3:cm3(tUnits, tAds, tPromo), tCm3g:base === null ? 0 : tGmv,
+      // shape the live race expects
+      targetGMV:tGmv, targetUnits:tUnits, mktTarget:tAds + tPromo, tBase:{units:tUnits, gmv:tGmv, ads:tAds, promo:tPromo},
+      tStretch:t.stretch_gmv === null || t.stretch_gmv === undefined ? null : {units:+t.stretch_units || 0, gmv:+t.stretch_gmv || 0, ads:+t.stretch_ads || 0, promo:+t.stretch_promo || 0},
+    };
+  });
+  S.hasStretch = targets.some(t => t.stretch_gmv !== null && t.stretch_gmv !== undefined);
+  await Promise.all([loadKeepa(), loadNews()]);
+}
+async function loadKeepa(){
+  const asins = [...new Set(S.rows.map(r => r.asin).filter(Boolean))];
+  S.keepa = new Map(); S.hist = new Map(); S.keepaAt = '';
+  if(!asins.length) return;
+  const chunks = []; for(let i = 0; i < asins.length; i += 150) chunks.push(asins.slice(i, i + 150));
+  try {
+    const parts = await Promise.all(chunks.map(c => S.sb.from('keepa_prices').select('*').in('asin', c).then(r => { if(r.error) throw r.error; return r.data || []; })));
+    parts.flat().forEach(k => { S.keepa.set(k.asin, k); const at = k.loaded_at || ''; if(at > S.keepaAt) S.keepaAt = at; });
+  } catch(e){ console.warn('keepa', e); }
+  // daily rank history (supabase_pricing_baseline.sql keeps one row per ASIN per day): up / down vs 7 days ago, sparkline
+  try {
+    const since = addDays(usToday(), -35);
+    const parts = await Promise.all(chunks.map(c => pageAll(() => S.sb.from('keepa_rank_daily').select('asin,day,sales_rank,sub_rank,sub_category').in('asin', c).gte('day', since).order('asin').order('day'))));
+    parts.flat().forEach(h => { const l = S.hist.get(h.asin) || []; l.push(h); S.hist.set(h.asin, l); });
+    S.histOk = true; S.histFrom = parts.flat().reduce((m, x) => !m || x.day < m ? x.day : m, '');
+  } catch(e){ S.histOk = false; if(!missing(e)) console.warn('keepa history', e); }
+}
+async function loadNews(){
+  try {
+    const r = await S.sb.from('amazon_news').select('*').order('pinned', {ascending:false}).order('published_on', {ascending:false}).order('id', {ascending:false}).limit(30);
+    if(r.error) throw r.error;
+    S.news = r.data || []; S.newsOk = true;
+  } catch(e){ S.news = []; S.newsOk = !missing(e); if(S.newsOk) console.warn('news', e); }
+}
+
+// ---------------------------------------------------------------- aggregates
+function agg(rows){
+  const a = {n:rows.length, units:0, gmv:0, mkt:0, cm3:0, cm3g:0, tUnits:0, tGmv:0, tMkt:0, tCm3:0, tCm3g:0, stock:0, cm3n:0};
+  rows.forEach(r => { ['units','gmv','mkt','cm3','cm3g','tUnits','tGmv','tMkt','tCm3','tCm3g','stock'].forEach(k => { a[k] += r[k] || 0; }); if(r.hasCm3) a.cm3n++; });
+  a.mktPct = div(a.mkt, a.gmv); a.tMktPct = div(a.tMkt, a.tGmv);
+  a.cm3Pct = div(a.cm3, a.cm3g); a.tCm3Pct = div(a.tCm3, a.tCm3g);
+  a.str = div(a.units, a.units + a.stock);
+  return a;
+}
+const frac = () => S.day && S.dim ? S.day / S.dim : 0;
+const scopeRows = () => S.rows.filter(r => !S.scope || r.pic === S.scope);
+// higher-is-better pace: actual ÷ (target × share of the month gone)
+function tone(actual, target, lowerBetter){
+  const f = frac(); if(!target || !f) return 'neu';
+  const r = actual / (target * f);
+  if(lowerBetter) return r <= 1 ? 'good' : r <= 1.1 ? 'warn' : 'crit';
+  return r >= 1 ? 'good' : r >= .9 ? 'warn' : 'crit';
+}
+const TONE_TXT = {good:'Đúng / vượt tiến độ', warn:'Hơi chậm', crit:'Chậm tiến độ', neu:'Chưa có target'};
+const TONE_TXT_MKT = {good:'Trong ngân sách', warn:'Hơi vượt nhịp chi', crit:'Chi vượt nhịp', neu:'Chưa có ngân sách'};
+
+// ---------------------------------------------------------------- progress
+function bar(actual, target, t){
+  const w = target ? Math.min(100, actual / target * 100) : 0, f = frac();
+  return `<div class="pbar ${t}" role="img" aria-label="${target ? Math.round(actual / target * 100) + '% target tháng' : 'chưa có target'}"><i style="width:${w.toFixed(1)}%"></i>${target && f ? `<em style="left:${(f * 100).toFixed(1)}%" title="Mức cần có tới hôm nay (${Math.round(f * 100)}% tháng)"></em>` : ''}</div>`;
+}
+function cards(a){
+  const f = frac();
+  const gT = tone(a.gmv, a.tGmv), mT = tone(a.mkt, a.tMkt, true);
+  const pctT = !isNum(a.mktPct) || !isNum(a.tMktPct) ? 'neu' : a.mktPct <= a.tMktPct ? 'good' : a.mktPct <= a.tMktPct + .02 ? 'warn' : 'crit';
+  const cT = a.cm3n ? tone(a.cm3, a.tCm3) : 'neu';
+  const runrate = f ? a.gmv / f : NaN;
+  const card = (k, t, label, val, of, body, foot) => `<div class="pc ${t}"><div class="pk">${label}<span class="chip ${t}">${k}</span></div><div class="pv">${val}${of ? `<small> / ${of}</small>` : ''}</div>${body}<div class="pf">${foot}</div></div>`;
+  return `<div class="pcards">
+    ${card(TONE_TXT[gT], gT, 'GMV đạt được', f$(a.gmv), f$(a.tGmv) + ' target', bar(a.gmv, a.tGmv, gT),
+      a.tGmv ? `<b>${fP(a.gmv / a.tGmv, 0)}</b> target tháng · <b>${fP(div(a.gmv, a.tGmv * f), 0)}</b> tiến độ · run-rate ≈ ${f$(runrate)}` : 'Chưa có target GMV')}
+    ${card(TONE_TXT_MKT[mT], mT, 'MKT đã chi', f$(a.mkt), f$(a.tMkt) + ' ngân sách', bar(a.mkt, a.tMkt, mT),
+      a.tMkt ? `<b>${fP(a.mkt / a.tMkt, 0)}</b> ngân sách tháng · còn ${f$(a.tMkt - a.mkt)}` : 'Chưa có ngân sách MKT')}
+    ${card(pctT === 'neu' ? '—' : pctT === 'good' ? 'Thấp hơn target' : 'Cao hơn target', pctT, '%MKT / GMV', fP(a.mktPct), 'target ' + fP(a.tMktPct), '',
+      isNum(a.mktPct) && isNum(a.tMktPct) ? `${a.mktPct <= a.tMktPct ? 'Thấp hơn' : 'Cao hơn'} target <b>${Math.abs((a.mktPct - a.tMktPct) * 100).toFixed(1)} điểm %</b> · Ads + Promo ÷ GMV` : 'Ads + Promo ÷ GMV')}
+    ${card(cT === 'neu' ? 'Ước tính' : TONE_TXT[cT], cT, 'CM3 (ước tính)', f$(a.cm3), a.cm3n ? f$(a.tCm3) + ' target' : '', a.cm3n ? bar(Math.max(0, a.cm3), Math.max(0, a.tCm3), cT) : '',
+      a.cm3n ? `CM3 <b>${fP(a.cm3Pct)}</b> GMV (target ${fP(a.tCm3Pct)}) · ${a.cm3n}/${a.n} SKU có cost stack` : 'Chưa có cost stack CM3 cho các SKU này')}
+  </div>`;
+}
+function picTable(){
+  const pics = [...new Set(S.rows.map(r => r.pic))].filter(p => S.rows.some(r => r.pic === p && (r.tGmv || r.gmv)));
+  const list = pics.map(p => ({p, a:agg(S.rows.filter(r => r.pic === p))})).sort((x, y) => div(y.a.gmv, y.a.tGmv) - div(x.a.gmv, x.a.tGmv) || y.a.gmv - x.a.gmv);
+  const person = window.TT_PEOPLE_BY_PIC || {};
+  const cell = (act, tgt, t, txt) => `<div class="tc">${bar(act, tgt, t)}<span>${txt}</span></div>`;
+  return `<div class="ptbl"><table><thead><tr><th>PIC</th><th>GMV vs target</th><th>MKT đã chi vs ngân sách</th><th class="num">%MKT / GMV</th><th class="num">CM3 (ước tính)</th></tr></thead><tbody>
+    ${list.map(({p, a}) => { const gT = tone(a.gmv, a.tGmv), mT = tone(a.mkt, a.tMkt, true), who = person[p];
+      const pctT = !isNum(a.mktPct) || !isNum(a.tMktPct) ? '' : a.mktPct <= a.tMktPct ? 'good' : 'crit';
+      return `<tr data-scope="${esc(p)}" class="${S.scope === p ? 'on' : ''}" title="Xem riêng ${esc(p)}">
+        <td><div class="who">${who ? who.avatar : ''}<div><b>${esc(p)}</b><small>${who ? esc(who.role) : ''}</small></div></div></td>
+        <td>${cell(a.gmv, a.tGmv, gT, `<b>${f$(a.gmv)}</b> / ${f$(a.tGmv)} · ${a.tGmv ? fP(a.gmv / a.tGmv, 0) : '—'}`)}</td>
+        <td>${cell(a.mkt, a.tMkt, mT, `<b>${f$(a.mkt)}</b> / ${f$(a.tMkt)} · ${a.tMkt ? fP(a.mkt / a.tMkt, 0) : '—'}`)}</td>
+        <td class="num"><b class="${pctT}">${fP(a.mktPct)}</b><small>target ${fP(a.tMktPct)}</small></td>
+        <td class="num"><b>${f$(a.cm3)}</b><small>${a.cm3n ? fP(a.cm3Pct) + ' GMV · target ' + fP(a.tCm3Pct) : 'chưa có cost stack'}</small></td></tr>`; }).join('')}
+  </tbody></table></div>`;
+}
+function renderProgress(){
+  const el = document.getElementById('hmProgress'); if(!el) return;
+  if(S.err){ el.innerHTML = `<div class="card"><h3>Tiến độ tháng</h3><div class="hint">Không tải được số: ${esc(S.err)}</div></div>`; return; }
+  if(!S.month){ el.innerHTML = `<div class="card"><h3>Tiến độ tháng</h3><div class="hint">Đang tải số…</div></div>`; return; }
+  const a = agg(scopeRows()), mLbl = 'tháng ' + +S.month.slice(5, 7) + '/' + S.month.slice(0, 4);
+  const pics = [...new Set(S.rows.map(r => r.pic))].filter(p => S.rows.some(r => r.pic === p && (r.tGmv || r.gmv))).sort();
+  const who = S.scope ? S.scope : 'cả team';
+  const sel = S.lead ? `<label class="scope">Xem theo <select id="hmScope"><option value="">Cả team</option>${pics.map(p => `<option ${p === S.scope ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label>` : '';
+  el.innerHTML = `<div class="card"><div class="ch"><div><h3>Tiến độ ${mLbl} · ${esc(who)}</h3>
+      <div class="hint">${S.asOf ? `Số tới hết ngày ${dm(S.asOf)} (ngày ${S.day}/${S.dim}, giờ Mỹ) · vạch dọc trên thanh = mức cần có tới hôm nay (${Math.round(frac() * 100)}% tháng)` : 'Tháng này chưa có số bán'} · target Base.${!S.lead && S.mine ? ' Bạn đang xem sản phẩm của mình (' + esc(S.mine) + ').' : ''}</div></div>
+      <div class="ch-r">${sel}<a class="btn" href="dashboard.html#sales">Mở Tracking Target</a></div></div>
+    ${cards(a)}
+    ${S.lead ? `<h4 class="sub-h">Theo từng PIC <span>bấm một dòng để xem riêng PIC đó</span></h4>${picTable()}` : ''}
+  </div>`;
+  const s = document.getElementById('hmScope'); if(s) s.onchange = () => { S.scope = s.value; S.open.clear(); renderProgress(); renderRank(); };
+  el.querySelectorAll('tr[data-scope]').forEach(tr => tr.onclick = () => { S.scope = S.scope === tr.dataset.scope ? '' : tr.dataset.scope; S.open.clear(); renderProgress(); renderRank(); });
+}
+
+// ---------------------------------------------------------------- ranking (Keepa)
+// rank at least 6 days ago (closest to 7) from the daily history, else Keepa's 30-day average
+function rankNow(asin){
+  const k = S.keepa.get(asin) || {}, h = S.hist.get(asin) || [];
+  const cur = isNum(+k.sales_rank) && k.sales_rank !== null ? +k.sales_rank : null;
+  const sub = k.sub_rank !== null && k.sub_rank !== undefined ? +k.sub_rank : null;
+  // compare with the day closest to 7 days ago among the last 10 days (at least 1 day old: the history starts
+  // the day supabase_pricing_baseline.sql runs), else Keepa's 30-day average when the export has it
+  const today = usToday(), target = addDays(today, -7);
+  const pool = h.filter(x => x.sales_rank && x.day < today && x.day >= addDays(today, -10));
+  const past = pool.slice().sort((a, b) => Math.abs(Date.parse(a.day) - Date.parse(target)) - Math.abs(Date.parse(b.day) - Date.parse(target)))[0];
+  let mainRef = null, subRef = null, ref = '';
+  if(past){ mainRef = +past.sales_rank; subRef = past.sub_rank ? +past.sub_rank : null; ref = (past.day <= addDays(today, -6) ? '7 ngày trước' : 'ngày') + ' ' + dm(past.day); }
+  else if(k.sales_rank_30d){ mainRef = +k.sales_rank_30d; ref = 'trung bình 30 ngày (Keepa)'; }
+  // Keepa logs sub ranks rarely (this export: last around 03/2026): an old one is shown with its date, without a change
+  const subAt = k.sub_rank_at ? String(k.sub_rank_at).slice(0, 10) : '';
+  const subOld = !!subAt && subAt < addDays(today, -14);
+  if(subOld || (past && past.sub_rank_at && k.sub_rank_at && String(past.sub_rank_at) === String(k.sub_rank_at))) subRef = null;
+  const spark = h.filter(x => x.sales_rank).map(x => +x.sales_rank);
+  return {cur, sub, subCat:k.sub_category || '', subAt, subOld, mainRef, subRef, ref, spark, root:k.root_category || ''};
+}
+// rank: lower is better, so the change shown is ref − now (positive = up the list)
+function delta(now, ref){
+  if(!isNum(now) || !isNum(ref) || !ref) return '';
+  const d = ref - now, p = d / ref;
+  if(Math.abs(p) < .02) return `<span class="rk flat" title="Gần như không đổi">● 0%</span>`;
+  return `<span class="rk ${d > 0 ? 'up' : 'dn'}" title="${d > 0 ? 'Tăng hạng' : 'Tụt hạng'} ${fN(Math.abs(d))} bậc">${d > 0 ? '▲' : '▼'} ${Math.abs(p * 100).toFixed(0)}%</span>`;
+}
+function sparkSvg(vals){
+  if(vals.length < 3) return '';
+  const w = 74, h = 22, lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || 1;
+  // rank 1 at the top: invert
+  const pts = vals.map((v, i) => `${(i / (vals.length - 1) * w).toFixed(1)},${(2 + (v - lo) / span * (h - 4)).toFixed(1)}`).join(' ');
+  const up = vals[vals.length - 1] <= vals[0];
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${up ? 'var(--good)' : 'var(--crit)'}" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
+}
+const rankTxt = v => isNum(v) ? '#' + fN(v) : '—';
+function plRows(){
+  const by = new Map();
+  scopeRows().forEach(r => { const l = by.get(r.mainPL) || []; l.push(r); by.set(r.mainPL, l); });
+  return [...by].map(([pl, rows]) => {
+    const a = agg(rows);
+    // the product line's lead listing: best seller this month with a Keepa rank (else the best ranked)
+    const ranked = rows.filter(r => r.asin && rankNow(r.asin).cur);
+    const lead = ranked.slice().sort((x, y) => y.gmv - x.gmv || rankNow(x.asin).cur - rankNow(y.asin).cur)[0] || null;
+    const rk = lead ? rankNow(lead.asin) : null;
+    const pics = [...new Set(rows.map(r => r.pic))];
+    return {pl, rows, a, lead, rk, pics, best:ranked.length ? Math.min(...ranked.map(r => rankNow(r.asin).cur)) : null,
+      chg:rk && rk.cur && rk.mainRef ? (rk.mainRef - rk.cur) / rk.mainRef : null};
+  }).filter(x => x.a.gmv || x.a.tGmv || x.lead);
+}
+const SORTS = {gmv:x => x.a.gmv, pct:x => div(x.a.gmv, x.a.tGmv), mkt:x => x.a.mktPct, cm3:x => x.a.cm3, str:x => x.a.str, rank:x => x.rk && x.rk.cur ? -x.rk.cur : -Infinity, chg:x => x.chg ?? -Infinity, sub:x => x.rk && x.rk.sub ? -x.rk.sub : -Infinity};
+function renderRank(){
+  const el = document.getElementById('hmRank'); if(!el) return;
+  if(!S.month){ el.innerHTML = ''; return; }
+  const list = plRows();
+  const key = SORTS[S.sort] || SORTS.gmv;
+  list.sort((x, y) => { const a = key(x), b = key(y); const A = isNum(a) ? a : -1e15, B = isNum(b) ? b : -1e15; return (B - A) * -S.dir || y.a.gmv - x.a.gmv; });
+  const nRank = S.rows.filter(r => r.asin && S.keepa.get(r.asin) && S.keepa.get(r.asin).sales_rank).length;
+  const hasSub = [...S.keepa.values()].some(k => k.sub_rank);
+  const th = (k, t, cls = '') => `<th class="${cls} sortable${S.sort === k ? ' on' : ''}" data-sort="${k}">${t}${S.sort === k ? (S.dir < 0 ? ' ▾' : ' ▴') : ''}</th>`;
+  const kpiCells = a => `<td class="num"><b>${f$(a.gmv)}</b><small>${a.tGmv ? fP(a.gmv / a.tGmv, 0) + ' target' : 'không target'}</small></td>
+    <td class="num"><b>${f$(a.mkt)}</b><small class="${isNum(a.mktPct) && isNum(a.tMktPct) ? (a.mktPct <= a.tMktPct ? 'good' : 'crit') : ''}">${fP(a.mktPct)} GMV</small></td>
+    <td class="num"><b>${a.cm3n ? f$(a.cm3) : '—'}</b><small>${a.cm3n ? fP(a.cm3Pct) : ''}</small></td>
+    <td class="num"><b>${fP(a.str, 0)}</b><small>tồn ${fN(a.stock)}</small></td>`;
+  const rankCells = (rk, asin) => !rk || !rk.cur ? `<td class="muted">${asin ? 'Keepa chưa có rank' : 'Chưa có ASIN'}</td><td></td>` :
+    `<td><div class="rkc"><b>${rankTxt(rk.cur)}</b>${delta(rk.cur, rk.mainRef)}${sparkSvg(rk.spark)}</div><small>${esc(rk.root || 'Main category')}${rk.ref ? ' · so với ' + rk.ref : ''}</small></td>
+     <td>${rk.sub ? `<div class="rkc${rk.subOld ? ' old' : ''}"><b>${rankTxt(rk.sub)}</b>${rk.subOld ? '' : delta(rk.sub, rk.subRef)}</div><small>${esc(rk.subCat || 'Sub category')}${rk.subAt ? ` · <span class="${rk.subOld ? 'stale' : ''}" title="Ngày Keepa ghi nhận sub rank này (cột Subcategory Sales Ranks Log Time)">Keepa ghi ${dm(rk.subAt)}/${rk.subAt.slice(2, 4)}</span>` : ''}</small>` : '<span class="muted">—</span>'}</td>`;
+  const body = list.map(x => {
+    const open = S.open.has(x.pl);
+    const skus = open ? x.rows.slice().sort((p, q) => q.gmv - p.gmv).map(r => {
+      const rk = r.asin ? rankNow(r.asin) : null, a = agg([r]);
+      return `<tr class="sk"><td><a href="${amz(r.asin)}" target="_blank" rel="noopener" title="${esc(r.name)}">${esc(r.sku)}</a><small>${esc(r.asin || '')}${S.lead && !S.scope ? ' · ' + esc(r.pic) : ''}</small></td>${rankCells(rk, r.asin)}${kpiCells(a)}</tr>`; }).join('') : '';
+    return `<tr class="pl${open ? ' open' : ''}" data-pl="${esc(x.pl)}"><td><b><span class="twi">${open ? '▾' : '▸'}</span>${esc(x.pl)}</b><small>${x.rows.length} SKU${x.lead ? ' · dẫn đầu ' + esc(x.lead.sku) : ''}${S.lead && !S.scope ? ' · ' + esc(x.pics.join(', ')) : ''}</small></td>${rankCells(x.rk, x.lead && x.lead.asin)}${kpiCells(x.a)}</tr>${skus}`;
+  }).join('');
+  const kt = S.keepaAt ? new Date(S.keepaAt).toLocaleString('vi-VN', {hour:'2-digit', minute:'2-digit', day:'2-digit', month:'2-digit'}) : '';
+  el.innerHTML = `<div class="card"><div class="ch"><div><h3>Ranking & tóm tắt theo Product line${S.scope ? ' · ' + esc(S.scope) : ''}</h3>
+      <div class="hint">Rank từ file Keepa${kt ? ' (nạp lúc ' + kt + ')' : ''}: <b>Main rank</b> = BSR trong category gốc, <b>Sub rank</b> = hạng trong sub-category. Mỗi product line hiện listing bán chạy nhất tháng có rank; bấm để xem từng SKU.
+      ▲ xanh = tăng hạng (số nhỏ đi), so với ngày gần 7 ngày trước nhất trong lịch sử rank (lưu mỗi ngày từ ${S.histFrom ? dm(S.histFrom) : 'khi chạy SQL mới'}). Sub rank kèm ngày Keepa ghi nhận: Keepa cập nhật sub rank thưa, số cũ hơn 14 ngày hiện màu xám và không so sánh. GMV / MKT / CM3 tính từ đầu tháng; STR (sell-through) = units bán ÷ (units bán + tồn hiện tại).</div></div>
+      <div class="ch-r"><span class="chip neu">${list.length} product line · ${nRank} ASIN có rank</span></div></div>
+    ${!hasSub && nRank ? '<div class="note">Chưa có <b>sub rank</b>: deploy lại hàm <b>pull-inventory</b> để lần nạp file Keepa tới đọc thêm cột Subcategory Sales Ranks.</div>' : ''}
+    <div class="ptbl rank"><table><thead><tr><th>Product line</th>${th('rank', 'Main rank')}${th('sub', 'Sub rank')}${th('gmv', 'GMV MTD', 'num')}${th('mkt', 'MKT', 'num')}${th('cm3', 'CM3', 'num')}${th('str', 'STR', 'num')}</tr></thead>
+    <tbody>${body || '<tr><td colspan="7" class="muted">Không có product line nào.</td></tr>'}</tbody></table></div></div>`;
+  el.querySelectorAll('tr.pl').forEach(tr => tr.onclick = e => { if(e.target.closest('a')) return; const k = tr.dataset.pl; S.open.has(k) ? S.open.delete(k) : S.open.add(k); renderRank(); });
+  el.querySelectorAll('th[data-sort]').forEach(t => t.onclick = () => { const k = t.dataset.sort; if(S.sort === k) S.dir *= -1; else { S.sort = k; S.dir = -1; } renderRank(); });
+}
+
+// ---------------------------------------------------------------- Amazon news
+const CATS = [['Policy', '#257de0'], ['Fees', '#c53030'], ['Promotion', '#f47230'], ['Advertising', '#6a4ce2'], ['Listing', '#00a888'], ['Inventory', '#a06a00'], ['Khác', '#5f6b7c']];
+const catColor = c => (CATS.find(x => x[0] === c) || CATS[CATS.length - 1])[1];
+function renderNews(){
+  const el = document.getElementById('hmNews'); if(!el) return;
+  const fd = d => d ? dm(d) + '/' + d.slice(0, 4) : '';
+  const items = S.news.map(n => `<div class="nw${n.pinned ? ' pin' : ''}"><div class="nh"><span class="ncat" style="--c:${catColor(n.category)}">${esc(n.category || 'Khác')}</span><span class="nd">${n.pinned ? '📌 ' : ''}${fd(n.published_on)}</span>
+      ${S.lead ? `<span class="nact"><button type="button" data-pin="${n.id}" title="${n.pinned ? 'Bỏ ghim' : 'Ghim lên đầu'}">${n.pinned ? 'Bỏ ghim' : 'Ghim'}</button><button type="button" data-del="${n.id}" title="Xóa tin">Xóa</button></span>` : ''}</div>
+      <div class="nt">${n.url ? `<a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">${esc(n.title)} ↗</a>` : esc(n.title)}</div>${n.summary ? `<div class="ns">${esc(n.summary)}</div>` : ''}</div>`).join('');
+  const form = S.lead && S.newsForm ? `<form class="nform" id="hmNewsForm">
+      <input name="title" required maxlength="200" placeholder="Tiêu đề, VD: Amazon đổi phí FBA từ 15/01">
+      <div class="row"><select name="category">${CATS.map(c => `<option>${c[0]}</option>`).join('')}</select><input name="published_on" type="date" value="${new Date().toISOString().slice(0, 10)}"><input name="url" type="url" placeholder="Link nguồn (Seller Central, Vendor Central…)"></div>
+      <textarea name="summary" rows="3" maxlength="1200" placeholder="Tóm tắt: thay đổi gì, ảnh hưởng gì tới team, cần làm gì"></textarea>
+      <div class="row end"><span id="hmNewsErr" class="err"></span><button type="button" class="btn" id="hmNewsCancel">Hủy</button><button class="btn pri" type="submit">Đăng tin</button></div></form>` : '';
+  el.innerHTML = `<div class="card news"><div class="ch"><div><h3>Bản tin update của Amazon</h3><div class="hint">Thay đổi chính sách, phí, promotion, quảng cáo… team cần biết.${S.lead ? '' : ' Quản lý / leader cập nhật.'}</div></div>
+      ${S.lead && S.newsOk ? `<button class="btn pri" type="button" id="hmNewsAdd">${S.newsForm ? 'Đang soạn…' : '+ Thêm tin'}</button>` : ''}</div>
+    ${!S.newsOk ? '<div class="note">Chưa có bảng tin: chạy <b>supabase_home.sql</b> trong Supabase SQL Editor.</div>' : ''}
+    ${form}<div class="nlist">${items || (S.newsOk ? '<div class="muted">Chưa có tin nào.</div>' : '')}</div></div>`;
+  const add = document.getElementById('hmNewsAdd'); if(add) add.onclick = () => { S.newsForm = true; renderNews(); const t = el.querySelector('input[name=title]'); if(t) t.focus(); };
+  const cancel = document.getElementById('hmNewsCancel'); if(cancel) cancel.onclick = () => { S.newsForm = false; renderNews(); };
+  const f = document.getElementById('hmNewsForm');
+  if(f) f.onsubmit = async e => {
+    e.preventDefault();
+    const d = Object.fromEntries(new FormData(f)); const btn = f.querySelector('button[type=submit]'); btn.disabled = true;
+    const row = {title:d.title.trim(), category:d.category, summary:d.summary.trim() || null, url:d.url.trim() || null, published_on:d.published_on || null};
+    const r = await S.sb.from('amazon_news').insert(row);
+    if(r.error){ btn.disabled = false; document.getElementById('hmNewsErr').textContent = /row-level|permission/i.test(r.error.message) ? 'Chỉ quản lý / leader đăng được tin.' : r.error.message; return; }
+    S.newsForm = false; await loadNews(); renderNews();
+  };
+  el.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { if(!confirm('Xóa tin này?')) return; const r = await S.sb.from('amazon_news').delete().eq('id', +b.dataset.del); if(r.error) return alert(r.error.message); await loadNews(); renderNews(); });
+  el.querySelectorAll('[data-pin]').forEach(b => b.onclick = async () => { const n = S.news.find(x => x.id === +b.dataset.pin); const r = await S.sb.from('amazon_news').update({pinned:!n.pinned}).eq('id', n.id); if(r.error) return alert(r.error.message); await loadNews(); renderNews(); });
+}
+
+// ---------------------------------------------------------------- live race
+let raceMounted = false;
+function renderRace(){
+  const el = document.getElementById('hmLive'); if(!el || !window.LiveRace || !S.month) return;
+  const ctx = {sb:S.sb, rows:S.rows, month:S.month, hasStretch:S.hasStretch, hidden:S.hidden, onNewData:() => refresh(true)};
+  if(!raceMounted){ raceMounted = true; LiveRace.mount(el, ctx).catch(e => console.warn('live race', e)); }
+  else { const r = LiveRace.update(ctx); if(r && r.catch) r.catch(e => console.warn(e)); }
+}
+
+// ---------------------------------------------------------------- mount
+async function refresh(quiet){
+  if(S.loading) return; S.loading = true;
+  try { await load(); S.err = ''; }
+  catch(e){ S.err = e.message || String(e); console.warn(e); }
+  finally { S.loading = false; }
+  renderProgress(); renderRank(); renderNews();
+  if(!quiet) renderRace(); else if(raceMounted && window.LiveRace) LiveRace.update({rows:S.rows, month:S.month, hasStretch:S.hasStretch, hidden:S.hidden});
+}
+HOME.mount = function(sb){
+  S.sb = sb;
+  S.lead = !!(window.ttIsLead && ttIsLead());
+  S.mine = window.ttMyPic ? ttMyPic() : '';
+  // a PIC sees only their products; manager / leader (or an account not yet in team_members) the whole team
+  S.scope = S.lead ? '' : S.mine;
+  HOME.startClock();
+  renderProgress(); renderNews();
+  return refresh(false);
+};
+})();
