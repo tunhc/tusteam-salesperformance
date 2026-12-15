@@ -26,7 +26,7 @@ document.write('<link rel="stylesheet" href="dashboard.css?v=' + DASH_V + '">');
 <script>document.write('<script src="dash-shell.js?v=' + DASH_V + '"><\/script>');</script>
 <!-- v2 modules load before the main script so boot() can call V2 hooks -->
 <script>
-['v2.js', 'v3.js', 'inventory.js', 'dashboard.js'].forEach(function(f){ document.write('<script src="' + f + '?v=' + DASH_V + '"><\/script>'); });
+['v2.js', 'v3.js', 'inventory.js', 'dashboard.js', 'ai-chat.js'].forEach(function(f){ document.write('<script src="' + f + '?v=' + DASH_V + '"><\/script>'); });
 </script>
 </body>
 </html>
