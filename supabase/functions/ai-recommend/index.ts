@@ -33,17 +33,17 @@ Quy tắc:
 - Nếu tồn kho thấp (cover < 2 tuần) thì không khuyến nghị tăng ads cho SKU đó.
 - Tối đa 8 khuyến nghị, sắp theo mức ưu tiên.`;
 
-// Company login check (LOGIN_SETUP.md). Off until the secret REQUIRE_LOGIN=true is set,
+// Team login check (LOGIN_SETUP.md). Off until the secret REQUIRE_LOGIN=true is set,
 // so this can be deployed before the login screen is live.
 // deno-lint-ignore no-explicit-any
-async function companyUser(req: Request, db: any) {
+async function memberUser(req: Request, db: any) {
   if ((Deno.env.get("REQUIRE_LOGIN") ?? "").toLowerCase() !== "true") return { email: "" };
   const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
   if (!token) return null;
   const { data, error } = await db.auth.getUser(token);   // the anon key is not a user: fails here
   const email = data?.user?.email;
   if (error || !email) return null;
-  const { data: ok } = await db.rpc("is_company_email", { e: email });
+  const { data: ok } = await db.rpc("is_member_email", { e: email });
   return ok === true ? { email } : null;
 }
 
@@ -66,7 +66,7 @@ Deno.serve(async (req) => {
   if (contextText.length > 60000) return json({ error: "Context too large (max 60k chars)" }, 413);
 
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-  if (!(await companyUser(req, db))) return json({ error: "Cần đăng nhập bằng tài khoản Microsoft công ty." }, 401);
+  if (!(await memberUser(req, db))) return json({ error: "Cần đăng nhập dashboard để dùng AI." }, 401);
 
   if (!force) {
     const { data: cached } = await db.from("ai_recommendations").select("answer, model, created_at")

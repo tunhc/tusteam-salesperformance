@@ -1,68 +1,63 @@
-# Đăng nhập bằng tài khoản Microsoft 365 công ty
+# Đăng nhập team (tên đăng nhập + mật khẩu, nhớ trên trình duyệt)
 
 Sau khi làm xong các bước dưới đây:
 
-- Mở dashboard sẽ thấy màn hình **"Đăng nhập bằng tài khoản Microsoft công ty"**. Chỉ email thuộc domain trong `allowed_email_domains` mới vào được.
-- **Database khóa luôn.** Anon key trong `index.html` không đọc được gì nữa, nên kể cả người gọi thẳng API Supabase cũng không lấy được số liệu.
+- Mở dashboard (`index.html`) hoặc portal (`portal/…`) lần đầu sẽ thấy màn hình đăng nhập có logo ngôi sao Yes4All. Mỗi người nhập **tên đăng nhập** (ví dụ `thu.lam`) và mật khẩu.
+- **Chỉ đăng nhập một lần cho mỗi trình duyệt.** Phiên đăng nhập được lưu trong trình duyệt (localStorage, tác dụng như cookie "ghi nhớ đăng nhập") và tự gia hạn. Mọi trang của site dùng chung phiên này, nên không bị hỏi lại cho tới khi bấm **Đăng xuất** hoặc xóa dữ liệu trình duyệt.
+- **Không ai tự tạo được tài khoản.** Chỉ quản lý thêm người.
+- **Database khóa luôn.** Anon key không đọc được gì nữa, kể cả khi gọi thẳng API Supabase. Tài khoản bị tắt (`active = false`) mất quyền ngay ở lần tải dữ liệu tiếp theo.
 - Hộp chat AI và nút "Hỏi AI" chỉ chạy khi đã đăng nhập.
-- Dashboard biết ai đang dùng: tên hiện ở header, hộp chat tự điền tên. Bảng `team_members` dùng để phân quyền sau này.
 
 Những thứ **không** bị ảnh hưởng: `ingest.py` / `ingest_v2.py` (dùng service role), pg_cron, các Edge Function `pull-hourly`, `pull-inventory`, `ingest-sales` (dùng secret riêng), Power Automate.
 
 | File | Vai trò |
 |---|---|
-| `auth.js` | Màn hình đăng nhập và kiểm tra domain phía trình duyệt; `index.html` gọi `ttRequireLogin(sb)` trước khi tải dữ liệu |
-| `supabase_auth.sql` | PART A: domain được phép, trigger chặn tài khoản ngoài công ty, bảng `team_members`. PART B: khóa RLS và thu hồi quyền của anon |
+| `auth.js` | Màn hình đăng nhập; `ttRequireLogin(sb)` được gọi trước khi dashboard/portal tải dữ liệu |
+| `supabase_auth.sql` | PART A: bảng `team_members` và trigger chặn tài khoản lạ. PART B: khóa RLS và thu hồi quyền của anon |
 | `supabase/functions/ai-chat`, `ai-recommend` | Từ chối request khi chưa đăng nhập, bật bằng secret `REQUIRE_LOGIN=true` |
 
 Làm **đúng thứ tự** để site đang chạy không bị gián đoạn.
 
 ---
 
-## Bước 1 — Nhờ IT tạo App registration (Microsoft Entra ID)
+## Bước 1 — Cài đặt Supabase (Dashboard → Authentication)
 
-Gửi IT đoạn sau:
+1. **Sign In / Providers:**
+   - Giữ **Email** đang bật (đăng nhập bằng mật khẩu cần provider này).
+   - **Tắt** *Allow new users to sign up*.
+   - **Tắt** *Allow anonymous sign-ins*.
+   - *Confirm email* để sao cũng được, vì tài khoản do quản lý tạo sẽ được xác nhận sẵn.
+2. **URL Configuration → Site URL:** `https://tunhc.github.io/tusteam-salesperformance/`
 
-> Nhờ anh/chị tạo giúp một **App registration** trong Microsoft Entra ID cho dashboard nội bộ "TusTeam Portal":
-> - **Supported account types:** *Accounts in this organizational directory only (Single tenant)*
-> - **Redirect URI** (platform *Web*): `https://zlksfonvnxqxdumwlysf.supabase.co/auth/v1/callback`
-> - **Certificates & secrets:** tạo 1 *client secret* (hạn 24 tháng)
-> - **Token configuration → Add optional claim → ID:** chọn `email` và `xms_edov`
-> - **API permissions:** Microsoft Graph, delegated: `openid`, `email`, `profile`, `User.Read`. Grant admin consent nếu công ty bắt buộc.
->
-> Sau đó gửi lại giúp: **Application (client) ID**, **Directory (tenant) ID**, và **giá trị client secret** (Value, không phải Secret ID).
+## Bước 2 — Chạy PART A của `supabase_auth.sql`
 
-Ghi chú:
-- *Single tenant* nghĩa là Microsoft chỉ cho tài khoản thuộc công ty đăng nhập. Đây là lớp chặn đầu tiên.
-- `xms_edov` là claim báo email đã được xác minh; tài liệu Azure của Supabase khuyên thêm claim này.
-- **Client secret có hạn dùng.** Đặt lịch nhắc thay secret trước ngày hết hạn, nếu không cả team sẽ không đăng nhập được.
+Trong SQL Editor, chỉ dán và chạy phần **PART A**, tức từ đầu file tới dòng `-- ============================ PART B`.
 
-## Bước 2 — Cấu hình Supabase (Dashboard → Authentication)
+PART A an toàn để chạy bất cứ lúc nào: chưa thay đổi gì với site đang chạy.
 
-1. **Sign In / Providers → Azure (Microsoft):** bật lên, rồi điền:
-   - *Application (client) ID* và *Secret Value* lấy từ IT.
-   - *Azure Tenant URL*: `https://login.microsoftonline.com/<Directory (tenant) ID>`
-2. **Sign In / Providers → Email:** tắt *Enable Email provider*. Tắt luôn *Allow anonymous sign-ins* nếu đang bật.
-3. **URL Configuration:**
-   - *Site URL*: `https://tunhc.github.io/tusteam-salesperformance/`
-   - *Redirect URLs*: thêm `https://tunhc.github.io/tusteam-salesperformance/**`. Nếu có chạy thử ở máy, thêm cả `http://localhost:8765/**`.
+## Bước 3 — Tạo tài khoản cho từng người (lặp lại mỗi khi có người mới)
 
-## Bước 3 — Chạy PART A của `supabase_auth.sql`
+Làm theo thứ tự này. Trigger sẽ chặn nếu tạo tài khoản trước khi thêm dòng vào `team_members`.
 
-1. Mở `supabase_auth.sql`, **kiểm tra domain** ở dòng `insert into allowed_email_domains … ('yes4all.com')`. Domain phải đúng phần sau `@` trong email công ty.
-2. Cũng kiểm tra `ALLOWED_DOMAINS` ở đầu file `auth.js` phải giống domain đó.
-3. Trong SQL Editor, chỉ dán và chạy phần **PART A**, tức từ đầu file tới dòng `-- ============================ PART B`.
+1. **Table Editor → `team_members` → Insert row:**
+   - `username`: chữ thường, không dấu, không khoảng trắng, ví dụ `thu.lam`.
+   - `display_name`: ví dụ `Lâm Anh Thư`.
+   - `pic_name`: tên 2 chữ như trong data, ví dụ `Thư Lâm`.
+   - `role`: `manager` / `leader` / `pic` / `viewer`.
+2. **Authentication → Users → Add user → Create new user:**
+   - Email: `<username>@yes4all.com`, ví dụ `thu.lam@yes4all.com`. Đây chỉ là mã định danh, **không có email nào được gửi đi**, và người dùng chỉ cần gõ `thu.lam` khi đăng nhập.
+   - Password: mật khẩu ban đầu.
+   - Tick **Auto Confirm User**.
+3. Gửi người đó tên đăng nhập và mật khẩu ban đầu. Họ tự đổi mật khẩu trong portal: bấm avatar góc phải → **Đổi mật khẩu**.
 
-PART A an toàn để chạy bất cứ lúc nào: chưa thay đổi gì với site đang chạy. Nó chỉ chặn việc tạo tài khoản không thuộc công ty.
+Phần đuôi `yes4all.com` được cài ở 2 chỗ và phải giống nhau: `LOGIN_DOMAIN` ở đầu file `auth.js`, và hàm `login_domain()` trong `supabase_auth.sql`.
 
 ## Bước 4 — Merge code lên `main` (GitHub Pages)
 
-1. Merge branch có `auth.js` vào `main`.
-2. Từ lúc này, ai mở dashboard cũng phải đăng nhập Microsoft. Database vẫn còn mở, nên đây là lúc kiểm tra:
-   - Tự đăng nhập một lần.
-   - Nhờ 1–2 PIC đăng nhập thử.
-   - Thử một email cá nhân (gmail): phải bị từ chối.
-3. Điền bảng **`team_members`** (Table Editor) cho từng người: `email` viết thường, `display_name`, `pic_name` (tên 2 chữ như trong data, ví dụ `Thư Lâm`), `role` (`manager` / `leader` / `pic` / `viewer`).
+Sau khi merge, ai mở dashboard hay portal cũng phải đăng nhập. Database lúc này vẫn còn mở, nên đây là lúc kiểm tra:
+
+- Tự đăng nhập một lần, rồi chuyển qua lại giữa portal và các tab dashboard: không được hỏi đăng nhập lại.
+- Nhờ 1–2 PIC đăng nhập thử.
 
 ## Bước 5 — Khóa database: chạy PART B
 
@@ -82,15 +77,17 @@ Kiểm tra bằng **cửa sổ ẩn danh** (incognito):
    supabase functions deploy ai-recommend
    ```
 2. Đặt secret `REQUIRE_LOGIN` = `true` (Edge Functions → Secrets).
-3. Thử hỏi AI trên dashboard khi đã đăng nhập: phải trả lời bình thường.
 
 ---
 
-## Lưu ý khi vận hành
+## Vận hành hằng ngày
 
+- **Người nghỉ việc / tạm khóa:** đặt `active = false` trong `team_members`. Dữ liệu bị chặn ngay; lần mở trang tiếp theo họ bị đăng xuất. Muốn xóa hẳn thì xóa thêm user ở Authentication → Users.
+- **Quên mật khẩu:** chạy trong SQL Editor (thay tên và mật khẩu):
+  ```sql
+  update auth.users set encrypted_password = crypt('MatKhauMoi123', gen_salt('bf')) where email = 'thu.lam@yes4all.com';
+  ```
+- **Máy dùng chung:** nhắc mọi người bấm **Đăng xuất** (avatar góc phải portal), vì trình duyệt nhớ đăng nhập.
 - Sau khi **chạy lại bất kỳ file `supabase_*.sql` cũ nào**, phải **chạy lại PART B**, vì các file cũ tạo lại policy `public read …` mở cho tất cả mọi người.
-- **Thêm domain** (công ty con): thêm dòng vào `allowed_email_domains`, đồng thời thêm vào `ALLOWED_DOMAINS` trong `auth.js`.
-- **Người nghỉ việc** mất quyền ngay khi IT khóa tài khoản Microsoft. Phiên đăng nhập cũ hết hạn sau khoảng 1 giờ (thời hạn JWT của Supabase). Muốn chặn ngay thì xóa user đó ở Authentication → Users.
 - **Mở lại tạm thời** (khẩn cấp): chạy lại `supabase_schema.sql` và các file v2/v3 để có lại các policy `public …`, rồi đặt `REQUIRE_LOGIN=false`.
-- **Phần nào thực sự bảo vệ dữ liệu:** RLS và trigger trên `auth.users`. Kiểm tra trong `auth.js` chỉ để hiện thông báo dễ hiểu.
-- **Code HTML/JS vẫn public** trên GitHub, nhưng không chứa số liệu. Muốn giấu luôn cả trang thì phải chuyển hosting sang chỗ có cổng đăng nhập, ví dụ Azure Static Web Apps.
+- **Code HTML/JS vẫn public** trên GitHub, nhưng không chứa số liệu; số liệu nằm trong Supabase sau lớp đăng nhập.

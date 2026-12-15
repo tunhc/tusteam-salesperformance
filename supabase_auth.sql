@@ -1,14 +1,14 @@
 -- =====================================================================
--- supabase_auth.sql — only company Microsoft 365 accounts can use the dashboard
+-- supabase_auth.sql — team login (username + password) for the dashboard + portal
 --
 -- Run in the Supabase SQL Editor, in two parts (see LOGIN_SETUP.md):
---   PART A  — safe any time: allowed domains, helper functions, team_members,
---             and a trigger that refuses any sign-up whose email is not a
---             company address. Nothing changes for the current site.
+--   PART A  — safe any time: team_members (who may log in), helper functions,
+--             and a trigger that refuses any account not listed in
+--             team_members. Nothing changes for the current site.
 --   PART B  — the lock-down: run ONLY after the login screen is live on
 --             GitHub Pages and you have logged in once yourself. Turns every
---             "public …" policy into "company …" (logged-in company users),
---             and takes all access away from the anon key.
+--             "public …" policy into "member …" (logged-in, active team
+--             member), and takes all access away from the anon key.
 --
 -- Safe to re-run. Re-run PART B after re-running any older supabase_*.sql
 -- file, because those recreate the old "public …" policies.
@@ -17,77 +17,83 @@
 
 -- ============================ PART A =================================
 
--- 1. Email domains allowed to log in. CHECK THIS VALUE: it must be the part
---    after @ in your work email. Add more rows for sister domains.
-create table if not exists allowed_email_domains (domain text primary key);
-insert into allowed_email_domains (domain) values ('yes4all.com') on conflict do nothing;
-alter table allowed_email_domains enable row level security;   -- no policies: not readable from the browser
+-- 1. Login names are turned into an address for Supabase Auth: "thu.lam"
+--    → "thu.lam@yes4all.com". Must match LOGIN_DOMAIN at the top of auth.js.
+--    No email is ever sent; the address is only an identifier.
+create or replace function login_domain() returns text language sql immutable as $$ select 'yes4all.com'::text $$;
 
-create or replace function is_company_email(e text) returns boolean
-language sql stable security definer set search_path = public as $$
-  select coalesce(exists(select 1 from allowed_email_domains
-                         where domain = lower(split_part(coalesce(e, ''), '@', 2))), false)
-$$;
-
--- true when the caller's login token carries a company email
-create or replace function is_company_user() returns boolean
-language sql stable security definer set search_path = public as $$
-  select is_company_email(auth.jwt() ->> 'email')
-$$;
-
-revoke all on function is_company_email(text) from public, anon;
-revoke all on function is_company_user() from public, anon;
-grant execute on function is_company_email(text) to authenticated, service_role;
-grant execute on function is_company_user() to authenticated, service_role;
-
--- 2. Refuse every new account that is not a company email (covers email
---    sign-up, anonymous sign-in and any OAuth provider, not just Microsoft).
-create or replace function block_non_company_signup() returns trigger
-language plpgsql security definer set search_path = public as $$
-begin
-  if not is_company_email(new.email) then
-    raise exception 'Chỉ tài khoản email công ty được đăng nhập dashboard.';
-  end if;
-  return new;
-end $$;
-revoke all on function block_non_company_signup() from public, anon, authenticated;
-grant usage on schema public to supabase_auth_admin;
-grant execute on function block_non_company_signup() to supabase_auth_admin;
-grant execute on function is_company_email(text) to supabase_auth_admin;
-drop trigger if exists company_only_signup on auth.users;
-create trigger company_only_signup before insert on auth.users
-  for each row execute function block_non_company_signup();
-
--- 3. Team directory: who is who after login (role, PIC name used in the data).
---    Fill it in the Table Editor. role: manager | leader | pic | viewer
+-- 2. Team directory = who may log in. Add the row FIRST, then create the
+--    account (Authentication → Users → Add user). role: manager | leader | pic | viewer
 create table if not exists team_members (
-  email        text primary key check (email = lower(email)),
+  username     text primary key check (username = lower(username) and username !~ '\s'),
   display_name text not null,
   pic_name     text,                 -- 2-word PIC name as in the data, e.g. 'Thư Lâm'
   team         text default 'Team Cẩm Tú',
   role         text not null default 'pic' check (role in ('manager', 'leader', 'pic', 'viewer')),
   avatar_url   text,
-  active       boolean not null default true,
+  active       boolean not null default true,   -- false = locked out at once
   created_at   timestamptz not null default now()
 );
 alter table team_members enable row level security;
-drop policy if exists "company read team_members" on team_members;
-create policy "company read team_members" on team_members for select to authenticated using (is_company_user());
--- no insert/update policy: edit team_members in the Table Editor (service role)
 
--- the logged-in user's own row (null when not in team_members yet)
+-- login address of a team_members row
+create or replace function member_email(u text) returns text language sql immutable as $$
+  select case when position('@' in u) > 0 then lower(u) else lower(u) || '@' || login_domain() end
+$$;
+
+create or replace function is_member_email(e text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce(exists(select 1 from team_members t where t.active and member_email(t.username) = lower(e)), false)
+$$;
+
+-- true when the caller is logged in as an active team member
+create or replace function is_member() returns boolean
+language sql stable security definer set search_path = public as $$
+  select is_member_email(auth.jwt() ->> 'email')
+$$;
+
+-- the logged-in user's own row (null when not an active member)
 create or replace function my_profile() returns team_members
 language sql stable security definer set search_path = public as $$
-  select * from team_members where email = lower(auth.jwt() ->> 'email') and active
+  select * from team_members t where t.active and member_email(t.username) = lower(auth.jwt() ->> 'email')
 $$;
+
+revoke all on function is_member_email(text) from public, anon;
+revoke all on function is_member() from public, anon;
 revoke all on function my_profile() from public, anon;
+grant execute on function is_member_email(text) to authenticated, service_role;
+grant execute on function is_member() to authenticated, service_role;
 grant execute on function my_profile() to authenticated;
+
+drop policy if exists "member read team_members" on team_members;
+create policy "member read team_members" on team_members for select to authenticated using (is_member());
+-- no insert/update policy: edit team_members in the Table Editor
+
+-- 3. Refuse every new account that is not listed in team_members (covers
+--    sign-up from the browser, anonymous sign-in and any other provider).
+create or replace function block_unknown_signup() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if not exists(select 1 from team_members t where member_email(t.username) = lower(coalesce(new.email, ''))) then
+    raise exception 'Thêm người này vào team_members trước khi tạo tài khoản.';
+  end if;
+  return new;
+end $$;
+revoke all on function block_unknown_signup() from public, anon, authenticated;
+grant usage on schema public to supabase_auth_admin;
+grant execute on function block_unknown_signup() to supabase_auth_admin;
+grant execute on function member_email(text) to supabase_auth_admin;
+grant execute on function login_domain() to supabase_auth_admin;
+grant select on team_members to supabase_auth_admin;
+drop trigger if exists member_only_signup on auth.users;
+create trigger member_only_signup before insert on auth.users
+  for each row execute function block_unknown_signup();
 
 
 -- ============================ PART B =================================
 -- Lock-down. Run only once the login screen is live (LOGIN_SETUP.md, step 5).
 
--- 4. Every "public …" policy → "company …" for logged-in company users.
+-- 4. Every "public …" policy → "member …" for logged-in team members.
 --    ai_reader (the read-only role behind the chat's ai_query) keeps reading.
 do $$
 declare
@@ -96,15 +102,15 @@ begin
   for r in select tablename, policyname, cmd from pg_policies
            where schemaname = 'public' and policyname like 'public %'
   loop
-    nm := 'company ' || substr(r.policyname, 8);
+    nm := 'member ' || substr(r.policyname, 8);
     execute format('drop policy %I on public.%I', r.policyname, r.tablename);
     execute format('drop policy if exists %I on public.%I', nm, r.tablename);
     execute format('create policy %I on public.%I for %s to authenticated %s', nm, r.tablename, r.cmd,
       case r.cmd
-        when 'SELECT' then 'using (public.is_company_user())'
-        when 'DELETE' then 'using (public.is_company_user())'
-        when 'INSERT' then 'with check (public.is_company_user())'
-        else 'using (public.is_company_user()) with check (public.is_company_user())'
+        when 'SELECT' then 'using (public.is_member())'
+        when 'DELETE' then 'using (public.is_member())'
+        when 'INSERT' then 'with check (public.is_member())'
+        else 'using (public.is_member()) with check (public.is_member())'
       end);
     if r.cmd in ('SELECT', 'ALL') and ai and has_table_privilege('ai_reader', format('public.%I', r.tablename), 'select') then
       execute format('drop policy if exists %I on public.%I', 'ai_reader read ' || r.tablename, r.tablename);
@@ -127,11 +133,15 @@ begin
     execute format('revoke execute on function %s from public, anon', f.sig);
     -- everything the dashboard calls stays callable once logged in,
     -- except the chat's raw SQL runner and the sign-up trigger
-    if f.proname not in ('ai_query', 'block_non_company_signup') then
+    if f.proname not in ('ai_query', 'block_unknown_signup') then
       execute format('grant execute on function %s to authenticated, service_role', f.sig);
     end if;
   end loop;
 end $$;
+-- the sign-up trigger runs as supabase_auth_admin and needs these
+grant execute on function block_unknown_signup() to supabase_auth_admin;
+grant execute on function member_email(text) to supabase_auth_admin;
+grant execute on function login_domain() to supabase_auth_admin;
 
 -- new tables / functions created later do not reopen anon access
 alter default privileges in schema public revoke all on tables from anon;
@@ -139,5 +149,5 @@ alter default privileges in schema public revoke all on sequences from anon;
 alter default privileges in schema public revoke execute on functions from public, anon;
 alter default privileges in schema public grant execute on functions to authenticated, service_role;
 
--- 6. Check: should list no "public …" policy and no anon grant.
+-- 6. Check: should list no "public …" policy.
 select tablename, policyname, roles, cmd from pg_policies where schemaname = 'public' order by tablename, policyname;

@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#002859">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="auth.js?v=1"></script>
+<script src="auth.js?v=2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
 <script>window.Plotly || document.write('<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"><\/script>');</script>
@@ -2521,8 +2521,11 @@ document.getElementById('btnAddProj').addEventListener('click', async ()=>{
 
 // ================= BOOT =================
 async function boot(){
-  // company Microsoft 365 login first (auth.js, LOGIN_SETUP.md); shows the login screen and stops here when signed out
+  // team login first (auth.js, LOGIN_SETUP.md): remembered on this browser; shows the login screen and stops here when signed out
   if(!(await ttRequireLogin(sb))) return;
+  // the Yes4All star in the header goes back to the portal home (layout unchanged)
+  const brandEl = document.querySelector('header .brand');
+  if(brandEl){ brandEl.style.cursor = 'pointer'; brandEl.title = 'Về TusTeam Portal'; brandEl.onclick = () => { location.href = 'portal/'; }; }
   try{
     const months = await fetchMonths();
     if(!months.length){
