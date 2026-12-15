@@ -308,7 +308,17 @@ nav.tabs{align-items:center;padding:10px 26px}
 nav.tabs .dmenu{width:36px;height:36px;flex:none;border-radius:10px;border:1px solid var(--line);background:#fff;display:grid;place-items:center;cursor:pointer;color:var(--muted)}
 nav.tabs .dmenu:hover{color:var(--orange-dark);border-color:var(--orange)}
 nav.tabs .dmenu svg{width:18px;height:18px}
-nav.tabs .dtitle{font-size:15px;font-weight:800;color:var(--navy);margin-left:6px;white-space:nowrap}
+nav.tabs .dcrumb{font-size:13px;color:var(--muted);margin-left:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+nav.tabs .dcrumb i{font-style:normal;color:var(--line);margin:0 2px}
+nav.tabs .dcrumb b{color:var(--navy);font-weight:800}
+nav.tabs .dmenu{padding:0;border-radius:10px}   /* not the old tab-button padding: it pushed the icon off centre */
+nav.tabs .dmenu:hover{background:#FFF3EA}
+/* page header band: a rounded card under the top bar, like the portal home hero (the logo is in the menu) */
+header{margin:18px 26px 0;border-radius:16px;padding:18px 24px;box-shadow:none;background:radial-gradient(900px 240px at 92% -70%,rgba(255,112,0,.38),transparent 60%),linear-gradient(120deg,var(--navy) 0%,var(--navy-2) 100%)}
+header .hd-eyebrow{font-size:11px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:#FFB077}
+header h1{margin:3px 0 10px;font-size:22px;font-weight:800;letter-spacing:-.2px;line-height:1.2}
+header .pill{display:inline-block}
+@media (max-width:760px){header{margin:12px 12px 0;padding:14px 16px}header h1{font-size:19px}.hdr-mustgain{text-align:left}nav.tabs .gsearch input{width:100%;max-width:none}}
 nav.tabs .gsearch{padding-bottom:0}
 .dscrim{display:none}
 @media (max-width:860px){
