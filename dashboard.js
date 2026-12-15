@@ -1933,9 +1933,6 @@ async function boot(){
     }
   }catch(_){}
   if(!(await loginP)) return;
-  // the Yes4All star in the header goes back to the portal home (layout unchanged)
-  const brandEl = document.querySelector('header .brand');
-  if(brandEl){ brandEl.style.cursor = 'pointer'; brandEl.title = 'Về TusTeam Portal'; brandEl.onclick = () => { location.href = 'index.html'; }; }
   try{
     const months = await (early ? early.months : fetchMonths());
     if(!months.length){

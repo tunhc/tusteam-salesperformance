@@ -1135,6 +1135,7 @@ if(typeof document !== 'undefined'){
 .iv-filters select{min-width:0;width:140px;text-overflow:ellipsis}
 .iv-filters #ivPic{width:150px} .iv-filters #ivPl{width:170px} .iv-filters #ivSpl{width:190px} .iv-filters #ivSku{width:220px} .iv-filters #ivEta{width:170px}
 .iv-filters input[type=search]{width:160px;min-width:0}
+@media (max-width:760px){.iv-filters select,.iv-filters #ivPic,.iv-filters #ivPl,.iv-filters #ivSpl,.iv-filters #ivSku,.iv-filters #ivEta,.iv-filters input[type=search]{width:100%}}
 .iv-filters input[type=search]{border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:12.5px;background:#fff;color:var(--ink);font-family:inherit}
 .iv-asof{margin:0 0 12px;padding:0 2px}
 .iv-hero{border-top:3px solid var(--orange)}
