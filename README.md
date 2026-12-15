@@ -187,7 +187,9 @@ Code: `market.js`, loaded by `market.html` (menu Sales Performance → Market; s
 |---|---|
 | Market size, share, growth, sales mix, price / units by week | `market_asin_weekly` (ASIN × week), else `market_brand_monthly` (brand × month), else `market_variation` (one period only: size and share, no growth) |
 | ASIN list and specs (Size, Color, Material, Type…) | competitor tables in `market_tables` + Yes4All SKUs of the line |
-| Current price, 30 / 90-day average, BSR, rating | `keepa_prices` (snapshot) |
+| Current price, 30 / 90-day average, Buy Box holder (Amazon or not), Amazon price, lowest New price, BSR, rating | `keepa_prices` (snapshot) |
+| BSR by day of Yes4All ASINs (Daily view trend chart "BSR", BSR change in the ASIN table) | `keepa_rank_daily` (kept from 14/12/2026, one row per ASIN per day; competitors have no daily history) |
+| Buy Box signal in Action center | `keepa_prices`: a Yes4All ASIN with no Buy Box, or a DI ASIN whose Buy Box is not Amazon's |
 | GMV, CM3 %, Δ CM3 of Yes4All | `sales_trend_by_sku` RPC (month grain, last 27 months, one month per call because longer ranges can hit the database statement timeout for signed-in users) + the existing CM3 estimate, on the same months as the market data of the line |
 | Giá → CM3 calculator | `cm3_inputs` RPC (cost stack V9.8) + weekly price / units history of the SKU |
 | Stock signal in Action center | DOC of the SKUs already on the page |
@@ -199,6 +201,8 @@ Code: `market.js`, loaded by `market.html` (menu Sales Performance → Market; s
 - Share = Yes4All revenue ÷ revenue of the brands listed in the research file.
 - `SRC_UNITS` lists the files whose "revenue" column is really units (Soft Kettlebells: it matches Yes4All internal units, not GMV). Those lines are shown in units and are left out of the $ totals.
 - Price-drop alerts are a price signal from Keepa (Buy Box at least 5% under the 90-day average), not confirmed deals.
+- The ASIN table has "Copy … ASIN" buttons: every ASIN shown, and the ones missing from the Keepa export (add them to Keepa to get price, Buy Box and BSR). The ASINs of a line come from its research tables (any column holding an ASIN) and the team's SKUs.
+- The Keepa export currently has no "Sales Rank: 30 / 90 days avg.", "Categories: Root" or sub-category rank columns (all empty in `keepa_prices`); adding them to the export fills them without code changes.
 - Specs of an ASIN and the spec configuration of a line ("Classify ASINs") are saved in the browser (`localStorage`), not in Supabase.
 - In the calculator the demand curve is anchored on the last 4 complete weeks of the SKU; an implausible SKU elasticity (outside −8…−0.3, or almost no price change) falls back to the elasticity between the ASINs of the line, and if there is none the units estimate shows "Data unavailable".
 
