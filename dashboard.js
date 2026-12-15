@@ -341,10 +341,7 @@ Chart.register(valueLabelPlugin);
 document.getElementById('hdrAsOf').textContent = 'As of ' + DATA.asOfDate + ' (day ' + DATA.daysElapsed + '/' + DATA.daysInMonth + ' of month)';
 
 // ---------------- tabs ----------------
-// Each tab is its own page (DASH_PAGES in dash-shell.js); a tab button opens that page.
-document.querySelectorAll('.tab-btn').forEach(btn=>{
-  btn.onclick = () => { if(btn.dataset.tab !== DASH_TAB) location.href = DASH_PAGES[btn.dataset.tab]; };
-});
+// Each tab is its own page (DASH_PAGES in dash-shell.js), opened from the left menu.
 if(window.V2) V2.activeTab = DASH_TAB;
 
 // ================= SALES PERFORMANCE =================

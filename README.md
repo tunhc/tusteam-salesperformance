@@ -8,8 +8,8 @@ Live Amazon Vendor/Seller sales dashboard for Yes4All — targets vs. actuals by
 
 | File | Purpose |
 |---|---|
-| `tracking-target.html`, `btr-tracking.html`, `inventory-tracking.html`, `sales-performance.html`, `weekly-review.html`, `ads-performance.html`, `product-performance.html`, `market.html` (+ hidden `projects.html`) | One page per dashboard tab. Each sets `DASH_TAB` and loads the shared files below; a tab button opens that page. |
-| `dashboard.css`, `dash-shell.js`, `dashboard.js` | Shared by every dashboard page: the styles, the header / tab bar / views markup, and the main script (formerly all inside `dashboard.html`). `dashboard.html` now only forwards old links (`dashboard.html#btr`) to the matching page. |
+| `tracking-target.html`, `btr-tracking.html`, `inventory-tracking.html`, `sales-performance.html`, `weekly-review.html`, `ads-performance.html`, `product-performance.html`, `market.html` (+ hidden `projects.html`) | One page per dashboard tab. Each sets `DASH_TAB` and loads the shared files below. A left menu (same items as the portal menu) replaces the old row of tabs. |
+| `dashboard.css`, `dash-shell.js`, `dashboard.js` | Shared by every dashboard page: the styles, the left menu + header + views markup, and the main script (formerly all inside `dashboard.html`). `dashboard.html` now only forwards old links (`dashboard.html#btr`) to the matching page. |
 | `supabase_schema.sql` | Table definitions + Row Level Security policies. Run once per Supabase project. |
 | `ingest.py` | Loads new source files (follow-up Excel, target HTML, sales Excel) into Supabase. |
 | `SETUP_DATABASE.md` | Full setup walkthrough — Supabase project, keys, first data load. |
