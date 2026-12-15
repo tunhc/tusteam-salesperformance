@@ -186,7 +186,7 @@ function renderProgress(){
   const sel = S.lead ? `<label class="scope">Xem theo <select id="hmScope"><option value="">Cả team</option>${pics.map(p => `<option ${p === S.scope ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label>` : '';
   el.innerHTML = `<div class="card"><div class="ch"><div><h3>Tiến độ ${mLbl} · ${esc(who)}</h3>
       <div class="hint">${S.asOf ? `Số tới hết ngày ${dm(S.asOf)} (ngày ${S.day}/${S.dim}, giờ Mỹ) · vạch dọc trên thanh = mức cần có tới hôm nay (${Math.round(frac() * 100)}% tháng)` : 'Tháng này chưa có số bán'} · target Base.${!S.lead && S.mine ? ' Bạn đang xem sản phẩm của mình (' + esc(S.mine) + ').' : ''}</div></div>
-      <div class="ch-r">${sel}<a class="btn" href="dashboard.html#sales">Mở Tracking Target</a></div></div>
+      <div class="ch-r">${sel}<a class="btn" href="tracking-target.html">Mở Tracking Target</a></div></div>
     ${cards(a)}
     ${S.lead ? `<h4 class="sub-h">Theo từng PIC <span>bấm một dòng để xem riêng PIC đó</span></h4>${picTable()}` : ''}
   </div>`;

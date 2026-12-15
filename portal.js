@@ -1,15 +1,19 @@
 /* =====================================================================
    TusTeam Portal — shared shell for every portal page (index.html, org.html, people.html, handbooks.html, glossary.html).
    Each page is its own URL; the login is the same Supabase session the
-   dashboard (dashboard.html) uses, kept in this browser, so the team logs in
+   dashboard pages use, kept in this browser, so the team logs in
    once for the whole site. Sales and Market open the existing dashboard tabs.
    Page:  <body data-page="org"> … <script src="portal.js"></script>
-   The site root (index.html) is the portal home; the dashboard is dashboard.html.
+   The site root (index.html) is the portal home; each dashboard tab is its own page (DASH_PAGE).
 ===================================================================== */
 'use strict';
 const SUPABASE_URL = 'https://zlksfonvnxqxdumwlysf.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inpsa3Nmb252bnhxeGR1bXdseXNmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU5ODYxOTUsImV4cCI6MjEwMTU2MjE5NX0.3cYQh3YudltZwyeawJPH7Oj8v-Qt48Eqnu2vWARIiio';
-const DASH = 'dashboard.html';
+// Each dashboard tab is its own page (dash-shell.js has the same list)
+const DASH_PAGE = {sales:'tracking-target.html', btr:'btr-tracking.html', inv:'inventory-tracking.html', sp:'sales-performance.html',
+  wr:'weekly-review.html', ads:'ads-performance.html', perf:'product-performance.html', mk:'market.html', projects:'projects.html'};
+const DASH = DASH_PAGE.sales;
+const isDash = href => Object.values(DASH_PAGE).includes(href);
 
 /* ---------- Icons ---------- */
 const I = {
@@ -70,7 +74,7 @@ const PLS = [
 ];
 
 /* ---------- Navigation ----------
-   Sales / Market items open the existing dashboard tabs (index.html#<tab>),
+   Sales / Market items open the dashboard pages (tracking-target.html, …),
    whose layout is unchanged. */
 const DASH_TABS = [
   {tab:'sales', label:'Tracking Target', d:'Tiến độ target theo PIC, product line', icon:'target'},
@@ -83,8 +87,8 @@ const DASH_TABS = [
 ];
 const NAV = [
   {id:'home', label:'Trang chủ', icon:'home', href:'index.html'},
-  {id:'sales', label:'Sales Performance', icon:'sales', kids:DASH_TABS.map(t => ({id:'dash-' + t.tab, label:t.label, href:DASH + '#' + t.tab}))},
-  {id:'market', label:'Market', icon:'market', href:DASH + '#mk'},
+  {id:'sales', label:'Sales Performance', icon:'sales', kids:DASH_TABS.map(t => ({id:'dash-' + t.tab, label:t.label, href:DASH_PAGE[t.tab]}))},
+  {id:'market', label:'Market', icon:'market', href:DASH_PAGE.mk},
   {id:'team', label:'Team', icon:'team', kids:[{id:'org', label:'Org Chart', href:'org.html'}, {id:'people', label:'Portfolio nhân sự', href:'people.html'}]},
   {id:'kb', label:'Knowledge Hub', icon:'book', kids:[{id:'handbooks', label:'Handbooks', href:'handbooks.html'}, {id:'glossary', label:'Q&A · Từ điển', href:'glossary.html'}]},
 ];
@@ -124,7 +128,7 @@ function renderRail(){
   let h = `<a class="logo" href="index.html" title="Trang chủ"><span class="mark"><img src="assets/logo.png" alt="Yes4All"></span><span><b>TusTeam Portal</b><small>Yes4All · SSO Amazon US</small></span></a>`;
   NAV.forEach((n, idx) => {
     if (idx === 1) h += `<div class="gl">Workspaces</div>`;
-    if (!n.kids){ h += `<a class="nav ${cur.id === n.id ? 'on' : ''}" href="${n.href}">${svg(n.icon)}<span>${n.label}</span>${n.href.startsWith(DASH) ? '<em class="ext">Dashboard</em>' : ''}</a>`; return; }
+    if (!n.kids){ h += `<a class="nav ${cur.id === n.id ? 'on' : ''}" href="${n.href}">${svg(n.icon)}<span>${n.label}</span>${isDash(n.href) ? '<em class="ext">Dashboard</em>' : ''}</a>`; return; }
     const open = (cur.parent && cur.parent.id === n.id) || n.id === 'sales';
     h += `<div class="grp ${open ? 'open' : ''}"><button class="nav ${cur.parent && cur.parent.id === n.id ? 'on' : ''}" type="button" data-grp>${svg(n.icon)}<span>${n.label}</span><svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg></button><div class="sub">${n.kids.map(k => `<a class="nav ${cur.id === k.id ? 'on' : ''}" href="${k.href}"><span>${k.label}</span></a>`).join('')}</div></div>`;
   });
@@ -190,14 +194,14 @@ PAGES.home = () => {
       <p>${me ? esc(me.role) + (me.lines ? ' · ' + esc(me.lines.join(', ')) : '') : 'Sales, tồn kho, thị trường và tài liệu của team SSO Amazon US ở một nơi.'}</p>
       <div class="usclock" id="usClock" title="Giờ Mỹ: Pacific (Los Angeles, giờ của file sales) và Eastern"></div>
       <div class="acts">
-        <a class="btn pri" href="${DASH}#sales">${svg('target')}Mở Tracking Target</a>
-        <a class="btn" href="${DASH}#wr">${svg('edit')}Điền Weekly Review</a>
+        <a class="btn pri" href="${DASH_PAGE.sales}">${svg('target')}Mở Tracking Target</a>
+        <a class="btn" href="${DASH_PAGE.wr}">${svg('edit')}Điền Weekly Review</a>
         <a class="btn" href="glossary.html">${svg('q')}Tra thuật ngữ</a>
       </div>
     </div>
     <div class="quick">
       <div class="qh">Vào nhanh dashboard</div>
-      <div class="qg">${DASH_TABS.concat([{tab:'mk', label:'Market', d:'Thị trường & đối thủ', icon:'market'}]).map(t => `<a href="${DASH}#${t.tab}">${svg(t.icon)}<span><b>${t.label}</b><small>${t.d}</small></span></a>`).join('')}</div>
+      <div class="qg">${DASH_TABS.concat([{tab:'mk', label:'Market', d:'Thị trường & đối thủ', icon:'market'}]).map(t => `<a href="${DASH_PAGE[t.tab]}">${svg(t.icon)}<span><b>${t.label}</b><small>${t.d}</small></span></a>`).join('')}</div>
     </div>
   </section>
 
@@ -327,7 +331,7 @@ function openPerson(id){
   d.innerHTML = `<div class="cv" style="background:linear-gradient(120deg,${p.c[0]},${p.c[1]})"><button class="ib x" data-close aria-label="Đóng">✕</button></div>
   <div class="bd">${avatar(p, 84)}
     <h2>${p.name}</h2><div style="color:var(--muted)">${p.role} · <b style="color:var(--ink)">${p.grade}</b> · ${p.unit}</div>
-    <div style="display:flex;gap:8px;margin-top:12px"><a class="btn" href="mailto:${esc(loginEmail(p))}">✉ Email</a><a class="btn" href="${DASH}#sales">Xem dashboard</a></div>
+    <div style="display:flex;gap:8px;margin-top:12px"><a class="btn" href="mailto:${esc(loginEmail(p))}">✉ Email</a><a class="btn" href="${DASH_PAGE.sales}">Xem dashboard</a></div>
     ${p.gmv ? `<div class="sec"><h4>KPI tháng 12</h4><div class="stat3"><div><span>GMV MTD</span><b>${fmt$(p.gmv*1e5*2.1)}</b></div><div><span>% target</span><b style="color:${p.gmv/p.tgt >= .97 ? 'var(--good)' : 'var(--crit)'}">${pct(p.gmv/p.tgt, 0)}</b></div><div><span>SKU</span><b>${pls.reduce((a, b) => a + b.skus, 0) || '—'}</b></div></div></div>` : ''}
     ${pls.length ? `<div class="sec"><h4>Portfolio</h4><div class="tw"><table><thead><tr><th>Product line</th><th class="n">GMV</th><th class="n">%</th></tr></thead><tbody>${pls.map(x => `<tr><td>${x.pl}</td><td class="n">${fmt$(x.gmv)}</td><td class="n">${pct(x.gmv/x.tgt, 0)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
     <div class="sec"><h4>Phụ trách</h4><div class="tags">${[...p.lines, ...(p.extra ? [p.extra] : []), ...p.focus].map(t => `<span>${t}</span>`).join('')}</div></div>
@@ -368,7 +372,7 @@ PAGES.handbook = arg => {
 function docsReader(h){
   const cur = h.docs.find(d => d.id === PARAMS.get('doc')) || h.docs[0];
   return `<div class="ph"><div><div class="eyebrow"><a href="handbooks.html" style="text-decoration:none">Knowledge Hub / Handbooks</a></div><h1>${h.t} handbook</h1><p>${h.d}</p></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="${DASH}#${cur.dash}">${svg('sales')}Mở ${cur.dashLabel}</a></div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="${DASH_PAGE[cur.dash]}">${svg('sales')}Mở ${cur.dashLabel}</a></div></div>
   <div class="doctabs" role="tablist">${h.docs.map(d => `<a role="tab" aria-selected="${d === cur}" class="dt ${d === cur ? 'on' : ''}" href="${docUrl(h.id, d.id)}"><span class="ic">${svg(d.ic)}</span><span><b>${d.t}</b><small>${d.d}</small></span></a>`).join('')}</div>
   <div class="docframe"><iframe id="docFrame" title="${esc(cur.t)}" src="${cur.src}${location.hash}" loading="eager"></iframe></div>`;
 }
@@ -469,9 +473,9 @@ function openTerm(name){
 /* ---------- Command palette ---------- */
 const CMD = [
   {g:'Trang', t:'Trang chủ', s:'Portal', href:'index.html'},
-  ...DASH_TABS.map(t => ({g:'Dashboard', t:t.label, s:t.d, href:DASH + '#' + t.tab})),
-  {g:'Dashboard', t:'Market', s:'Thị trường & đối thủ', href:DASH + '#mk'},
-  ...FLAT.filter(f => !f.href.startsWith(DASH) && f.id !== 'home').map(f => ({g:'Trang', t:f.label, s:f.parent ? f.parent.label : '', href:f.href})),
+  ...DASH_TABS.map(t => ({g:'Dashboard', t:t.label, s:t.d, href:DASH_PAGE[t.tab]})),
+  {g:'Dashboard', t:'Market', s:'Thị trường & đối thủ', href:DASH_PAGE.mk},
+  ...FLAT.filter(f => !isDash(f.href) && f.id !== 'home').map(f => ({g:'Trang', t:f.label, s:f.parent ? f.parent.label : '', href:f.href})),
   ...PEOPLE.map(p => ({g:'Người', t:p.name, s:p.role, person:p.id})),
   ...TERMS.map(t => ({g:'Thuật ngữ', t:t[0] + ' — ' + t[1], s:t[5], term:t[0]})),
   ...HANDBOOKS.map(h => ({g:'Handbook', t:h.t, s:'Knowledge Hub', href:'handbooks.html?id=' + h.id})),
@@ -527,7 +531,7 @@ function runCmd(c){ closeCmd(); if (!c) return;
     document.getElementById('page').innerHTML = '<div class="card">Không tải được thư viện đăng nhập (supabase-js). Kiểm tra kết nối mạng rồi tải lại trang.</div>';
     return;
   }
-  // persistSession: logged in once per browser, shared with dashboard.html, until "Đăng xuất"
+  // persistSession: logged in once per browser, shared with the dashboard pages, until "Đăng xuất"
   const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {auth:{persistSession:true, autoRefreshToken:true, storage:window.localStorage}});
   ttRequireLogin(sb).then(async user => { if (!user) return; renderUser(); await loadTeamInfo(sb); render(); });
 })();

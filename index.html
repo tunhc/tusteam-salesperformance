@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <script>
-// The dashboard moved to dashboard.html; old links such as …/#btr still open the right tab.
+// Each dashboard tab is its own page; old links such as …/#btr open that page.
 (function(){ var t = location.hash.slice(1);
-  if (/^(sales|btr|inv|sp|wr|ads|perf|mk|projects)$/.test(t)) location.replace('dashboard.html#' + t); })();
+  if (/^(sales|btr|inv|sp|wr|ads|perf|mk|projects)$/.test(t)) location.replace('dashboard.html#' + t); })();   // dashboard.html forwards to the page
 </script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Trang chủ · TusTeam Portal</title>
@@ -27,7 +27,7 @@
 <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
 <script>window.Plotly || document.write('<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"><\/script>');</script>
 <script src="live-race.js?v=1"></script>
-<script src="home.js?v=2"></script>
-<script src="portal.js?v=4"></script>
+<script src="home.js?v=3"></script>
+<script src="portal.js?v=5"></script>
 </body>
 </html>
