@@ -341,22 +341,51 @@ const HANDBOOKS = [
   {id:'promotion', t:'Promotion', d:'Lightning Deal, Best Deal, Coupon, Prime Day / PBDD — điều kiện, chi phí, lịch.', c:'#f47230', ic:'cal', owner:'qa', upd:'12/12', sec:['Các loại promotion','Điều kiện & phí','Lịch promotion 2027','Đo hiệu quả deal','Sai lầm thường gặp']},
   {id:'advertising', t:'Advertising', d:'SP, SB, SBV, SD — cấu trúc campaign, bidding, ngưỡng ACOS theo lifecycle.', c:'#6a4ce2', ic:'ads', owner:'thu', upd:'11/12', sec:['Cấu trúc campaign','Bidding & budget','ACOS mục tiêu','Search term harvesting','Báo cáo tuần']},
   {id:'listing', t:'Listing content', d:'Title, bullet, A+, hình ảnh, video, Brand Store — chuẩn nội dung Yes4All.', c:'#00a888', ic:'edit', owner:'nhu', upd:'28/11', sec:['Chuẩn title & bullet','Bộ ảnh bắt buộc','A+ Content','Video & Brand Store','Checklist trước khi submit']},
-  {id:'inventory', t:'Inventory & ETA', d:'Sellable stock, ETA 4 chặng, pending PO, quy tắc tranh chấp 6 tháng.', c:'#0B3E7A', ic:'box', owner:'khang', upd:'05/12', link:'eta-sellable.html', sec:[]},
-  {id:'btr', t:'Born To Run', d:'Chương trình BTR, Sell-through Period, công thức Retention Fee, Flex.', c:'#C85400', ic:'run', owner:'qa', upd:'20/11', link:'born-to-run.html', sec:[]},
+  // Inventory: the two reference pages are shown inside the hub (iframe), one tab each
+  {id:'inventory', t:'Inventory', d:'ETA sellable (incoming tracker, ETA 4 chặng, pending PO, quy tắc 6 tháng) và Born To Run (Sell-through, Retention Fee, Flex).', c:'#0B3E7A', ic:'box', owner:'khang', upd:'05/12', sec:[],
+   docs:[{id:'eta', t:'Incoming Tracker & ETA Sellable', d:'Tồn khả dụng, ETA 4 chặng, pending PO & FIFO, quy tắc 6 tháng', src:'eta-sellable.html', ic:'box', dash:'inv', dashLabel:'Inventory Tracking'},
+         {id:'btr', t:'Amazon Born To Run (BTR)', d:'Sell-through Period, Retention Fee, Returns, Flex', src:'born-to-run.html', ic:'run', dash:'btr', dashLabel:'BTR Tracking'}]},
 ];
+const docUrl = (hb, doc) => `handbooks.html?id=${hb}&doc=${doc}`;
 PAGES.handbooks = () => header('Knowledge Hub', 'Handbooks', 'Tài liệu chuẩn của team. Mỗi handbook có người phụ trách cập nhật và ngày sửa cuối.',
   `<input type="search" id="hbSearch" placeholder="Tìm trong handbook…" style="width:240px"><button class="btn pri">${svg('plus')}Handbook mới</button>`) + `
-  <div class="g g3" id="hbGrid">${HANDBOOKS.map(h => `<a class="card hb" href="${h.link || 'handbooks.html?id=' + h.id}" ${h.link ? 'target="_blank"' : ''} data-q="${(h.t + ' ' + h.d).toLowerCase()}"><div class="cover" style="background:linear-gradient(130deg,${h.c},${h.c}CC)">${svg(h.ic)}${h.t.toUpperCase()}</div><h3>${h.t}${h.link ? ' ↗' : ''}</h3><div class="hint" style="margin:0">${h.d}</div><div class="m" style="display:flex;align-items:center;gap:6px;margin-top:4px">${avatar(P[h.owner], 20)}${P[h.owner].short} · cập nhật ${h.upd}${h.sec.length ? ' · ' + h.sec.length + ' mục' : ''}</div></a>`).join('')}</div>`;
+  <div class="g g3" id="hbGrid">${HANDBOOKS.map(h => `<a class="card hb" href="${h.link || 'handbooks.html?id=' + h.id}" ${h.link ? 'target="_blank"' : ''} data-q="${(h.t + ' ' + h.d).toLowerCase()}"><div class="cover" style="background:linear-gradient(130deg,${h.c},${h.c}CC)">${svg(h.ic)}${h.t.toUpperCase()}</div><h3>${h.t}${h.link ? ' ↗' : ''}</h3><div class="hint" style="margin:0">${h.d}</div><div class="m" style="display:flex;align-items:center;gap:6px;margin-top:4px">${avatar(P[h.owner], 20)}${P[h.owner].short} · cập nhật ${h.upd}${h.docs ? ' · ' + h.docs.length + ' tài liệu' : h.sec.length ? ' · ' + h.sec.length + ' mục' : ''}</div>${h.docs ? `<div class="tags" style="margin-top:2px">${h.docs.map(d => `<span>${d.t}</span>`).join('')}</div>` : ''}</a>`).join('')}</div>`;
 PAGES.handbooks.after = () => { document.getElementById('hbSearch').oninput = e => { const q = e.target.value.toLowerCase(); document.querySelectorAll('#hbGrid .hb').forEach(a => a.style.display = a.dataset.q.includes(q) ? '' : 'none'); }; };
 PAGES.handbook = arg => {
   const h = HANDBOOKS.find(x => x.id === arg) || HANDBOOKS[1];
+  if (h.docs) return docsReader(h);
   return `<div class="ph"><div><div class="eyebrow"><a href="handbooks.html" style="text-decoration:none">Knowledge Hub / Handbooks</a></div><h1>${h.t} handbook<span class="sample">NỘI DUNG MẪU</span></h1><p style="display:flex;gap:8px;align-items:center">${avatar(P[h.owner], 22)} ${P[h.owner].name} · cập nhật ${h.upd}/2026</p></div><div style="display:flex;gap:8px"><button class="btn">${svg('edit')}Đề xuất sửa</button></div></div>
   <div class="reader"><nav class="toc">${h.sec.map((s, i) => `<a data-sec="s${i}" class="${i ? '' : 'on'}">${s}</a>`).join('')}</nav>
   <article class="card doc">${h.sec.map((s, i) => `<section id="s${i}"><h2 ${i ? '' : 'style="margin-top:0"'}>${i+1}. ${s}</h2><p>Nội dung mục “${s}” cho ${h.t}. Mỗi mục viết ngắn gọn: quy tắc, ví dụ thật của team, và link sang dashboard liên quan.</p>${i === 1 ? `<div class="callout"><b>Lưu ý:</b> số liệu tham chiếu lấy từ tab Tracking / Ads — bấm thuật ngữ in đậm để mở Từ điển.</div>` : ''}<ul><li>Quy tắc chính áp dụng cho group</li><li>Ngưỡng / chỉ số cần theo dõi</li><li>Người duyệt và hạn chót</li></ul></section>`).join('')}</article></div>`;
 };
-PAGES.handbook.after = () => document.querySelectorAll('.toc a').forEach(a => a.onclick = () => { document.getElementById(a.dataset.sec).scrollIntoView({behavior:'smooth', block:'start'}); document.querySelectorAll('.toc a').forEach(x => x.classList.toggle('on', x === a)); });
+function docsReader(h){
+  const cur = h.docs.find(d => d.id === PARAMS.get('doc')) || h.docs[0];
+  return `<div class="ph"><div><div class="eyebrow"><a href="handbooks.html" style="text-decoration:none">Knowledge Hub / Handbooks</a></div><h1>${h.t} handbook</h1><p>${h.d}</p></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="${DASH}#${cur.dash}">${svg('sales')}Mở ${cur.dashLabel}</a></div></div>
+  <div class="doctabs" role="tablist">${h.docs.map(d => `<a role="tab" aria-selected="${d === cur}" class="dt ${d === cur ? 'on' : ''}" href="${docUrl(h.id, d.id)}"><span class="ic">${svg(d.ic)}</span><span><b>${d.t}</b><small>${d.d}</small></span></a>`).join('')}</div>
+  <div class="docframe"><iframe id="docFrame" title="${esc(cur.t)}" src="${cur.src}${location.hash}" loading="eager"></iframe></div>`;
+}
+// grow the iframe to its content so the page scrolls as one
+function fitDocFrame(){
+  const f = document.getElementById('docFrame'); if (!f) return;
+  const fit = () => { try{ const d = f.contentDocument; if (d && d.body) f.style.height = d.documentElement.scrollHeight + 'px'; }catch(_){} };
+  // the iframe has no scrollbar of its own, so section links scroll this page instead
+  const goTo = (id, smooth) => { try{ const el = id && f.contentDocument.getElementById(id); if (!el) return;
+    window.scrollTo({top:f.getBoundingClientRect().top + scrollY + el.getBoundingClientRect().top - 76, behavior:smooth ? 'smooth' : 'auto'}); }catch(_){} };
+  f.addEventListener('load', () => {
+    fit(); try{ new ResizeObserver(fit).observe(f.contentDocument.body); }catch(_){}
+    setTimeout(() => { fit(); goTo(decodeURIComponent(location.hash.slice(1)), false); }, 300);
+    try{ f.contentDocument.addEventListener('click', e => {
+      const a = e.target.closest('a[href^="#"]'); if (!a) return;
+      e.preventDefault(); const id = a.getAttribute('href').slice(1);
+      history.replaceState(null, '', location.pathname + location.search + '#' + id); goTo(id, true);
+    }); }catch(_){}
+  });
+}
+PAGES.handbook.after = () => { fitDocFrame(); return document.querySelectorAll('.toc a').forEach(a => a.onclick = () => { document.getElementById(a.dataset.sec).scrollIntoView({behavior:'smooth', block:'start'}); document.querySelectorAll('.toc a').forEach(x => x.classList.toggle('on', x === a)); }); };
 
 /* ---------- KNOWLEDGE: GLOSSARY ---------- */
+const TERM_DOC = {BTR:'btr', 'Retention fee':'btr', 'Sell-through':'btr', ETA:'eta', Sellable:'eta', DOC:'eta', 'Lost sales':'eta'};
 const TERMS = [
   ['ACOS','Advertising Cost of Sales','Chi phí quảng cáo ÷ doanh thu từ quảng cáo. Thấp hơn = hiệu quả hơn.','Spend $200, ad sales $1,000 → ACOS 20%.',['TACOS','ROAS'],'Ads'],
   ['ASIN','Amazon Standard Identification Number','Mã 10 ký tự Amazon gán cho mỗi sản phẩm/variation. Một SKU có thể gắn nhiều ASIN.','B0C1X2Y3Z4',['SKU'],'Listing'],
@@ -413,7 +442,7 @@ PAGES.glossary.after = () => {
     const list = TERMS.filter(t => (!tag || t[5] === tag) && (!ql || (t[0] + ' ' + t[1] + ' ' + t[2]).toLowerCase().includes(ql))).sort((a, b) => a[0].localeCompare(b[0]));
     let h = '', cur = '';
     list.forEach(t => { const L = t[0][0].toUpperCase(); if (L !== cur){ cur = L; h += `<div class="letter" id="L-${L}">${L}</div>`; }
-      h += `<details class="term" id="T-${t[0].replace(/\W/g, '')}" ${ql && list.length <= 3 ? 'open' : ''}><summary><b>${hl(t[0])}</b><span class="full">${hl(t[1])}</span><span class="chip neu">${t[5]}</span></summary><div class="bd"><p>${hl(t[2])}</p>${t[3] ? `<div class="ex"><b>Ví dụ:</b> ${esc(t[3])}</div>` : ''}${t[4].length ? `<div class="rel">Liên quan: ${t[4].map(r => `<a data-term="${r}">${r}</a>`).join('')}</div>` : ''}</div></details>`; });
+      h += `<details class="term" id="T-${t[0].replace(/\W/g, '')}" ${ql && list.length <= 3 ? 'open' : ''}><summary><b>${hl(t[0])}</b><span class="full">${hl(t[1])}</span><span class="chip neu">${t[5]}</span></summary><div class="bd"><p>${hl(t[2])}</p>${t[3] ? `<div class="ex"><b>Ví dụ:</b> ${esc(t[3])}</div>` : ''}${t[4].length ? `<div class="rel">Liên quan: ${t[4].map(r => `<a data-term="${r}">${r}</a>`).join('')}</div>` : ''}${TERM_DOC[t[0]] ? `<div class="rel">${svg('book', 'width="13" height="13" style="vertical-align:-2px"')} Đọc thêm: <a href="${docUrl('inventory', TERM_DOC[t[0]])}" style="cursor:pointer">Inventory handbook · ${TERM_DOC[t[0]] === 'btr' ? 'Born To Run' : 'ETA Sellable'}</a></div>` : ''}</div></details>`; });
     document.getElementById('gList').innerHTML = h || `<div class="card" style="text-align:center;color:var(--muted)">Chưa có thuật ngữ “${esc(q)}”. <a href="#" style="color:var(--orange-ink);font-weight:700">Đề xuất thêm</a> hoặc hỏi AI ở góc phải.</div>`;
   };
   draw();
@@ -438,7 +467,8 @@ const CMD = [
   ...FLAT.filter(f => !f.href.startsWith(DASH) && f.id !== 'home').map(f => ({g:'Trang', t:f.label, s:f.parent ? f.parent.label : '', href:f.href})),
   ...PEOPLE.map(p => ({g:'Người', t:p.name, s:p.role, person:p.id})),
   ...TERMS.map(t => ({g:'Thuật ngữ', t:t[0] + ' — ' + t[1], s:t[5], term:t[0]})),
-  ...HANDBOOKS.map(h => ({g:'Handbook', t:h.t, s:'Knowledge Hub', href:h.link || 'handbooks.html?id=' + h.id, blank:!!h.link})),
+  ...HANDBOOKS.map(h => ({g:'Handbook', t:h.t, s:'Knowledge Hub', href:'handbooks.html?id=' + h.id})),
+  ...HANDBOOKS.flatMap(h => (h.docs || []).map(d => ({g:'Handbook', t:d.t, s:h.t + ' handbook', href:docUrl(h.id, d.id)}))),
 ];
 let cmdSel = 0, cmdList = [];
 function openCmd(){ document.getElementById('cmd').classList.add('on'); const i = document.getElementById('cmdIn'); i.value = ''; drawCmd(''); setTimeout(() => i.focus(), 10); }

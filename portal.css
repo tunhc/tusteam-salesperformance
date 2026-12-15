@@ -319,3 +319,15 @@ a.it{text-decoration:none;color:inherit}
 .feed.kb3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:24px}
 .feed.kb3 .it{border-bottom:1px solid var(--line)}
 @media (max-width:860px){.feed.kb3{grid-template-columns:1fr}}
+
+/* handbook with several documents (Inventory: ETA Sellable, Born To Run) */
+.doctabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-bottom:14px}
+.doctabs .dt{display:flex;gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);text-decoration:none;color:inherit;transition:border-color .15s,box-shadow .15s}
+.doctabs .dt:hover{border-color:#F6B98A}
+.doctabs .dt.on{border-color:var(--orange);box-shadow:0 0 0 3px var(--orange-soft)}
+.doctabs .ic{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:var(--orange-soft);color:var(--orange-ink);flex:none}
+.doctabs .ic svg{width:20px;height:20px}
+.doctabs b{display:block;font-size:14px}
+.doctabs small{display:block;color:var(--muted);font-size:12px}
+.docframe{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:#F6F7F8;box-shadow:var(--shadow)}
+.docframe iframe{display:block;width:100%;height:1600px;border:0}

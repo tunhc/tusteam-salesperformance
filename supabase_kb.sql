@@ -26,7 +26,7 @@ insert into kb_articles (slug, title, tags, page_url, source_url, source_note, c
 'born-to-run',
 'Amazon Born to Run (BTR) Program Policy',
 array['btr','born to run','born-to-run','retention','retention fee','surcharge','base fee','sell-through','sell through','disposition path','returns','ad spend commitment','recommended quantity','flex','vendor central','coop'],
-'https://tunhc.github.io/tusteam-salesperformance/born-to-run.html',
+'https://tunhc.github.io/tusteam-salesperformance/handbooks.html?id=inventory&doc=btr',
 'https://vendorcentral.amazon.com/hz/vendor/members/support/help/node/G3UQ6PHPZRCUYHYS',
 'Amazon Vendor Central · Born to Run Program Policy + FAQ (đọc ngày 10/11/2026)',
 $kb$

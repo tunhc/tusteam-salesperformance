@@ -1021,7 +1021,7 @@ V3.renderBtr = async function(){
         <div class="fld"><label for="btrAlert">Mức cảnh báo</label><select id="btrAlert"><option value="">All</option><option value="High">High (Est % &lt; 50%)</option><option value="Medium">Medium (50–80%)</option><option value="OK">OK (≥ 80%)</option></select></div>
         <div class="fld"><label for="btrQ">Tìm SKU / ASIN / tên</label><input id="btrQ" type="search" placeholder="VD: CKKG, B0HCZ…"></div>
         <div class="fld"><label>&nbsp;</label><button class="btn small" id="btrReload" type="button">↻ Tải lại số</button></div>
-        <div class="fld"><label>&nbsp;</label><a class="btr-learn" href="born-to-run.html" target="_blank" rel="noopener">&#128216; Hiểu thêm về Born to Run</a></div>
+        <div class="fld"><label>&nbsp;</label><a class="btr-learn" href="handbooks.html?id=inventory&doc=btr" target="_blank" rel="noopener">&#128216; Hiểu thêm về Born to Run</a></div>
       </div>
       <div class="btr-src" id="btrSrc"></div>
       <div class="kpis btr-kpis" id="btrKpis"></div>
