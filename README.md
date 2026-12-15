@@ -8,8 +8,8 @@ Live Amazon Vendor/Seller sales dashboard for Yes4All — targets vs. actuals by
 
 | File | Purpose |
 |---|---|
-| `tracking-target.html`, `btr-tracking.html`, `inventory-tracking.html`, `sales-performance.html`, `weekly-review.html`, `ads-performance.html`, `product-performance.html`, `market.html` (+ hidden `projects.html`) | One page per dashboard tab. Each sets `DASH_TAB` and loads the shared files below. A left menu (same items as the portal menu) replaces the old row of tabs. |
-| `dashboard.css`, `dash-shell.js`, `dashboard.js` | Shared by every dashboard page: the styles, the left menu + header + views markup, and the main script (formerly all inside `dashboard.html`). `dashboard.html` now only forwards old links (`dashboard.html#btr`) to the matching page. |
+| `tracking-target.html`, `btr-tracking.html`, `inventory-tracking.html`, `sales-performance.html`, `weekly-review.html`, `ads-performance.html`, `product-performance.html`, `market.html` (+ hidden `projects.html`) | One page per dashboard tab. Each sets `DASH_TAB` and loads the shared files below. A left menu (same items as the portal menu) replaces the old row of tabs. Opened directly (link, bookmark, reload) a page loads the dashboard; from the menu the tab switches inside the already-loaded page (the URL still changes), so the data is not loaded again. |
+| `dashboard.css`, `dash-shell.js`, `dashboard.js` | Shared by every dashboard page: the styles, the left menu + header + views markup, and the main script (formerly all inside `dashboard.html`). `dashboard.html` now only forwards old links (`dashboard.html#btr`) to the matching page. The first rows a page needs are kept in the browser (IndexedDB) for up to 30 minutes and dropped as soon as a sales load finishes (`ingest_runs`); signing out clears them. Page size follows Supabase "Max rows" (Settings → API): raise it to 10000 and big tables come back in one request. |
 | `supabase_schema.sql` | Table definitions + Row Level Security policies. Run once per Supabase project. |
 | `ingest.py` | Loads new source files (follow-up Excel, target HTML, sales Excel) into Supabase. |
 | `SETUP_DATABASE.md` | Full setup walkthrough — Supabase project, keys, first data load. |
@@ -35,6 +35,7 @@ Live Amazon Vendor/Seller sales dashboard for Yes4All — targets vs. actuals by
 | `index.html`, `org.html`, `people.html`, `handbooks.html`, `glossary.html` + `portal.js` / `portal.css` | TusTeam Portal (site root). Sales and Market open the dashboard pages (`tracking-target.html`, …); same login as the dashboard. Phone / birthday / onboard date come from `team_members` after login. GMV / % target on the org chart and portfolio are sample numbers. |
 | `home.js` + `live-race.js` + `supabase_home.sql` | Portal home: greeting, US clock (Pacific + Eastern), month progress (GMV vs target, MKT spent vs budget, %MKT/GMV vs target, CM3 estimate with the dashboard's cost-stack formula), the live race (moved from Tracking Target), product line ranking (Keepa main rank + sub rank with the date Keepa logged it, change vs ~7 days ago from `keepa_rank_daily`, GMV / MKT / CM3 / sell-through MTD) and the Amazon news board (`amazon_news`). A `pic` account sees its own products; `manager` / `leader` see the team and each PIC. The dashboard tabs (Tracking Target, Sales Performance, BTR, Inventory, Ads, Product Performance) also open on the PIC's own name (`ttMyPic()` in `auth.js`), "All" one click away. |
 | `prototype/redesign.html` | Early layout proposal with generated sample data (kept for reference). |
+| `supabase_perf.sql` | Load speed: Row Level Security checked once per query instead of once per row (the dashboard's queries were 1–4.5 s, some timed out), an index for the latest incoming snapshot, and `target_months()` for the month picker. Changes no permission. Run once in the SQL Editor; safe to re-run. Applied to production on 15/12/2026. |
 
 ## Security — read before touching this repo
 
@@ -174,7 +175,7 @@ How the tab counts:
 
 ## Market tab (market intelligence)
 
-Code: `market.js`, loaded by `market.html` (menu Sales Performance → Market; same login as the other dashboard pages). Flow: Portfolio → Product line → Spec → SKU / ASIN. No table, RPC or pipeline was added for it; it only reads what the dashboard already had.
+Code: `market.js`, loaded by `market.html` (menu Sales Performance → Market; same login as the other dashboard pages). When Market is opened from another dashboard page (tabs switch inside the page), `v2.js` fetches `market.js` the first time (`loadMarket`). Flow: Portfolio → Product line → Spec → SKU / ASIN. No table, RPC or pipeline was added for it; it only reads what the dashboard already had.
 
 **Two views.** *Daily · PIC view*: KPI row, Action center, Sales mix theo spec, giá / units theo tuần, Bảng ASIN, Competitor price-drop alerts. *Managerial view*: portfolio KPIs, Market opportunity map (quality of growth = Share Δ × Δ CM3 %, or attractiveness = size × growth), Growth gap, Portfolio scorecard, then a deep dive of one product line (KPIs, Market mix theo spec, competitive landscape / price ladder, máy tính Giá → CM3).
 

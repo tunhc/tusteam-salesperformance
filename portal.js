@@ -117,7 +117,10 @@ function shell(){
   <div class="cmd" id="cmd"><div class="box"><input id="cmdIn" placeholder="Gõ để tìm: Weekly Review, ACOS, Thư, Promotion…" autocomplete="off"><div class="res" id="cmdRes"></div></div></div>`);
   renderRail();
   if (localStorage.getItem('tt-rail') === 'collapsed') document.getElementById('app').classList.add('collapsed');
-  document.getElementById('collapse').onclick = () => { const a = document.getElementById('app'); a.classList.toggle('collapsed'); localStorage.setItem('tt-rail', a.classList.contains('collapsed') ? 'collapsed' : ''); };
+  // on a phone the menu is hidden: the button slides it in over the page instead of shrinking it
+  document.getElementById('collapse').onclick = () => { const a = document.getElementById('app');
+    if (matchMedia('(max-width:860px)').matches){ a.classList.remove('collapsed'); const on = a.classList.toggle('mopen'); document.getElementById('scrim').classList.toggle('on', on); return; }
+    a.classList.toggle('collapsed'); localStorage.setItem('tt-rail', a.classList.contains('collapsed') ? 'collapsed' : ''); };
   const th = document.getElementById('theme');
   const paintTheme = () => th.innerHTML = svg(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon');
   paintTheme();
@@ -343,7 +346,7 @@ function openPerson(id){
   </div>`;
   d.classList.add('on'); d.setAttribute('aria-hidden', 'false'); document.getElementById('scrim').classList.add('on');
 }
-function closeDrawer(){ document.getElementById('drawer').classList.remove('on'); document.getElementById('scrim').classList.remove('on'); }
+function closeDrawer(){ document.getElementById('drawer').classList.remove('on'); document.getElementById('scrim').classList.remove('on'); document.getElementById('app').classList.remove('mopen'); }
 
 /* ---------- KNOWLEDGE ---------- */
 /* ---------- KNOWLEDGE: HANDBOOKS ---------- */

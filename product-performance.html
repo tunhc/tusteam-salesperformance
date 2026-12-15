@@ -8,18 +8,29 @@
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <meta name="theme-color" content="#002859">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="auth.js?v=4"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
-<script>window.Plotly || document.write('<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"><\/script>');</script>
+<link rel="preconnect" href="https://zlksfonvnxqxdumwlysf.supabase.co" crossorigin>
+<script>
+// Plotly (3.5 MB) loads without holding up the page: the data requests start meanwhile, and a chart
+// drawn before it is in waits for it (ttPlotlyP; draw() in v2.js). cdn.plot.ly if jsDelivr fails, as before.
+window.ttPlotlyP = new Promise(function(ok, fail){
+  function add(src, next){ var s = document.createElement('script'); s.src = src; s.onload = function(){ ok(window.Plotly); }; s.onerror = next; document.head.appendChild(s); }
+  add('https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js', function(){ add('https://cdn.plot.ly/plotly-2.35.2.min.js', function(){ fail(new Error('Plotly')); }); });
+});
+window.ttPlotlyP.catch(function(){});
+</script>
 <script>
 // Version from this page's Last-Modified date (changes on every GitHub Pages deploy), so a merge reaches
 // browsers instead of a cached copy of the shared dashboard files.
 window.DASH_V = encodeURIComponent(Date.parse(document.lastModified) || Date.now());
 document.write('<link rel="stylesheet" href="dashboard.css?v=' + DASH_V + '">');
+// The dashboard's own scripts run at the end of <body>; ask for them now so they download in parallel
+// with the libraries below instead of after them.
+['dash-shell.js', 'v2.js', 'v3.js', 'inventory.js', 'dashboard.js', 'ai-chat.js'].forEach(function(f){ document.write('<link rel="preload" as="script" href="' + f + '?v=' + DASH_V + '">'); });
 </script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="auth.js?v=4"></script>
+<!-- SheetJS (Excel export) is loaded on demand: ttXLSX in dash-shell.js -->
 </head>
 <body>
 <script>window.DASH_TAB = 'perf';</script>

@@ -70,7 +70,7 @@ grant execute on function is_member() to authenticated, service_role;
 grant execute on function my_profile() to authenticated;
 
 drop policy if exists "member read team_members" on team_members;
-create policy "member read team_members" on team_members for select to authenticated using (is_member());
+create policy "member read team_members" on team_members for select to authenticated using ((select is_member()));
 -- no insert/update policy: edit team_members in the Table Editor
 
 -- 3. Refuse every new account that is not listed in team_members (covers
@@ -111,10 +111,10 @@ begin
     execute format('drop policy if exists %I on public.%I', nm, r.tablename);
     execute format('create policy %I on public.%I for %s to authenticated %s', nm, r.tablename, r.cmd,
       case r.cmd
-        when 'SELECT' then 'using (public.is_member())'
-        when 'DELETE' then 'using (public.is_member())'
-        when 'INSERT' then 'with check (public.is_member())'
-        else 'using (public.is_member()) with check (public.is_member())'
+        when 'SELECT' then 'using ((select public.is_member()))'
+        when 'DELETE' then 'using ((select public.is_member()))'
+        when 'INSERT' then 'with check ((select public.is_member()))'
+        else 'using ((select public.is_member())) with check ((select public.is_member()))'
       end);
     if r.cmd in ('SELECT', 'ALL') and ai and has_table_privilege('ai_reader', format('public.%I', r.tablename), 'select') then
       execute format('drop policy if exists %I on public.%I', 'ai_reader read ' || r.tablename, r.tablename);

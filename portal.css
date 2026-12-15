@@ -59,14 +59,16 @@ button{font-family:inherit}
 .ib svg{width:18px;height:18px}
 .crumb{font-size:12.5px;color:var(--muted);white-space:nowrap}
 .crumb b{color:var(--ink);font-weight:700}
-.search{flex:1;max-width:520px;margin-left:auto;display:flex;align-items:center;gap:9px;border:1px solid var(--line);background:var(--surface);border-radius:11px;padding:0 12px;height:38px;color:var(--faint);cursor:text}
-.search span{flex:1}
+.search{flex:1;min-width:0;max-width:520px;margin-left:auto;display:flex;align-items:center;gap:9px;border:1px solid var(--line);background:var(--surface);border-radius:11px;padding:0 12px;height:38px;color:var(--faint);cursor:text}
+.search span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 kbd{font-family:inherit;font-size:11px;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:1px 6px;color:var(--muted);background:var(--surface-2)}
 .asof{font-size:12px;color:var(--muted);white-space:nowrap;display:flex;align-items:center;gap:6px}
 .asof b{color:var(--ink)}
 .me{width:36px;height:36px;border-radius:50%;flex:none}
 
-.page{padding:26px 28px 70px;max-width:1480px;width:100%}
+/* page fills the space next to the menu; on very wide screens (or zoomed out) it stops at 1920px and sits centred */
+.page{padding:26px clamp(16px,2.2vw,40px) 70px;max-width:1920px;width:100%;margin-inline:auto}
+.top{padding-inline:max(28px,calc((100% - 1920px)/2 + 40px))}   /* top bar lines up with the centred page */
 .ph{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:20px}
 .ph h1{font-size:24px;line-height:1.25;margin:0;font-weight:800;letter-spacing:-.3px}
 .ph p{margin:4px 0 0;color:var(--muted);max-width:760px}
@@ -261,7 +263,7 @@ mark{background:#FFE1C4;color:inherit;border-radius:3px;padding:0 1px}
 .cmd .gh{font-size:10.5px;font-weight:700;letter-spacing:.8px;color:var(--faint);text-transform:uppercase;padding:8px 12px 4px}
 
 @media (max-width:1180px){.g4,.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.g5,.live .kp{grid-template-columns:repeat(3,minmax(0,1fr))}.hero{grid-template-columns:1fr}.g-8-4{grid-template-columns:1fr}}
-@media (max-width:860px){.app{grid-template-columns:1fr}.rail{display:none}.g2,.g3,.g4,.g5,.tiles,.live .kp{grid-template-columns:1fr}.wr-row{grid-template-columns:1fr}.reader{grid-template-columns:1fr}.toc{display:none}.crumb{display:none}.page{padding:18px 14px 70px}}
+@media (max-width:860px){.app,.app.collapsed{grid-template-columns:1fr}.rail{display:none}.app.mopen .rail{display:flex;position:fixed;left:0;top:0;z-index:85;width:min(280px,86vw);box-shadow:20px 0 50px rgba(0,20,50,.3)}.top{padding:10px 14px;gap:10px}.search kbd{display:none}.asof{display:none}.g2,.g3,.g4,.g5,.tiles,.live .kp{grid-template-columns:1fr}.wr-row{grid-template-columns:1fr}.reader{grid-template-columns:1fr}.toc{display:none}.crumb{display:none}.page{padding:18px 14px 70px}}
 
 /* ---------- Yes4All star: glow + shine (same as the dashboard header) ---------- */
 .logo .mark{position:relative;width:42px;height:42px;flex:none;border-radius:12px;background:radial-gradient(circle at 50% 42%,#fff 0%,#fff 58%,#FFE9D6 100%);display:grid;place-items:center;overflow:hidden;
@@ -307,7 +309,10 @@ a.it{text-decoration:none;color:inherit}
 .pwf label{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600;color:var(--muted)}
 .pwf input{font-family:inherit;font-size:14px;border:1px solid var(--line);border-radius:9px;padding:9px 10px;background:var(--surface);color:var(--ink)}
 @media (max-width:1180px){.hero{grid-template-columns:1fr}}
-@media (max-width:860px){.quick .qg{grid-template-columns:1fr}}
+@media (max-width:860px){.quick .qg{grid-template-columns:repeat(2,minmax(0,1fr))}.hero{padding:22px 18px;gap:20px;border-radius:16px}.hero h1{font-size:24px}.usclock .uc-t{font-size:19px}.card{padding:16px 14px}}
+@media (max-width:560px){.quick small{display:none}.quick a{padding:8px}}
+@media (min-width:861px) and (max-width:1180px){.quick .qg{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (min-width:1900px){.quick .qg{grid-template-columns:repeat(3,minmax(0,1fr))}}
 
 /* person info + home knowledge grid */
 .info{border:1px solid var(--line);border-radius:12px;overflow:hidden}

@@ -65,39 +65,54 @@ function addDaysIso(iso, n){
 // remaining pages then go out together instead of one after another. Such a
 // query must be ordered by a unique key, or parallel pages could overlap.
 // A makeQuery that ignores `opts` reads page after page as before.
+//
+// Page size follows the server: every request asks for up to PAGE_ASK rows and the
+// server returns at most its own cap ("Max rows", Supabase Settings → API; 1000 by
+// default), so the first page's length is the page size. Raise "Max rows" and a
+// month of sales_daily (or a whole keepa_prices) comes back in one request, with no
+// code change; at 1000 it reads exactly as before.
+const PAGE_ASK = 10000, PAGE_MIN = 1000;   // PAGE_MIN: the smallest cap assumed (Supabase default)
 async function fetchAllRows(makeQuery){
-  const pageSize = 1000;
-  const page = (from, opts) => makeQuery(opts).range(from, from+pageSize-1)
+  const page = (from, size, opts) => makeQuery(opts).range(from, from+size-1)
     .then(r => { if(r.error) throw r.error; return r; });
-  const first = await page(0, {count:'exact'});
+  const first = await page(0, PAGE_ASK, {count:'exact'});
   const firstRows = first.data || [];
-  if(firstRows.length < pageSize) return firstRows;
-  if(typeof first.count === 'number'){
-    const rest = await Promise.all(Array.from({length: Math.ceil(first.count/pageSize) - 1},
-      (_, i) => page((i+1)*pageSize).then(r => r.data || [])));
+  const size = firstRows.length;   // the server's cap, or the whole result when shorter
+  if(size < PAGE_MIN) return firstRows;
+  const counted = typeof first.count === 'number';
+  if(counted){
+    if(size >= first.count) return firstRows;
+    const rest = await Promise.all(Array.from({length: Math.ceil(first.count/size) - 1},
+      (_, i) => page((i+1)*size, size).then(r => r.data || [])));
     const all = firstRows.concat(...rest);
     if(all.length >= first.count) return all;
     // rows changed while reading: read again page by page below
   }
-  let all = [], from = 0;
+  let all = counted ? [] : firstRows, from = counted ? 0 : size;
   while(true){
-    const {data} = await page(from);
+    const {data} = await page(from, size);
     all = all.concat(data||[]);
-    if(!data || data.length < pageSize) break;
-    from += pageSize;
+    if(!data || data.length < size) break;
+    from += size;
   }
   return all;
 }
 
+// Months that have a target. One small request through the target_months() function
+// (supabase_perf.sql); until that has been run, every row's month column, page by page as before.
 async function fetchMonths(){
+  const {data: fn, error} = await sb.rpc('target_months');
+  if(!error && Array.isArray(fn)) return fn.map(r=>r.month);
   const data = await fetchAllRows(()=> sb.from('targets_monthly').select('month').order('month', {ascending:true}));
   return [...new Set((data||[]).map(r=>r.month))];
 }
 
-// Loads skus + targets_monthly (for monthIso) + sales_daily (within that
-// calendar month) and builds the same ROWS/DATA shape the rest of the
-// dashboard already expects.
-async function loadMonth(monthIso){
+// sales_daily columns the dashboard reads (loadMonth below); the table has ~25, among them long text
+// (source_file, category), so asking for these only roughly halves what every page load downloads.
+const SALES_DAILY_COLS = 'sku,date,units,gmv,ads,promo,ads_gmv,ads_units,total_clicks,total_impressions,glance_views';
+
+// The raw rows loadMonth needs: skus, targets_monthly (for monthIso), sales_daily within that calendar month.
+async function fetchMonthRaw(monthIso){
   const nextMonth = addMonthsIso(monthIso, 1);
   // Extra 13 days *before* the selected month, fetched only so Trend (below)
   // can compare two full 7-day windows even during the first ~2 weeks of a
@@ -105,13 +120,21 @@ async function loadMonth(monthIso){
   // into `daily` — charts/DOC/date-range filters stay scoped to the selected
   // month exactly as before.
   const trendLookbackStart = addDaysIso(monthIso, -13);
-
+  const salesOfMonth = cols => fetchAllRows(o=> sb.from('sales_daily').select(cols, o).gte('date', monthIso).lt('date', nextMonth).order('id'));
   const [skus, targets, sales, prevSales] = await Promise.all([
     fetchAllRows(()=> sb.from('skus').select('*')),
     fetchAllRows(()=> sb.from('targets_monthly').select('*').eq('month', monthIso)),
-    fetchAllRows(o=> sb.from('sales_daily').select('*', o).gte('date', monthIso).lt('date', nextMonth).order('id')),
+    // a database without one of these columns (older schema): all columns, as before
+    salesOfMonth(SALES_DAILY_COLS).catch(e=> /column|42703/i.test(String(e && (e.message || e.code))) ? salesOfMonth('*') : Promise.reject(e)),
     fetchAllRows(o=> sb.from('sales_daily').select('sku,date,gmv', o).gte('date', trendLookbackStart).lt('date', monthIso).order('id')),
   ]);
+  return {skus, targets, sales, prevSales};
+}
+
+// Builds the same ROWS/DATA shape the rest of the dashboard already expects from
+// fetchMonthRaw(monthIso), or from its result when it was started earlier (boot).
+async function loadMonth(monthIso, raw){
+  const {skus, targets, sales, prevSales} = raw || await fetchMonthRaw(monthIso);
   SKU_TABLE = skus || [];   // V2.afterLoadMonth reads the extra SKU fields from here instead of fetching skus again
 
   const targetBySku = {}; (targets||[]).forEach(t=>{ targetBySku[t.sku] = t; });
@@ -341,8 +364,44 @@ Chart.register(valueLabelPlugin);
 document.getElementById('hdrAsOf').textContent = 'As of ' + DATA.asOfDate + ' (day ' + DATA.daysElapsed + '/' + DATA.daysInMonth + ' of month)';
 
 // ---------------- tabs ----------------
-// Each tab is its own page (DASH_PAGES in dash-shell.js), opened from the left menu.
+// Each tab has its own page (DASH_PAGES in dash-shell.js). The left menu switches between them inside
+// this page (DashNav below): the URL changes, the data already loaded stays, the tab shows at once.
 if(window.V2) V2.activeTab = DASH_TAB;
+// Tracking Target, Ads and Product Performance are drawn only while shown: a call for a hidden one just
+// marks it, and it is drawn when opened. (They used to be drawn on every page; Tracking Target alone
+// then read ~10 more tables for its lost-sales card, Product Performance 4 more sales windows.)
+const STALE_TABS = new Set();
+const TAB_RENDER = {sales: () => renderAll(), ads: () => renderAdsTab(), perf: () => renderPerfTab()};
+function hiddenTab(tab){
+  if(DASH_TAB === tab){ STALE_TABS.delete(tab); return false; }
+  STALE_TABS.add(tab); return true;
+}
+// Diary / Projects data is read the first time their tab opens (it was read on every page)
+const SIDE_LOADED = new Set();
+function loadSideTab(tab){
+  if(SIDE_LOADED.has(tab)) return;
+  const load = tab === 'diary' ? () => loadDiary().then(()=>{ renderDiaryGroupList(); renderDiaryEntries(); })
+    : tab === 'projects' ? () => loadProjects().then(()=>{ renderProjectDatalist(); renderProjects(); }) : null;
+  if(!load) return;
+  SIDE_LOADED.add(tab);
+  load().catch(err=>{ SIDE_LOADED.delete(tab); console.error(err); alert('Could not load ' + tab + ': ' + err.message); });
+}
+let BOOTED = false;
+// what boot() does for the page's own tab, and a switch inside the page for the new one
+function activateTab(tab){
+  if(STALE_TABS.has(tab) && TAB_RENDER[tab]) TAB_RENDER[tab]();
+  if(window.V2 && V2.onTab) V2.onTab(tab);
+  loadSideTab(tab);
+}
+window.DashNav = function(tab, push){
+  if(!DASH_PAGES[tab] || tab === DASH_TAB) return;
+  if(push) history.pushState({tab}, '', DASH_PAGES[tab]);
+  window.DASH_TAB = tab;
+  if(window.V2) V2.activeTab = tab;
+  DashShell.mark(tab);
+  window.scrollTo(0, 0);
+  if(BOOTED) activateTab(tab);   // still loading: boot() shows whichever tab is current once the data is in
+};
 
 // ================= SALES PERFORMANCE =================
 function uniq(key){ return [...new Set(ROWS.map(r=>r[key]).filter(Boolean))].sort(); }
@@ -1133,6 +1192,7 @@ document.querySelectorAll('#skuTable thead th').forEach(th=>{
 });
 
 function renderAll(){
+  if(hiddenTab('sales')) return;
   syncTargetToggle();
   const baseFiltered = getFiltered();
   const filtered = applyTargetMode(baseFiltered);
@@ -1156,6 +1216,7 @@ function renderAll(){
 
 // Export exactly what's on screen (current filters + sort) to a .xlsx file
 function exportSkuTable(){
+  if(!window.XLSX) return ttWithXLSX(exportSkuTable);   // SheetJS loads on first use (dash-shell.js)
   if(!lastSortedRows.length){ alert('No rows to export — adjust your filters first.'); return; }
   const tg = stretchActive() ? 'Stretch Target' : 'Target';
   const data = lastSortedRows.map(r=>({
@@ -1412,6 +1473,7 @@ function renderAdsDetail(rows, fromVal, toVal){
 }
 
 function renderAdsTab(){
+  if(hiddenTab('ads')) return;
   if(!ROWS.length) return;
   const rows = adsGetFilteredRows();
   const fromVal = document.getElementById('adsFDateFrom').value;
@@ -1564,6 +1626,7 @@ function renderPerfTable(rows){
 }
 
 function renderPerfTab(){
+  if(hiddenTab('perf')) return;
   if(!ROWS.length) return;
   if(window.V3 && V3.perfEnsure && V3.perfEnsure()) return; // period data is loading; renders again when ready
   const rows = perfGetFilteredRows();
@@ -1577,6 +1640,7 @@ function renderPerfTab(){
 }
 
 function exportPerfTable(){
+  if(!window.XLSX) return ttWithXLSX(exportPerfTable);   // SheetJS loads on first use (dash-shell.js)
   if(!lastSortedPerfRows.length){ alert('No rows to export — adjust your filters first.'); return; }
   const data = lastSortedPerfRows.map(r=>{
     const tacos = r.actualGMV ? (r.adsActual/r.actualGMV*100) : null;
@@ -1790,27 +1854,102 @@ document.getElementById('btnAddProj').addEventListener('click', async ()=>{
   btn.disabled = false; btn.textContent = '+ Add update';
 });
 
+// ================= BROWSER CACHE =================
+// The rows a page load reads first (month list, skus, targets and sales of the month, and the
+// month-independent lookups of v2.js) are kept in this browser's IndexedDB. The next load, a reload,
+// another dashboard page or a visit from the portal, uses them instead of ~15 requests while
+//   · they are at most BOOT_CACHE_MS old (skus and targets are loaded by hand, not logged anywhere), and
+//   · no sales load has finished since (ingest_runs, written by every hourly load: one tiny request).
+// One copy per browser, for the signed-in user only; signing out clears it.
+const BOOT_CACHE_MS = 30 * 60e3;
+const BOOT_CACHE_V = 'b1|' + SALES_DAILY_COLS;   // shape of what is stored; a change drops old copies
+function latestIngest(){
+  return sb.from('ingest_runs').select('ran_at').eq('status', 'ok').order('ran_at', {ascending:false}).limit(1)
+    .then(r => { if(r.error) throw r.error; return r.data && r.data[0] ? r.data[0].ran_at : null; });
+}
+const BootCache = (()=>{
+  const KEY = 'boot';
+  let dbP = null;
+  const open = () => dbP || (dbP = new Promise((ok, fail) => {
+    const r = indexedDB.open('tt-dashboard', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => ok(r.result); r.onerror = () => fail(r.error); r.onblocked = () => fail(new Error('blocked'));
+  }));
+  const run = (mode, fn) => open().then(db => new Promise((ok, fail) => {
+    const t = db.transaction('kv', mode), req = fn(t.objectStore('kv'));
+    t.oncomplete = () => ok(req.result); t.onerror = t.onabort = () => fail(t.error);
+  }));
+  // IndexedDB can be missing or hang (private windows): never wait more than 1.5 s for it
+  const within = (p, ms) => Promise.race([p, new Promise(ok => setTimeout(() => ok(null), ms))]);
+  return {
+    // the stored copy when it can be used, else null
+    async check(uid, ingestP){
+      try{
+        const e = await within(run('readonly', s => s.get(KEY)), 1500);
+        if(!e || e.v !== BOOT_CACHE_V || e.uid !== uid || !(Date.now() - e.at < BOOT_CACHE_MS)) return null;
+        const latest = await ingestP;   // throws if ingest_runs cannot be read: no cache then
+        return latest === e.ingestAt ? e : null;
+      }catch(_){ return null; }
+    },
+    // stores this load (after it has shown): only when every part of it came back without error
+    async save(w, d){
+      try{
+        const [ingestAt, core] = await Promise.all([w.ingestP, window.V2 && V2.coreSnapshot ? V2.coreSnapshot() : null]);
+        if(!core) return;
+        await within(run('readwrite', s => s.put({v: BOOT_CACHE_V, uid: w.uid, at: w.at, ingestAt, months: d.months, month: d.month, raw: d.raw, core}, KEY)), 5000);
+      }catch(_){}
+    },
+    clear(){ return within(run('readwrite', s => s.clear()), 1500).catch(()=>{}); },
+  };
+})();
+
 // ================= BOOT =================
 async function boot(){
-  // team login first (auth.js, LOGIN_SETUP.md): remembered on this browser; shows the login screen and stops here when signed out
-  if(!(await ttRequireLogin(sb))) return;
-  // the Yes4All star in the header goes back to the portal home (layout unchanged)
-  const brandEl = document.querySelector('header .brand');
-  if(brandEl){ brandEl.style.cursor = 'pointer'; brandEl.title = 'Về TusTeam Portal'; brandEl.onclick = () => { location.href = 'index.html'; }; }
+  // With a session already on this browser, the data requests start now, alongside the login check
+  // (my_profile) instead of after it: the month list, this month's rows (the usual pick) and the
+  // month-independent lookups (V2.prefetch). Signed out: nothing is requested.
+  // A copy of the last load kept in this browser (BootCache, max 30 minutes, dropped as soon as new sales
+  // are loaded) replaces those requests when it is still good.
+  const thisMonth = todayISO().slice(0,7) + '-01';
+  // team login (auth.js, LOGIN_SETUP.md): remembered on this browser; shows the login screen when signed out
+  const loginP = ttRequireLogin(sb);
+  let early = null, toCache = null;
   try{
-    const months = await fetchMonths();
+    const {data: {session}} = await sb.auth.getSession();
+    if(!session) BootCache.clear();   // signed out: no data of the last user stays in this browser
+    else {
+      const ingestP = latestIngest();
+      ingestP.catch(()=>{});
+      const hit = await BootCache.check(session.user.id, ingestP);
+      if(hit){
+        if(window.V2 && V2.seedCore) V2.seedCore(hit.core);
+        early = {months: Promise.resolve(hit.months), raw: Promise.resolve(hit.raw), month: hit.month};
+      } else {
+        if(window.V2 && V2.prefetch) V2.prefetch();
+        early = {months: fetchMonths(), raw: fetchMonthRaw(thisMonth), month: thisMonth};
+        early.months.catch(()=>{}); early.raw.catch(()=>{});   // a failure shows below, where they are used
+        toCache = {uid: session.user.id, ingestP, at: Date.now()};
+      }
+    }
+  }catch(_){}
+  if(!(await loginP)) return;
+  try{
+    const months = await (early ? early.months : fetchMonths());
     if(!months.length){
       showFatalBanner('No target data found yet. From a terminal with SUPABASE_URL / SUPABASE_SERVICE_KEY set, run: <code>python ingest.py target "SSO_US_....html"</code> then reload this page.');
       return;
     }
     const monthSel = document.getElementById('fMonth');
     monthSel.innerHTML = months.map(m=>`<option value="${m}">${monthLabel(m)}</option>`).join('');
-    const thisMonth = todayISO().slice(0,7) + '-01';
     const selected = months.includes(thisMonth) ? thisMonth : ([...months].reverse().find(m => m <= thisMonth) || months[months.length-1]);
     monthSel.value = selected;
 
-    await loadMonth(selected);
+    const raw = early && selected === early.month ? await early.raw : await fetchMonthRaw(selected);
+    await loadMonth(selected, raw);
     if(window.V2 && V2.afterLoadMonth) await V2.afterLoadMonth();
+    // Plotly loads alongside the data (page <head>, ttPlotlyP); the charts below need it. If it failed,
+    // the charts show their usual "could not load" notice.
+    if(typeof Plotly === 'undefined' && window.ttPlotlyP) await window.ttPlotlyP.catch(()=>{});
     renderHeaderAsOf();
     setDateRangeBounds(selected);
     setAdsDateBounds(selected);
@@ -1891,8 +2030,6 @@ async function boot(){
       renderAll();
     });
     renderAll();
-    // this page's tab (DASH_TAB): render it now, before Diary / Projects load, so it does not wait for them
-    if(DASH_TAB !== 'sales' && window.V2 && V2.onTab) V2.onTab(DASH_TAB);
 
     diaryGroups = [...new Set(ROWS.map(r=>r.mainPL))].sort();
     activeGroup = diaryGroups[0];
@@ -1902,9 +2039,14 @@ async function boot(){
     document.getElementById('diaryDate').value = todayISO();
     document.getElementById('projDate').value = todayISO();
 
-    await Promise.all([loadDiary(), loadProjects()]);
-    renderDiaryGroupList(); renderDiaryEntries();
-    renderProjectDatalist(); renderProjects();
+    // the current tab (the menu may have switched it while loading); Diary / Projects read their data here
+    BOOTED = true;
+    activateTab(DASH_TAB);
+    if(toCache) BootCache.save(toCache, {months, month: selected, raw});
+    // SheetJS for the Excel buttons, once the page has finished loading and is idle (started earlier it
+    // would keep the tab's loading spinner going)
+    const xlsxIdle = () => (window.requestIdleCallback || (f=>setTimeout(f, 2000)))(()=>{ if(window.ttXLSX) ttXLSX().catch(()=>{}); });
+    if(document.readyState === 'complete') xlsxIdle(); else window.addEventListener('load', xlsxIdle, {once: true});
   }catch(err){
     console.error(err);
     showFatalBanner('Could not load data from Supabase: ' + err.message + '<br><br>Check that SUPABASE_URL / SUPABASE_ANON_KEY are correct and that the schema (supabase_schema.sql) has been run.');

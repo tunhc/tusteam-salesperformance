@@ -55,29 +55,33 @@ function ranks(a){ const idx = a.map((v,i)=>[v,i]).sort((p,q)=>p[0]-q[0]); const
 function ols(xs, ys){ const n = xs.length, mx = xs.reduce((a,b)=>a+b)/n, my = ys.reduce((a,b)=>a+b)/n; let sxy=0,sxx=0; for(let i=0;i<n;i++){ sxy+=(xs[i]-mx)*(ys[i]-my); sxx+=(xs[i]-mx)**2; } const b = sxy/sxx; return {b, a: my - b*mx}; }
 const strength = r => { const a = Math.abs(r); return !isNum(r) ? 'không đủ dữ liệu' : a < .1 ? 'gần như không có' : a < .3 ? 'yếu' : a < .5 ? 'vừa' : a < .7 ? 'khá mạnh' : 'mạnh'; };
 
-async function rpcAll(name, params){
-  const size = 1000; let from = 0, all = [];
-  for(;;){
-    const {data, error} = await sb.rpc(name, params).range(from, from + size - 1);
-    if(error) throw error;
-    all = all.concat(data || []);
-    if(!data || data.length < size) break;
-    from += size;
-  }
-  return all;
+// all rows of an RPC; pages sized by the server's row cap (fetchAllRows in dashboard.js)
+function rpcAllRaw(name, params){
+  return fetchAllRows(o => sb.rpc(name, params, o));
 }
-async function selectAll(table, build){
-  const size = 1000; let from = 0, all = [];
-  for(;;){
-    let q = sb.from(table).select('*');
-    if(build) q = build(q);
-    const {data, error} = await q.range(from, from + size - 1);
-    if(error) throw error;
-    all = all.concat(data || []);
-    if(!data || data.length < size) break;
-    from += size;
+// Read-only sales RPCs: the same call (name + parameters) within RPC_MEMO_MS shares one request.
+// Tabs ask for the same windows (last 7 days, the 7 before…), and since tabs switch inside the page
+// (dash-shell.js) a tab opened again does not read them again. Each caller gets its own copy of the rows.
+const RPC_MEMO = new Map(), RPC_MEMO_MS = 10 * 60e3;
+const RPC_MEMO_FN = new Set(['sales_by_sku', 'sales_trend', 'sales_trend_by_sku', 'forecast_baseline_months', 'inventory_snapshot_dates']);
+async function rpcAll(name, params){
+  if(!RPC_MEMO_FN.has(name)) return rpcAllRaw(name, params);
+  const key = name + ' ' + JSON.stringify(params || {});
+  let m = RPC_MEMO.get(key);
+  if(!m || Date.now() - m.at > RPC_MEMO_MS){
+    const e = m = {at: Date.now(), p: rpcAllRaw(name, params)};
+    RPC_MEMO.set(key, e);
+    e.p.catch(() => { if(RPC_MEMO.get(key) === e) RPC_MEMO.delete(key); });   // a failed call is not kept
   }
-  return all;
+  return (await m.p).map(r => ({...r}));
+}
+// "↻ Tải lại" buttons: read everything again
+V2.clearMemo = () => { RPC_MEMO.clear(); CORE = null; };
+// All rows of a query (cols: the columns to read, all by default). The first page also returns
+// the row count; the pages after it are then requested together instead of one after another,
+// sized by the server's row cap (fetchAllRows in dashboard.js).
+function selectAll(table, build, cols){
+  return fetchAllRows(o => { let q = sb.from(table).select(cols || '*', o); if(build) q = build(q); return q; });
 }
 // selectAll with the pages after the first fetched in parallel (fetchAllRows in dashboard.js).
 // keys: the table's unique key columns, so the parallel pages never overlap.
@@ -192,15 +196,74 @@ function chipRow(el, items, isOn, onClick, swatch){
 // Shared loaders (after each month load)
 // =====================================================================
 V2.state = { maxDate: null, lockBefore: null, schemaOk: true, incoming: new Map(), demand: new Map(), recent: new Map(), notes: [] };
+// Month-independent lookups (latest sales dates, recent sales windows, incoming, demand forecast, PIC notes):
+// read once and reused for CORE_MS (a month change used to read them all again), and started by
+// V2.prefetch() as soon as the page has a session, in parallel with the month's own data (dashboard.js boot).
+let CORE = null;
+const CORE_MS = 10 * 60e3;
+function corePhase2(asOf){
+  const wk0 = sundayOf(asOf);
+  const recentP = Promise.all([
+    rpcAll('sales_by_sku', {p_from: addDaysIso(asOf, -6), p_to: asOf}),
+    rpcAll('sales_by_sku', {p_from: addDaysIso(asOf, -13), p_to: addDaysIso(asOf, -7)}),
+    rpcAll('sales_by_sku', {p_from: addDaysIso(asOf, -34), p_to: addDaysIso(asOf, -7)}),
+  ]);
+  // incoming_weekly keeps every snapshot (15k+ rows from this week on); only the latest one is used,
+  // so ask for its date first and read just that snapshot (was ~16 pages, ~10 s)
+  const incP = sb.from('incoming_weekly').select('snapshot_date').gte('week_start', wk0).order('snapshot_date', {ascending:false}).limit(1)
+    .then(r => { if(r.error) throw r.error; return r.data && r.data[0] ? r.data[0].snapshot_date : null; })
+    .then(async latest => ({latest, rows: latest ? await selectAll('incoming_weekly', q => q.gte('week_start', wk0).eq('snapshot_date', latest)) : []}));
+  const demP = selectAll('demand_forecast_monthly', q => q.gte('month', asOf.slice(0, 7) + '-01'), 'sku,month,units');
+  const notesP = coreNotes(asOf);
+  // a failure is handled where the result is applied
+  [recentP, incP, demP].forEach(p => p.catch(() => {}));
+  return {asOf, recentP, incP, demP, notesP};
+}
+// PIC notes change when a weekly review is saved: only the first month load uses the prefetched copy
+function coreNotes(asOf){ const p = selectAll('weekly_reviews', q => q.gte('week_start', addDaysIso(asOf, -42))); p.catch(() => {}); return p; }
+function coreFetch(){
+  if(CORE && Date.now() - CORE.at < CORE_MS) return CORE;
+  const gvMaxP = sb.from('sales_daily').select('date').gt('glance_views', 0).order('date', {ascending:false}).limit(1)
+    .then(r => (r.data && r.data[0] && r.data[0].date) || null, () => null);
+  const boundsP = sb.rpc('sales_date_bounds').then(r => ({b: r.data}), e => ({err: e}));
+  // everything else only needs the latest sales date: start it as soon as that is known
+  const phase2P = boundsP.then(x => x.b && x.b[0] && x.b[0].max_date ? corePhase2(x.b[0].max_date) : null);
+  return CORE = {at: Date.now(), gvMaxP, boundsP, phase2P};
+}
+V2.prefetch = () => { coreFetch(); };
+// latest sales date (sales_date_bounds), shared with the Inventory tab; null when not available
+V2.maxDateP = () => (CORE && Date.now() - CORE.at < CORE_MS ? CORE.boundsP : sb.rpc('sales_date_bounds').then(r => ({b: r.data}), e => ({err: e}))).then(x => (x.b && x.b[0] && x.b[0].max_date) || null);
+// Browser cache (dashboard.js BootCache): the month-independent lookups as plain data, once they are all
+// in, or null when one of them failed (nothing is cached then).
+V2.coreSnapshot = async function(){
+  const C = CORE; if(!C) return null;
+  try {
+    const [gvMax, bounds, p2] = await Promise.all([C.gvMaxP, C.boundsP, C.phase2P]);
+    const P2 = p2 || C.phase2;
+    if(bounds.err || !P2) return null;
+    const [recent, inc, dem] = await Promise.all([P2.recentP, P2.incP, P2.demP]);
+    return {gvMax, bounds, asOf: P2.asOf, recent, inc, dem};
+  } catch(e){ return null; }
+};
+// ...and back: CORE from a cached snapshot. PIC notes are read fresh (they change when a review is saved);
+// the three recent sales windows also answer the same rpcAll calls of other tabs.
+V2.seedCore = function(s){
+  const P2 = {asOf: s.asOf, recentP: Promise.resolve(s.recent), incP: Promise.resolve(s.inc), demP: Promise.resolve(s.dem), notesP: coreNotes(s.asOf)};
+  const mx = s.bounds.b && s.bounds.b[0] && s.bounds.b[0].max_date;
+  CORE = {at: Date.now(), gvMaxP: Promise.resolve(s.gvMax), boundsP: Promise.resolve(s.bounds), phase2P: Promise.resolve(mx === s.asOf ? P2 : null), phase2: P2};
+  const now = Date.now(), put = (params, rows) => RPC_MEMO.set('sales_by_sku ' + JSON.stringify(params), {at: now, p: Promise.resolve(rows)});
+  put({p_from: addDaysIso(s.asOf, -6), p_to: s.asOf}, s.recent[0]);
+  put({p_from: addDaysIso(s.asOf, -13), p_to: addDaysIso(s.asOf, -7)}, s.recent[1]);
+  put({p_from: addDaysIso(s.asOf, -34), p_to: addDaysIso(s.asOf, -7)}, s.recent[2]);
+};
 V2.afterLoadMonth = async function(){
   const S = V2.state;
-  // The lookups below used to run one after another; the independent ones now go out together.
+  const C = coreFetch();
   const [gvMax, skus, bounds] = await Promise.all([
-    sb.from('sales_daily').select('date').gt('glance_views', 0).order('date', {ascending:false}).limit(1)
-      .then(r => (r.data && r.data[0] && r.data[0].date) || null, () => null),
+    C.gvMaxP,
     // loadMonth has just read the skus table (all columns): reuse it
     (typeof SKU_TABLE !== 'undefined' && SKU_TABLE.length ? Promise.resolve(SKU_TABLE) : selectAll('skus', q => q)).catch(e => { console.warn(e); return null; }),
-    sb.rpc('sales_date_bounds').then(r => ({b: r.data}), e => ({err: e})),
+    C.boundsP,
   ]);
   S.gvMax = gvMax;
   // extra SKU fields not mapped by loadMonth
@@ -216,22 +279,11 @@ V2.afterLoadMonth = async function(){
   }
   if(!S.maxDate) S.maxDate = DATA.asOfDate || todayISO();
   const asOf = S.maxDate;
-  // everything below only needs asOf: start it all now, apply in the original order
-  const wk0 = sundayOf(asOf);
-  const recentP = Promise.all([
-    rpcAll('sales_by_sku', {p_from: addDaysIso(asOf, -6), p_to: asOf}),
-    rpcAll('sales_by_sku', {p_from: addDaysIso(asOf, -13), p_to: addDaysIso(asOf, -7)}),
-    rpcAll('sales_by_sku', {p_from: addDaysIso(asOf, -34), p_to: addDaysIso(asOf, -7)}),
-  ]);
-  // incoming_weekly keeps every snapshot (15k+ rows from this week on); only the latest one is used,
-  // so ask for its date first and read just that snapshot (was ~16 pages, ~10 s)
-  const incP = sb.from('incoming_weekly').select('snapshot_date').gte('week_start', wk0).order('snapshot_date', {ascending:false}).limit(1)
-    .then(r => { if(r.error) throw r.error; return r.data && r.data[0] ? r.data[0].snapshot_date : null; })
-    .then(async latest => ({latest, rows: latest ? await selectAll('incoming_weekly', q => q.gte('week_start', wk0).eq('snapshot_date', latest)) : []}));
-  const demP = selectAll('demand_forecast_monthly', q => q.gte('month', asOf.slice(0, 7) + '-01'));
-  const notesP = selectAll('weekly_reviews', q => q.gte('week_start', addDaysIso(asOf, -42)));
-  // a failure is handled where the result is applied
-  [recentP, incP, demP, notesP].forEach(p => p.catch(() => {}));
+  // started by coreFetch once the latest sales date was known (else now, from the month's own latest date)
+  let P2 = await C.phase2P;
+  if(!P2 || P2.asOf !== asOf) P2 = C.phase2 && C.phase2.asOf === asOf ? C.phase2 : (C.phase2 = corePhase2(asOf));
+  const {recentP, incP, demP} = P2;
+  const notesP = P2.notesTaken ? coreNotes(asOf) : P2.notesP; P2.notesTaken = true;
   // recent windows for price / glance-view signals
   try {
     const [w7, p7, w28] = await recentP;
@@ -362,9 +414,9 @@ async function lsLoad(month){
     rpcAll('forecast_baseline_months', {}).catch(() => []),
     rpcAll('inventory_snapshot_dates', {}).catch(() => []),
     selectAll('targets_weekly', q => q.gte('week_start', addDaysIso(month, -6)).lte('week_start', mEnd)).catch(() => []),
-    selectAll('incoming_detail', q => q.eq('country', 'USA')).catch(() => []),
-    selectAll('price_reference').catch(() => []),
-    selectAll('keepa_prices').catch(() => []),
+    selectAll('incoming_detail', q => q.eq('country', 'USA'), 'sku,qty,eta_salable_date,eta_salable_original,on_time_status').catch(() => []),   // the 5 of ~30 columns used below
+    selectAll('price_reference', null, 'sku,rrp_ref').catch(() => []),
+    selectAll('keepa_prices', null, 'asin,sku,buybox_current,keepa_updated_at').catch(() => []),   // priceNow / issue monitor read only these
   ]);
   // baseline options: the forecast file of the month first, then inventory snapshots
   const opts = [];
@@ -1062,6 +1114,7 @@ function spSkuTable(){
   $$('#spSkuTable tr.clickable').forEach(tr => tr.onclick = () => openSkuDetail(tr.dataset.sku));
 }
 function spExport(){
+  if(!window.XLSX) return ttWithXLSX(spExport);   // SheetJS loads on first use (dash-shell.js)
   if(!spSkuRows.length){ toast('Không có dòng nào để export'); return; }
   const data = spSkuRows.map(r => ({SKU:r.sku, ASIN:r.asin, 'Product name':r.productName, PIC:r.pic, 'Main PL':r.mainPL, 'Old PL':r.subPL, GMV:+r.gmv.toFixed(2), 'GMV so sánh':+(r.prevGmv || 0).toFixed(2), Units:r.units, ASP:isNum(r.asp) ? +r.asp.toFixed(2) : '', RRP:r.rrp || '', Ads:+r.ads.toFixed(2), ACOS:isNum(r.acos) ? +r.acos.toFixed(4) : '', TACOS:isNum(r.tacos) ? +r.tacos.toFixed(4) : '', Promo:+r.promo.toFixed(2), '%MKT/GMV':isNum(r.mktGmv) ? +r.mktGmv.toFixed(4) : '', 'Glance views':r.glance_views, CR:isNum(r.cr) ? +r.cr.toFixed(4) : '', 'CM3 %':isNum(r.cm3Pct) ? +r.cm3Pct.toFixed(4) : '', 'Tồn':r.stock, 'Cover (tuần)':isNum(r.cover) ? +r.cover.toFixed(1) : ''}));
   const ws = XLSX.utils.json_to_sheet(data); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'SKU breakdown');
@@ -1709,13 +1762,23 @@ async function renderAdsV2(){
 // Tab routing
 // =====================================================================
 V2.activeTab = 'sales';
+// market.js is loaded by market.html only. When the Market tab is opened from another dashboard page
+// (in-page switch, dash-shell.js), it is fetched the first time and drawn once it is in.
+let MKTload = null;
+function loadMarket(){
+  if(MKTload) return;
+  const v = document.getElementById('view-mk'); if(v && !v.innerHTML.trim()) v.innerHTML = '<div class="v2-note" style="padding:14px 4px">Đang tải tab Market…</div>';
+  MKTload = new Promise((ok, fail) => { const s = document.createElement('script'); s.src = 'market.js?v=' + (window.DASH_V || Date.now()); s.onload = ok; s.onerror = fail; document.head.appendChild(s); })
+    .then(() => { if(V2.activeTab === 'mk' && window.MKT) MKT.render(); },
+          () => { MKTload = null; if(v) v.innerHTML = '<div class="notice">Không tải được market.js. Tải lại trang để thử lại.</div>'; });
+}
 V2.onTab = function(tab){
   V2.activeTab = tab;
   if(!ROWS.length) return;
   if(tab === 'sp'){ if(SPdirty || !SPbuilt) renderSP(!SPbuilt); }
   else if(tab === 'wr'){ if(WRdirty || !WRbuilt) renderWR(); }
   else if(tab === 'ads'){ if(ADSdirty) renderAdsV2(); }
-  else if(tab === 'mk'){ if(window.MKT) MKT.render(); }
+  else if(tab === 'mk'){ if(window.MKT) MKT.render(); else loadMarket(); }
   if(window.V3 && V3.onTab) V3.onTab(tab);
   setTimeout(() => $$('#view-' + tab + ' .js-plotly-plot').forEach(p => { try { Plotly.Plots.resize(p); } catch(_){ } }), 60);
 };

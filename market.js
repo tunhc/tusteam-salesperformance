@@ -1583,6 +1583,8 @@ function pickLine(key, scroll){
 }
 MKT.render = async function(){
   const v = el('view-mk'); if(!v || !root.V2 || !root.V2.h) return;
+  // pages load Plotly without holding up the data (ttPlotlyP in the page head); the charts need it
+  if(typeof Plotly === 'undefined' && root.ttPlotlyP) await root.ttPlotlyP.catch(() => {});
   if(!v.dataset.mk){ buildShell(v); bind(v); v.dataset.mk = '1'; }
   setTop();
   if(!D.ready){
