@@ -286,7 +286,8 @@ css.textContent = `
 .mk-path{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:6px}
 .mk-path span+span::before{content:'›';margin-right:6px;color:#B4BDCB;font-weight:400}
 .mk-path span:last-child{color:var(--navy)}
-.mk-verdict{margin:0 0 8px;font-size:27px;line-height:1.2;font-weight:700;color:var(--navy);letter-spacing:-.25px;max-width:52ch;text-wrap:balance}
+.mk-verdict{margin:0 0 8px;font-size:27px;line-height:1.2;font-weight:700;color:var(--navy);letter-spacing:-.25px;max-width:64ch;text-wrap:balance}
+.mk-verdict .nm{white-space:nowrap}
 .mk-verdict .y{color:var(--y4a-ink)}
 .mk-verdict .mk-up,.mk-verdict .mk-dn{font-weight:700}
 .mk-lede{margin:0;font-size:13.5px;line-height:1.6;color:var(--ink);max-width:110ch}
@@ -1344,9 +1345,9 @@ function drawDailyHero(l, c){
     lede.push(`Market size ${fN(T)} theo file nghiên cứu (${esc(l.snapPeriod || '1 kỳ')}, chưa có chuỗi thời gian).`);
   }
   const share = T ? Y / T : NaN, rank = [...by].filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).map(x => x[0]), top = rank.find(b => b !== 'Yes4All');
-  el('mkDVerdict').innerHTML = !T ? `${esc(l.name)} chưa có số liệu thị trường`
-    : Y > 0 ? `Yes4All chiếm <span class="y">${fP(share)}</span> thị trường ${esc(l.name)}${isNum(prevY) ? `, share ${moveTxt(share - prevY, true)}` : ''}`
-    : `Yes4All chưa có số bán trong thị trường ${esc(l.name)} ở kỳ này`;
+  el('mkDVerdict').innerHTML = !T ? `<span class="nm">${esc(l.name)}</span> chưa có số liệu thị trường`
+    : Y > 0 ? `Yes4All chiếm <span class="y">${fP(share)}</span> thị trường <span class="nm">${esc(l.name)}</span>${isNum(prevY) ? `, share ${moveTxt(share - prevY, true)}` : ''}`
+    : `Yes4All chưa có số bán trong thị trường <span class="nm">${esc(l.name)}</span> ở kỳ này`;
   if(T && rank.length) lede.push(Y > 0 ? `Yes4All đứng #${rank.indexOf('Yes4All') + 1}/${rank.length} brand${top ? `, lớn nhất là <b>${esc(top)}</b> với ${fP(by.get(top) / T)}` : ''}.` : top ? `Lớn nhất là <b>${esc(top)}</b> với ${fP(by.get(top) / T)}.` : '');
   if(!T) lede.push(l.kind === 'tables' ? 'File nghiên cứu của line này chỉ có bảng đối thủ, chưa có số bán.' : 'Chưa có file nghiên cứu thị trường cho line này. Bên dưới là giá, BSR, rating hiện tại của ASIN từ Keepa.');
   if(D.kx.ok){ const n = new Set(act.map(s => s.it.asin)).size; if(c.vis.some(it => !it.y4a && D.kx.prod.has(it.asin))) lede.push(n ? `<b>${n}</b> ASIN đối thủ đang có deal (giảm giá, lightning deal hoặc coupon).` : 'Không ASIN đối thủ nào đang có deal.'); }
