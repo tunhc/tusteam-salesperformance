@@ -1,6 +1,7 @@
 // =====================================================================
 // TusTeam Portal · home page data (loaded by index.html after portal.js)
 //   · US clock in the hero
+//   · SKU alerts (supabase_sku_alerts.sql): OOS risk, Ineligible Ads, price out of OPR, listing split
 //   · Month progress: GMV vs target, MKT spent vs target, %MKT/GMV vs target, CM3 (estimate)
 //       a PIC sees their own products; manager / leader see the team and every PIC (auth.js ttIsLead)
 //   · Live race (live-race.js, moved here from the dashboard's Tracking Target)
@@ -197,8 +198,8 @@ function renderProgress(){
     ${cards(a)}
     ${S.lead ? `<h4 class="sub-h">Theo từng PIC <span>bấm một dòng để xem riêng PIC đó</span></h4>${picTable()}` : ''}
   </div>`;
-  const s = document.getElementById('hmScope'); if(s) s.onchange = () => { S.scope = s.value; S.open.clear(); renderProgress(); renderRank(); };
-  el.querySelectorAll('tr[data-scope]').forEach(tr => tr.onclick = () => { S.scope = S.scope === tr.dataset.scope ? '' : tr.dataset.scope; S.open.clear(); renderProgress(); renderRank(); });
+  const s = document.getElementById('hmScope'); if(s) s.onchange = () => { S.scope = s.value; S.open.clear(); renderAlerts(); renderProgress(); renderRank(); };
+  el.querySelectorAll('tr[data-scope]').forEach(tr => tr.onclick = () => { S.scope = S.scope === tr.dataset.scope ? '' : tr.dataset.scope; S.open.clear(); renderAlerts(); renderProgress(); renderRank(); });
 }
 
 // ---------------------------------------------------------------- ranking (Keepa)
@@ -351,6 +352,116 @@ function renderNews(){
   el.querySelectorAll('[data-pin]').forEach(b => b.onclick = async () => { const n = S.news.find(x => x.id === +b.dataset.pin); const r = await S.sb.from('amazon_news').update({pinned:!n.pinned}).eq('id', n.id); if(r.error) return alert(r.error.message); await loadNews(); renderNews(); });
 }
 
+// ---------------------------------------------------------------- SKU alerts (supabase_sku_alerts.sql)
+// 4 tiles: OOS risk (MOC < 1), Ineligible Ads (daily crawl file), price out of the OPR (Keepa Buy Box), listing split
+// (parent ASIN changed). A PIC sees their products; manager / leader the team or the PIC picked above.
+const AL = {oos:[], ads:[], price:[], listing:[], ok:{}, tab:'', oprN:null, asinN:null, keepaN:null, keepaAt:'', busy:'', msg:''};
+const vnToday = () => new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Ho_Chi_Minh', year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date());
+async function loadAlerts(){
+  const sb = S.sb;
+  const view = (k, v) => pageAll(() => sb.from(v).select('*').order('asin')).then(d => { AL[k] = d; AL.ok[k] = true; }).catch(e => { AL[k] = []; AL.ok[k] = false; if(!missing(e)) console.warn(v, e); });
+  const cnt = q => q.then(r => r.error ? null : r.count).catch(() => null);
+  const [, , , , oprN, asinN, keepaN, last] = await Promise.all([
+    view('oos', 'v_alert_oos'), view('ads', 'v_alert_ads'), view('price', 'v_alert_price'), view('listing', 'v_alert_listing'),
+    cnt(sb.from('price_reference').select('sku', {count:'exact', head:true}).not('rrp_low', 'is', null).not('rrp_high', 'is', null)),
+    cnt(sb.from('product_asins').select('asin', {count:'exact', head:true})),
+    cnt(sb.from('keepa_master_daily').select('asin', {count:'exact', head:true}).eq('day', vnToday())),
+    sb.from('keepa_master').select('run_time').order('run_time', {ascending:false}).limit(1).then(r => r.data && r.data[0] ? r.data[0].run_time : '', () => ''),
+  ]);
+  Object.assign(AL, {oprN, asinN, keepaN, keepaAt:last});
+}
+const alScope = list => list.filter(r => !S.scope || r.pic === S.scope);
+const prodCell = r => `<b>${esc(r.product_name || '—')}</b><small>${esc([r.main_pl, r.sub_pl].filter(Boolean).join(' · ') || r.category || '')}</small>`;
+const skuCell = r => `<b>${esc(r.sku || '—')}</b><small>${r.asin ? `<a href="${amz(r.asin)}" target="_blank" rel="noopener noreferrer">${esc(r.asin)} ↗</a>` : ''}</small>`;
+const fMoney = v => v === null || v === undefined || v === '' ? '—' : '$' + (+v).toFixed(2);
+const dmy = d => d ? dm(String(d).slice(0, 10)) : '';
+function alTable(tab){
+  const head = cols => `<thead><tr>${cols.map(c => `<th${c[1] ? ' class="num"' : ''}>${c[0]}</th>`).join('')}</tr></thead>`;
+  const none = t => `<div class="muted al-none">${t}</div>`;
+  if(tab === 'oos'){
+    const l = alScope(AL.oos).sort((a, b) => a.moc - b.moc);
+    if(!l.length) return none('Không có SKU nào sắp hết hàng.');
+    return `<div class="ptbl"><table>${head([['SKU / ASIN'], ['Sản phẩm'], ['PIC'], ['Lifecycle'], ['Tồn Y4A + AMZ', 1], ['AMS 3M', 1], ['MOC', 1], ['']])}<tbody>
+      ${l.map(r => `<tr><td>${skuCell(r)}</td><td>${prodCell(r)}</td><td>${esc(r.pic || '')}</td><td>${esc(r.lifecycle || '')}</td>
+        <td class="num"><b>${fN(+r.stock)}</b><small>${fN(+r.stock_y4a)} + ${fN(+r.stock_amz)}</small></td><td class="num">${fN(+r.ams_3m)}</td>
+        <td class="num"><b class="crit">${(+r.moc).toFixed(2)}</b><small>≈ ${Math.max(0, Math.round(+r.moc * 30))} ngày</small></td>
+        <td><span class="chip ${r.level === 'OOS' ? 'crit' : 'warn'}">${r.level === 'OOS' ? 'Đã hết hàng' : 'Hết trong 4 tuần'}</span></td></tr>`).join('')}</tbody></table></div>
+      <div class="hint al-foot">MOC = tồn (SALABLE Y4A + AMZ) ÷ AMS 3M, cùng cách tính với Inventory Tracking. Tồn kho tới ngày ${dmy(l[0].inventory_as_of)}, số bán tới ${dmy(l[0].sales_to)}.</div>`;
+  }
+  if(tab === 'ads'){
+    const l = alScope(AL.ads).sort((a, b) => (b.ineligible - a.ineligible) || String(a.sku).localeCompare(String(b.sku)));
+    if(!l.length) return none('File Ineligible hôm nay không có sản phẩm nào của team.');
+    return `<div class="ptbl"><table>${head([['SKU / ASIN'], ['Sản phẩm'], ['PIC'], ['Trạng thái'], ['Lý do'], ['Account / ad group'], ['Từ ngày']])}<tbody>
+      ${l.map(r => `<tr><td>${skuCell(r)}</td><td>${prodCell(r)}</td><td>${esc(r.pic || '')}</td>
+        <td><span class="chip ${r.ineligible ? 'crit' : 'warn'}">${esc(r.delivery_status || '—')}</span></td>
+        <td class="al-why">${esc(r.delivery_reasons || '')}</td><td class="al-why"><small>${esc(r.accounts || '')}</small><small>${esc(r.ad_groups || '')}</small></td>
+        <td>${dmy(r.since)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="hint al-foot">Từ file cào "Ineligible adgroup -- INELIGIBLE ASIN" ngày ${dmy(l[0].day)}, chỉ giữ ASIN của team. Đỏ = INELIGIBLE (ads không chạy được), cam = trạng thái khác (VD AD_PAUSED).</div>`;
+  }
+  if(tab === 'price'){
+    const l = alScope(AL.price).sort((a, b) => Math.abs(b.diff_pct) - Math.abs(a.diff_pct));
+    if(!l.length) return none('Không có SKU nào lệch OPR.');
+    return `<div class="ptbl"><table>${head([['SKU / ASIN'], ['Sản phẩm'], ['PIC'], ['Buy Box', 1], ['OPR', 1], ['Lệch', 1], ['']])}<tbody>
+      ${l.map(r => { const up = +r.diff > 0; return `<tr><td>${skuCell(r)}</td><td>${prodCell(r)}</td><td>${esc(r.pic || '')}</td>
+        <td class="num"><b>${fMoney(r.buybox_current)}</b><small>${r.buybox_is_amazon ? 'Amazon giữ Buy Box' : r.buybox_is_amazon === false ? 'Seller khác giữ Buy Box' : ''}</small></td>
+        <td class="num">${fMoney(r.opr_low)} – ${fMoney(r.opr_high)}</td>
+        <td class="num"><b class="${up ? 'up' : 'dn'}">${up ? '+' : '−'}$${Math.abs(+r.diff).toFixed(2)}</b><small>${up ? '+' : '−'}${Math.abs(+r.diff_pct).toFixed(1)}%</small></td>
+        <td><span class="chip ${up ? 'warn' : 'crit'}">${up ? '▲ Cao hơn OPR' : '▼ Thấp hơn OPR'}</span></td></tr>`; }).join('')}</tbody></table></div>
+      <div class="hint al-foot">Buy Box hiện tại từ Keepa (đọc lúc ${fdt(AL.keepaAt)}), so với Optimal Price Range (thấp – cao). Lệch tính tới mép gần nhất của khoảng.${AL.oprN !== null ? ` Hiện ${AL.oprN} SKU có OPR.` : ''}</div>`;
+  }
+  const l = alScope(AL.listing).sort((a, b) => String(a.since || '').localeCompare(String(b.since || '')));
+  if(!l.length) return none('Không có listing nào bị bung.');
+  return `<div class="ptbl"><table>${head([['SKU / ASIN (child)'], ['Sản phẩm'], ['PIC'], ['Parent đã chốt'], ['Parent hiện tại'], ['Từ ngày'], ['']])}<tbody>
+    ${l.map(r => `<tr><td>${skuCell(r)}</td><td>${prodCell(r)}</td><td>${esc(r.pic || '')}</td>
+      <td>${r.parent_ok ? `<a href="${amz(r.parent_ok)}" target="_blank" rel="noopener noreferrer">${esc(r.parent_ok)}</a>` : '—'}</td>
+      <td>${r.parent_now ? `<a href="${amz(r.parent_now)}" target="_blank" rel="noopener noreferrer">${esc(r.parent_now)}</a>` : '<span class="muted">không còn parent</span>'}<small><span class="chip crit">${esc(r.change)}</span></small></td>
+      <td>${dmy(r.since)}</td>
+      <td>${S.lead ? `<button class="btn" type="button" data-accept="${esc(r.asin)}" title="Thay đổi này là cố ý: lấy parent hiện tại làm chuẩn mới">Chốt parent mới</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
+    <div class="hint al-foot">Parent ASIN của từng child do Keepa đọc mỗi ngày, so với parent đã chốt (lần đọc đầu tiên, hoặc leader chốt lại). Listing bung vẫn báo tới khi gộp lại hoặc leader chốt parent mới.</div>`;
+}
+function renderAlerts(){
+  const el = document.getElementById('hmAlerts'); if(!el) return;
+  if(!AL.loaded){ el.innerHTML = `<div class="card"><h3>Cảnh báo SKU</h3><div class="hint">Đang tải…</div></div>`; return; }
+  const oos = alScope(AL.oos), ads = alScope(AL.ads), price = alScope(AL.price), lst = alScope(AL.listing);
+  const zero = oos.filter(r => r.level === 'OOS').length, inel = ads.filter(r => r.ineligible).length;
+  const hi = price.filter(r => +r.diff > 0).length, lo = price.length - hi;
+  const others = {}; ads.filter(r => !r.ineligible).forEach(r => { const k = r.delivery_status || 'khác'; others[k] = (others[k] || 0) + 1; });
+  const adsDay = AL.ads[0] ? AL.ads[0].day : '';
+  const miss = k => AL.ok[k] === false ? '<b>Chưa đọc được dữ liệu</b>' : '';
+  const tile = (k, n, tone, label, chip, foot) => `<button type="button" class="pc al ${n ? tone : 'good'}${AL.tab === k ? ' on' : ''}" data-al="${k}" aria-expanded="${AL.tab === k}">
+      <div class="pk">${label}<span class="chip ${n ? tone : 'good'}">${n ? chip : 'Ổn'}</span></div><div class="pv">${fN(n)}<small> ${k === 'ads' || k === 'listing' ? 'ASIN' : 'SKU'}</small></div><div class="pf">${miss(k) || foot}</div></button>`;
+  const who = S.scope ? S.scope : 'cả team';
+  const keepaTxt = AL.keepaN !== null && AL.asinN ? `Keepa đã đọc ${AL.keepaN}/${AL.asinN} ASIN hôm nay` : '';
+  el.innerHTML = `<div class="card"><div class="ch"><div><h3>Cảnh báo SKU · ${esc(who)}</h3>
+      <div class="hint">Bấm một ô để xem danh sách. ${keepaTxt ? keepaTxt + ' (chạy mỗi giờ).' : ''}${AL.msg ? ` <b>${esc(AL.msg)}</b>` : ''}</div></div>
+      <div class="ch-r"><label class="btn" title="File cào hằng ngày 'Ineligible adgroup -- INELIGIBLE ASIN.xlsx': chỉ giữ ASIN của team">${AL.busy === 'up' ? 'Đang nạp…' : '⇪ Nạp file Ineligible'}<input type="file" id="hmAlFile" accept=".xlsx" hidden ${AL.busy ? 'disabled' : ''}></label></div></div>
+    <div class="pcards">
+      ${tile('oos', oos.length, 'crit', 'Sắp hết hàng', 'MOC < 1', `${zero ? `<b>${zero}</b> đã hết (tồn 0) · ` : ''}hết hàng trong 4 tuần · lifecycle Normal / Introduction / Turnkey`)}
+      ${tile('ads', inel, 'crit', 'Ineligible Ads', 'Ads không chạy', `${Object.entries(others).map(([s, n]) => `+ <b>${n}</b> ${esc(s)}`).join(' · ') || 'Không có trạng thái khác'}${adsDay ? ` · file ngày ${dmy(adsDay)}` : ' · chưa có file'}`)}
+      ${tile('price', price.length, 'warn', 'Giá lệch OPR', 'Ngoài khoảng', `<span class="up">▲ ${hi}</span> cao hơn · <span class="dn">▼ ${lo}</span> thấp hơn · Buy Box Keepa${AL.oprN !== null ? ` · ${AL.oprN} SKU có OPR` : ''}`)}
+      ${tile('listing', lst.length, 'crit', 'Bung listing', 'Đổi parent', 'Child ASIN không còn nằm dưới parent đã chốt')}
+    </div>
+    ${AL.tab ? `<div class="al-list">${alTable(AL.tab)}</div>` : ''}</div>`;
+  el.querySelectorAll('[data-al]').forEach(b => b.onclick = () => { AL.tab = AL.tab === b.dataset.al ? '' : b.dataset.al; renderAlerts(); });
+  el.querySelectorAll('[data-accept]').forEach(b => b.onclick = async () => {
+    if(!confirm(`Chốt parent hiện tại của ${b.dataset.accept} làm chuẩn mới? Listing này sẽ hết báo bung.`)) return;
+    b.disabled = true;
+    const r = await S.sb.rpc('accept_listing_parent', {p_asin:b.dataset.accept});
+    if(r.error){ b.disabled = false; return alert(/leader|permission|denied/i.test(r.error.message) ? 'Chỉ quản lý / leader chốt được.' : r.error.message); }
+    await loadAlerts(); renderAlerts();
+  });
+  const f = document.getElementById('hmAlFile');
+  if(f) f.onchange = async () => {
+    const file = f.files && f.files[0]; if(!file) return;
+    AL.busy = 'up'; AL.msg = ''; renderAlerts();
+    const r = await S.sb.functions.invoke('sku-alerts', {body:file, headers:{'x-file-name':encodeURIComponent(file.name)}});
+    AL.busy = '';
+    if(r.error){ let m = r.error.message; try { const j = await r.error.context.json(); if(j && j.error) m = j.error; } catch(e){} AL.msg = 'Không nạp được file: ' + m; }
+    else { const d = r.data || {}; AL.msg = `Đã nạp ${d.days || 0} ngày, ${d.ours || 0} dòng của team (file có ${fN(d.file_rows)} dòng).`; await loadAlerts(); }
+    renderAlerts();
+  };
+}
+
 // ---------------------------------------------------------------- live race
 let raceMounted = false;
 function renderRace(){
@@ -363,10 +474,12 @@ function renderRace(){
 // ---------------------------------------------------------------- mount
 async function refresh(quiet){
   if(S.loading) return; S.loading = true;
+  const al = loadAlerts().catch(e => console.warn('alerts', e)).then(() => { AL.loaded = true; });
   try { await load(); S.err = ''; }
   catch(e){ S.err = e.message || String(e); console.warn(e); }
-  finally { S.loading = false; }
-  renderProgress(); renderRank(); renderNews();
+  await al;
+  S.loading = false;
+  renderAlerts(); renderProgress(); renderRank(); renderNews();
   if(!quiet) renderRace(); else if(raceMounted && window.LiveRace) LiveRace.update({rows:S.rows, month:S.month, hasStretch:S.hasStretch, hidden:S.hidden});
 }
 HOME.mount = function(sb){
@@ -376,7 +489,7 @@ HOME.mount = function(sb){
   // a PIC sees only their products; manager / leader (or an account not yet in team_members) the whole team
   S.scope = S.lead ? '' : S.mine;
   HOME.startClock();
-  renderProgress(); renderNews();
+  renderAlerts(); renderProgress(); renderNews();
   return refresh(false);
 };
 })();

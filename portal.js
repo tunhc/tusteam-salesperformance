@@ -210,6 +210,7 @@ PAGES.home = () => {
     </div>
   </section>
 
+  <div class="mt" id="hmAlerts"></div>
   <div class="mt" id="hmProgress"></div>
   <div class="mt" id="hmLive"></div>
   <div class="mt" id="hmRank"></div>
