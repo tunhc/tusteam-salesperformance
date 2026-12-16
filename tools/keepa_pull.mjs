@@ -12,6 +12,8 @@
 //   --fresh HOURS        skip ASINs fetched less than HOURS ago (default 20; 0 refetches everything).
 //                        This is also how an interrupted run resumes.
 //   --offers             also fetch live offers and stock (about +6 tokens per ASIN)
+//   --lite               fetch without Buy Box and rating history (1 token per ASIN, 100 per call): prices, BSR and
+//                        monthly sold only. ASINs the list marks fetch=lite (column fetch) are always fetched this way.
 //   --daily-from DATE    first day of daily.csv and deals.csv (default 2023-01-01)
 //   --deal-pct N         a price at least N% under its 30-day median counts as a deal (default 10)
 //   --deal-hours N       ... for at least N hours (default 2); drops less than 6 hours apart are one deal
@@ -37,7 +39,9 @@
 //   runs.csv, pull.log          one row per run (ASINs, tokens, keys by their last 4 characters) and the log
 //
 // Dashboard tables (--dash): the rows the Market tab reads, shaped like the Supabase tables they will become
-// (same names and columns): keepa_products.json, keepa_deals.json, keepa_daily/<ASIN>.json, keepa_meta.json.
+// (same names and columns): keepa_products.json, keepa_deals.json, keepa_daily/<ASIN>.json, keepa_monthly.json, keepa_meta.json.
+// keepa_monthly (also monthly.csv): one row per ASIN × complete month from 2023-09 with units = mean of "bought in past
+// month" over the days (0 when Amazon shows none), price = mean Buy Box (else New, else Amazon), rev = units × price.
 // They are business data: the folder is gitignored and must never be committed.
 //
 // Units: prices in USD (empty = no offer at that moment), ranks as numbers, rating in stars (0–5),
@@ -64,7 +68,8 @@ const opt = (n, d) => { const i = argv.indexOf('--' + n); return i >= 0 && argv[
 const OUT = path.resolve(opt('out', process.env.KEEPA_OUT || path.join(os.homedir(), 'Documents', 'keepa-data')));
 const LIST = path.resolve(opt('list', path.join(OUT, 'asins.csv')));
 const RAW = path.join(OUT, 'raw'), INDEX = path.join(RAW, '_index.json'), CATS = path.join(OUT, 'categories.json');
-const FRESH_H = +opt('fresh', 20), OFFERS = flag('offers'), BUILD_ONLY = flag('build-only');
+const FRESH_H = +opt('fresh', 20), OFFERS = flag('offers'), BUILD_ONLY = flag('build-only'), LITE = flag('lite');
+const MONTHLY_FROM = '2023-09-01';   // first complete month of Amazon's "bought in past month" in Keepa
 const DAILY_FROM = opt('daily-from', '2023-01-01'), DEAL_PCT = +opt('deal-pct', 10), DEAL_H = +opt('deal-hours', 2), DEAL_GAP_H = 6;
 const DASH = opt('dash', path.join(ROOT, 'local-data')) === 'none' ? null : path.resolve(opt('dash', path.join(ROOT, 'local-data')));
 const KEYS = (process.env.KEEPA_API_KEYS || process.env.KEEPA_API_KEY || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -99,8 +104,9 @@ function loadList(){
   const by = new Map(); if(!fs.existsSync(LIST)) return by;
   for(const r of parseCSV(fs.readFileSync(LIST, 'utf8'))){
     const a = (r.asin || '').toUpperCase(); if(!/^[A-Z0-9]{10}$/.test(a)) continue;
-    const e = by.get(a) || {asin: a, lines: new Set(), roles: new Set(), skus: new Set(), brands: new Set()};
+    const e = by.get(a) || {asin: a, lines: new Set(), roles: new Set(), skus: new Set(), brands: new Set(), lite: true};
     if(r.product_line) e.lines.add(r.product_line); if(r.role) e.roles.add(r.role); if(r.sku) e.skus.add(r.sku); if(r.brand) e.brands.add(r.brand);
+    if(r.fetch !== 'lite') e.lite = false;   // lite only when every row of the ASIN says so
     by.set(a, e);
   }
   return by;
@@ -136,18 +142,18 @@ async function pickKey(need){
   }
 }
 
-async function fetchAll(asins){
+async function fetchAll(asins, lite){
   const idx = readJSON(INDEX, {}), now = Date.now();
   const todo = asins.filter(a => !(FRESH_H > 0 && idx[a] && now - Date.parse(idx[a]) < FRESH_H * 36e5));
-  log(`fetch: ${asins.length} ASIN, ${asins.length - todo.length} fetched in the last ${FRESH_H}h (skipped), ${todo.length} to fetch · keys ${KEYS.map(mask).join(', ')}${OFFERS ? ' · with offers' : ''}`);
-  const BATCH = OFFERS ? 5 : 10;
-  let used = 0, done = 0, costPer = OFFERS ? 10 : 4;
+  log(`fetch: ${asins.length} ASIN${lite ? ' (lite: no Buy Box, no rating)' : ''}, ${asins.length - todo.length} fetched in the last ${FRESH_H}h (skipped), ${todo.length} to fetch · keys ${KEYS.map(mask).join(', ')}${OFFERS && !lite ? ' · with offers' : ''}`);
+  const offers = OFFERS && !lite, BATCH = lite ? 100 : offers ? 5 : 10;
+  let used = 0, done = 0, costPer = lite ? 1 : offers ? 10 : 4;
   const missing = [], usedBy = {}, t0 = Date.now();
   for(let i = 0; i < todo.length;){
     const {k, left} = await pickKey(Math.ceil(costPer));
     const n = Math.max(1, Math.min(BATCH, todo.length - i, Math.floor(left / costPer)));
     const batch = todo.slice(i, i + n);
-    const params = {domain: 1, stats: 365, buybox: 1, rating: 1, history: 1, ...(OFFERS ? {offers: 20, stock: 1} : {})};
+    const params = lite ? {domain: 1, stats: 365, history: 1} : {domain: 1, stats: 365, buybox: 1, rating: 1, history: 1, ...(offers ? {offers: 20, stock: 1} : {})};
     const j = await keepa('product', k, {...params, asin: batch.join(',')});
     tokens.set(k, {left: j.tokensLeft, rate: j.refillRate || 5});
     used += j.tokensConsumed || 0; usedBy[mask(k)] = (usedBy[mask(k)] || 0) + (j.tokensConsumed || 0);
@@ -290,6 +296,7 @@ async function build(list){
   // keepa_daily (dashboard): one file per ASIN (asin = the file name), only the columns the Market tab reads
   const DASH_DAILY = new Set(['date', 'buybox', 'buybox_low', 'amazon', 'new', 'new_low', 'bsr', 'bsr_best', 'sub_rank', 'monthly_sold', 'rating', 'reviews', 'offers_new', 'coupon_pct', 'lightning_deal_low', 'buybox_is_amazon']);
   const X = writer(path.join(OUT, 'deals.csv'), ['asin', 'product_lines', 'role', 'brand', 'type', 'metric', 'start_utc', 'end_utc', 'hours', 'ref_price', 'deal_price', 'drop_pct', 'coupon']);
+  const MO = writer(path.join(OUT, 'monthly.csv'), ['asin', 'month', 'units', 'price', 'rev', 'days']), dashMonthly = [], thisMonth = today.slice(0, 7) + '-01';
   let nP = 0;
   for(const p of eachRaw()){
     const a = p.asin, L = list.get(a), S = seriesOf(p), st = p.stats || {}, sub = mainSub(S), subId = sub ? sub.slice(9) : null;
@@ -329,6 +336,21 @@ async function build(list){
         dash.push(o);
       }
       if(DASH) fs.writeFileSync(path.join(DASH, 'keepa_daily', a + '.json'), JSON.stringify(dash));
+      // ---- monthly market estimate: units = mean of "bought in past month" over the days of the month (none shown = 0),
+      // price = mean Buy Box (else New, else Amazon) over the days with a price; complete months from MONTHLY_FROM only
+      const mon = new Map();
+      for(let d = 0; d < days.length; d++){
+        const m = days[d].slice(0, 7) + '-01'; if(m < MONTHLY_FROM || m >= thisMonth) continue;
+        const e = mon.get(m) || {n: 0, ms: 0, pn: 0, ps: 0}; mon.set(m, e);
+        e.n++; e.ms += dd.monthly_sold[d].last || 0;
+        const pr = dd.buybox[d].last ?? dd.new[d].last ?? dd.amazon[d].last; if(typeof pr === 'number' && pr > 0){ e.pn++; e.ps += pr; }
+      }
+      for(const [m, e] of mon){
+        const units = e.ms / e.n, price = e.pn ? e.ps / e.pn : null;
+        const r = {asin: a, month: m, units: Math.round(units * 10) / 10, price: price == null ? null : Math.round(price * 100) / 100, rev: price == null ? null : Math.round(units * price), days: e.n};
+        await MO.row(Object.values(r));
+        if(units > 0) dashMonthly.push(r);
+      }
       // ---- deals: price under the median of the 30 days before, lightning deals, coupons
       const pm = (S.get('buybox') || []).some(x => x.v != null) ? 'buybox' : 'new', pd = dd[pm], from = Date.parse(DAILY_FROM + 'T00:00:00Z');
       const ref = days.map((_, d) => { const w = []; for(let k = Math.max(0, d - 30); k < d; k++) if(pd[k].last != null) w.push(pd[k].last); return w.length >= 10 ? median(w) : null; });
@@ -378,11 +400,13 @@ async function build(list){
       }
     }
   }
-  const counts = {products: await P.close(), history: await H.close(), daily: await D.close(), deals: await X.close()};
+  const counts = {products: await P.close(), history: await H.close(), daily: await D.close(), deals: await X.close(), monthly: await MO.close()};
   if(DASH){   // the dashboard tables (gitignored folder): see the header of this file
     writeJSON(path.join(DASH, 'keepa_products.json'), dashProducts);
     writeJSON(path.join(DASH, 'keepa_deals.json'), dashDeals);
-    writeJSON(path.join(DASH, 'keepa_meta.json'), {built_at: new Date().toISOString(), daily_from: DAILY_FROM, deal_pct: DEAL_PCT, deal_hours: DEAL_H, products: dashProducts.length, deals: dashDeals.length});
+    writeJSON(path.join(DASH, 'keepa_monthly.json'), dashMonthly);
+    writeJSON(path.join(DASH, 'keepa_meta.json'), {built_at: new Date().toISOString(), daily_from: DAILY_FROM, deal_pct: DEAL_PCT, deal_hours: DEAL_H, monthly_from: MONTHLY_FROM,
+      monthly_to: dashMonthly.reduce((m, r) => (r.month > m ? r.month : m), ''), products: dashProducts.length, deals: dashDeals.length});
     log(`dashboard tables → ${DASH}`);
   }
   const C = writer(path.join(OUT, 'categories.csv'), ['category_id', 'name']); for(const [id, n] of Object.entries(cats)) await C.row([id, n]); await C.close();
@@ -402,7 +426,14 @@ let run = null, catTokens = 0;
 if(!BUILD_ONLY){
   if(!KEYS.length) die('No Keepa key: set KEEPA_API_KEYS in .env at the repo root (comma-separated).');
   if(!asins.length) die(`No ASIN: put a list at ${LIST} (column asin) or pass --asins.`);
-  run = await fetchAll(asins);
+  // lite: --lite for every ASIN, else the ASINs the list marks fetch=lite (found competitors)
+  const isLite = a => LITE || !!(list.get(a) && list.get(a).lite);
+  const parts = [[asins.filter(a => !isLite(a)), false], [asins.filter(isLite), true]].filter(([g]) => g.length);
+  for(const [g, lite] of parts){
+    const r = await fetchAll(g, lite);
+    run = run ? {requested: run.requested + r.requested, fetched: run.fetched + r.fetched, skipped: run.skipped + r.skipped, missing: [...run.missing, ...r.missing], used: run.used + r.used,
+      usedBy: Object.fromEntries([...new Set([...Object.keys(run.usedBy), ...Object.keys(r.usedBy)])].map(k => [k, (run.usedBy[k] || 0) + (r.usedBy[k] || 0)]))} : r;
+  }
   catTokens = await fetchCategories();
   if(run.missing.length) log(`not found on Keepa (${run.missing.length}): ${run.missing.join(', ')}`);
 }
