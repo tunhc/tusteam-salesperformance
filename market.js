@@ -351,10 +351,25 @@ css.textContent = `
 .mk-gb.cur{background:#FFF3EA;box-shadow:inset 4px 0 0 var(--orange)}
 .mk-gb .nm{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mk-gb .tr{position:relative;height:12px;background:#EEF1F5;border-radius:4px}
-.mk-gb .tr u{position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:#A3ACB8}
 .mk-gb .tr i{position:absolute;top:0;bottom:0;border-radius:3px}
 .mk-gb b{text-align:right;font-variant-numeric:tabular-nums}
 .mk-gb small{grid-column:2/4;color:var(--muted);font-size:11px;margin-top:-4px}
+/* growth gap: faster and slower halves of equal height, each scrolls; the map card next to it sets the height */
+.mk-gapc{display:flex;flex-direction:column}
+.mk-gapc>#mkGap{flex:1 1 auto;display:flex;flex-direction:column}
+.mk-gapw{position:relative;flex:1 1 auto;min-height:340px;margin-top:8px}
+.mk-gaps{position:absolute;inset:0;display:grid;grid-template-rows:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.mk-gaps>section{display:flex;flex-direction:column;min-height:0;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.mk-gaps h4{display:flex;justify-content:space-between;gap:8px;margin:0;padding:6px 10px;font-size:12px;font-weight:700;background:#F7F9FB;border-bottom:1px solid var(--line)}
+.mk-gaps h4.up{color:#1E8E5A}.mk-gaps h4.dn{color:#D64545}
+.mk-gaps h4 span{color:var(--muted);font-weight:600}
+.mk-gapl{flex:1 1 auto;min-height:0;overflow:auto;padding:4px}
+.mk-gapl .mk-gb{padding:3px 6px;row-gap:6px}
+.mk-gapn{margin-top:8px;font-size:12px;color:var(--muted)}
+.mk-gapn summary{cursor:pointer;font-weight:600}
+.mk-gapn[open] .v2-note{margin-top:4px}
+.mk-gapl .mk-empty{padding:10px;color:var(--muted);font-size:12px}
+@media (max-width:1100px){.mk-gapw{min-height:620px}}
 /* share bar inside the scorecard */
 .mk-sb{display:inline-block;position:relative;width:64px;height:7px;background:#EEF1F5;border-radius:4px;vertical-align:1px;margin-right:7px}
 .mk-sb i{position:absolute;left:0;top:0;bottom:0;background:var(--y4a);border-radius:4px}
@@ -1419,7 +1434,7 @@ function buildMgr(){
     <div class="mk-g2">
       <div class="card"><div class="mk-head"><div><h3>Market opportunity map</h3><div class="hint" id="mkMapSub"></div></div><div class="mk-ctl"><span id="mkMapModeW"></span></div></div>
         <div id="mkMap" class="plot" style="min-height:420px"></div><div class="mk-qlg" id="mkMapLg"></div><div class="v2-note" id="mkMapNote" style="margin-top:6px"></div></div>
-      <div class="card"><h3 id="mkGapTitle">Growth gap theo product line</h3><div class="hint">Tăng trưởng Yes4All − tăng trưởng thị trường, cùng file nghiên cứu và cùng kỳ. Thanh sang phải = Yes4All tăng nhanh hơn thị trường. Bấm một dòng để mở deep dive.</div><div id="mkGap"></div></div>
+      <div class="card mk-gapc"><h3 id="mkGapTitle">Growth gap theo product line</h3><div class="hint">Tăng trưởng Yes4All − tăng trưởng thị trường, cùng nguồn thị trường và cùng kỳ. Thanh dài = khoảng cách lớn, cùng một thang cho hai nhóm. Mỗi nhóm cuộn riêng; bấm một dòng để mở deep dive.</div><div id="mkGap"></div><div id="mkGapNote"></div></div>
     </div>
     <div class="mk-ch"><h2 id="mkScoreTitle">Portfolio scorecard</h2><p id="mkScoreSub"></p></div>
     <div class="card" style="padding:0 !important;overflow:hidden"><div class="tablewrap" style="max-height:470px;border:0;border-radius:0"><table id="mkScore"><thead></thead><tbody></tbody></table></div></div>
@@ -1511,18 +1526,21 @@ function drawMap(stats){
   const why = new Map(); out.forEach(([n, r]) => why.set(r, [...(why.get(r) || []), n]));
   el('mkMapNote').innerHTML = [out.length ? 'Không lên map: ' + [...why].map(([r, ns]) => `<b>${esc(r)}</b> (${ns.length}): ${esc(ns.join(', '))}`).join(' · ') : '', inner ? `${inner} product line chưa có market data (xem scorecard)` : ''].filter(Boolean).join('. ');
 }
-// Dumbbell: market growth (ring) and Yes4All growth (orange dot) of each line on one axis; the bar between them is the gap.
-// The axis covers the bulk of the values; a dot beyond it sits at the edge with a ‹ › mark and its value in the tooltip.
+// Growth gap bars in two halves (faster / slower than the market), one scale for both, each half scrolls on its own.
 function drawGap(stats){
   const rows = stats.filter(s => isNum(s.gap)).sort((a, b) => b.gap - a.gap), mx = Math.max(.01, ...rows.map(s => Math.abs(s.gap)));
   const none = stats.filter(s => (s.series || s.snap) && !isNum(s.gap));
   const faster = rows.filter(s => s.gap > 0).length;
   el('mkGapTitle').textContent = rows.length ? `${faster}/${rows.length} line: Yes4All tăng nhanh hơn thị trường` : 'Growth gap theo product line';
-  el('mkGap').innerHTML = (rows.map(s => { const w = Math.abs(s.gap) / mx * 50;
-    return `<div class="mk-gb${s.key === S.line ? ' cur' : ''}" data-line="${esc(s.key)}" role="button" tabindex="0" title="Mở deep dive ${esc(s.name)}"><span class="nm">${esc(s.name)}</span>
-      <span class="tr"><u></u><i style="${s.gap >= 0 ? 'left:50%' : 'right:50%'};width:${w.toFixed(1)}%;background:${s.gap >= 0 ? C.good : C.bad}"></i></span><b class="${sgn(s.gap)}">${pp(s.gap)}</b>
-      <small>Yes4All ${pc(s.yGrowth)} · thị trường ${pc(s.growth)}</small></div>`; }).join('') || pending('Data unavailable', 'Chưa có product line nào trong phạm vi đủ kỳ so sánh và có Yes4All trong file nghiên cứu.'))
-    + (none.length ? `<div class="v2-note" style="margin-top:8px">Chưa tính được: ${none.map(s => esc(s.name) + (s.snap ? ' (1 kỳ)' : !(s.yPrev > 0) ? ' (Yes4All chưa có doanh thu kỳ so sánh)' : ' (thiếu kỳ so sánh)')).join(' · ')}</div>` : '');
+  const bar = s => `<div class="mk-gb${s.key === S.line ? ' cur' : ''}" data-line="${esc(s.key)}" role="button" tabindex="0" title="Mở deep dive ${esc(s.name)}"><span class="nm">${esc(s.name)}</span>
+      <span class="tr"><i style="left:0;width:${(Math.abs(s.gap) / mx * 100).toFixed(1)}%;background:${s.gap > 0 ? C.good : C.bad}"></i></span><b class="${sgn(s.gap)}">${pp(s.gap)}</b>
+      <small>Yes4All ${pc(s.yGrowth)} · thị trường ${pc(s.growth)}</small></div>`;
+  const up = rows.filter(s => s.gap > 0), dn = rows.filter(s => !(s.gap > 0)).reverse();   // worst first
+  const half = (cls, t, list, empty) => `<section><h4 class="${cls}">${t}<span>${list.length} line</span></h4><div class="mk-gapl">${list.map(bar).join('') || `<div class="mk-empty">${empty}</div>`}</div></section>`;
+  el('mkGap').innerHTML = rows.length
+    ? `<div class="mk-gapw"><div class="mk-gaps">${half('up', 'Yes4All tăng nhanh hơn thị trường', up, 'Không line nào.')}${half('dn', 'Yes4All chậm hơn thị trường', dn, 'Không line nào.')}</div></div>`
+    : pending('Data unavailable', 'Chưa có product line nào trong phạm vi đủ kỳ so sánh và có Yes4All trong nguồn thị trường.');
+  el('mkGapNote').innerHTML = none.length ? `<details class="mk-gapn"><summary>Chưa tính được ${none.length} line</summary><div class="v2-note">${none.map(s => esc(s.name) + (s.snap ? ' (1 kỳ)' : !(s.yPrev > 0) ? ' (Yes4All chưa có doanh thu kỳ so sánh)' : ' (thiếu kỳ so sánh)')).join(' · ')}</div></details>` : '';
 }
 function drawScore(stats){
   const T = S.score, mut = '<span class="mk-mut">—</span>';
