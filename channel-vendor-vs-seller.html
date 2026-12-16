@@ -1,0 +1,1828 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<script>
+// This page belongs to the Knowledge Hub (Channels handbook) and is shown inside it.
+// Opened on its own it goes to the hub, keeping the #section.
+(function(){ if (window.top === window) location.replace('handbooks.html?id=channels&doc=avc-asc' + location.hash);
+  else document.documentElement.className += ' embed'; })();
+</script>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Amazon Vendor Central (1P) vs Seller Central (3P) · Yes4All</title>
+<meta name="description" content="Cẩm nang Vendor Central (1P) và Seller Central (3P): khái niệm, so sánh, mô hình giao vận FBA/FBM/DI/DF, đàm phán AVN, chương trình và rủi ro Vendor, từ điển thuật ngữ.">
+<link rel="icon" href="assets/favicon.ico" sizes="any">
+<meta name="theme-color" content="#002859">
+<style>
+:root{
+  --navy:#002859; --navy-2:#0B3E7A; --orange:#FF7000; --orange-dark:#E06400; --orange-bg:#FFF3EA;
+  --ink:#1B2733; --muted:#66707C; --line:#E4E5E6; --bg:#F6F7F8; --card:#FFFFFF;
+  --green:#1E8E5A; --green-bg:#E7F5EE; --red:#D64545; --red-bg:#FBEAEA; --amber:#8A6508; --amber-bg:#FBF3DF;
+  --shadow:0 2px 10px rgba(0,40,89,.07);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Calibri, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif;font-size:15px;line-height:1.6}
+header.top{background:linear-gradient(120deg,var(--navy) 0%,var(--navy-2) 100%);color:#fff;padding:22px 16px}
+header.top .in{max-width:1040px;margin:0 auto}
+header.top a.back{color:#FFD2AE;text-decoration:none;font-size:13px;font-weight:700}
+header.top h1{margin:6px 0 4px;font-size:28px;line-height:1.2}
+header.top p{margin:0;color:#D6E0EE;max-width:760px}
+.src{margin-top:12px;font-size:13px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.22);border-radius:10px;padding:8px 12px;display:inline-block;max-width:100%;overflow-wrap:anywhere}
+.src a{color:#fff;font-weight:700}
+.wrap{max-width:1040px;margin:0 auto;padding:20px 16px 40px;display:grid;grid-template-columns:220px minmax(0,1fr);gap:24px}
+nav.toc{position:sticky;top:16px;align-self:start;font-size:13.5px}
+html.embed header.top a.back{display:none}
+html.embed header.top{border-radius:0}
+html.embed body{background:#F6F7F8}
+nav.toc b{display:block;color:var(--muted);font-size:11px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:6px}
+nav.toc a{display:block;color:var(--navy);text-decoration:none;padding:4px 0 4px 10px;border-left:2px solid var(--line)}
+nav.toc a:hover{border-left-color:var(--orange);color:var(--orange-dark)}
+main section{background:var(--card);border-radius:14px;box-shadow:var(--shadow);padding:20px 22px;margin-bottom:16px;scroll-margin-top:12px}
+h2{margin:0 0 10px;color:var(--navy);font-size:20px}
+h3{margin:16px 0 6px;color:var(--navy);font-size:16px}
+p{margin:6px 0}
+ul,ol{margin:6px 0;padding-left:22px}
+li{margin:3px 0}
+code,.f{font-family:Consolas, "SFMono-Regular", Menlo, monospace;font-size:13px;background:#EEF1F5;border-radius:6px;padding:1px 6px}
+pre.f{display:block;padding:12px 14px;white-space:pre-wrap;line-height:1.55;overflow-x:auto;border-left:3px solid var(--orange)}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:8px 0}
+th,td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}
+th{background:#F2F4F7;color:var(--navy);font-weight:700}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.tw{overflow-x:auto}
+.note{border-radius:10px;padding:10px 14px;margin:10px 0;font-size:14px}
+.note.warn{background:var(--amber-bg);border-left:4px solid #B8860B}
+.note.info{background:#EAF2FB;border-left:4px solid var(--navy-2)}
+.note.ok{background:var(--green-bg);border-left:4px solid var(--green)}
+.note.bad{background:var(--red-bg);border-left:4px solid var(--red)}
+.pill{display:inline-block;font-size:12px;font-weight:800;padding:1px 8px;border-radius:10px;background:var(--orange-bg);color:var(--orange-dark)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.box{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.box h3{margin-top:0}
+.timeline{display:flex;gap:0;margin:10px 0;font-size:13px;flex-wrap:wrap}
+.timeline div{flex:1 1 120px;padding:8px 10px;border-top:4px solid var(--navy-2);background:#F7F9FC}
+.timeline div:nth-child(2){border-top-color:var(--orange)}
+.timeline div:nth-child(3){border-top-color:#B8860B}
+.timeline b{display:block;color:var(--navy)}
+footer{max-width:1040px;margin:0 auto;padding:0 16px 30px;color:var(--muted);font-size:13px}
+footer a{color:var(--navy);font-weight:700;overflow-wrap:anywhere}
+@media (max-width:820px){
+  .wrap{grid-template-columns:minmax(0,1fr)}
+  nav.toc{position:static;background:var(--card);border-radius:14px;padding:12px 14px;box-shadow:var(--shadow)}
+  .grid2{grid-template-columns:1fr}
+      main section{padding:16px}
+}
+
+nav.toc a.l3{padding-left:20px;font-size:12.5px;color:#3B4B5E}
+h4{margin:14px 0 6px;color:var(--navy-2);font-size:15px}
+.note.info p{margin:4px 0}
+.tw table{min-width:640px}
+td p,th p{margin:0}
+header.top .eyebrow{color:#FFD2AE;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+nav.toc{max-height:calc(100vh - 32px);overflow:auto}
+html.embed nav.toc{max-height:none;overflow:visible}
+sup a.cite{color:var(--orange-dark);text-decoration:none;font-weight:700;font-size:11px}
+sup a.cite:hover{text-decoration:underline}
+figure{margin:14px 0;text-align:center}
+figure img{max-width:100%;height:auto;border-radius:12px;border:1px solid var(--line)}
+figcaption{font-size:13px;color:var(--muted);margin-top:6px}
+ol.refs{font-size:13px;color:var(--muted)}
+ol.refs li{scroll-margin-top:12px;overflow-wrap:anywhere}
+ol.refs li:target{background:var(--orange-bg);border-radius:6px}
+ol.refs a{color:var(--navy)}
+td:first-child{font-weight:600;color:var(--navy)}
+.tbl-charge td:first-child{font-weight:400}
+.fx{display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:#F7F9FC;border-left:3px solid var(--orange);border-radius:8px;padding:12px 14px;margin:10px 0}
+.fx .lbl{font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.fx .eq{font-family:Cambria,"Times New Roman",serif;font-size:16px;display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.frac{display:inline-flex;flex-direction:column;text-align:center}
+.frac span:first-child{border-bottom:1.5px solid var(--ink);padding:0 4px 2px}
+.frac span:last-child{padding-top:2px}
+.viz{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:14px 0;background:#FCFDFE}
+.viz-h{font-weight:800;color:var(--navy);font-size:16px;line-height:1.35;margin-bottom:10px}
+.viz-s{font-weight:700;color:var(--navy-2);font-size:13.5px;margin:14px 0 6px}
+.viz-f{font-size:13px;color:var(--muted);margin:8px 0 0}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.kpi{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff}
+.kpi small{display:block;color:var(--muted);font-size:12px;font-weight:700}
+.kpi .vs{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;margin:4px 0;font-size:13px}
+.kpi .vs b{font-size:17px}
+.kpi .a b{color:var(--muted)}.kpi .b b{color:var(--green)}.kpi .ar{color:var(--muted)}
+.kpi em{font-style:normal;font-size:12px;font-weight:700;color:var(--green)}
+.stack-row{display:grid;grid-template-columns:80px 1fr;gap:8px;align-items:center;margin:6px 0}
+.stack-row .lab{font-size:13px;font-weight:700;color:var(--navy)}
+.stack{display:flex;height:30px;border-radius:7px;overflow:hidden;font-size:11px;font-weight:700}
+.stack i{font-style:normal;display:flex;align-items:center;justify-content:center;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 3px;min-width:0}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted);margin:6px 0}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.c1{background:#0B3E7A}.c2{background:#D64545}.c3{background:#8C96A4}.c4{background:#B8860B}.c5{background:#1E8E5A}.c6{background:#66707C}
+.bar{display:grid;grid-template-columns:minmax(120px,240px) 1fr 44px;gap:10px;align-items:center;margin:5px 0;font-size:13px}
+.bar .track{height:14px;background:#EEF1F5;border-radius:7px;overflow:hidden}
+.bar .track i{display:block;height:100%;background:var(--orange);border-radius:7px}
+.bar .track i.ok{background:var(--green)}
+.bar b{text-align:right;font-variant-numeric:tabular-nums}
+.pill.bad{background:var(--red-bg);color:var(--red)}
+@media (max-width:820px){ .kpis{grid-template-columns:1fr} .bar{grid-template-columns:1fr 1fr 40px} }
+@media print{
+  @page{size:A4;margin:14mm 12mm}
+  html,body{background:#fff!important;font-size:12.5px}
+  header.top{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .wrap{display:block!important;padding:10px 0;max-width:none}
+  nav.toc{display:none!important}
+  main section{box-shadow:none;border:1px solid var(--line);break-inside:auto}
+  h2,h3,h4{break-after:avoid}
+  tr,figure,.viz,.kpi,.note,.fx{break-inside:avoid}
+  .viz,.stack,.legend i,.bar .track i,.pill,th{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .tw{overflow:visible}.tw table{min-width:0}
+  a{color:inherit}
+}
+
+</style>
+</head>
+<body>
+<header class="top"><div class="in">
+  <div class="eyebrow">Channels · Tổng quan kênh</div>
+  <h1>Tổng
+Quan Về Amazon Vendor Central (1P) và Seller Central (3P): Cẩm Nang Từ
+Khái Niệm Đến Thực Chiến</h1>
+  <p>Khái niệm chính thức từ Amazon, so sánh 1P vs 3P, mô hình giao vận (FBA, FBM, WH, DI, DF), đàm phán AVN, chương trình &amp; rủi ro Vendor, và từ điển thuật ngữ.</p>
+  <div class="src">Nguồn: tài liệu chính thức của Amazon, dữ liệu agency &amp; khảo sát Consulterce / Stratably 2025–2026 · 124 nguồn trích dẫn ở cuối bài</div>
+</div></header>
+<div class="wrap">
+<nav class="toc"><b>Mục lục</b><a href="#tong-quan">Tóm tắt</a><a href="#s1">1. Khái Niệm Cốt Lõi: Góc Nhìn Chính Thức Từ Amazon</a><a href="#s2">2. So Sánh Toàn Diện: Vendor Central (1P) vs. Seller Central (3P)</a><a href="#s3">3. Cách Vận Hành Thực Tế &amp; Góc Nhìn Từ Agency, Chuyên Gia LinkedIn</a><a href="#s3-1" class="l3">Cơ chế vận hành hàng ngày của hai hệ thống</a><a href="#s3-2" class="l3">Phân biệt chi tiết các mô hình giao vận trên Seller Central (FBA vs. FBM) và Vendor Central (WH, Pallet Ordering, DI, DF)</a><a href="#s3-3" class="l3">Làn sóng thanh lọc Vendor (2024–2026) và bài toán kinh tế từ góc nhìn Agency</a><a href="#s3-4" class="l3">Góc nhìn từ chuyên gia và cộng đồng LinkedIn</a><a href="#s4">4. Đàm Phán Thường Niên Vendor (AVN): Quy Trình, Nội Dung Thảo Luận &amp; Dữ Liệu 2025–2026</a><a href="#s4-1" class="l3">Thước đo cốt lõi của Amazon: Net PPM và Free Cash Flow</a><a href="#s4-2" class="l3">Lộ trình 4 giai đoạn của một chu kỳ AVN</a><a href="#s4-3" class="l3">Các hạng mục thương mại (Trade Terms) thảo luận trong AVN</a><a href="#s4-4" class="l3">Dữ liệu thực tế AVN 2025–2026: Sức ép biên lợi nhuận và biện pháp gây áp lực</a><a href="#s5">5. Vendor Có Thể Làm Gì Cùng Amazon &amp; Những Rủi Ro Sống Còn Cần Lưu Ý</a><a href="#s5-1" class="l3">Hệ sinh thái chương trình Vendor có thể triển khai cùng Amazon</a><a href="#s5-2" class="l3">Sáu rủi ro sống còn mà mọi Vendor cần nhận thức rõ</a><a href="#s6">6. Từ Điển Thuật Ngữ Thường Gặp (Amazon 1P &amp; 3P Glossary)</a><a href="#s6-1" class="l3">Nhóm 1: Mô hình kinh doanh và Hoàn tất đơn hàng</a><a href="#s6-2" class="l3">Nhóm 2: Đàm phán thương mại và Tài chính (AVN &amp; Payout)</a><a href="#s6-3" class="l3">Nhóm 3: Chuỗi cung ứng, Kho bãi và Chứng từ EDI</a><a href="#s6-4" class="l3">Nhóm 4: Vi phạm, Dữ liệu và Công cụ tăng trưởng</a><a href="#nguon">Nguồn trích dẫn</a></nav>
+<main>
+<section id="tong-quan"><h2>Tóm tắt</h2>
+<p><strong>Amazon Vendor Central (AVC)</strong> và <strong>Amazon Seller
+Central (ASC)</strong> là hai hệ thống quản trị hoàn toàn tách biệt, đại
+diện cho hai mô hình kinh doanh đối lập trên nền tảng
+Amazon<sup><a class="cite" href="#ref-1">1</a></sup>. Nếu <strong>Vendor Central (mô hình 1P –
+First-Party)</strong> là kênh bán sỉ B2B chỉ dành cho các thương hiệu
+được Amazon mời, nơi bạn bán đứt hàng hóa cho Amazon và Amazon trực tiếp
+bán lẻ cho người tiêu dùng, thì <strong>Seller Central (mô hình 3P –
+Third-Party)</strong> là sàn thương mại điện tử mở cho mọi doanh nghiệp
+đăng ký, nơi bạn tự mở gian hàng, tự định giá và bán trực tiếp tới khách
+hàng cuối cùng<sup><a class="cite" href="#ref-1">1</a></sup>. Trong giai đoạn 2024–2026, cán cân giữa hai
+hệ thống này đã dịch chuyển rõ rệt: Vendor Central không còn mặc định là
+"tấm vé danh giá" khi Amazon liên tục siết biên lợi nhuận và chấm dứt
+hợp đồng với hàng trăm nhà cung cấp quy mô nhỏ và trung bình, trong khi
+theo số liệu của Marketplace Pulse do agency eBrands tổng hợp, các nhà
+bán 3P chiếm <strong>60% tổng lượng sản phẩm bán ra</strong> trên toàn
+sàn trong quý 1/2026<sup><a class="cite" href="#ref-6">6</a></sup>.</p>
+<p>Báo cáo này tổng hợp kiến thức theo lộ trình từ tài liệu chính thức
+của Amazon, dữ liệu thực chiến từ các agency vận hành chuyên sâu cho tới
+nghiên cứu và nhận định của các chuyên gia 1P hàng đầu trên LinkedIn.
+Người mới bước vào hệ sinh thái Amazon sẽ nắm rõ bản chất và quy trình
+vận hành của hai hệ thống, hiểu chi tiết cơ chế đàm phán thường niên
+<strong>AVN (Annual Vendor Negotiations)</strong>, nhận diện các chương
+trình tăng trưởng lẫn rủi ro thất thoát biên lợi nhuận trên kênh Vendor,
+cùng bộ từ điển thuật ngữ chuẩn để làm việc trực tiếp với nền tảng và
+đối tác quốc tế.</p>
+</section>
+<section id="s1"><h2>1. Khái Niệm Cốt Lõi: Góc Nhìn Chính Thức Từ Amazon</h2>
+<p>Để dễ hình dung theo cách ví von phổ biến của giới thương mại điện
+tử, hãy xem Amazon như một trung tâm thương mại khổng lồ<sup><a class="cite" href="#ref-8">8</a></sup>.
+Khi tham gia <strong>Vendor Central (1P)</strong>, bạn là <strong>nhà
+cung cấp bán sỉ (wholesale supplier)</strong> giao hàng cho siêu thị tự
+doanh của trung tâm thương mại đó: Amazon phát hành đơn đặt hàng
+(Purchase Order – PO), mua đứt lô hàng theo giá sỉ thỏa thuận, nhập về
+kho, tự định giá bán lẻ, tự giao hàng và chịu trách nhiệm chăm sóc khách
+hàng<sup><a class="cite" href="#ref-1">1</a></sup>. Trang sản phẩm khi đó mang dòng chữ <em>"Ships from
+and sold by Amazon"</em> (Giao và bán bởi Amazon)<sup><a class="cite" href="#ref-1">1</a></sup>. Ngược
+lại, khi dùng <strong>Seller Central (3P)</strong>, bạn đang
+<strong>thuê một gian hàng trong trung tâm thương mại</strong>: bạn nắm
+quyền sở hữu hàng hóa đến tận lúc khách thanh toán, tự quyết định giá
+bán lẻ, tự quản trị danh mục và trả cho Amazon phí hoa hồng (referral
+fee) cùng phí dịch vụ hậu cần nếu sử dụng hệ thống kho của
+họ<sup><a class="cite" href="#ref-1">1</a></sup>.</p>
+<figure><img alt="Mô hình Seller Central (3P – bán lẻ B2C) và Vendor Central (1P – bán sỉ B2B): luồng hàng và dòng tiền" height="764" loading="lazy" src="assets/handbooks/channels/avc-asc-mo-hinh.webp" width="1400"/><figcaption>Mô hình Seller Central (3P – bán lẻ B2C) và Vendor Central (1P – bán sỉ B2B): luồng hàng và dòng tiền</figcaption></figure>
+<p>Theo tài liệu công bố chính thức từ Amazon (sell.amazon.com), ranh
+giới giữa hai hệ thống bắt đầu ngay từ cổng gia nhập và cơ chế tính phí.
+Với <strong>Seller Central</strong>, bất kỳ cá nhân hay doanh nghiệp hợp
+lệ nào đều có thể chủ động đăng ký công khai trên
+sell.amazon.com<sup><a class="cite" href="#ref-3">3</a></sup>. Biểu phí của Seller Central hoàn toàn minh
+bạch và niêm yết sẵn theo hai lớp: chi phí bán hàng cơ bản (gói tài
+khoản và phí hoa hồng) cùng các chi phí dịch vụ tùy chọn (FBA, quảng
+cáo, khuyến mãi)<sup><a class="cite" href="#ref-11">11</a></sup>. Tại thị trường Mỹ, gói tài khoản
+<strong>Professional</strong> có mức phí cố định <strong>39,99
+USD/tháng</strong> (tại Anh là 25 GBP/tháng chưa VAT, tại Đức là 39
+EUR/tháng)<sup><a class="cite" href="#ref-3">3</a></sup>; các tài liệu hướng dẫn ngành ghi nhận gói
+Individual miễn phí tháng nhưng thu 0,99 USD cho mỗi sản phẩm bán
+ra<sup><a class="cite" href="#ref-14">14</a></sup>. Phí hoa hồng bán hàng (<strong>Referral Fee</strong>)
+tính theo tỷ lệ phần trăm tổng giá bán (gồm giá hàng, phí ship và gói
+quà, với mức tối thiểu phổ biến 0,30 USD/đơn vị) tùy ngành hàng—phần lớn
+từ 8% đến 15%, ví dụ máy tính và điện tử tiêu dùng 8%, công cụ cải thiện
+nhà cửa/đồ chơi/thể thao 15%, thời trang phân bậc 5%/10%/17%, và phụ
+kiện thiết bị Amazon lên tới 45%<sup><a class="cite" href="#ref-13">13</a></sup>. Nếu sử dụng <strong>FBA
+(Fulfillment by Amazon)</strong>, nhà bán trả thêm phí xử lý đơn dựa
+theo kích thước và trọng lượng, cộng phí lưu kho hàng tháng tính theo
+thể tích (feet khối) có phụ thu cao hơn vào mùa lễ hội quý
+4<sup><a class="cite" href="#ref-11">11</a></sup>. Nhằm thu hút thương hiệu mới lên 3P, chương trình
+<strong>New Seller Incentives</strong> của Amazon cấp ưu đãi hoàn phí
+hoa hồng lên tới <strong>52.500 USD</strong> trong năm đầu (hoàn 10% cho
+50.000 USD doanh số thương hiệu đầu tiên và 5% cho 950.000 USD tiếp theo
+khi đăng ký Brand Registry), cùng 700 USD tín dụng vận chuyển/nhập kho
+FBA và hoàn trung bình 10% qua <strong>Brand Referral Bonus</strong> cho
+đơn hàng đến từ lưu lượng kéo ngoài sàn<sup><a class="cite" href="#ref-16">16</a></sup>.</p>
+<p>Ngược lại, <strong>Vendor Central</strong> không có trang đăng ký
+công khai mà hoạt động hoàn toàn theo cơ chế <strong>mời trực tiếp
+(invitation-only)</strong> từ đội ngũ thu mua của Amazon, thường hướng
+tới các nhà sản xuất, thương hiệu lớn hoặc nhà bán 3P đã chứng minh được
+sức bán và năng lực giao hàng quy mô bán sỉ<sup><a class="cite" href="#ref-3">3</a></sup>. Amazon không
+công bố bảng phí công khai cho Vendor Central; toàn bộ giá mua sỉ, chiết
+khấu hậu mãi, phụ phí tiếp thị, thời hạn thanh toán và quyền trả hàng
+đều nằm trong bộ hợp đồng nhà cung cấp đàm phán riêng lẻ và bảo
+mật<sup><a class="cite" href="#ref-3">3</a></sup>.</p>
+<p>Điểm giao thoa quan trọng nhất kết nối cả hai hệ thống là
+<strong>Amazon Brand Registry</strong>. Đây là chương trình bảo hộ
+thương hiệu miễn phí yêu cầu doanh nghiệp sở hữu nhãn hiệu đã đăng ký
+hoặc đang chờ cấp phép tại quốc gia có sàn Amazon<sup><a class="cite" href="#ref-20">20</a></sup>. Theo
+hướng dẫn chính thức của Amazon, nếu một thương hiệu vận hành đồng thời
+cả Seller Central và Vendor Central, cần sử dụng chung một địa chỉ email
+và mật khẩu để đồng bộ quyền Brand Registry giữa hai cổng, qua đó mở
+khóa chung các công cụ xây dựng thương hiệu như A+ Content, Brand Store,
+Amazon Vine và hệ thống bảo vệ chống hàng giả<sup><a class="cite" href="#ref-23">23</a></sup>.</p>
+</section>
+<section id="s2"><h2>2. So Sánh Toàn Diện: Vendor Central (1P) vs. Seller Central (3P)</h2>
+<p>Dù cả hai nền tảng cùng đưa sản phẩm lên một giao diện mua sắm duy
+nhất, luật chơi thương mại, dòng tiền và quyền kiểm soát vận hành bên
+dưới gần như trái ngược hoàn toàn<sup><a class="cite" href="#ref-1">1</a></sup>. Bảng dưới đây đối chiếu
+12 khía cạnh trọng yếu theo thực tế vận hành năm 2026.</p>
+<div class="tw"><table>
+
+
+
+<thead><tr>
+<th>Tiêu chí so sánh</th>
+<th>Amazon Vendor Central (1P)</th>
+<th>Amazon Seller Central (3P)</th>
+</tr></thead><tbody><tr>
+<td><strong>Bản chất mô hình</strong></td>
+<td>Bán sỉ B2B (Wholesale): Amazon là khách hàng mua đứt và bán lẻ lại
+cho người dùng<sup><a class="cite" href="#ref-1">1</a></sup>.</td>
+<td>Bán lẻ B2C (Marketplace): Bạn bán trực tiếp cho người mua cuối;
+Amazon là hạ tầng sàn<sup><a class="cite" href="#ref-1">1</a></sup>.</td>
+</tr><tr>
+<td><strong>Điều kiện đăng ký</strong></td>
+<td>Chỉ theo lời mời (Invite-only); quy mô chương trình đang bị thu hẹp
+trong giai đoạn 2024–2026<sup><a class="cite" href="#ref-4">4</a></sup>.</td>
+<td>Mở công khai cho mọi cá nhân/doanh nghiệp đủ điều kiện pháp
+lý<sup><a class="cite" href="#ref-11">11</a></sup>.</td>
+</tr><tr>
+<td><strong>Hiển thị trên trang sản phẩm</strong></td>
+<td><em>"Ships from and sold by Amazon"</em> (tạo độ tin cậy mặc định
+cao với người tiêu dùng)<sup><a class="cite" href="#ref-1">1</a></sup>.</td>
+<td><em>"Sold by [Tên gian hàng của bạn]"</em> và <em>"Fulfilled by
+Amazon"</em> (nếu dùng FBA) hoặc tự giao<sup><a class="cite" href="#ref-4">4</a></sup>.</td>
+</tr><tr>
+<td><strong>Quyền kiểm soát giá bán lẻ</strong></td>
+<td><strong>Không có.</strong> Bạn chỉ đàm phán giá vốn; thuật toán
+Amazon tự định giá bán lẻ và sẵn sàng hạ giá để khớp giá (price match)
+đối thủ ngoài sàn<sup><a class="cite" href="#ref-1">1</a></sup>.</td>
+<td><strong>Toàn quyền.</strong> Bạn tự quyết giá bán, khuyến mãi và bảo
+vệ giá niêm yết (MSRP) hoặc biên lợi nhuận (vẫn chịu chính sách Fair
+Pricing của sàn)<sup><a class="cite" href="#ref-1">1</a></sup>.</td>
+</tr><tr>
+<td><strong>Quyền kiểm soát tồn kho &amp; đặt hàng</strong></td>
+<td>Thụ động theo thuật toán đặt PO của Amazon; dễ rơi vào cảnh hết hàng
+nếu Amazon ngừng đặt<sup><a class="cite" href="#ref-2">2</a></sup>.</td>
+<td>Chủ động 100% lượng hàng nhập kho FBA/tự lưu kho và thời điểm bổ
+sung hàng<sup><a class="cite" href="#ref-2">2</a></sup>.</td>
+</tr><tr>
+<td><strong>Phương thức hoàn tất đơn (Fulfillment)</strong></td>
+<td>Giao lô lớn (pallet/container) vào kho Amazon (WePay/TheyPay), hoặc
+dùng Direct Fulfillment / Vendor Flex<sup><a class="cite" href="#ref-31">31</a></sup>.</td>
+<td>Linh hoạt chọn <strong>FBA</strong> (Amazon lưu kho &amp; giao),
+<strong>FBM</strong> (tự giao), <strong>SFP</strong> (tự giao có huy
+hiệu Prime) hoặc <strong>MCF</strong> (giao đa kênh)<sup><a class="cite" href="#ref-16">16</a></sup>.</td>
+</tr><tr>
+<td><strong>Cấu trúc chi phí &amp; biên lợi nhuận</strong></td>
+<td>Chiết khấu bán sỉ lớn + các khoản khấu trừ hậu mãi đàm phán (Co-op,
+MDF, DA, FA, AVS — ước tính ngành MerchantSpring trung bình ~18,6% doanh
+số ròng năm 2025) + phí phạt Chargebacks (2–5%)<sup><a class="cite" href="#ref-19">19</a></sup>.</td>
+<td>Minh bạch theo biểu phí công khai: 39,99 USD/tháng (Pro) + Referral
+Fee (thường 8–15%) + phí FBA/lưu kho + quảng cáo. Biên lãi mỗi đơn vị
+thường cao hơn ở đa số sản phẩm<sup><a class="cite" href="#ref-5">5</a></sup>.</td>
+</tr><tr>
+<td><strong>Dòng tiền &amp; Chu kỳ thanh toán</strong></td>
+<td>Chậm theo công nợ B2B: thường <strong>Net 60 đến Net 90
+ngày</strong> (có thể nhận sớm nhưng mất chiết khấu
+1–3%)<sup><a class="cite" href="#ref-1">1</a></sup>.</td>
+<td>Nhanh hơn rõ rệt: chu kỳ giải ngân 14 ngày kết hợp chính sách
+<strong>DD+7</strong> (giữ tiền 7 ngày sau giao hàng), thực nhận về ngân
+hàng khoảng <strong>14–27 ngày</strong> (FBA)<sup><a class="cite" href="#ref-39">39</a></sup>.</td>
+</tr><tr>
+<td><strong>Dữ liệu &amp; Báo cáo phân tích</strong></td>
+<td><strong>Amazon Retail Analytics (ARA):</strong> dữ liệu tổng hợp,
+thường trễ 2–3 ngày, ít chi tiết ở cấp độ đơn hàng và hành vi tìm kiếm
+hơn<sup><a class="cite" href="#ref-2">2</a></sup>.</td>
+<td><strong>Seller Reports + Brand Analytics (ABA):</strong> dữ liệu cập
+nhật hàng ngày chi tiết tới từng ASIN, hành vi tìm kiếm (Search Query
+Performance) và tỷ lệ chuyển đổi<sup><a class="cite" href="#ref-2">2</a></sup>.</td>
+</tr><tr>
+<td><strong>Nội dung trang sản phẩm &amp; A+ Content</strong></td>
+<td>Gửi đề xuất chỉnh sửa nhưng Amazon giữ quyền ghi đè (override) và
+duyệt thường chậm hơn. Có sẵn quyền tạo A+ Content<sup><a class="cite" href="#ref-1">1</a></sup>.</td>
+<td>Chủ động chỉnh sửa trực tiếp, thử nghiệm A/B nhanh hơn khi có Brand
+Registry. Được dùng miễn phí cả Basic A+ và Premium A+ (khi đủ điều
+kiện)<sup><a class="cite" href="#ref-1">1</a></sup>.</td>
+</tr><tr>
+<td><strong>Quảng cáo (Amazon Ads)</strong></td>
+<td>Chạy Sponsored Products, Sponsored Brands, Sponsored Display; từng
+có lợi thế tiếp cận sớm Amazon DSP nhưng khoảng cách với 3P đã thu hẹp
+đáng kể<sup><a class="cite" href="#ref-1">1</a></sup>.</td>
+<td>Chạy đầy đủ Sponsored Products/Brands/Display trực tiếp, kiểm soát
+sâu theo từ khóa/ACoS; tiếp cận DSP qua đối tác hoặc
+agency<sup><a class="cite" href="#ref-2">2</a></sup>.</td>
+</tr><tr>
+<td><strong>Rủi ro gián đoạn tài khoản</strong></td>
+<td>Amazon có thể đơn phương dừng đặt PO, gắn cờ <strong>CRaP</strong>
+hoặc thông báo chấm dứt quan hệ Vendor<sup><a class="cite" href="#ref-6">6</a></sup>.</td>
+<td>Bạn nắm quyền duy trì kinh doanh liên tục miễn là giữ tốt chỉ số sức
+khỏe tài khoản (Account Health) và tuân thủ chính sách
+sàn<sup><a class="cite" href="#ref-6">6</a></sup>.</td>
+</tr></tbody></table></div>
+<p>Đằng sau bảng đối chiếu trên, ba điểm khác biệt tạo ra hệ quả sâu sắc
+nhất tới chiến lược dài hạn là <strong>quyền định giá</strong>,
+<strong>dòng tiền</strong> và <strong>dữ liệu</strong>. Về định giá,
+ngay khi Amazon mua đứt hàng trên Vendor Central, thương hiệu mất hoàn
+toàn quyền can thiệp vào giá bán hiển thị<sup><a class="cite" href="#ref-19">19</a></sup>. Chỉ cần một nhà
+bán lẻ ngoài sàn hạ giá khuyến mãi, thuật toán quét giá tự động của
+Amazon sẽ lập tức giảm giá theo, làm đảo lộn cấu trúc giá toàn bộ hệ
+thống phân phối truyền thống và sau đó buộc chính Amazon quay lại đòi
+thương hiệu giảm giá vốn<sup><a class="cite" href="#ref-2">2</a></sup>. Về dòng tiền, chu kỳ công nợ 60–90
+ngày của 1P đặt áp lực vốn lưu động rất lớn lên các thương hiệu đang
+tăng trưởng<sup><a class="cite" href="#ref-1">1</a></sup>; trong khi đó, dù chính sách giữ tiền
+<strong>DD+7</strong> vừa mở rộng toàn Bắc Mỹ từ ngày 12/03/2026 kéo dài
+thêm thời gian chờ của 3P, tốc độ xoay vòng vốn của Seller Central vẫn
+nhanh gấp 3–4 lần so với Vendor Central<sup><a class="cite" href="#ref-1">1</a></sup>. Về dữ liệu, khoảng
+cách lịch sử buộc Vendor phải chi ngân sách lớn cho gói <strong>ARA
+Premium</strong> để có phân tích chuyên sâu nay đã đảo chiều khi Amazon
+mở miễn phí bộ <strong>Amazon Brand Analytics (ABA)</strong> giàu dữ
+liệu tìm kiếm cho chủ thương hiệu 3P đã đăng ký Brand
+Registry<sup><a class="cite" href="#ref-2">2</a></sup>.</p>
+</section>
+<section id="s3"><h2>3. Cách Vận Hành Thực Tế &amp; Góc Nhìn Từ Agency, Chuyên Gia LinkedIn</h2>
+<h3 id="s3-1">Cơ chế vận hành hàng
+ngày của hai hệ thống</h3>
+<p>Trên <strong>Vendor Central</strong>, vận hành hàng ngày tuân theo
+quy trình <strong>Order-to-Cash (O2C)</strong> kiểu chuỗi cung ứng bán
+lẻ lớn với kỷ luật tuân thủ tự động rất nghiêm ngặt<sup><a class="cite" href="#ref-47">47</a></sup>:</p>
+<ol>
+<li>
+<p><strong>Nhận và xác nhận PO (Purchase Order):</strong> Dựa trên mô
+hình dự báo nhu cầu AI (dự phóng tới 48 tuần theo ghi nhận năm 2026),
+Amazon tự động phát hành PO vào các ngày cố định trong tuần (thường là
+thứ Hai và thứ Tư)<sup><a class="cite" href="#ref-19">19</a></sup>. Theo sổ tay vận hành Bắc Mỹ của Amazon
+(NA Vendor Manual), nhà cung cấp phải gửi phản hồi xác nhận (<strong>POA
+– Purchase Order Acknowledgement</strong>: chấp nhận, từ chối hoặc hẹn
+giao sau/backorder) trong vòng <strong>1 ngày</strong> kể từ ngày đặt
+hàng<sup><a class="cite" href="#ref-50">50</a></sup>.</p>
+</li>
+<li>
+<p><strong>Sắp xếp vận tải (Collect vs. Prepaid):</strong> Vendor vận
+hành theo một trong hai cơ chế giao nhận đã ký kết<sup><a class="cite" href="#ref-32">32</a></sup>. Với
+<strong>Collect (Amazon gọi là WePay)</strong>—phổ biến tại Bắc
+Mỹ—Amazon chịu cước và chỉ định hãng xe; Vendor gửi yêu cầu điều phối
+(Routing Request) trong khung xuất hàng (Ship Window), nhận mã
+<strong>ARN (Amazon Reference Number)</strong> và sẵn sàng hàng vào ngày
+<strong>FRD (Freight Ready Date)</strong><sup><a class="cite" href="#ref-32">32</a></sup>. Với
+<strong>Prepaid (Amazon gọi là TheyPay)</strong>—phổ biến hơn tại Anh và
+châu Âu—Vendor tự thuê hãng xe, trả cước và hãng xe phải đặt lịch giao
+qua cổng <strong>Carrier Central</strong> trong khung nhận hàng
+(Delivery Window)<sup><a class="cite" href="#ref-32">32</a></sup>.</p>
+</li>
+<li>
+<p><strong>Đóng gói, dán nhãn và truyền dữ liệu EDI:</strong> Các thương
+hiệu có sản lượng trung bình trở lên gần như bắt buộc tích hợp
+<strong>EDI (Electronic Data Interchange)</strong> thay vì thao tác thủ
+công trên cổng web để hạn chế sai sót<sup><a class="cite" href="#ref-19">19</a></sup>. Bốn chứng từ EDI cốt
+lõi bao gồm: <strong>EDI 850</strong> (Amazon gửi PO), <strong>EDI
+855</strong> (Vendor xác nhận PO), <strong>EDI 856 / ASN</strong> (Thông
+báo giao hàng điện tử khai báo mã thùng SSCC/AMZNCC và số lượng từng
+món, phải truyền <em>trước</em> khi xe tới kho) và <strong>EDI
+810</strong> (Hóa đơn thanh toán)<sup><a class="cite" href="#ref-9">9</a></sup>.</p>
+</li>
+<li>
+<p><strong>Đối soát 3 chiều và giải ngân:</strong> Hệ thống thanh toán
+của Amazon chỉ chi trả khi khớp đủ 3 chứng từ gồm PO đã xác nhận, Hóa
+đơn và Biên bản quét nhập kho thực tế tại Fulfillment Center
+(FC)<sup><a class="cite" href="#ref-55">55</a></sup>. Mọi chênh lệch sẽ tự động bị treo lại dưới dạng khấu
+trừ<sup><a class="cite" href="#ref-55">55</a></sup>.</p>
+</li>
+</ol>
+<p>Ngoài mô hình giao lô lớn (Bulk PO), Vendor Central còn hai chế độ bổ
+sung quan trọng là <strong>Direct Fulfillment (DF)</strong>—nơi Vendor
+giữ hàng tại kho riêng, đẩy tồn kho qua <strong>EDI 846</strong> và giao
+từng kiện lẻ bằng nhãn trả trước của Amazon trong vòng 24–48
+giờ<sup><a class="cite" href="#ref-9">9</a></sup>—và <strong>Vendor Flex</strong>, mô hình Amazon bố trí
+khu vực đóng gói riêng có nhân sự hoặc hệ thống của Amazon vận hành ngay
+bên trong nhà kho của Vendor<sup><a class="cite" href="#ref-33">33</a></sup>.</p>
+<p>Ở chiều ngược lại, <strong>Seller Central</strong> vận hành theo nhịp
+độ thương mại điện tử bán lẻ trực tiếp (D2C): doanh nghiệp tự tối ưu
+trang sản phẩm (SEO từ khóa, hình ảnh, A+ Content), tự quản trị đấu thầu
+quảng cáo PPC, tự lập kế hoạch nhập kho <strong>FBA</strong> hoặc tự
+đóng gói giao <strong>FBM</strong><sup><a class="cite" href="#ref-5">5</a></sup>. Với nhà bán muốn tự lưu
+kho nhưng vẫn giữ huy hiệu Prime, chương trình <strong>Seller Fulfilled
+Prime (SFP)</strong> đặt ra bộ tiêu chuẩn đánh giá hàng tuần rất chặt
+theo quy định chính thức của Amazon: tỷ lệ giao đúng hạn đạt tối thiểu
+<strong>93,5%</strong>, tỷ lệ mã vận đơn hợp lệ tối thiểu
+<strong>99%</strong>, tỷ lệ hủy đơn không quá <strong>0,5%</strong>,
+cùng yêu cầu tốc độ giao hàng (với hàng kích thước tiêu chuẩn phải có
+tối thiểu 40% đơn giao trong 1 ngày và 75% trong 2 ngày)<sup><a class="cite" href="#ref-61">61</a></sup>.
+Về dòng tiền, từ tháng 9/2025 tại châu Âu/Anh và ngày
+<strong>12/03/2026</strong> tại Bắc Mỹ, Amazon áp dụng đồng loạt chính
+sách giữ tiền dựa trên ngày giao hàng <strong>DD+7 (Delivery Date Based
+Reserve)</strong><sup><a class="cite" href="#ref-39">39</a></sup>. Tiền hàng được giữ trong 7 ngày dương
+lịch kể từ khi hãng vận chuyển quét xác nhận giao thành công (khả dụng
+từ ngày thứ 8), sau đó mới chảy vào chu kỳ giải ngân 14 ngày cộng thêm
+3–5 ngày xử lý ngân hàng—khiến tổng thời gian từ lúc phát sinh đơn đến
+lúc tiền vào tài khoản dao động <strong>14–27 ngày</strong> với FBA và
+<strong>20–35 ngày</strong> với FBM<sup><a class="cite" href="#ref-62">62</a></sup>.</p>
+<h3 id="s3-2">Phân
+biệt chi tiết các mô hình giao vận trên Seller Central (FBA vs. FBM) và
+Vendor Central (WH, Pallet Ordering, DI, DF)</h3>
+<p>Để chọn đúng phương án vận hành cho từng dòng sản phẩm, người mới cần
+nhìn rõ sự khác biệt giữa các chế độ hoàn tất đơn hàng bên trong từng
+nền tảng. Bản đồ tương tác dưới đây tóm lược toàn bộ luồng đi của hàng
+hóa trên cả 9 mô hình phổ biến nhất của ASC và AVC.</p>
+<figure><img alt="Bản đồ luồng hàng: 3 mô hình ASC (FBA, FBM, SFP) và 6 mô hình AVC (WH, Pallet Ordering, PICS, DI, DF, Vendor Flex)" height="1999" loading="lazy" src="assets/handbooks/channels/avc-asc-giao-van.webp" width="1395"/><figcaption>Bản đồ luồng hàng: 3 mô hình ASC (FBA, FBM, SFP) và 6 mô hình AVC (WH, Pallet Ordering, PICS, DI, DF, Vendor Flex)</figcaption></figure>
+<h4 id="s3-2-1">1. Trên Seller
+Central (ASC): FBA khác gì FBM (và SFP)?</h4>
+<p>Cả <strong>FBA</strong> và <strong>FBM</strong> đều thuộc mô hình bán
+lẻ 3P (bạn tự định giá và trả phí hoa hồng Referral Fee
+8–15%)<sup><a class="cite" href="#ref-64">64</a></sup>, nhưng khác nhau hoàn toàn ở <strong>ai giữ hàng, ai
+giao hàng và cấu trúc chi phí</strong>:</p>
+<div class="tw"><table>
+
+
+
+<thead><tr>
+<th>Tiêu chí</th>
+<th>FBA (Fulfillment by Amazon)</th>
+<th>FBM (Fulfilled by Merchant)</th>
+<th>SFP (Seller Fulfilled Prime)</th>
+</tr></thead><tbody><tr>
+<td><strong>Lưu kho &amp; đóng gói</strong></td>
+<td>Gửi hàng vào kho FC của Amazon; Amazon tự lưu kho, nhặt, gói và
+giao<sup><a class="cite" href="#ref-66">66</a></sup>.</td>
+<td>Bạn tự lưu kho (tại kho riêng hoặc đối tác 3PL), tự nhặt gói và gửi
+hãng vận chuyển<sup><a class="cite" href="#ref-66">66</a></sup>.</td>
+<td>Tự lưu kho/3PL như FBM nhưng vận hành theo tiêu chuẩn giao tốc độ
+cao của Prime<sup><a class="cite" href="#ref-68">68</a></sup>.</td>
+</tr><tr>
+<td><strong>Huy hiệu Prime &amp; Buy Box</strong></td>
+<td><strong>Tự động có Prime</strong>; tỷ lệ thắng Buy Box trung bình
+<strong>cao hơn 25–30%</strong> nhờ lực đẩy chuyển
+đổi<sup><a class="cite" href="#ref-65">65</a></sup>.</td>
+<td><strong>Không có Prime</strong>; thường phải cạnh tranh bằng giá
+thấp hơn hoặc tốc độ giao nhanh<sup><a class="cite" href="#ref-66">66</a></sup>.</td>
+<td><strong>Có Prime</strong> sau khi vượt qua kỳ thử nghiệm 30 ngày và
+giữ vững SLA hàng tuần<sup><a class="cite" href="#ref-35">35</a></sup>.</td>
+</tr><tr>
+<td><strong>Chăm sóc khách hàng &amp; đổi trả</strong></td>
+<td>Amazon xử lý toàn bộ 24/7<sup><a class="cite" href="#ref-67">67</a></sup>.</td>
+<td>Nhà bán tự chịu trách nhiệm (phản hồi trong 24 giờ); từ
+<strong>tháng 2/2026</strong> bắt buộc cấp nhãn hoàn trả trả
+trước<sup><a class="cite" href="#ref-70">70</a></sup>.</td>
+<td>Nhà bán tự chịu trách nhiệm hoàn toàn về vận hành và tuân thủ
+SLA<sup><a class="cite" href="#ref-69">69</a></sup>.</td>
+</tr><tr>
+<td><strong>Cấu trúc chi phí (cập nhật 2026)</strong></td>
+<td>Nhiều lớp phí (tổng thường <strong>20–30% doanh thu</strong>): phí
+Fulfillment (tăng thêm <strong>3,5% phụ phí nhiên
+liệu/logistics</strong> từ 17/04/2026 và phụ thu Quý 4 ~0,32 USD/đơn
+vị), lưu kho tháng (<strong>0,78 USD/cu ft</strong> tháng 1–9, tăng lên
+<strong>2,40 USD/cu ft</strong> Quý 4), Inbound Placement (0,27–1,58
+USD), Low-Inventory (&lt;28 ngày tồn kho ở cấp FNSKU: 0,89–1,10 USD),
+Aged Inventory (&gt;181 ngày, tới 7,90 USD/cu ft)<sup><a class="cite" href="#ref-64">64</a></sup>. Từ
+<strong>01/01/2026</strong>, Amazon ngừng dịch vụ FBA prep/dán nhãn tại
+Mỹ<sup><a class="cite" href="#ref-67">67</a></sup>.</td>
+<td>Minh bạch và gọn hơn: chỉ trả Referral Fee cho Amazon, không chịu
+phí lưu kho Quý 4, không bị phạt Aged Inventory hay điểm IPI; chi phí
+nằm ở kho/3PL, nhân công và cước vận chuyển thực tế<sup><a class="cite" href="#ref-67">67</a></sup>.</td>
+<td>Không tốn phí lưu kho FBA, nhưng chi phí vận chuyển nhanh (giao 1–2
+ngày) để đạt OTDR ≥ 93,5%, Tracking ≥ 99% và hủy đơn ≤ 0,5% rất
+cao<sup><a class="cite" href="#ref-61">61</a></sup>.</td>
+</tr><tr>
+<td><strong>Lợi ích nổi bật</strong></td>
+<td>Dễ mở rộng quy mô lớn (trên 1.500 đơn/tháng không cần thêm nhân sự
+kho); tối ưu chuyển đổi cho sản phẩm mới<sup><a class="cite" href="#ref-65">65</a></sup>.</td>
+<td>Giữ biên lợi nhuận cao hơn cho hàng nặng/chậm; kiểm soát bao bì
+thương hiệu; dùng chung 1 kho 3PL cho nhiều sàn (Shopify, Walmart,
+eBay)<sup><a class="cite" href="#ref-65">65</a></sup>.</td>
+<td>Kết hợp ưu thế chuyển đổi của Prime với quyền chủ động tồn kho
+riêng<sup><a class="cite" href="#ref-68">68</a></sup>.</td>
+</tr><tr>
+<td><strong>Phù hợp nhất cho</strong></td>
+<td>Hàng nhỏ gọn dưới ~2 lbs, bán nhanh, biên lãi trên
+25%<sup><a class="cite" href="#ref-66">66</a></sup>.</td>
+<td>Hàng nặng/cồng kềnh (trên 3–20 lbs, nơi phí FBA có thể chiếm 30–40%
+giá bán), hàng giá dưới ~15 USD, hàng bán chậm/theo mùa, hàng dễ vỡ/tùy
+biến, và làm <strong>offer dự phòng</strong> khi FBA bị trễ nhập
+kho<sup><a class="cite" href="#ref-65">65</a></sup>.</td>
+<td>Thương hiệu lâu năm có mạng lưới kho phân bổ đa vùng hoặc đối tác
+3PL mạnh<sup><a class="cite" href="#ref-69">69</a></sup>.</td>
+</tr></tbody></table></div>
+<p>Thực tế, các nhà bán chuyên nghiệp hiếm khi chọn cứng một mô hình:
+theo dữ liệu Marketplace Pulse được SellerSprite trích dẫn, khoảng
+<strong>30% nhà bán sản lượng lớn</strong> kết hợp cả FBA (cho sản phẩm
+chủ lực gọn nhẹ) và FBM (cho hàng cồng kềnh, mùa vụ hoặc làm lớp dự
+phòng)<sup><a class="cite" href="#ref-69">69</a></sup>. Ngoài ra, hệ sinh thái ASC còn bổ trợ thêm
+<strong>MCF (Multi-Channel Fulfillment)</strong> để dùng kho FBA giao
+đơn website ngoài và <strong>AWD (Amazon Warehousing and
+Distribution)</strong> làm kho lưu trữ sỉ giá rẻ tự động châm hàng sang
+FBA<sup><a class="cite" href="#ref-67">67</a></sup>.</p>
+<h4 id="s3-2-2">2.
+Trên Vendor Central (AVC): Phân biệt WH, Pallet Ordering, PICS, Direct
+Import, Direct Fulfillment và Vendor Flex</h4>
+<p>Khác với ASC, mọi mô hình chuỗi cung ứng trên Vendor Central đều giữ
+chung bản chất <strong>1P (Amazon mua sỉ và nắm quyền định giá bán
+lẻ)</strong><sup><a class="cite" href="#ref-9">9</a></sup>, nhưng khác biệt lớn về <strong>điểm bàn giao
+hàng, đơn vị đóng gói, dòng tiền và chi phí tuân thủ</strong>:</p>
+<div class="tw"><table>
+
+
+
+<thead><tr>
+<th>Mô hình AVC</th>
+<th>Cách thức vận hành cốt lõi</th>
+<th>Lợi ích chính</th>
+<th>Đặc điểm, chi phí &amp; Đánh đổi cần lưu ý</th>
+<th>Phù hợp nhất với</th>
+</tr></thead><tbody><tr>
+<td><strong>AVC Warehouse (Standard WH / Regular PO)</strong></td>
+<td>Mô hình mặc định: Amazon phát hành PO định kỳ (thường sáng Thứ Hai
+&amp; Thứ Tư, ship window 3–14 ngày)<sup><a class="cite" href="#ref-71">71</a></sup>; Vendor đóng
+thùng/pallet giao vào các kho FC nội địa theo điều khoản WePay (Collect)
+hoặc TheyPay (Prepaid)<sup><a class="cite" href="#ref-32">32</a></sup>. Có thêm nhánh <strong>Forward
+Orders</strong> (đặt trước 12–20 tuần) và <strong>Bulk Buy/RFQ</strong>
+(cam kết lô lớn đổi giá chiết khấu)<sup><a class="cite" href="#ref-71">71</a></sup>.</td>
+<td>Nhịp đặt hàng đều đặn hàng tuần; Amazon gánh toàn bộ lưu kho, giao
+Prime và CSKH sau khi nhận hàng<sup><a class="cite" href="#ref-2">2</a></sup>.</td>
+<td>PO dễ bị chia lẻ về hàng chục FC khác nhau; rủi ro cao về phí phạt
+Chargebacks (2–5% doanh thu) và khấu trừ thiếu hàng (Shortages/PQV) nếu
+lỗi ASN hoặc nhãn thùng<sup><a class="cite" href="#ref-19">19</a></sup>.</td>
+<td>Danh mục hàng tiêu chuẩn bán ổn định quanh năm<sup><a class="cite" href="#ref-71">71</a></sup>.</td>
+</tr><tr>
+<td><strong>Pallet Ordering &amp; FTL (Chương trình
+Acapulco)</strong></td>
+<td>Vận hành trên một <strong>mã Vendor Code
+riêng</strong><sup><a class="cite" href="#ref-71">71</a></sup>. Amazon làm tròn đơn đặt hàng theo
+<strong>nguyên pallet</strong> (Pallet Ordering) hoặc <strong>nguyên xe
+tải</strong> (FTL — cho phép trộn nhiều ASIN, thường đặt 2
+tuần/lần)<sup><a class="cite" href="#ref-71">71</a></sup>.</td>
+<td>Cắt giảm mạnh nhân công soạn lẻ, giảm số lượng nhãn thùng và tỷ lệ
+thất lạc/PQV; tại Bắc Mỹ tuân thủ nhãn pallet có thể được miễn phạt Box
+Content Label<sup><a class="cite" href="#ref-50">50</a></sup>.</td>
+<td>Thường đòi hỏi <strong>chiết khấu giá vốn</strong> (Amazon đề nghị
+quanh 5%, thực tế nhiều thương hiệu đàm phán ở mức 2–3%)<sup><a class="cite" href="#ref-73">73</a></sup>;
+không tăng tổng nhu cầu bán ra; cần tỷ lệ xác nhận đơn cao và chuẩn
+<strong>ASN v2</strong> (dán nhãn SSCC/AMZNCC tối thiểu 2 mặt
+pallet)<sup><a class="cite" href="#ref-71">71</a></sup>. Không áp dụng cho DF hoặc DI<sup><a class="cite" href="#ref-76">76</a></sup>.</td>
+<td>Sản phẩm chủ lực vòng quay rất cao (high-turnover), quy cách pallet
+ổn định<sup><a class="cite" href="#ref-71">71</a></sup>.</td>
+</tr><tr>
+<td><strong>PICS (Châu Âu) / CFS (Mỹ)</strong></td>
+<td>Dịch vụ gom hàng nhập kho: thay vì giao lẻ tới 50–60 FC, Vendor giao
+pallet gom về <strong>1–2 điểm tập trung</strong>, sau đó Amazon tự
+trung chuyển (cross-dock) đi khắp mạng lưới<sup><a class="cite" href="#ref-71">71</a></sup>.</td>
+<td>Tối giản vận hành kho vận nội địa và gián tiếp đẩy cỡ đơn lên mức
+nguyên pallet/nguyên xe<sup><a class="cite" href="#ref-71">71</a></sup>.</td>
+<td>Chi phí rất cao: yêu cầu <strong>chiết khấu 4–8% trên COGS</strong>
+cộng phí Freight Allowance trên từng đơn vị; cần báo trước <strong>8
+tuần</strong> khi muốn hủy dịch vụ<sup><a class="cite" href="#ref-71">71</a></sup>.</td>
+<td>Vendor quy mô lớn tại EU/UK muốn gom đầu mối giao
+nhận<sup><a class="cite" href="#ref-71">71</a></sup>.</td>
+</tr><tr>
+<td><strong>AVC Direct Import (DI)</strong></td>
+<td>Amazon mua nguyên container (<strong>FCL</strong>) hoặc hàng lẻ
+(<strong>LCL</strong>) ngay tại cảng xuất khẩu nước ngoài (thường theo
+điều kiện <strong>FOB Port</strong>) và vận chuyển thẳng từ nhà máy về
+FC của Amazon<sup><a class="cite" href="#ref-49">49</a></sup>.</td>
+<td><strong>Amazon làm Importer of Record</strong> chịu cước vận tải
+quốc tế và thông quan nhập khẩu; rủi ro tồn kho chuyển sớm và <strong>kỳ
+thanh toán 60 ngày bắt đầu tính ngay khi Amazon lấy hàng tại cảng
+xuất</strong>, cải thiện mạnh dòng tiền<sup><a class="cite" href="#ref-71">71</a></sup>.</td>
+<td>Thời gian giao hàng dài (21–60 ngày); yêu cầu MOQ mỗi ASIN tương ứng
+khoảng 1 tháng sức bán; Vendor chịu trách nhiệm thông quan xuất khẩu và
+chứng từ (chậm chứng từ bị phạt 150 USD + 50
+USD/ngày)<sup><a class="cite" href="#ref-54">54</a></sup>.</td>
+<td>Nhà sản xuất xuất khẩu trực tiếp theo container, hàng kích thước
+lớn, sức bán dễ dự báo<sup><a class="cite" href="#ref-71">71</a></sup>.</td>
+</tr><tr>
+<td><strong>Direct Fulfillment (DF / Dropship)</strong></td>
+<td>Vendor giữ hàng tại kho riêng, đồng bộ tồn kho qua <strong>EDI 846 /
+SP-API</strong><sup><a class="cite" href="#ref-9">9</a></sup>. Khi khách đặt mua, Amazon tạo PO lẻ; Vendor
+xác nhận trong <strong>24 giờ</strong>, đóng gói không nhãn hiệu và giao
+thẳng tới khách bằng <strong>nhãn cước trả trước của
+Amazon</strong><sup><a class="cite" href="#ref-10">10</a></sup>.</td>
+<td>Vẫn giữ nhãn <em>"Ships from and sold by Amazon"</em> và Amazon lo
+CSKH/đổi trả/cước giao; <strong>xóa bỏ gần như toàn bộ Chargebacks kho
+bãi 1P</strong> (tiết kiệm 3–5% doanh thu sỉ); giữ tồn kho bán đa kênh
+và chống đứt hàng khi FC nghẽn<sup><a class="cite" href="#ref-10">10</a></sup>.</td>
+<td>Áp dụng quy tắc <strong>"fill or kill"</strong> (không tách đơn hay
+giao thiếu) với SLA 24–48 giờ<sup><a class="cite" href="#ref-58">58</a></sup>; Vendor phải tự ứng trước chi
+phí nhặt-đóng gói lẻ nhưng vẫn chờ công nợ <strong>60–90
+ngày</strong><sup><a class="cite" href="#ref-9">9</a></sup>. Không phù hợp kho chỉ xuất pallet
+B2B<sup><a class="cite" href="#ref-10">10</a></sup>.</td>
+<td>Hàng cồng kềnh/giá trị cao (TV, nội thất), hàng bán chậm/nhiều biến
+thể (long-tail), hàng mùa vụ, thử nghiệm SKU mới hoặc dự phòng chống hết
+hàng<sup><a class="cite" href="#ref-58">58</a></sup>.</td>
+</tr><tr>
+<td><strong>Vendor Flex (VF)</strong></td>
+<td>Chương trình mời riêng: Vendor tách một khu vực riêng có kiểm soát
+ngay trong kho mình để hệ thống và đội ngũ Amazon nhận hàng nội bộ, đóng
+gói và cho xe Amazon tới lấy giao thẳng<sup><a class="cite" href="#ref-33">33</a></sup>.</td>
+<td>Cắt giảm cước vận tải đầu vào (với TheyPay), giảm mạnh
+Chargebacks/Shortages và tránh hoàn toàn tình trạng nghẽn lịch hẹn FC
+vào mùa cao điểm<sup><a class="cite" href="#ref-33">33</a></sup>.</td>
+<td>Hợp đồng dài hạn tùy biến; Vendor cung cấp mặt bằng, bảo hiểm kho,
+thiết bị và nhân lực; Amazon sở hữu tồn kho chuyển vào node, cung cấp hệ
+thống IT, vật tư đóng gói và xe lấy hàng<sup><a class="cite" href="#ref-71">71</a></sup>.</td>
+<td>Đối tác chiến lược quy mô lớn bán hàng nặng, giá trị cao, hàng nguy
+hiểm (hazmat) hoặc chuẩn SIOC/SIPP<sup><a class="cite" href="#ref-71">71</a></sup>.</td>
+</tr></tbody></table></div>
+<p><strong>Lưu ý quan trọng để không nhầm lẫn giữa Direct Fulfillment
+(AVC) và FBM (ASC):</strong> Dù thao tác tại bàn đóng gói trong kho
+trông gần như giống hệt nhau (đều giữ hàng tại kho riêng, nhặt từng món
+và giao thẳng cho người tiêu dùng), nhưng bản chất thương mại và P&amp;L
+lại <strong>trái ngược hoàn toàn</strong><sup><a class="cite" href="#ref-9">9</a></sup>. Với
+<strong>FBM</strong>, bạn là người bán lẻ, tự định giá, tự trả cước vận
+chuyển và nhận doanh thu bán lẻ trừ phí hoa hồng; còn với <strong>Direct
+Fulfillment</strong>, Amazon là người bán lẻ, Amazon tự định giá và trả
+cước vận chuyển, còn bạn chỉ thu giá bán sỉ trên kỳ công nợ
+Vendor<sup><a class="cite" href="#ref-9">9</a></sup>.</p>
+<h3 id="s3-3">Làn
+sóng thanh lọc Vendor (2024–2026) và bài toán kinh tế từ góc nhìn
+Agency</h3>
+<p>Trong khi tài liệu chính thức của Amazon mô tả hai nền tảng như hai
+lựa chọn song song, các báo cáo thực chiến giai đoạn 2024–2026 từ nhiều
+agency và báo chí ngành (như eBrands, Enrich Labs, ChannelEngine,
+NovaData, Cosmo5 và Retail Brew) chỉ ra một dịch chuyển cấu trúc sâu
+sắc: <strong>Amazon đang chủ động thu hẹp Vendor Central và đẩy nhóm
+thương hiệu nhỏ lẫn trung bình sang Seller
+Central</strong><sup><a class="cite" href="#ref-6">6</a></sup>.</p>
+<p>Động lực phía sau nằm ở bài toán hiệu quả vốn của chính Amazon. Theo
+dữ liệu tổng hợp bởi agency eBrands, năm 2025 Amazon thu <strong>172,2
+tỷ USD</strong> từ mảng dịch vụ cho nhà bán 3P (tăng 11% so với cùng kỳ)
+cùng <strong>68,6 tỷ USD</strong> từ quảng cáo (phần lớn đến từ chính
+tệp nhà bán 3P)<sup><a class="cite" href="#ref-11">11</a></sup>. Trên một đơn hàng 3P, Amazon thu đủ phí
+hoa hồng, phí FBA, phí lưu kho và ngân sách quảng cáo mà <strong>không
+chịu rủi ro tồn kho hay đọng vốn</strong>; ngược lại, trên 1P, Amazon
+phải bỏ vốn mua hàng trước và tự gánh rủi ro bán lẻ<sup><a class="cite" href="#ref-6">6</a></sup>. Dù tỷ
+trọng sản phẩm 3P trên toàn sàn quý 1/2026 điều chỉnh nhẹ về 60% (từ
+đỉnh lịch sử 62% theo báo cáo Marketplace Pulse), eBrands nhấn mạnh
+nguyên nhân nằm ở mảng thực phẩm tươi sống tăng trưởng gấp 40 lần theo
+năm vốn mang đặc thù phải kinh doanh 1P, chứ không phải sự đảo chiều của
+kênh Vendor ở các ngành hàng tiêu dùng phổ thông<sup><a class="cite" href="#ref-11">11</a></sup>.</p>
+<p>Hệ quả trực tiếp là các đợt cắt giảm tài khoản Vendor ("Vendor
+Purge") khởi phát từ mùa thu 2024 (nổi bật là mốc hiệu lực ngày
+09/11/2024 được Retail Brew đưa tin) và tiếp diễn qua nhiều đợt cho tới
+mốc hiệu lực gần nhất ngày <strong>02/08/2026</strong><sup><a class="cite" href="#ref-6">6</a></sup>. Các
+báo cáo ngành ghi nhận đợt đầu năm 2024 tập trung nhiều vào nhóm thương
+hiệu có doanh số 1P dưới 1–5 triệu USD/năm, sau đó mở rộng sang ngưỡng
+khoảng <strong>5–10 triệu USD tại Mỹ</strong> hoặc <strong>2–5 triệu EUR
+tại châu Âu</strong><sup><a class="cite" href="#ref-7">7</a></sup>. Nền tảng MerchantSpring chỉ ra 5 yếu
+tố rủi ro dễ đẩy một Vendor vào danh sách thanh lọc: doanh thu dưới
+ngưỡng, tỷ lệ còn hàng kém ở sản phẩm chủ lực, thiếu tăng trưởng hoặc
+không ra mắt sản phẩm mới, chi tiêu quảng cáo/lưu lượng truy cập thấp,
+và biên lợi nhuận mang lại cho Amazon yếu<sup><a class="cite" href="#ref-43">43</a></sup>.</p>
+<p>Về kinh tế đơn vị (Unit Economics), các phân tích từ agency như
+NovaData và eComBrainly cho thấy ở đa số ngành hàng tiêu chuẩn, Seller
+Central thường tạo ra lợi nhuận ròng trên mỗi đơn vị cao hơn Vendor
+Central khi tính đủ toàn bộ chiết khấu và phụ phí hậu mãi<sup><a class="cite" href="#ref-13">13</a></sup>.
+Bảng điều khiển mô phỏng dưới đây minh họa cấu trúc chi phí, lợi nhuận
+ròng và dòng tiền cho một sản phẩm giả định có <strong>giá bán lẻ (MSRP)
+50 USD</strong> và <strong>giá vốn sản xuất (COGS) 10 USD</strong> theo
+các tham số trung bình ngành năm 2025–2026.</p>
+<div class="viz" id="viz-unit">
+<div class="viz-h">Cùng một sản phẩm 50 USD: 3P FBA đem lại lợi nhuận đơn vị cao hơn 166,7% và xoay vòng vốn nhanh gấp 3–4 lần</div>
+<div class="kpis">
+<div class="kpi"><small>Lợi nhuận ròng / đơn vị</small><div class="vs"><span class="a">1P Vendor <b>$6,75</b></span><span class="ar">→</span><span class="b">3P FBA <b>$18,00</b></span></div><em>+166,7% · +$11,25 / sản phẩm</em></div>
+<div class="kpi"><small>Biên lợi nhuận ròng trên giá bán lẻ</small><div class="vs"><span class="a">1P <b>13,5%</b></span><span class="ar">→</span><span class="b">3P FBA <b>36,0%</b></span></div><em>+22,5 điểm % · 1P: 27,0% trên giá PO</em></div>
+<div class="kpi"><small>Chu kỳ thu tiền về ngân hàng</small><div class="vs"><span class="a">1P Net <b>60–90 ngày</b></span><span class="ar">→</span><span class="b">3P FBA (DD+7) <b>14–27 ngày</b></span></div><em>Nhanh gấp 3–4× · giảm kẹt vốn lưu động</em></div>
+</div>
+<div class="viz-s">Phân rã cấu trúc giá bán lẻ 50 USD (đơn vị: USD)</div>
+<div class="stack-row"><span class="lab">1P Vendor</span><div class="stack">
+<i class="c1" style="flex:25">Biên sỉ Amazon 25,00</i><i class="c2" style="flex:5.25">Khấu trừ 5,25</i><i class="c3" style="flex:10.5">COGS &amp; Prep 10,50</i><i class="c4" style="flex:2.5">Ads 2,50</i><i class="c5" style="flex:6.75">Lãi 6,75</i></div></div>
+<div class="stack-row"><span class="lab">3P FBA</span><div class="stack">
+<i class="c1" style="flex:13.5">Phí Amazon 13,50</i><i class="c3" style="flex:11">COGS &amp; Inbound 11,00</i><i class="c4" style="flex:7.5">Ads 7,50</i><i class="c5" style="flex:18">Lãi 18,00</i></div></div>
+<div class="legend"><span><i class="c1"></i>Biên sỉ / Phí Amazon (Referral, FBA)</span><span><i class="c2"></i>Khấu trừ ẩn 1P (Accruals 18% &amp; Chargebacks 3%)</span><span><i class="c3"></i>Giá vốn (COGS) &amp; Prep / Inbound</span><span><i class="c4"></i>Quảng cáo (Ads)</span><span><i class="c5"></i>Lợi nhuận ròng thương hiệu</span></div>
+<div class="note info"><b>Góc nhìn Amazon (1P Net PPM):</b> Tại giá bán lẻ 50,00 USD, biên lợi nhuận ròng của Amazon (Net PPM) đạt <b>59,0%</b>. Nếu Amazon tự động khớp giá đối thủ giảm 15% xuống còn <b>42,50 USD</b>, Net PPM lập tức tụt xuống <b>51,8%</b> — đây là lý do xói mòn giá bán lẻ luôn kích hoạt áp lực đòi tăng chiết khấu lên nhà cung cấp 1P.</div>
+<p class="viz-f">Mô phỏng minh họa cho sản phẩm có giá bán lẻ 50 USD và COGS 10 USD theo thông số trung bình ngành 2025–2026 (chiết khấu sỉ 1P 50%, tổng điều khoản hậu mãi 18%, chargebacks 3%, quảng cáo 1P 2,50 USD so với phí hoa hồng 3P 15%, FBA và lưu kho 6,00 USD, quảng cáo 3P 15% TACoS). <b>Trên 1P, thương hiệu thu về 6,75 USD/sản phẩm và chờ 60–90 ngày; trên 3P FBA, thương hiệu thu 18,00 USD/sản phẩm và nhận tiền sau 14–27 ngày.</b></p>
+</div>
+<p>Tuy nhiên, người mới cần đọc mô phỏng trên với góc nhìn thận trọng:
+chênh lệch 166,7% là kết quả cho một sản phẩm tiêu chuẩn có biên gộp tốt
+và chi phí quảng cáo 3P được kiểm soát (15% TACoS)<sup><a class="cite" href="#ref-38">38</a></sup>. Với
+hàng nặng, cồng kềnh (phí FBA tăng rất nhanh) hoặc sản phẩm có chi phí
+quảng cáo 3P cao, khoảng cách lợi nhuận sẽ thu hẹp đáng kể và đôi khi
+đảo ngược sang lợi thế của 1P<sup><a class="cite" href="#ref-6">6</a></sup>.</p>
+<h3 id="s3-4">Góc nhìn từ chuyên
+gia và cộng đồng LinkedIn</h3>
+<p>Bên cạnh báo cáo từ các agency, cộng đồng vận hành 1P toàn cầu thường
+xuyên tham khảo phân tích từ các cựu lãnh đạo Amazon hoạt động mạnh trên
+LinkedIn—nổi bật là <strong>Martin Heubel</strong> (nhà sáng lập
+Consulterce, cựu quản lý tại Amazon và tác giả chuỗi khảo sát AVN toàn
+cầu)<sup><a class="cite" href="#ref-87">87</a></sup>, <strong>Andrea K. Leigh</strong> (nhà sáng lập Allume
+Group, từng có 10 năm đảm nhiệm vị trí lãnh đạo ngành hàng tại Amazon
+Bắc Mỹ)<sup><a class="cite" href="#ref-89">89</a></sup>, cùng các thảo luận thực chiến trong nhóm
+<strong>Amazon Vendor Central Group (AVCG)</strong> trên LinkedIn và
+cộng đồng <strong>r/VendorCentral</strong><sup><a class="cite" href="#ref-91">91</a></sup>. <em>(Lưu ý minh
+bạch về nguồn dữ liệu: các bài đăng riêng tư bên trong mạng xã hội
+LinkedIn không có sẵn bản trích xuất trực tiếp; nội dung tổng hợp dưới
+đây xuất phát từ các nghiên cứu công khai, bài viết chuyên môn và trích
+dẫn báo chí do chính các chuyên gia này công bố).</em></p>
+<p>Quan điểm cốt lõi đầu tiên từ Martin Heubel là <strong>"Amazon là tấm
+gương phản chiếu chiến lược phân phối của bạn"</strong>: khi một thương
+hiệu 1P gặp tình trạng Amazon liên tục hạ giá bán lẻ, gốc rễ thường nằm
+ở việc hàng hóa bị các đại lý ngoài sàn bán phá giá, kích hoạt thuật
+toán khớp giá của Amazon<sup><a class="cite" href="#ref-44">44</a></sup>. Ông cũng cảnh báo rằng lời mời
+vào Vendor Central vẫn được Amazon gửi ra trong năm 2026, nhưng hiệu quả
+tài chính thường không còn tương xứng với danh tiếng—thương hiệu không
+nên ký hợp đồng 1P chỉ vì cảm giác được công nhận<sup><a class="cite" href="#ref-7">7</a></sup>.</p>
+<p>Quan điểm quan trọng thứ hai mang tính phản biện mạnh mẽ đối với làn
+sóng kêu gọi "bỏ 1P sang 3P": khảo sát AVN 2026 của Consulterce cho thấy
+<strong>chỉ 15% Vendor ưu tiên chuyển từ 1P sang 3P trong năm
+2026</strong>, và nhiều mô hình lai thực tế chưa đạt kỳ vọng về biên lợi
+nhuận<sup><a class="cite" href="#ref-87">87</a></sup>. Trên thực tế, chuyển sang 3P đồng nghĩa với việc tự
+gánh toàn bộ bộ máy vận hành, chấp nhận các đợt tăng phí FBA không thể
+thương lượng của Amazon, và thường phải chịu <strong>cú sụt giảm doanh
+thu 15–25% trong 60–90 ngày đầu</strong> để xây dựng lại thứ hạng tự
+nhiên cùng chiến dịch quảng cáo<sup><a class="cite" href="#ref-6">6</a></sup>. Hơn nữa, Consulterce lưu ý
+Amazon hiện có những hạn chế đối với một số Vendor tại Mỹ muốn chuyển
+danh mục chủ lực sang 3P<sup><a class="cite" href="#ref-33">33</a></sup>.</p>
+<p>Cuối cùng, cả Andrea K. Leigh lẫn giới tư vấn 1P đều hội tụ ở chiến
+lược <strong>Kinh tế cấp độ từng sản phẩm (Item-Level
+Economics)</strong> và <strong>Mô hình Lai (Hybrid 1P + 3P)</strong> có
+kỷ luật<sup><a class="cite" href="#ref-21">21</a></sup>. Theo báo cáo của Feedvisor (được Enrich Labs trích
+dẫn), gần một nửa số Vendor 1P hiện vận hành song song tài khoản Seller
+Central<sup><a class="cite" href="#ref-16">16</a></sup>. Nguyên tắc sống còn của mô hình lai là
+<strong>phân tách tuyệt đối theo từng mã ASIN hoặc theo quốc
+gia</strong>: giữ các sản phẩm chủ lực vòng quay nhanh hoặc hàng cồng
+kềnh trên Vendor Central, còn sản phẩm mới ra mắt, bộ combo (bundle),
+hàng nhạy cảm về giá bán lẻ (MAP) hoặc hàng bị gắn cờ CRaP thì chuyển
+sang Seller Central<sup><a class="cite" href="#ref-5">5</a></sup>. Tuyệt đối tránh bán đồng thời cùng một
+ASIN trên cả 1P và 3P vì hai tài khoản sẽ tự tranh giành Buy Box, gây
+xung đột giá và đội chi phí quảng cáo (CPC)<sup><a class="cite" href="#ref-8">8</a></sup>.</p>
+</section>
+<section id="s4"><h2>4. Đàm Phán Thường Niên Vendor (AVN): Quy Trình, Nội Dung Thảo Luận &amp; Dữ Liệu 2025–2026</h2>
+<p>Khác với Seller Central nơi mọi nhà bán áp dụng chung biểu phí công
+khai, trên Vendor Central, <strong>AVN (Annual Vendor Negotiations – Đàm
+phán Nhà cung cấp Thường niên)</strong> là điểm nút quyết định biên lợi
+nhuận cả năm của thương hiệu<sup><a class="cite" href="#ref-36">36</a></sup>. Với các nhà cung cấp quy mô
+lớn, AVN thường gắn liền với <strong>JBP (Joint Business Plan – Kế hoạch
+Kinh doanh Chung)</strong> nhằm ràng buộc các khoản đầu tư bổ sung với
+mục tiêu tăng trưởng doanh số<sup><a class="cite" href="#ref-36">36</a></sup>.</p>
+<h3 id="s4-1">Thước đo
+cốt lõi của Amazon: Net PPM và Free Cash Flow</h3>
+<p>Để đối thoại bình đẳng với Quản lý Nhà cung cấp của Amazon
+(<strong>Vendor Manager – VM</strong>), thương hiệu phải nắm vững
+<strong>Net PPM (Net Pure Profit Margin – Biên lợi nhuận thuần sản
+phẩm)</strong><sup><a class="cite" href="#ref-94">94</a></sup>:</p>
+<div class="fx"><span class="lbl">Công thức</span><span class="eq">Net PPM = <span class="frac"><span>Shipped Revenue − Shipped COGS + Contra-COGS − Sales Discounts</span><span>Shipped Revenue</span></span></span></div>
+<p>Trong đó, <em>Shipped Revenue</em> là doanh thu bán lẻ theo giá thực
+bán, <em>Shipped COGS</em> (hay PCOGs) là tổng giá trị Amazon mua sỉ từ
+bạn, và <em>Contra-COGS</em> (Terms) là tổng các khoản chiết khấu, phụ
+phí hậu mãi chảy ngược về Amazon<sup><a class="cite" href="#ref-94">94</a></sup>. Hai điểm cực kỳ dễ gây
+nhầm lẫn cho người mới: thứ nhất, <strong>Net PPM không tính tiền bạn
+chi cho quảng cáo Amazon Ads và không tính tiền phạt
+Chargebacks</strong>; thứ hai, <strong>Net PPM chưa trừ chi phí lưu kho,
+đóng gói và giao hàng của chính Amazon</strong><sup><a class="cite" href="#ref-41">41</a></sup>. Quan trọng
+hơn, theo phân tích của nền tảng CommerceIQ, tuy VM luôn dùng Net PPM
+làm đòn bẩy thuyết phục, KPI thực sự dùng để đánh giá họ bên trong
+Amazon lại là cải thiện <strong>Free Cash Flow (FCF – Dòng tiền tự
+do)</strong> thông qua việc đàm phán tăng các khoản phụ phí như Damage
+Allowance, Freight Allowance, MDF, AVS và kéo dài kỳ thanh
+toán<sup><a class="cite" href="#ref-96">96</a></sup>.</p>
+<h3 id="s4-2">Lộ trình 4 giai đoạn
+của một chu kỳ AVN</h3>
+<p>Khác với hình dung rằng AVN chỉ là vài cuộc họp cuối năm, khảo sát
+toàn cầu của Consulterce và Stratably cho thấy thời gian hoàn tất một
+chu kỳ AVN trung bình kéo dài <strong>3,2 tháng trong năm 2025</strong>
+và <strong>3,1 tháng trong năm 2026</strong> (nhóm thời trang/Softlines
+trung bình 4,0 tháng, cá biệt có thương hiệu kéo dài 5–7
+tháng)<sup><a class="cite" href="#ref-36">36</a></sup>.</p>
+<div class="tw"><table>
+
+
+
+<thead><tr>
+<th>Giai đoạn</th>
+<th>Thời điểm khuyến nghị</th>
+<th>Mục tiêu &amp; Hoạt động trọng tâm</th>
+</tr></thead><tbody><tr>
+<td><strong>1. Lập kế hoạch &amp; Chuẩn bị (Plan &amp;
+Prepare)</strong></td>
+<td>Chậm nhất từ <strong>giữa tháng 8 (Quý 3)</strong><sup><a class="cite" href="#ref-98">98</a></sup></td>
+<td>Tổng hợp dữ liệu 12 tháng (doanh thu, Net PPM từng ASIN, tỷ lệ hết
+hàng, lịch sử Chargebacks/Shortages); dựng bảng P&amp;L toàn phần (tính
+đủ khấu trừ ẩn); lập kế hoạch ngân sách chủ động, bảng "Cho và Nhận"
+(Give-and-Get), giới hạn đỏ (red lines) và phương án dự phòng
+3P<sup><a class="cite" href="#ref-36">36</a></sup>.</td>
+</tr><tr>
+<td><strong>2. Họp khởi động (Kick-off Meeting)</strong></td>
+<td><strong>Đầu tháng 11 / Cuối Quý 4</strong><sup><a class="cite" href="#ref-98">98</a></sup></td>
+<td>Rà soát KPI năm cũ (Net PPM, Lost Buy Box, ProcOOS); nghe ưu tiên
+ngành hàng; nhận đề xuất mở màn từ Amazon—VM thường "neo giá" cao bằng
+yêu cầu tăng đầu tư thêm <strong>4%–8%</strong> nhưng ít kèm kế hoạch
+tăng trưởng rõ ràng. Nguyên tắc ứng xử: giữ bình tĩnh, không chốt đồng ý
+hay bác bỏ ngay tại bàn, đặt câu hỏi làm rõ cấu trúc đề xuất và chỉ ra
+các cam kết cũ Amazon chưa đạt<sup><a class="cite" href="#ref-94">94</a></sup>.</td>
+</tr><tr>
+<td><strong>3. Đàm phán &amp; Leo thang (Negotiate &amp;
+Escalate)</strong></td>
+<td><strong>Quý 1 năm sau</strong> (kéo dài ~3 tháng)<sup><a class="cite" href="#ref-36">36</a></sup></td>
+<td>Trao đổi nhiều vòng đề xuất và phản đề xuất; gắn mọi nhượng bộ tài
+chính với quyền lợi đo lường được (suất khuyến mãi, mở rộng danh mục,
+cải thiện chargebacks); ứng phó đòn gây áp lực và kích hoạt họp cấp lãnh
+đạo cao hơn (Top-to-Top) khi cần<sup><a class="cite" href="#ref-36">36</a></sup>.</td>
+</tr><tr>
+<td><strong>4. Kiểm soát &amp; Đo lường (Control &amp;
+Measure)</strong></td>
+<td><strong>Xuyên suốt năm sau khi ký</strong></td>
+<td>Cập nhật hợp đồng lên hệ thống, theo dõi hàng tháng việc hạch toán
+Contra-COGS vào Net PPM, kiểm tra hóa đơn khấu trừ sai và rà soát tiến
+độ thực thi cam kết của Amazon<sup><a class="cite" href="#ref-36">36</a></sup>.</td>
+</tr></tbody></table></div>
+<h3 id="s4-3">Các
+hạng mục thương mại (Trade Terms) thảo luận trong AVN</h3>
+<p>Phần lớn chi phí kênh Vendor nằm trong nhóm <strong>Base Terms (Điều
+khoản cơ bản)</strong> được trích trừ trực tiếp từ hóa đơn
+(accruals)<sup><a class="cite" href="#ref-7">7</a></sup>. Theo dữ liệu ngành của MerchantSpring (được
+Amersify trích dẫn), trong chu kỳ 2025, <strong>tổng điều khoản thương
+mại trung bình đạt khoảng 18,6% doanh số ròng</strong>, và 93% nhà cung
+cấp kết thúc đàm phán với mức phí cao hơn năm trước<sup><a class="cite" href="#ref-36">36</a></sup>.</p>
+<div class="tw"><table>
+
+
+
+<thead><tr>
+<th>Hạng mục thảo luận (Topic)</th>
+<th>Bản chất &amp; Cơ chế hoạt động</th>
+<th>Mức phổ biến / Lưu ý thực chiến</th>
+</tr></thead><tbody><tr>
+<td><strong>Automated Marketing (Co-op / Base Accrual)</strong></td>
+<td>Khoản "phí lên kệ" cho quyền tiếp cận sàn; Amazon sử dụng cho hiển
+thị nội sàn và retargeting ngoài sàn (Google, mạng xã hội).</td>
+<td>Ước tính ngành phổ biến <strong>5%–10%</strong> (Amersify ghi nhận
+Base Accrual có xu hướng nhích từ ~6% lên 8–10%+)<sup><a class="cite" href="#ref-36">36</a></sup>.</td>
+</tr><tr>
+<td><strong>Retail Marketing / MDF (Amazon Balance)</strong></td>
+<td>Quỹ tiếp thị bán lẻ cho phép Vendor đặt lịch vị trí banner quảng bá
+trên trang ngành hàng qua Vendor Central.</td>
+<td>Thường theo tỷ lệ đàm phán riêng (nhiều hợp đồng ghi nhận 5–10% tùy
+ngành); cần yêu cầu cam kết vị trí hiển thị rõ ràng<sup><a class="cite" href="#ref-37">37</a></sup>.</td>
+</tr><tr>
+<td><strong>Damage Allowance (DA / Liquidation Fee)</strong></td>
+<td>Khoản bồi hoàn cố định cho Amazon đối với hàng bị khách trả lại do
+hư hỏng trong thời hạn bảo hành (hàng điện tử có thể bị yêu cầu tham gia
+Warranty Repair Programme).</td>
+<td>Thường khoảng <strong>1%–5%</strong>; hạn chế lớn là Amazon thiếu
+minh bạch dữ liệu để Vendor tự kiểm chứng tỷ lệ hư hỏng thực
+tế<sup><a class="cite" href="#ref-36">36</a></sup>.</td>
+</tr><tr>
+<td><strong>Freight Allowance (FA)</strong></td>
+<td>Khoản đóng góp để sử dụng các giải pháp vận tải của Amazon như PICS,
+Direct Import, Direct Fulfillment, Pallet hoặc Full Truckload.</td>
+<td>Thường khoảng <strong>2%–5%</strong> theo ước tính ngành; nằm trong
+nhóm yêu cầu tăng phí nhiều nhất chu kỳ 2026<sup><a class="cite" href="#ref-98">98</a></sup>.</td>
+</tr><tr>
+<td><strong>Volume Incentive Rebates (VIR)</strong></td>
+<td>Chiết khấu thưởng theo bậc doanh số nhằm khuyến khích Amazon tăng
+khối lượng thu mua (ví dụ minh họa: 0,5% cho 1–5 triệu USD; 1,5% cho
+5–10 triệu USD; 2% trên 10 triệu USD).</td>
+<td>Trích lập suốt năm và <strong>hoàn trả lại</strong> nếu cuối chu kỳ
+Amazon không đạt mốc doanh số cam kết.</td>
+</tr><tr>
+<td><strong>Amazon Vendor Services (AVS / trước là SAS)</strong></td>
+<td>Chương trình trả phí cung cấp một chuyên viên chuyên trách (Brand
+Specialist) hỗ trợ hàng tuần về danh mục, đặt hàng, mã ASIN bị khóa và
+sự kiện lớn (Prime Day)<sup><a class="cite" href="#ref-94">94</a></sup>.</td>
+<td>Ước tính khoảng <strong>2%–6% doanh số</strong> (MerchantSpring ước
+tính trung bình ~3%; ChannelEngine ước tính 20.000–60.000 USD cho mỗi 1
+triệu USD doanh số)<sup><a class="cite" href="#ref-36">36</a></sup>. Từ chối AVS có thể khiến bạn mất VM
+riêng và rơi vào nhóm quản lý đại trà.</td>
+</tr><tr>
+<td><strong>Điều khoản thanh toán (Payment Terms)</strong></td>
+<td>Thời hạn Amazon thanh toán hóa đơn tính từ ngày phát hành.</td>
+<td>Phổ biến là Net 60–90 ngày hoặc 2% 60 days EOM (Amazon được trừ 2%
+nếu trả trước cuối tháng thứ hai sau tháng xuất hóa
+đơn)<sup><a class="cite" href="#ref-14">14</a></sup>.</td>
+</tr><tr>
+<td><strong>Subscribe &amp; Save (SnS)</strong></td>
+<td>Chương trình giao định kỳ hàng tiêu dùng (khách được giảm 10–15% đơn
+đầu, 15–20% đơn lặp lại), tài trợ bằng % cố định hoặc trả theo đơn phát
+sinh.</td>
+<td><strong>Lưu ý biên lợi nhuận:</strong> Chiết khấu SnS tự động cộng
+dồn lên các chương trình Deal/Coupon đang chạy, dễ gây lỗ nếu không khóa
+biên trước<sup><a class="cite" href="#ref-94">94</a></sup>.</td>
+</tr><tr>
+<td><strong>Điều chỉnh giá vốn (CPI / CPD)</strong></td>
+<td>Yêu cầu tăng giá vốn từ Vendor (<strong>CPI – Cost Price
+Increase</strong>) đối đầu yêu cầu giảm giá vốn từ Amazon (<strong>CPD –
+Cost Price Decrease</strong>)<sup><a class="cite" href="#ref-87">87</a></sup>.</td>
+<td>Là mặt trận tranh luận căng thẳng nhất trong chu kỳ AVN
+2026<sup><a class="cite" href="#ref-82">82</a></sup>.</td>
+</tr><tr>
+<td><strong>Cấu trúc thị trường (châu Âu) &amp; Quyền trả hàng (Return
+Rights)</strong></td>
+<td>Lựa chọn đàm phán đơn lẻ (Local), phối hợp toàn châu Âu (Coordinated
+Pan-EU) hoặc quản lý tập trung (Managed Pan-EU); cùng điều kiện Amazon
+trả hàng lỗi/tồn kho.</td>
+<td>Không dùng mô hình Pan-EU có thể khiến các quốc gia doanh số nhỏ mất
+hỗ trợ VM riêng.</td>
+</tr></tbody></table></div>
+<h3 id="s4-4">Dữ
+liệu thực tế AVN 2025–2026: Sức ép biên lợi nhuận và biện pháp gây áp
+lực</h3>
+<p>Số liệu từ khảo sát sớm AVN 2026 của Consulterce (thực hiện tháng
+12/2025 với <strong>262 nhà cung cấp 1P ẩn danh</strong> tại châu Âu,
+Bắc Mỹ và châu Á – Thái Bình Dương) cho thấy bức tranh áp lực biên lợi
+nhuận đang lên cao: sau hai năm liên tiếp tổng điều khoản thương mại
+tăng mạnh (+69 điểm cơ bản năm 2024 và +91 điểm cơ bản năm 2025), tỷ lệ
+nhà cung cấp đánh giá biên lợi nhuận ròng với Amazon ở mức "lành mạnh"
+hoặc "rất lành mạnh" đã rơi mạnh từ 73% xuống còn <strong>59%</strong>
+(giảm 14 điểm phần trăm so với năm trước), trong khi
+<strong>40%</strong> cho biết biên lợi nhuận ròng không đạt mục tiêu nội
+bộ<sup><a class="cite" href="#ref-87">87</a></sup>. Đáng chú ý, dù <strong>60%</strong> thương hiệu vẫn đặt
+tăng trưởng doanh số làm ưu tiên hàng đầu, giá vốn đã trở thành tâm điểm
+đối đầu khi <strong>54%</strong> nhận yêu cầu giảm giá vốn (CPD) từ
+Amazon với mức đòi giảm trung bình -5,4%, nhưng có tới
+<strong>41%</strong> thương hiệu lại lên kế hoạch tăng giá vốn (CPI) để
+bảo vệ biên lợi nhuận<sup><a class="cite" href="#ref-82">82</a></sup>.</p>
+<div class="viz" id="viz-avn">
+<div class="viz-h">Toàn cảnh đàm phán AVN 2026: yêu cầu hàng đầu của Amazon và áp lực suy giảm biên lợi nhuận</div>
+<p class="viz-f" style="margin-top:0">Khảo sát thường niên 262 nhà cung cấp 1P toàn cầu về chu kỳ Annual Vendor Negotiation (AVN) 2026 so với 2025.</p>
+<div class="viz-s">1. Hai yêu cầu dẫn đầu từ Amazon trong AVN 2026 (% nhà cung cấp nhận được)</div>
+<div class="bar"><span class="lab">Tăng phí tích lũy cơ bản (base accruals)</span><div class="track"><i style="width:35%"></i></div><b>35%</b></div>
+<div class="bar"><span class="lab">Sáng kiến chuỗi cung ứng</span><div class="track"><i style="width:33%"></i></div><b>33%</b></div>
+<div class="viz-s">2a. Đối đầu giá vốn 2026: chiến lược của thương hiệu</div>
+<p style="margin:2px 0 6px"><b>54%</b> nhà cung cấp nhận yêu cầu giảm giá vốn (CPD) từ Amazon, mức đòi giảm trung bình <b>-5,4%</b> · Hardlines 58% · Consumables 52% · Softlines 40%</p>
+<div class="stack"><i class="c1" style="flex:41">Tăng giá vốn (CPI) 41%</i><i class="c6" style="flex:44">Giữ nguyên 44%</i><i class="c2" style="flex:14">Giảm 14%</i></div>
+<p class="viz-f">Tổng 99% do làm tròn số liệu khảo sát.</p>
+<div class="viz-s">2b. Sức khỏe biên lợi nhuận ròng trên kênh 1P (% nhà cung cấp đạt mức “Lành mạnh / Rất lành mạnh”)</div>
+<div class="bar"><span class="lab">AVN 2025</span><div class="track"><i class="ok" style="width:73%"></i></div><b>73%</b></div>
+<div class="bar"><span class="lab">AVN 2026</span><div class="track"><i style="width:59%"></i></div><b>59%</b></div>
+<p class="viz-f">Tăng phí tích lũy cơ bản (35%) và sáng kiến chuỗi cung ứng (33%) dẫn đầu danh sách yêu cầu. Trong khi 54% thương hiệu nhận đề nghị giảm giá vốn (trung bình -5,4%), có tới 41% lập kế hoạch tăng giá vốn do tỷ lệ thương hiệu đạt biên lợi nhuận lành mạnh sụt 14 điểm phần trăm chỉ sau một năm (từ 73% xuống 59%). Nguồn: Consulterce – nghiên cứu AVN Amazon 2026 (Martin Heubel).</p>
+</div>
+<p>Một thực tế khắc nghiệt mà người mới phải chuẩn bị sẵn kịch bản ứng
+phó là <strong>các đòn trừng phạt thương mại (sanctions /
+disincentives)</strong> trong quá trình đàm phán. Theo các khảo sát của
+Consulterce và Stratably năm 2025–2026, <strong>khoảng 40% đến 50% nhà
+cung cấp 1P</strong> từng gặp các biện pháp gây áp lực trước hoặc trong
+kỳ AVN, bao gồm ẩn nút mua hàng (<strong>Buy Box suppression</strong>),
+tạm ngưng đặt PO bổ sung (<strong>order stop ships</strong>), hạn chế
+hiển thị danh mục (<strong>catalogue throttling</strong>) hoặc điều
+hướng lưu lượng sang đối thủ<sup><a class="cite" href="#ref-36">36</a></sup>. Dù vậy, dữ liệu kết quả cuối
+chu kỳ 2026 từ cuộc khảo sát 227 nhà cung cấp của Consulterce và
+Stratably (được Nectar công bố tháng 9/2026) lại mang tới tín hiệu khích
+lệ: tốc độ tăng điều khoản thương mại trung bình đã hạ nhiệt xuống còn
+<strong>+50 điểm cơ bản</strong>, trong đó <strong>41% Vendor giữ nguyên
+được mức phí cũ và 9% đàm phán giảm được phí</strong> khi chuẩn bị đủ dữ
+liệu biên lợi nhuận theo từng ASIN<sup><a class="cite" href="#ref-98">98</a></sup>.</p>
+</section>
+<section id="s5"><h2>5. Vendor Có Thể Làm Gì Cùng Amazon &amp; Những Rủi Ro Sống Còn Cần Lưu Ý</h2>
+<h3 id="s5-1">Hệ
+sinh thái chương trình Vendor có thể triển khai cùng Amazon</h3>
+<p>Khi đã có tài khoản Vendor Central, thương hiệu có thể tận dụng nhiều
+chương trình đặc thù về chuỗi cung ứng và tiếp thị để mở rộng quy mô,
+tối ưu tồn kho và gia tăng tỷ lệ chuyển đổi.</p>
+<div class="tw"><table>
+
+
+
+<thead><tr>
+<th>Chương trình / Đòn bẩy</th>
+<th>Cơ chế hoạt động chính</th>
+<th>Điều kiện &amp; Lưu ý cốt lõi</th>
+</tr></thead><tbody><tr>
+<td><strong>Born to Run (B2R)</strong></td>
+<td>Cho phép Vendor chủ động đề xuất lượng PO khởi điểm để tung sản phẩm
+mới mà không phải chờ thuật toán tự đặt hàng dựa trên lịch sử
+bán<sup><a class="cite" href="#ref-29">29</a></sup>.</td>
+<td>Mời riêng; đơn giá tối thiểu 5 USD (4 GBP tại Anh), tổng giá trị đơn
+B2R hoạt động tối đa 50.000 USD (40.000 GBP), không nhận hàng cồng
+kềnh/hazmat<sup><a class="cite" href="#ref-62">62</a></sup>. Chu kỳ gồm 20 ngày nhập kho + <strong>70 ngày
+(10 tuần) bán hàng</strong><sup><a class="cite" href="#ref-29">29</a></sup>. Nếu bán không hết, Vendor buộc
+chịu 1 trong 2 phương án đã chọn trước: <strong>hoàn 100% giá vốn + 10%
+phí hoàn trả</strong>, hoặc trả <strong>25% phí lưu giữ</strong> (trừ
+qua Co-op) để Amazon giữ hàng bán tiếp<sup><a class="cite" href="#ref-62">62</a></sup>.</td>
+</tr><tr>
+<td><strong>Direct Fulfillment (DF)</strong></td>
+<td>Dropship 1P: Vendor giữ hàng ở kho riêng, chia sẻ tồn kho qua
+EDI/API và giao từng đơn lẻ bằng nhãn cước trả trước của
+Amazon<sup><a class="cite" href="#ref-10">10</a></sup>.</td>
+<td>Vẫn giữ nhãn <em>"Sold by Amazon"</em>, loại bỏ gần như toàn bộ phí
+phạt kho bãi 1P (tiết kiệm 3–5% doanh thu sỉ); lý tưởng cho hàng bán
+chậm, hàng cồng kềnh hoặc làm lớp dự phòng chống hết hàng<sup><a class="cite" href="#ref-10">10</a></sup>.
+Yêu cầu SLA giao 24–48 giờ và tự ứng trước chi phí nhặt-đóng gói trong
+khi vẫn chờ công nợ 60–90 ngày<sup><a class="cite" href="#ref-9">9</a></sup>.</td>
+</tr><tr>
+<td><strong>Vendor Flex, Direct Import (DI) &amp; PICS</strong></td>
+<td><strong>Vendor Flex</strong> đặt tổ đóng gói của Amazon ngay trong
+kho Vendor để tránh nghẽn FC mùa cao điểm<sup><a class="cite" href="#ref-33">33</a></sup>.
+<strong>DI</strong> cho phép Amazon mua nguyên container (FCL/LCL) tại
+cảng xuất; <strong>PICS</strong> gom hàng nhập một đầu mối tại châu
+Âu<sup><a class="cite" href="#ref-49">49</a></sup>.</td>
+<td>Phù hợp thương hiệu sản lượng lớn có năng lực kho bãi/xuất khẩu
+chuẩn; ngoài ra dịch vụ <strong>Supply Chain by Amazon (SCA)</strong>
+cũng đang mở rộng vận chuyển thẳng từ nhà máy tới FC<sup><a class="cite" href="#ref-96">96</a></sup>.</td>
+</tr><tr>
+<td><strong>A+ Content &amp; Premium A+</strong></td>
+<td>Nâng cấp phần mô tả sản phẩm bằng hình ảnh lớn, bảng so sánh, video
+và điểm chạm tương tác (hotspot)<sup><a class="cite" href="#ref-25">25</a></sup>.</td>
+<td>Theo số liệu của Amazon, Basic A+ giúp tăng doanh số tới
+<strong>8%</strong> và Premium A+ tới <strong>20%</strong><sup><a class="cite" href="#ref-26">26</a></sup>.
+Theo tổng hợp từ Sequence Commerce, Premium A+ trước năm 2022 từng có
+giá 250.000–500.000 USD/năm cho Vendor nhưng nay đã được miễn phí cho
+các thương hiệu đủ điều kiện<sup><a class="cite" href="#ref-25">25</a></sup>.</td>
+</tr><tr>
+<td><strong>Amazon Vine</strong></td>
+<td>Gửi sản phẩm mẫu miễn phí tới nhóm người đánh giá uy tín (Vine
+Voices) cho sản phẩm có dưới 30 đánh giá<sup><a class="cite" href="#ref-85">85</a></sup>.</td>
+<td>Khả dụng cho cả hai nền tảng nhưng cấu trúc phí khác biệt: trên
+Seller Central áp dụng mức phí bậc thấp (0/75/200 USD mỗi ASIN cha tùy
+số lượng tối đa 2/10/30 sản phẩm)<sup><a class="cite" href="#ref-109">109</a></sup>, trong khi trên Vendor
+Central chi phí truyền thống cao hơn nhiều (dữ liệu agency năm 2022 từng
+ghi nhận 1.250 USD/ASIN tại Mỹ do sử dụng hàng Amazon đã mua qua
+PO)<sup><a class="cite" href="#ref-111">111</a></sup>. Lưu ý luật mới: giới hạn 1 lần/đời áp dụng cả với
+ASIN gộp từ tháng 4/2025 và siết chia sẻ đánh giá giữa biến thể khác
+công năng từ 12/02/2026<sup><a class="cite" href="#ref-108">108</a></sup>.</td>
+</tr><tr>
+<td><strong>Subscribe &amp; Save (SnS) &amp; Amazon Ads /
+DSP</strong></td>
+<td>Xây dựng doanh thu lặp lại định kỳ (SnS) và chạy quảng cáo hiển thị
+nội/ngoại sàn (Sponsored Ads, Amazon DSP)<sup><a class="cite" href="#ref-2">2</a></sup>.</td>
+<td>Chuyên gia Martin Heubel lưu ý SnS còn là "lá chắn phòng thủ" quan
+trọng vì Amazon ưu tiên duy trì đặt PO phục vụ khách hàng đăng ký định
+kỳ ngay cả khi hai bên đang căng thẳng đàm phán AVN<sup><a class="cite" href="#ref-99">99</a></sup>.</td>
+</tr></tbody></table></div>
+<h3 id="s5-2">Sáu rủi ro
+sống còn mà mọi Vendor cần nhận thức rõ</h3>
+<p>Giới quản trị tài khoản 1P thường nhắc nhau một nguyên tắc thực tế:
+<em>"Sold by Amazon không đồng nghĩa với Managed by Amazon — mọi chứng
+từ và lỗ hổng thất thoát tiền đều thuộc về trách nhiệm của
+bạn"</em><sup><a class="cite" href="#ref-57">57</a></sup>. Người mới làm Vendor cần kiểm soát chặt sáu rủi
+ro sau:</p>
+<p><strong>Thứ nhất, rủi ro vỡ giá phân phối và hiểu lầm về chính sách
+MAP.</strong> Amazon <strong>không đóng vai trò thi hành chính sách Giá
+quảng cáo tối thiểu (MAP)</strong> cho thương hiệu, bởi theo quan điểm
+của sàn, MAP là hợp đồng song phương giữa bạn và đại lý chứ không phải
+hành vi xâm phạm sở hữu trí tuệ (IP)<sup><a class="cite" href="#ref-28">28</a></sup>. Hệ thống Amazon chỉ
+vận hành theo <strong>Marketplace Fair Pricing Policy</strong> và thuật
+toán quét giá đối thủ. Nếu bạn để lọt hàng cho đại lý bán phá giá trên
+các kênh ngoài, Amazon sẽ tự động hạ giá theo, bào mòn Net PPM và kéo
+sản phẩm vào rủi ro thứ hai.</p>
+<p><strong>Thứ hai, bẫy CRaP (Can't Realize a Profit).</strong> CRaP
+không phải là một nhãn hiển thị chính thức trên bảng điều khiển mà là
+thuật ngữ ngành chỉ những mã hàng <strong>Amazon bị lỗ sau khi cộng đủ
+chi phí vận hành của chính họ</strong> (vận chuyển đầu vào, lưu kho,
+nhặt gói, giao nhận và đổi trả)<sup><a class="cite" href="#ref-41">41</a></sup>. Một sản phẩm giá bán lẻ
+thấp (thường dưới 10 USD), cồng kềnh, tỷ lệ hoàn trả cao hoặc bị ép khớp
+giá vẫn có thể có Net PPM dương nhưng thực tế gây lỗ ròng và bị gắn cờ
+CRaP<sup><a class="cite" href="#ref-41">41</a></sup>. Amazon hiếm khi thông báo trực diện; dấu hiệu nhận
+biết sớm là PO đột ngột sụt giảm hoặc dừng hẳn, mã hàng bị gỡ khỏi
+Subscribe &amp; Save, mất quyền chạy quảng cáo hoặc chuyển sang trạng
+thái không có sẵn<sup><a class="cite" href="#ref-44">44</a></sup>. Giải pháp hiệu quả không chỉ là hạ giá
+vốn, mà là <strong>tạo bộ sản phẩm nhiều đơn vị
+(multipack/bundle)</strong> để nâng giá trị giỏ hàng (ví dụ gộp lốc 3
+hoặc 6), thu gọn bao bì đạt chuẩn <strong>SIPP (Ships in Product
+Packaging – trước là SIOC)</strong> để giảm cước giao nhận, kiểm soát
+giá kênh ngoài, hoặc chuyển mã ASIN đó sang Seller Central 3P / Direct
+Fulfillment<sup><a class="cite" href="#ref-41">41</a></sup>.</p>
+<p><strong>Thứ ba, phí phạt tuân thủ vận hành (Chargebacks).</strong>
+Chargebacks là các khoản phạt tự động trừ thẳng vào hóa đơn khi lô hàng
+vi phạm quy chuẩn đóng gói, dán nhãn, thời gian giao hoặc dữ liệu truyền
+tải. Theo các agency như Epinium và Feedvisor, chargebacks thường bào
+mòn <strong>2%–5% doanh thu gộp</strong> của các Vendor mới và đang bị
+siết gắt hơn trong năm 2026 qua tiêu chuẩn dán nhãn <strong>ASN
+v2</strong> cùng kiểm toán tự động<sup><a class="cite" href="#ref-6">6</a></sup>. Biểu đồ dưới đây tổng
+hợp các mức phạt cụ thể theo tài liệu của Consulterce để bộ phận kho vận
+nhận diện những điểm rò rỉ tiền lớn nhất.</p>
+<div class="viz" id="viz-charge">
+<div class="viz-h">Bản đồ mức phạt vận hành (Chargebacks) trên Vendor Central theo nhóm lỗi</div>
+<div class="tw"><table class="tbl-charge"><thead><tr><th>Nhóm</th><th>Lỗi điển hình</th><th class="n">Mức phạt</th></tr></thead><tbody>
+<tr><td rowspan="3"><b>1. Theo % giá vốn hàng bán (COGS)</b></td><td>Giao thừa hàng so với PO</td><td class="n"><span class="pill bad">đến 10% COGS</span></td></tr>
+<tr><td>Giao trễ / ngoài khung PO</td><td class="n"><span class="pill bad">3%–10% COGS</span></td></tr>
+<tr><td>Sai lệch ASN (thông báo giao hàng)</td><td class="n"><span class="pill">2%–6% COGS</span></td></tr>
+<tr><td rowspan="2"><b>2. Cố định theo thùng hoặc đơn vị (USD)</b></td><td>Phạt tính theo thùng (vd. thùng quá khổ / quá tải: 25 USD/thùng)</td><td class="n"><span class="pill">$10–$25 / thùng</span></td></tr>
+<tr><td>Phạt tính theo từng đơn vị sản phẩm</td><td class="n"><span class="pill">$0,63–$4,40 / đơn vị</span></td></tr>
+<tr><td><b>3. Cố định theo sự cố chứng từ / lịch hẹn</b></td><td>Bỏ hẹn giao hàng</td><td class="n"><span class="pill bad">tới $250 / lần</span></td></tr>
+</tbody></table></div>
+<p class="viz-f">Chargebacks có thể bòn rút <b>2%–5% doanh thu gộp</b> mỗi năm nếu không tự động hóa EDI và chuẩn hóa đóng gói. Giao thừa hàng, giao trễ PO và sai lệch ASN gây thất thoát lớn nhất về tỷ lệ; thùng quá khổ/quá tải và bỏ hẹn giao hàng bào mòn nhanh biên lợi nhuận vận tải. Nguồn: Consulterce.</p>
+</div>
+<p><strong>Thứ tư, khấu trừ thiếu hàng (Shortage Claims – PQV) và sai
+lệch giá (PPV).</strong> Khác với Chargebacks, <strong>Shortage Claims
+(PQV – Purchase Quantity Variance)</strong> xuất hiện khoảng 5 ngày
+trước ngày đáo hạn hóa đơn (với hậu tố SC) khi lượng hàng kho Amazon ghi
+nhận thấp hơn hóa đơn bạn xuất, còn <strong>PPV (Purchase Price
+Variance)</strong> phát sinh khi đơn giá hóa đơn lệch với đơn giá
+PO<sup><a class="cite" href="#ref-53">53</a></sup>. Giai đoạn đầu, khoản chênh lệch nằm ở trạng thái
+<em>Potential Shortage</em> trong khoảng 35 ngày đến 2 tháng để hệ thống
+tìm hàng quét trễ; nếu vẫn chưa khớp, khoản này chuyển thành
+<em>Remaining Shortage</em> và bị khấu trừ chính thức<sup><a class="cite" href="#ref-53">53</a></sup>. Rất
+nhiều khoản thiếu thực chất đến từ việc kho Amazon điều chuyển nội bộ
+hoặc quét nhầm sang một PO khác. Kinh nghiệm xử lý từ các đơn vị chuyên
+thu hồi công nợ (Amalytix, SupplyPike, NextLevelAMZ) cho thấy nên chờ
+khoảng <strong>30 ngày</strong> để hệ thống tự đảo ngược các lỗi quét
+trễ trước khi kháng nghị<sup><a class="cite" href="#ref-75">75</a></sup>; chuẩn bị bộ chứng từ kết hợp giữa
+dữ liệu cấp độ đơn vị/thùng (ASN khớp hóa đơn, mã EAN/UPC, ảnh thùng
+hàng) và vận đơn/chứng từ giao hàng (BOL/POD) tùy yêu cầu từng thị
+trường<sup><a class="cite" href="#ref-53">53</a></sup>; đồng thời lưu ý quy định có hiệu lực từ
+<strong>ngày 22/08/2025</strong> tại Bắc Mỹ: hệ thống tự động bác bỏ mọi
+khiếu nại PQV và PPV đối với hóa đơn <strong>quá 2
+năm</strong><sup><a class="cite" href="#ref-55">55</a></sup>. Sau khi một vụ khiếu nại báo trạng thái
+"Closed", bộ phận tài chính vẫn nên đối soát bảng kê thanh toán
+(Remittance) sau 90 ngày để bảo đảm tiền đã thực sự được hoàn
+về<sup><a class="cite" href="#ref-98">98</a></sup>.</p>
+<p><strong>Thứ năm, rào cản tăng giá vốn (Cost Price Increase –
+CPI).</strong> Khi chi phí nguyên liệu, vận chuyển hoặc thuế quan tăng,
+Vendor không thể dùng API để tự nâng giá vốn mà phải tải biểu mẫu tại
+Items &gt; Edit Item Costs trong Vendor Central<sup><a class="cite" href="#ref-117">117</a></sup>. Hệ thống
+tự động của Amazon có xu hướng mặc định từ chối đa số yêu cầu tăng giá
+vốn trong khi phê duyệt gần như ngay lập tức các đề xuất giảm
+giá<sup><a class="cite" href="#ref-104">104</a></sup>. Để tối ưu tỷ lệ thành công, các chuyên gia khuyến
+nghị gom toàn bộ ASIN vào một lần gửi duy nhất gắn với chu kỳ AVN/JBP
+(tránh Quý 4), chứng minh chi phí tăng mang tính dài hạn và đã áp dụng
+với các nhà bán lẻ khác, đồng thời gửi hồ sơ trực tiếp cho VM để ghi đè
+duyệt thủ công<sup><a class="cite" href="#ref-104">104</a></sup>. Tránh từ chối PO giá cũ một cách đột ngột
+vì sẽ làm hỏng điểm tài khoản; nếu bị từ chối liên tục, phương án bài
+bản là tạo bộ sản phẩm vật lý mới (bundle), cải tiến thực sự sản
+phẩm/bao bì để mở mã mới (<strong>Re-SKUing</strong>), hoặc chuyển danh
+mục sang Seller Central 3P<sup><a class="cite" href="#ref-117">117</a></sup>.</p>
+<p><strong>Thứ sáu, rủi ro chấm dứt hợp đồng đột ngột và giới hạn lưu
+trữ dữ liệu.</strong> Như các đợt thanh lọc 2024–2026 cho thấy, Amazon
+có thể ngừng cấp PO chỉ với thông báo trước 2–3 tháng (hoặc 6 tháng đối
+với một số nhà cung cấp nước ngoài), không kèm danh sách hướng dẫn
+chuyển đổi hay công cụ xuất dữ liệu tự động<sup><a class="cite" href="#ref-105">105</a></sup>. Đáng lưu ý là
+giao diện <strong>Retail Analytics</strong> trong Vendor Central chỉ cho
+xuất dữ liệu lịch sử tối đa khoảng <strong>2–3 năm</strong>; mọi giai
+đoạn cũ hơn sẽ không thể truy xuất từ giao diện nếu doanh nghiệp không
+lưu trữ định kỳ<sup><a class="cite" href="#ref-105">105</a></sup>. Để chủ động phòng vệ, mọi thương hiệu 1P
+nên sao lưu báo cáo hàng tháng (hoặc qua SP-API), <strong>đăng ký sẵn
+một tài khoản Seller Central dự phòng</strong> gắn cùng Brand Registry
+ngay từ sớm, và khi chuyển đổi từ 1P sang 3P cần <strong>kế thừa trực
+tiếp mã ASIN hiện hữu</strong> (giữ nguyên toàn bộ đánh giá và lịch sử
+xếp hạng) đồng thời đưa hàng FBA lên kệ <em>trước</em> khi tồn kho 1P
+cuối cùng cạn sạch<sup><a class="cite" href="#ref-11">11</a></sup>.</p>
+</section>
+<section id="s6"><h2>6. Từ Điển Thuật Ngữ Thường Gặp (Amazon 1P &amp; 3P Glossary)</h2>
+<p>Hệ sinh thái Amazon sử dụng mật độ chữ viết tắt rất cao trên bảng
+điều khiển, hợp đồng AVN và chứng từ kho vận. Bốn bảng dưới đây hệ thống
+hóa toàn bộ các thuật ngữ cốt lõi theo từng mảng nghiệp vụ để người mới
+tra cứu nhanh.</p>
+<h3 id="s6-1">Nhóm 1: Mô hình
+kinh doanh và Hoàn tất đơn hàng</h3>
+<div class="tw"><table>
+
+
+
+<thead><tr>
+<th>Thuật ngữ</th>
+<th>Tên đầy đủ</th>
+<th>Giải thích ngắn gọn cho người mới</th>
+</tr></thead><tbody><tr>
+<td><strong>1P / AVC</strong></td>
+<td>First-Party / Amazon Vendor Central</td>
+<td>Mô hình bán sỉ trực tiếp cho Amazon; Amazon sở hữu hàng và bán lẻ
+dưới tên mình<sup><a class="cite" href="#ref-4">4</a></sup>.</td>
+</tr><tr>
+<td><strong>3P / ASC</strong></td>
+<td>Third-Party / Amazon Seller Central</td>
+<td>Mô hình nhà bán độc lập mở gian hàng bán trực tiếp cho người mua
+trên sàn Amazon<sup><a class="cite" href="#ref-4">4</a></sup>.</td>
+</tr><tr>
+<td><strong>Hybrid Model</strong></td>
+<td>Mô hình Lai (1P + 3P)</td>
+<td>Thương hiệu vận hành song song cả Vendor Central và Seller Central,
+tách bạch quyền sở hữu từng mã ASIN để cân bằng sản lượng và biên lợi
+nhuận<sup><a class="cite" href="#ref-6">6</a></sup>.</td>
+</tr><tr>
+<td><strong>ASIN</strong></td>
+<td>Amazon Standard Identification Number</td>
+<td>Mã định danh chuẩn duy nhất gồm 10 ký tự cho mỗi sản phẩm trong danh
+mục của Amazon<sup><a class="cite" href="#ref-52">52</a></sup>.</td>
+</tr><tr>
+<td><strong>Featured Offer (Buy Box)</strong></td>
+<td>Ưu đãi nổi bật (Hộp mua hàng)</td>
+<td>Vị trí nút <em>"Add to Cart / Buy Now"</em> mặc định trên trang sản
+phẩm; điều kiện bắt buộc để chạy quảng cáo Sponsored
+Ads<sup><a class="cite" href="#ref-28">28</a></sup>.</td>
+</tr><tr>
+<td><strong>LBB</strong></td>
+<td>Lost Buy Box</td>
+<td>Tỷ lệ lượt xem trang sản phẩm mà ưu đãi của Amazon (1P) hoặc của bạn
+(3P) không nắm giữ vị trí Buy Box<sup><a class="cite" href="#ref-94">94</a></sup>.</td>
+</tr><tr>
+<td><strong>FBA / FBM</strong></td>
+<td>Fulfillment by Amazon / Fulfilled by Merchant</td>
+<td>Hai phương thức giao hàng của 3P: gửi kho Amazon hoàn tất toàn bộ
+(FBA) hoặc nhà bán tự lưu kho và đóng gói gửi đi
+(FBM)<sup><a class="cite" href="#ref-34">34</a></sup>.</td>
+</tr><tr>
+<td><strong>SFP</strong></td>
+<td>Seller Fulfilled Prime</td>
+<td>Chương trình cho phép nhà bán 3P tự giao từ kho riêng nhưng vẫn mang
+huy hiệu Prime nếu duy trì các chỉ số giao hàng khắt
+khe<sup><a class="cite" href="#ref-35">35</a></sup>.</td>
+</tr><tr>
+<td><strong>MCF</strong></td>
+<td>Multi-Channel Fulfillment</td>
+<td>Dịch vụ dùng chính tồn kho FBA tại kho Amazon để giao đơn hàng phát
+sinh từ các kênh bán ngoài (như website riêng)<sup><a class="cite" href="#ref-16">16</a></sup>.</td>
+</tr></tbody></table></div>
+<h3 id="s6-2">Nhóm 2: Đàm
+phán thương mại và Tài chính (AVN &amp; Payout)</h3>
+<div class="tw"><table>
+
+
+
+<thead><tr>
+<th>Thuật ngữ</th>
+<th>Tên đầy đủ</th>
+<th>Giải thích ngắn gọn cho người mới</th>
+</tr></thead><tbody><tr>
+<td><strong>AVN / JBP</strong></td>
+<td>Annual Vendor Negotiations / Joint Business Plan</td>
+<td>Đàm phán điều khoản thương mại thường niên và Kế hoạch kinh doanh
+chung giữa Vendor và Amazon<sup><a class="cite" href="#ref-98">98</a></sup>.</td>
+</tr><tr>
+<td><strong>VM</strong></td>
+<td>Vendor Manager</td>
+<td>Quản lý thu mua/ngành hàng của Amazon chịu trách nhiệm đàm phán điều
+khoản và hiệu quả tài chính danh mục 1P<sup><a class="cite" href="#ref-94">94</a></sup>.</td>
+</tr><tr>
+<td><strong>Net PPM</strong></td>
+<td>Net Pure Profit Margin</td>
+<td>Biên lợi nhuận thuần sản phẩm của Amazon tính theo doanh thu trừ giá
+vốn cộng điều khoản hậu mãi (chưa trừ chi phí kho vận của
+Amazon)<sup><a class="cite" href="#ref-41">41</a></sup>.</td>
+</tr><tr>
+<td><strong>Contra-COGS / Accruals</strong></td>
+<td>Khoản giảm trừ giá vốn / Trích lập hậu mãi</td>
+<td>Toàn bộ các khoản chiết khấu, phụ phí thương mại (Co-op, DA, FA,
+VIR...) Amazon khấu trừ trực tiếp từ hóa đơn của
+Vendor<sup><a class="cite" href="#ref-7">7</a></sup>.</td>
+</tr><tr>
+<td><strong>Co-op / MDF</strong></td>
+<td>Cooperative Marketing / Marketing Development Fund</td>
+<td>Phí tiếp thị tự động ("phí lên kệ") và quỹ tiếp thị bán lẻ để đặt
+banner/chạy quảng bá trên hệ sinh thái Amazon<sup><a class="cite" href="#ref-37">37</a></sup>.</td>
+</tr><tr>
+<td><strong>DA / FA / VIR</strong></td>
+<td>Damage Allowance / Freight Allowance / Volume Incentive Rebate</td>
+<td>Ba khoản phụ phí chính trong AVN: bù đắp hàng hỏng, đóng góp phí vận
+tải và chiết khấu thưởng theo bậc doanh số.</td>
+</tr><tr>
+<td><strong>CPI / CPD</strong></td>
+<td>Cost Price Increase / Cost Price Decrease</td>
+<td>Đề xuất tăng giá vốn từ thương hiệu (CPI) và yêu cầu giảm giá vốn từ
+Amazon (CPD)<sup><a class="cite" href="#ref-82">82</a></sup>.</td>
+</tr><tr>
+<td><strong>FCF</strong></td>
+<td>Free Cash Flow</td>
+<td>Dòng tiền tự do — thước đo KPI lõi ở cấp nội bộ mà các Vendor
+Manager của Amazon hướng tới khi đàm phán điều khoản<sup><a class="cite" href="#ref-38">38</a></sup>.</td>
+</tr><tr>
+<td><strong>DD+7</strong></td>
+<td>Delivery Date + 7 Days (Delivery Date Based Reserve)</td>
+<td>Chính sách giữ tiền trên Seller Central trong 7 ngày dương lịch kể
+từ khi hãng vận chuyển xác nhận giao hàng thành công<sup><a class="cite" href="#ref-39">39</a></sup>.</td>
+</tr></tbody></table></div>
+<h3 id="s6-3">Nhóm 3: Chuỗi
+cung ứng, Kho bãi và Chứng từ EDI</h3>
+<div class="tw"><table>
+
+
+
+<thead><tr>
+<th>Thuật ngữ</th>
+<th>Tên đầy đủ</th>
+<th>Giải thích ngắn gọn cho người mới</th>
+</tr></thead><tbody><tr>
+<td><strong>PO / POA</strong></td>
+<td>Purchase Order / Purchase Order Acknowledgement</td>
+<td>Đơn đặt hàng bán sỉ từ Amazon (PO) và phản hồi xác nhận nhận/từ chối
+đơn của Vendor (POA)<sup><a class="cite" href="#ref-49">49</a></sup>.</td>
+</tr><tr>
+<td><strong>EDI (850 / 855 / 856 / 810 / 846)</strong></td>
+<td>Electronic Data Interchange</td>
+<td>Hệ thống trao đổi dữ liệu điện tử tự động giữa ERP của Vendor và
+Amazon: 850 (PO), 855 (POA), 856 (ASN), 810 (Hóa đơn), 846 (Tồn kho
+DF)<sup><a class="cite" href="#ref-9">9</a></sup>.</td>
+</tr><tr>
+<td><strong>ASN</strong></td>
+<td>Advance Shipment Notice</td>
+<td>Thông báo giao hàng điện tử (EDI 856) khai báo chi tiết hàng trong
+từng thùng, bắt buộc gửi trước khi xe tới kho Amazon<sup><a class="cite" href="#ref-52">52</a></sup>.</td>
+</tr><tr>
+<td><strong>WePay (Collect) / TheyPay (Prepaid)</strong></td>
+<td>Thuật ngữ cước vận tải 1P</td>
+<td>WePay/Collect: Amazon điều xe và trả cước; TheyPay/Prepaid: Vendor
+tự thuê hãng xe, đặt lịch trên Carrier Central và trả
+cước<sup><a class="cite" href="#ref-32">32</a></sup>.</td>
+</tr><tr>
+<td><strong>ARN / FRD / BOL</strong></td>
+<td>Amazon Reference Number / Freight Ready Date / Bill of Lading</td>
+<td>Mã tham chiếu lô hàng Collect (ARN), ngày sẵn sàng bốc hàng (FRD) và
+vận đơn pháp lý chứng minh bàn giao hàng cho hãng xe
+(BOL)<sup><a class="cite" href="#ref-51">51</a></sup>.</td>
+</tr><tr>
+<td><strong>FC / IXD</strong></td>
+<td>Fulfillment Center / Inbound Crossdock</td>
+<td>Trung tâm hoàn tất đơn hàng lưu kho xuất bán (FC) và trung tâm
+gom/phân phối hàng đầu vào (IXD) của Amazon<sup><a class="cite" href="#ref-25">25</a></sup>.</td>
+</tr><tr>
+<td><strong>DF / Vendor Flex</strong></td>
+<td>Direct Fulfillment / Vendor Flex</td>
+<td>Hai mô hình bỏ qua việc nhập lô lớn vào FC: Vendor tự giao lẻ bằng
+nhãn Amazon (DF) hoặc để Amazon đặt tổ đóng gói ngay trong kho Vendor
+(Vendor Flex)<sup><a class="cite" href="#ref-10">10</a></sup>.</td>
+</tr><tr>
+<td><strong>DI / PICS</strong></td>
+<td>Direct Import / Pan-European Inbound Consolidation Service</td>
+<td>Amazon mua nhập khẩu trực tiếp theo container (DI) và dịch vụ gom
+hàng nhập kho tập trung tại thị trường châu Âu (PICS)<sup><a class="cite" href="#ref-9">9</a></sup>.</td>
+</tr><tr>
+<td><strong>Acapulco (Pallet Ordering / FTL)</strong></td>
+<td>Chương trình đặt hàng nguyên Pallet / nguyên xe tải</td>
+<td>Chương trình trên Vendor Central (chạy mã Vendor Code riêng) gom PO
+thành đơn nguyên pallet hoặc nguyên xe tải (Full Truckload) đổi lấy
+chiết khấu giá vốn<sup><a class="cite" href="#ref-71">71</a></sup>.</td>
+</tr><tr>
+<td><strong>FCL / LCL &amp; LTL / FTL</strong></td>
+<td>Full/Less-than Container Load &amp; Less-than/Full Truckload</td>
+<td>Thuật ngữ cỡ lô vận tải: nguyên container/hàng lẻ container (dùng
+trong Direct Import) và hàng ghép pallet/nguyên xe tải (dùng trong vận
+tải nội địa)<sup><a class="cite" href="#ref-49">49</a></sup>.</td>
+</tr><tr>
+<td><strong>AWD / IPI</strong></td>
+<td>Amazon Warehousing &amp; Distribution / Inventory Performance
+Index</td>
+<td>Kho lưu trữ sỉ giá rẻ tự động bổ sung vào FBA (AWD) và chỉ số điểm
+hiệu suất quản trị tồn kho FBA của nhà bán 3P (IPI)<sup><a class="cite" href="#ref-67">67</a></sup>.</td>
+</tr><tr>
+<td><strong>SIPP (trước là SIOC)</strong></td>
+<td>Ships in Product Packaging (Ships in Own Container)</td>
+<td>Chương trình chứng nhận sản phẩm đủ độ bền giao thẳng bằng chính bao
+bì gốc không cần thùng carton bọc ngoài của Amazon, giúp giảm phí/tránh
+phạt<sup><a class="cite" href="#ref-54">54</a></sup>.</td>
+</tr></tbody></table></div>
+<h3 id="s6-4">Nhóm 4: Vi phạm,
+Dữ liệu và Công cụ tăng trưởng</h3>
+<div class="tw"><table>
+
+
+
+<thead><tr>
+<th>Thuật ngữ</th>
+<th>Tên đầy đủ</th>
+<th>Giải thích ngắn gọn cho người mới</th>
+</tr></thead><tbody><tr>
+<td><strong>CRaP</strong></td>
+<td>Can't Realize a Profit</td>
+<td>Thuật ngữ ngành chỉ các mã hàng 1P mà Amazon bị lỗ sau khi tính đủ
+chi phí kho vận/giao nhận, dẫn tới ngừng đặt PO hoặc ẩn ưu
+đãi<sup><a class="cite" href="#ref-29">29</a></sup>.</td>
+</tr><tr>
+<td><strong>Chargeback</strong></td>
+<td>Phí phạt tuân thủ vận hành</td>
+<td>Khoản khấu trừ tự động phạt các lỗi kỹ thuật (sai ASN, dán nhãn sai,
+giao trễ, thùng quá khổ...) trên Vendor Central<sup><a class="cite" href="#ref-49">49</a></sup>.</td>
+</tr><tr>
+<td><strong>Shortage Claim (PQV) / PPV</strong></td>
+<td>Purchase Quantity Variance / Purchase Price Variance</td>
+<td>Khấu trừ do chênh lệch số lượng Amazon quét nhận ít hơn hóa đơn
+(PQV) hoặc lệch đơn giá giữa hóa đơn và PO (PPV)<sup><a class="cite" href="#ref-55">55</a></sup>.</td>
+</tr><tr>
+<td><strong>B2R (BTR)</strong></td>
+<td>Born to Run</td>
+<td>Chương trình cho phép Vendor chủ động đề xuất PO khởi điểm cho sản
+phẩm mới với thời hạn bán hết trong 10 tuần (70 ngày).</td>
+</tr><tr>
+<td><strong>AVS (trước là SAS)</strong></td>
+<td>Amazon Vendor Services (Strategic Account Services)</td>
+<td>Gói hỗ trợ vận hành trả phí có chuyên viên chuyên trách của Amazon
+đồng hành hàng tuần với Vendor<sup><a class="cite" href="#ref-94">94</a></sup>.</td>
+</tr><tr>
+<td><strong>SnS</strong></td>
+<td>Subscribe &amp; Save</td>
+<td>Chương trình mua định kỳ hưởng chiết khấu dành cho hàng tiêu dùng
+thiết yếu<sup><a class="cite" href="#ref-81">81</a></sup>.</td>
+</tr><tr>
+<td><strong>ARA / ABA</strong></td>
+<td>Amazon Retail Analytics / Amazon Brand Analytics</td>
+<td>Bộ báo cáo phân tích bán lẻ của Vendor Central (ARA) và bộ phân tích
+dữ liệu thương hiệu/từ khóa của Seller Central (ABA)<sup><a class="cite" href="#ref-42">42</a></sup>.</td>
+</tr><tr>
+<td><strong>Brand Registry / A+ / Vine</strong></td>
+<td>Bảo hộ thương hiệu / Nội dung nâng cao / Chương trình đánh giá</td>
+<td>Bộ ba công cụ cốt lõi: bảo vệ sở hữu trí tuệ (Brand Registry), trang
+mô tả trực quan đa phương tiện (Basic &amp; Premium A+), và gửi mẫu dùng
+thử cho người đánh giá uy tín (Vine Voices)<sup><a class="cite" href="#ref-25">25</a></sup>.</td>
+</tr><tr>
+<td><strong>MAP</strong></td>
+<td>Minimum Advertised Price</td>
+<td>Chính sách giá quảng cáo tối thiểu giữa thương hiệu và đại lý — thỏa
+thuận thương mại riêng mà hệ thống Amazon không trực tiếp cưỡng
+chế<sup><a class="cite" href="#ref-28">28</a></sup>.</td>
+</tr><tr>
+<td><strong>ProcOOS</strong></td>
+<td>Procurement Out of Stock</td>
+<td>Tỷ lệ sản phẩm bị hết hàng do yếu tố cung ứng/thu mua — chỉ số vận
+hành quan trọng thường được xem xét trong AVN.</td>
+</tr></tbody></table></div>
+</section>
+<section id="nguon"><h2>Nguồn trích dẫn</h2>
+<ol class="refs">
+<li id="ref-1">
+Amazon Vendor Central vs Seller Central: Which Model Is Right for, <a href="https://theaccrueagency.com/blog/amazon-vendor-central-vs-seller-central-which-model-is-right-for-your-brand-in-2026/" rel="noopener" target="_blank">https://theaccrueagency.com/blog/amazon-vendor-central-vs-seller-central-which-model-is-right-for-your-brand-in-2026/</a>
+</li>
+<li id="ref-2">
+Amazon Vendor vs. Seller Central: Differences, Pros &amp; Cons
+[2026], <a href="https://www.pcostudio.com/en/blog/amazon-seller-vs-vendor" rel="noopener" target="_blank">https://www.pcostudio.com/en/blog/amazon-seller-vs-vendor</a>
+</li>
+<li id="ref-3">
+Amazon Vendor Central vs Seller: differences and switching, <a href="https://commercraft.com/en/amazon-vendor-central/" rel="noopener" target="_blank">https://commercraft.com/en/amazon-vendor-central/</a>
+</li>
+<li id="ref-4">
+Amazon Seller Central | Sell, <a href="https://sell.amazon.com/tools/seller-central" rel="noopener" target="_blank">https://sell.amazon.com/tools/seller-central</a>
+</li>
+<li id="ref-5">
+Amazon Vendor Central vs Seller Central: Which One Is Right for You?,
+<a href="https://ecombrainly.com/amazon-vendor-central-vs-seller-central/" rel="noopener" target="_blank">https://ecombrainly.com/amazon-vendor-central-vs-seller-central/</a>
+</li>
+<li id="ref-6">
+Amazon Vendor Central vs Seller Central: 2026 Comparison, <a href="https://www.ebrands.com/blog-posts/amazon-vendor-central-vs-seller-central-2026" rel="noopener" target="_blank">https://www.ebrands.com/blog-posts/amazon-vendor-central-vs-seller-central-2026</a>
+</li>
+<li id="ref-7">
+Amazon Vendor Central: Complete Guide 2026 - Enrich Labs, <a href="https://www.enrichlabs.ai/blog/amazon-vendor-central-complete-guide-2026" rel="noopener" target="_blank">https://www.enrichlabs.ai/blog/amazon-vendor-central-complete-guide-2026</a>
+</li>
+<li id="ref-8">
+Amazon Seller Central vs Vendor Central: Which Fits? - Atom11, <a href="https://www.atom11.co/blog/amazon-seller-central-vs-vendor-central" rel="noopener" target="_blank">https://www.atom11.co/blog/amazon-seller-central-vs-vendor-central</a>
+</li>
+<li id="ref-9">
+Amazon Vendor Central EDI Integration for Apparel Brands | AIMS360,
+<a href="https://www.aims360.com/features-integrations/amazon-vendor-central" rel="noopener" target="_blank">https://www.aims360.com/features-integrations/amazon-vendor-central</a>
+</li>
+<li id="ref-10">
+Amazon Direct Fulfillment: Vendor Dropship Guide 2026 - Feedvisor, <a href="https://feedvisor.com/university/amazon-direct-fulfillment/" rel="noopener" target="_blank">https://feedvisor.com/university/amazon-direct-fulfillment/</a>
+</li>
+<li id="ref-11">
+Learn how Amazon FBA fees work to maximize your profit, <a href="https://sell.amazon.com/blog/fba-fees-guide" rel="noopener" target="_blank">https://sell.amazon.com/blog/fba-fees-guide</a>
+</li>
+<li id="ref-12">
+What are the fees associated with selling on Amazon?, <a href="https://sell.amazon.com/blog/ask/fees-selling-on-amazon" rel="noopener" target="_blank">https://sell.amazon.com/blog/ask/fees-selling-on-amazon</a>
+</li>
+<li id="ref-13">
+Standard selling fees - Sell on Amazon, <a href="https://sell.amazon.com/pricing" rel="noopener" target="_blank">https://sell.amazon.com/pricing</a>
+</li>
+<li id="ref-14">
+Amazon Seller Central vs Vendor Central: Which Is Best? - Megaficus,
+<a href="https://megaficus.com/en/blog/amazon-seller-central-vs-vendor-central/" rel="noopener" target="_blank">https://megaficus.com/en/blog/amazon-seller-central-vs-vendor-central/</a>
+</li>
+<li id="ref-15">
+Amazon Seller Central vs Amazon Vendor Central - Saras Analytics, <a href="https://www.sarasanalytics.com/blog/amazon-seller-central-vs-vendor-central" rel="noopener" target="_blank">https://www.sarasanalytics.com/blog/amazon-seller-central-vs-vendor-central</a>
+</li>
+<li id="ref-16">
+New Seller Incentives - Sell on Amazon, <a href="https://sell.amazon.com/incentives" rel="noopener" target="_blank">https://sell.amazon.com/incentives</a>
+</li>
+<li id="ref-17">
+Amazon FBA (Fulfillment by Amazon), <a href="https://sell.amazon.com/fulfillment-by-amazon" rel="noopener" target="_blank">https://sell.amazon.com/fulfillment-by-amazon</a>
+</li>
+<li id="ref-18">
+Brand Referral Bonus: Drive traffic and boost your bottom line, <a href="https://sell.amazon.com/es/blog/brand-referral-bonus" rel="noopener" target="_blank">https://sell.amazon.com/es/blog/brand-referral-bonus</a>
+</li>
+<li id="ref-19">
+How to Use Amazon Vendor Central 2026 | Epinium, <a href="https://epinium.com/en/blog/how-to-use-amazon-vendor-central/" rel="noopener" target="_blank">https://epinium.com/en/blog/how-to-use-amazon-vendor-central/</a>
+</li>
+<li id="ref-20">
+Amazon Brand Registry, <a href="https://sell.amazon.com/brand-registry" rel="noopener" target="_blank">https://sell.amazon.com/brand-registry</a>
+</li>
+<li id="ref-21">
+Amazon Vendor: qué es y cuándo conviene - SellerProject, <a href="https://sellerproject.com/amazon-vendor/" rel="noopener" target="_blank">https://sellerproject.com/amazon-vendor/</a>
+</li>
+<li id="ref-22">
+Amazon PPC &amp; SEO Help for 7-Figure Brands: 2026 Guide, <a href="https://exonsolutionz.com/how-to-build-7-figure-amazon-brand-2026/" rel="noopener" target="_blank">https://exonsolutionz.com/how-to-build-7-figure-amazon-brand-2026/</a>
+</li>
+<li id="ref-23">
+Requirements and tips for enrolling a brand in Amazon Brand Registry,
+<a href="https://sell.amazon.com/blog/brand-registry-requirements" rel="noopener" target="_blank">https://sell.amazon.com/blog/brand-registry-requirements</a>
+</li>
+<li id="ref-24">
+Amazon seller registration in 5 steps, <a href="https://sell.amazon.com/sell/registration-guide" rel="noopener" target="_blank">https://sell.amazon.com/sell/registration-guide</a>
+</li>
+<li id="ref-25">
+Amazon A+ Content Optimization Guide 2026 for Sellers, <a href="https://sequencecommerce.com/amazon-a-plus-content-guide/" rel="noopener" target="_blank">https://sequencecommerce.com/amazon-a-plus-content-guide/</a>
+</li>
+<li id="ref-26">
+A+ Content - Sell on Amazon, <a href="https://sell.amazon.com/tools/a-content" rel="noopener" target="_blank">https://sell.amazon.com/tools/a-content</a>
+</li>
+<li id="ref-27">
+Amazon Seller vs Vendor Central: 2026 Guide, <a href="https://www.wakecommerce.co.uk/blog/amazon-seller-vs-vendor" rel="noopener" target="_blank">https://www.wakecommerce.co.uk/blog/amazon-seller-vs-vendor</a>
+</li>
+<li id="ref-28">
+<a href="https://sellerscale.co/blog/fixing-amazon-buy-box-suppression-map-violations" rel="noopener" target="_blank">https://sellerscale.co/blog/fixing-amazon-buy-box-suppression-map-violations</a>
+</li>
+<li id="ref-29">
+BTR (Born to Run): Amazon Glossary Definition - SoldScope, <a href="https://www.soldscope.com/knowledge-base/glossary/term/born-to-run" rel="noopener" target="_blank">https://www.soldscope.com/knowledge-base/glossary/term/born-to-run</a>
+</li>
+<li id="ref-30">
+Vendor vs Seller Central on Amazon - Zeal Agency, <a href="https://www.zealagency.co.uk/learn/vendor-vs-seller-central-on-amazon" rel="noopener" target="_blank">https://www.zealagency.co.uk/learn/vendor-vs-seller-central-on-amazon</a>
+</li>
+<li id="ref-31">
+Amazon Vendor Central Integration Explained: Automate PO Orders, <a href="https://www.synctify.net/2025/05/14/amazon-vendor-central-integration-explained-automate-po-orders-asn-invoices-more/" rel="noopener" target="_blank">https://www.synctify.net/2025/05/14/amazon-vendor-central-integration-explained-automate-po-orders-asn-invoices-more/</a>
+</li>
+<li id="ref-32">
+Amazon North American Vendor Manual | PDF - Scribd, <a href="https://www.scribd.com/document/743592517/NA-Vendor-Manual-Amazon" rel="noopener" target="_blank">https://www.scribd.com/document/743592517/NA-Vendor-Manual-Amazon</a>
+</li>
+<li id="ref-33">
+Defensive Strategies for Amazon Vendors: 5 Ways to Protect Sales, <a href="https://consulterce.com/insights/defensive-sales-strategies" rel="noopener" target="_blank">https://consulterce.com/insights/defensive-sales-strategies</a>
+</li>
+<li id="ref-34">
+Amazon Acronyms | Code3, <a href="https://code3.com/wp-content/uploads/2024/06/AmazonAcronymGuide2024.pdf" rel="noopener" target="_blank">https://code3.com/wp-content/uploads/2024/06/AmazonAcronymGuide2024.pdf</a>
+</li>
+<li id="ref-35">
+Amazon Seller Fulfilled Prime (SFP): Requirements, Benefits and, <a href="https://www.spscommerce.com/community/articles/amazon-seller-fulfilled-prime-sfp-requirements-benefits-and-how-to-qualify-in-2026" rel="noopener" target="_blank">https://www.spscommerce.com/community/articles/amazon-seller-fulfilled-prime-sfp-requirements-benefits-and-how-to-qualify-in-2026</a>
+</li>
+<li id="ref-36">
+Amazon Vendor Negotiations: A UK Guide to Preparing for AVNs, <a href="https://www.amersify.com/resources/knowledge-base/amazon-vendor-negotiations" rel="noopener" target="_blank">https://www.amersify.com/resources/knowledge-base/amazon-vendor-negotiations</a>
+</li>
+<li id="ref-37">
+Understanding Amazon Vendor Central Fees - AIA-Assets, <a href="https://aia-assets.com/understanding-amazon-vendor-central-fees/" rel="noopener" target="_blank">https://aia-assets.com/understanding-amazon-vendor-central-fees/</a>
+</li>
+<li id="ref-38">
+Vendor vs Seller Central 2026: Choose 1P or 3P Wisely, <a href="https://novadata.io/resources/blog/vendor-central-vs-seller-central" rel="noopener" target="_blank">https://novadata.io/resources/blog/vendor-central-vs-seller-central</a>
+</li>
+<li id="ref-39">
+Amazon's New DD+7 Payout Policy: What It Means for Your Cash Flow, <a href="https://slopepay.com/blog/amazon-dd7-payout-policy" rel="noopener" target="_blank">https://slopepay.com/blog/amazon-dd7-payout-policy</a>
+</li>
+<li id="ref-40">
+Amazon Seller Payment Schedule 2026: When and How Do You, <a href="https://www.soldscope.com/blog/amazon-seller-payment-schedule" rel="noopener" target="_blank">https://www.soldscope.com/blog/amazon-seller-payment-schedule</a>
+</li>
+<li id="ref-41">
+Amazon Net PPM Explained: Formula, Targets and CRaP, <a href="https://amazonsexperts.com/insights/amazon-net-ppm" rel="noopener" target="_blank">https://amazonsexperts.com/insights/amazon-net-ppm</a>
+</li>
+<li id="ref-42">
+Amazon Brand Analytics: What It Measures and Misses (2026), <a href="https://www.zonguru.com/blog/amazon-brand-analytics" rel="noopener" target="_blank">https://www.zonguru.com/blog/amazon-brand-analytics</a>
+</li>
+<li id="ref-43">
+Amazon Vendor Central Termination: What to Pull and What to Ask, <a href="https://insightleap.com/blog/selling-on-amazon/amazon-vendor-central-termination" rel="noopener" target="_blank">https://insightleap.com/blog/selling-on-amazon/amazon-vendor-central-termination</a>
+</li>
+<li id="ref-44">
+Amazon CRaP Explained: Definition, Causes, and More - MetricsCart, <a href="https://metricscart.com/insights/amazon-crap-explained/" rel="noopener" target="_blank">https://metricscart.com/insights/amazon-crap-explained/</a>
+</li>
+<li id="ref-45">
+Amazon DD+7 Explained: When Will You Get Paid? | Storfund, <a href="https://storfund.com/amazon-dd7-explained/" rel="noopener" target="_blank">https://storfund.com/amazon-dd7-explained/</a>
+</li>
+<li id="ref-46">
+How to use Amazon Brand Analytics (formerly Retail Analytics ARA, <a href="https://perpetua.io/blog-amazon-brand-analytics-grow-market-share/" rel="noopener" target="_blank">https://perpetua.io/blog-amazon-brand-analytics-grow-market-share/</a>
+</li>
+<li id="ref-47">
+Amazon Vendor Central PO Management: How to Reduce, <a href="https://www.inymbus.com/blog/amazon-vendor-central-po-management" rel="noopener" target="_blank">https://www.inymbus.com/blog/amazon-vendor-central-po-management</a>
+</li>
+<li id="ref-48">
+Maximizing a Vendor's Order to Cash (O2C) Profit Margins on Amazon,
+<a href="https://medium.com/@oliversc/maximizing-a-vendors-order-to-cash-o2c-profit-margins-on-amazon-f07b1d8b386a" rel="noopener" target="_blank">https://medium.com/@oliversc/maximizing-a-vendors-order-to-cash-o2c-profit-margins-on-amazon-f07b1d8b386a</a>
+</li>
+<li id="ref-49">
+Amazon Vendor Central Glossary: Essential Terms Every Supplier, <a href="https://www.khoocommerce.com/120/Amazon-Vendor-Central-Glossary-Essential-Terms-Every-Supplier-Needs-to-Know-for-Success" rel="noopener" target="_blank">https://www.khoocommerce.com/120/Amazon-Vendor-Central-Glossary-Essential-Terms-Every-Supplier-Needs-to-Know-for-Success</a>
+</li>
+<li id="ref-50">
+Amazon Vendor Transportation Manual | PDF | Cargo - Scribd, <a href="https://www.scribd.com/document/669786189/NA-Vendor-Trans-Manual" rel="noopener" target="_blank">https://www.scribd.com/document/669786189/NA-Vendor-Trans-Manual</a>
+</li>
+<li id="ref-51">
+Inbound NA WePay Carrier Manual, <a href="https://m.media-amazon.com/images/G/01/magicarp/common/WePay_Ops_Manual_NAAmazon.pdf" rel="noopener" target="_blank">https://m.media-amazon.com/images/G/01/magicarp/common/WePay_Ops_Manual_NAAmazon.pdf</a>
+</li>
+<li id="ref-52">
+Amazon Supply Chain Terminology Guide | PDF | Cargo - Scribd, <a href="https://www.scribd.com/document/969779943/Amazon-Supply-Chain-Terms" rel="noopener" target="_blank">https://www.scribd.com/document/969779943/Amazon-Supply-Chain-Terms</a>
+</li>
+<li id="ref-53">
+Shortage Claim | SPS Commerce Help Center, <a href="https://help.supplypike.com/en/articles/6839939-shortage-claim" rel="noopener" target="_blank">https://help.supplypike.com/en/articles/6839939-shortage-claim</a>
+</li>
+<li id="ref-54">
+The Complete Guide to Amazon Chargebacks in 2027 - Consulterce, <a href="https://consulterce.com/insights/amazon-chargebacks" rel="noopener" target="_blank">https://consulterce.com/insights/amazon-chargebacks</a>
+</li>
+<li id="ref-55">
+What Is Shortage Claims? Amazon Definition - Next Level AMZ, <a href="https://nextlevelamz.com/library/glossary/shortage-claims/" rel="noopener" target="_blank">https://nextlevelamz.com/library/glossary/shortage-claims/</a>
+</li>
+<li id="ref-56">
+High Shortage Claim Rate on Amazon FC Orders : r/VendorCentral, <a href="https://www.reddit.com/r/VendorCentral/comments/1dtnz2d/high_shortage_claim_rate_on_amazon_fc_orders/" rel="noopener" target="_blank">https://www.reddit.com/r/VendorCentral/comments/1dtnz2d/high_shortage_claim_rate_on_amazon_fc_orders/</a>
+</li>
+<li id="ref-57">
+Amazon Vendor Central Management UAE &amp; KSA | GrowithAmazon, <a href="https://growithamazon.com/services/amazon-vendor-central-management/" rel="noopener" target="_blank">https://growithamazon.com/services/amazon-vendor-central-management/</a>
+</li>
+<li id="ref-58">
+What is Amazon Vendor Central Direct Fulfillment?, <a href="https://www.flexfulfillment.eu/help-center/what-is-amazon-vendor-central-direct-fulfillment/" rel="noopener" target="_blank">https://www.flexfulfillment.eu/help-center/what-is-amazon-vendor-central-direct-fulfillment/</a>
+</li>
+<li id="ref-59">
+Decoding Amazon's innovation and partnerships in the Vendor Flex, <a href="https://www.emerald.com/ejim/article/28/8/3440/1251617/Decoding-Amazon-s-innovation-and-partnerships-in" rel="noopener" target="_blank">https://www.emerald.com/ejim/article/28/8/3440/1251617/Decoding-Amazon-s-innovation-and-partnerships-in</a>
+</li>
+<li id="ref-60">
+Vendor Flex is giving us Amazon associates July 4 off for ... -
+Reddit, <a href="https://www.reddit.com/r/AmazonFC/comments/1liyaq4/vendor_flex_is_giving_us_amazon_associates_july_4/" rel="noopener" target="_blank">https://www.reddit.com/r/AmazonFC/comments/1liyaq4/vendor_flex_is_giving_us_amazon_associates_july_4/</a>
+</li>
+<li id="ref-61">
+Seller Fulfilled Prime performance requirements, <a href="https://sellercentral.amazon.com/gp/help/external/G202072550" rel="noopener" target="_blank">https://sellercentral.amazon.com/gp/help/external/G202072550</a>
+</li>
+<li id="ref-62">
+Amazon Born to Run Program: Benefits &amp; Requirements, <a href="https://www.junglescout.com/resources/articles/amazon-born-to-run/" rel="noopener" target="_blank">https://www.junglescout.com/resources/articles/amazon-born-to-run/</a>
+</li>
+<li id="ref-63">
+Amazon Born to Run: The Ultimate Guide for Amazon Vendors, <a href="https://www.wakecommerce.co.uk/blog/amazon-born-to-run-the-ultimate-guide" rel="noopener" target="_blank">https://www.wakecommerce.co.uk/blog/amazon-born-to-run-the-ultimate-guide</a>
+</li>
+<li id="ref-64">
+Amazon FBA Explained: Features, Fees, Pros &amp; Cons (2026), <a href="https://yourselleragency.com/blog/amazon-fba-explained-features-pros-cons" rel="noopener" target="_blank">https://yourselleragency.com/blog/amazon-fba-explained-features-pros-cons</a>
+</li>
+<li id="ref-65">
+FBA vs FBM 2026: Complete Decision Guide for Amazon Sellers, <a href="https://novadata.io/resources/blog/fba-vs-fbm" rel="noopener" target="_blank">https://novadata.io/resources/blog/fba-vs-fbm</a>
+</li>
+<li id="ref-66">
+FBA vs FBM in 2026: Which Fits Your Margins? - eBrands, <a href="https://www.ebrands.com/blog-posts/fba-vs-fbm" rel="noopener" target="_blank">https://www.ebrands.com/blog-posts/fba-vs-fbm</a>
+</li>
+<li id="ref-67">
+What Is Amazon FBA? How It Works, Fees &amp; Costs (2026) - Taxually,
+<a href="https://www.taxually.com/blog/what-is-amazon-fba-and-how-does-it-work" rel="noopener" target="_blank">https://www.taxually.com/blog/what-is-amazon-fba-and-how-does-it-work</a>
+</li>
+<li id="ref-68">
+Amazon FBA: Complete Guide 2026 | Enrich Labs, <a href="https://www.enrichlabs.ai/blog/amazon-fba-complete-guide-2026" rel="noopener" target="_blank">https://www.enrichlabs.ai/blog/amazon-fba-complete-guide-2026</a>
+</li>
+<li id="ref-69">
+Amazon FBA vs FBM (2026): Which Fulfilment Method Makes More, <a href="https://www.sellersprite.com/en/blog/amazon-fba-vs-fbm-2026" rel="noopener" target="_blank">https://www.sellersprite.com/en/blog/amazon-fba-vs-fbm-2026</a>
+</li>
+<li id="ref-70">
+FBA vs FBM: Cost Comparison &amp; Decision Framework (2026), <a href="https://feedvisor.com/university/fbm-or-fba/" rel="noopener" target="_blank">https://feedvisor.com/university/fbm-or-fba/</a>
+</li>
+<li id="ref-71">
+Reducing Amazon Vendor Costs - KhooCommerce, <a href="https://www.khoocommerce.com/193/Best-Amazon-Vendor-Supply-Chain-Programme" rel="noopener" target="_blank">https://www.khoocommerce.com/193/Best-Amazon-Vendor-Supply-Chain-Programme</a>
+</li>
+<li id="ref-72">
+Mastering Vendor Logistics for Greater Profit - MerchantSpring, <a href="https://merchantspring.io/resources/webinars/on-demand/mastering-vendor-logistics-for-greater-profit" rel="noopener" target="_blank">https://merchantspring.io/resources/webinars/on-demand/mastering-vendor-logistics-for-greater-profit</a>
+</li>
+<li id="ref-73">
+pallet ordering program : r/VendorCentral - Reddit, <a href="https://www.reddit.com/r/VendorCentral/comments/1pozvvt/pallet_ordering_program/" rel="noopener" target="_blank">https://www.reddit.com/r/VendorCentral/comments/1pozvvt/pallet_ordering_program/</a>
+</li>
+<li id="ref-74">
+Amazon Acapulco &amp; Freight – Pallet Ordering pro ASIN, <a href="https://omnifox.com/amazon-freight" rel="noopener" target="_blank">https://omnifox.com/amazon-freight</a>
+</li>
+<li id="ref-75">
+Understanding and Preventing Amazon Shortage Claims - amalytix, <a href="https://www.amalytix.com/en/knowledge/logistics/shortage-claims/" rel="noopener" target="_blank">https://www.amalytix.com/en/knowledge/logistics/shortage-claims/</a>
+</li>
+<li id="ref-76">
+Amazon Vendor Central Most Common Questions (Q) And Answers, <a href="https://cloudsea35.com/amazon-vendor-central-most-common-questions-q-and-answers-a/" rel="noopener" target="_blank">https://cloudsea35.com/amazon-vendor-central-most-common-questions-q-and-answers-a/</a>
+</li>
+<li id="ref-77">
+Amazon Vendor ASN Version 2 Changes from 1st August, <a href="https://www.khoocommerce.com/753/Amazon-Vendor-ASN-Version-2-Changes-from-1st-August" rel="noopener" target="_blank">https://www.khoocommerce.com/753/Amazon-Vendor-ASN-Version-2-Changes-from-1st-August</a>
+</li>
+<li id="ref-78">
+Amazon Seller Updates: ASN Version 2 Changes &amp; Amazon's $4B, <a href="https://www.spscommerce.com/community/articles/asn-changes-rural-delivery-amazon-vendor-news-2025-06-06" rel="noopener" target="_blank">https://www.spscommerce.com/community/articles/asn-changes-rural-delivery-amazon-vendor-news-2025-06-06</a>
+</li>
+<li id="ref-79">
+A Comprehensive Glossary for Sellers and Vendors - Omny AI, <a href="https://www.get-omny.com/blog/decoding-amazon-glossary-sellers-vendor" rel="noopener" target="_blank">https://www.get-omny.com/blog/decoding-amazon-glossary-sellers-vendor</a>
+</li>
+<li id="ref-80">
+Vendor Guide | PDF | Polyvinyl Chloride | Cargo - Scribd, <a href="https://www.scribd.com/document/990530322/Vendor-Guide" rel="noopener" target="_blank">https://www.scribd.com/document/990530322/Vendor-Guide</a>
+</li>
+<li id="ref-81">
+Amazon Direct Fulfillment: 2026 Vendor Guide, <a href="https://www.flairox.com/blogs/direct-fulfillment-amazon-guide/" rel="noopener" target="_blank">https://www.flairox.com/blogs/direct-fulfillment-amazon-guide/</a>
+</li>
+<li id="ref-82">
+Amazon cutting ties with small vendors - What happens next?, <a href="https://www.channelengine.com/en/blog/amazon-cutting-out-small-vendors" rel="noopener" target="_blank">https://www.channelengine.com/en/blog/amazon-cutting-out-small-vendors</a>
+</li>
+<li id="ref-83">
+Amazon Vendor Central Cancellations &amp; Migration | Cosmo5, <a href="https://cosmo5.com/amazon-vendor-central-cancellations-transition/" rel="noopener" target="_blank">https://cosmo5.com/amazon-vendor-central-cancellations-transition/</a>
+</li>
+<li id="ref-84">
+What's Going on with Amazon's Vendor Central Shake-Up? Facts, <a href="https://www.spscommerce.com/community/articles/whats-going-on-with-amazons-vendor-central-shake-up-facts-fictions-and-future-signals" rel="noopener" target="_blank">https://www.spscommerce.com/community/articles/whats-going-on-with-amazons-vendor-central-shake-up-facts-fictions-and-future-signals</a>
+</li>
+<li id="ref-85">
+Everything You Need To Know About Amazon Vendor Born To Run, <a href="https://www.bellavix.com/everything-you-need-to-know-about-amazon-vendor-born-to-run-program/" rel="noopener" target="_blank">https://www.bellavix.com/everything-you-need-to-know-about-amazon-vendor-born-to-run-program/</a>
+</li>
+<li id="ref-86">
+<a href="http://docs.google.com/unknown_url" rel="noopener" target="_blank">unknown_url</a>
+</li>
+<li id="ref-87">
+Amazon AVN Study: Early Insights From 2026 Vendor Negotiations, <a href="https://consulterce.com/insights/amazon-vendor-study-2026" rel="noopener" target="_blank">https://consulterce.com/insights/amazon-vendor-study-2026</a>
+</li>
+<li id="ref-88">
+About Martin Heubel - Consulterce, <a href="https://consulterce.com/about" rel="noopener" target="_blank">https://consulterce.com/about</a>
+</li>
+<li id="ref-89">
+Jason &amp; Scot Show Episode 83 Andrea Leigh, selling ... -
+RetailGeek, <a href="https://retailgeek.com/jason-scot-show-episode-83-andrea-leigh-selling-negotiating-amazon/" rel="noopener" target="_blank">https://retailgeek.com/jason-scot-show-episode-83-andrea-leigh-selling-negotiating-amazon/</a>
+</li>
+<li id="ref-90">
+About Andrea K. Leigh | Allume Group, <a href="https://allumegroup.com/about/" rel="noopener" target="_blank">https://allumegroup.com/about/</a>
+</li>
+<li id="ref-91">
+Welcome to r/VendorCentral - Introduce Yourself and Read First!, <a href="https://www.reddit.com/r/VendorCentral/comments/1pdamso/welcome_to_rvendorcentral_introduce_yourself_and/" rel="noopener" target="_blank">https://www.reddit.com/r/VendorCentral/comments/1pdamso/welcome_to_rvendorcentral_introduce_yourself_and/</a>
+</li>
+<li id="ref-92">
+Why Amazon Vendors Feel Ignored and What They Can Do About It, <a href="https://www.smartscout.com/blog/amazon-vendors" rel="noopener" target="_blank">https://www.smartscout.com/blog/amazon-vendors</a>
+</li>
+<li id="ref-93">
+Amazon: The Differences Between Seller Central and Vendor Central, <a href="https://www.feed-manager.com/en/amazon-the-differences-between-seller-central-and-vendor-central/" rel="noopener" target="_blank">https://www.feed-manager.com/en/amazon-the-differences-between-seller-central-and-vendor-central/</a>
+</li>
+<li id="ref-94">
+How to Negotiate Vendor Terms With Amazon in 2027 [Complete, <a href="https://consulterce.com/insights/amazon-vendor-negotiations" rel="noopener" target="_blank">https://consulterce.com/insights/amazon-vendor-negotiations</a>
+</li>
+<li id="ref-95">
+The Net PPM Formula &amp; Why Amazon Vendors Must Track This Metric,
+<a href="https://www.reasonautomation.com/resource-library/amazon-net-ppm-calculation" rel="noopener" target="_blank">https://www.reasonautomation.com/resource-library/amazon-net-ppm-calculation</a>
+</li>
+<li id="ref-96">
+Understanding Amazon's approach to AVN | CommerceIQ, <a href="https://www.commerceiq.ai/blog/understanding-amazons-approach-to-annual-vendor-negotiations" rel="noopener" target="_blank">https://www.commerceiq.ai/blog/understanding-amazons-approach-to-annual-vendor-negotiations</a>
+</li>
+<li id="ref-97">
+Global Amazon Survey: Key Insights From Annual Vendor, <a href="https://consulterce.com/insights/amazon-vendor-negotiation-study" rel="noopener" target="_blank">https://consulterce.com/insights/amazon-vendor-negotiation-study</a>
+</li>
+<li id="ref-98">
+Articles | Pixels and Clicks, <a href="https://www.pixelsandclicks.net/articles.html" rel="noopener" target="_blank">https://www.pixelsandclicks.net/articles.html</a>
+</li>
+<li id="ref-99">
+Amazon Vendor Negotiation Tools for QBR, AVN, JBP, <a href="https://www.reasonautomation.com/amazon-vendor-negotiation" rel="noopener" target="_blank">https://www.reasonautomation.com/amazon-vendor-negotiation</a>
+</li>
+<li id="ref-100">
+Amazon Vendor Negotiation Study: Early Insights and Trends of, <a href="https://consulterce.com/insights/amazon-vendor-survey" rel="noopener" target="_blank">https://consulterce.com/insights/amazon-vendor-survey</a>
+</li>
+<li id="ref-101">
+Amazon Vendor Services: Everything you need to know, <a href="https://www.channelengine.com/en/blog/amazon-vendor-services-everything-you-need-to-know" rel="noopener" target="_blank">https://www.channelengine.com/en/blog/amazon-vendor-services-everything-you-need-to-know</a>
+</li>
+<li id="ref-102">
+Amazon Glossary - SoldScope, <a href="https://www.soldscope.com/knowledge-base/glossary" rel="noopener" target="_blank">https://www.soldscope.com/knowledge-base/glossary</a>
+</li>
+<li id="ref-103">
+Subscribe and Save: The Complete Guide for Amazon Vendors, <a href="https://consulterce.com/insights/amazon-subscribe-and-save" rel="noopener" target="_blank">https://consulterce.com/insights/amazon-subscribe-and-save</a>
+</li>
+<li id="ref-104">
+How to Successfully Negotiate Cost Price Increases With Amazon, <a href="https://consulterce.com/insights/cost-increases" rel="noopener" target="_blank">https://consulterce.com/insights/cost-increases</a>
+</li>
+<li id="ref-105">
+Amazon Born to Run - amalytix, <a href="https://www.amalytix.com/en/knowledge/strategy/amazon-born-to-run/" rel="noopener" target="_blank">https://www.amalytix.com/en/knowledge/strategy/amazon-born-to-run/</a>
+</li>
+<li id="ref-106">
+Amazon Born to Run: Vendor Initiated Orders - beBold Digital, <a href="https://www.bebolddigital.com/blog/guide-to-amazon-born-to-run" rel="noopener" target="_blank">https://www.bebolddigital.com/blog/guide-to-amazon-born-to-run</a>
+</li>
+<li id="ref-107">
+Amazon Glossary 2026: 279+ Seller &amp; FBA Terms | SPACEGOATS, <a href="https://spacegoats.io/amazon-glossar/" rel="noopener" target="_blank">https://spacegoats.io/amazon-glossar/</a>
+</li>
+<li id="ref-108">
+Amazon Vine in 2026: Cost, Rules and When It's Worth It - eBrands, <a href="https://www.ebrands.com/blog-posts/amazon-vine-program" rel="noopener" target="_blank">https://www.ebrands.com/blog-posts/amazon-vine-program</a>
+</li>
+<li id="ref-109">
+Amazon Vine program: the true-profit cost in 2026 - Nova Analytics,
+<a href="https://novadata.io/resources/blog/amazon-vine-program-true-cost" rel="noopener" target="_blank">https://novadata.io/resources/blog/amazon-vine-program-true-cost</a>
+</li>
+<li id="ref-110">
+Amazon Vine for Sellers: Cost &amp; Rules (2026) | Launch Fast, <a href="https://launchfastlegacyx.com/blog/amazon-vine-program" rel="noopener" target="_blank">https://launchfastlegacyx.com/blog/amazon-vine-program</a>
+</li>
+<li id="ref-111">
+Why is the Vine review enrollment fee so high on VC compared to SC?,
+<a href="https://www.reddit.com/r/VendorCentral/comments/1fvg3nz/why_is_the_vine_review_enrollment_fee_so_high_on/" rel="noopener" target="_blank">https://www.reddit.com/r/VendorCentral/comments/1fvg3nz/why_is_the_vine_review_enrollment_fee_so_high_on/</a>
+</li>
+<li id="ref-112">
+Amazon Vine update for 2022: New fees and enrolment limits for, <a href="https://ecommercenurse.com/what-is-amazon-vine-in-2022/" rel="noopener" target="_blank">https://ecommercenurse.com/what-is-amazon-vine-in-2022/</a>
+</li>
+<li id="ref-113">
+What Is CRaP? Amazon Definition - Next Level AMZ, <a href="https://nextlevelamz.com/library/glossary/crap/" rel="noopener" target="_blank">https://nextlevelamz.com/library/glossary/crap/</a>
+</li>
+<li id="ref-114">
+Amazon CRaP: How to Avoid Selling Unprofitable Items, <a href="https://www.ecomengine.com/blog/amazon-crap" rel="noopener" target="_blank">https://www.ecomengine.com/blog/amazon-crap</a>
+</li>
+<li id="ref-115">
+Ships in Product Packaging (SIPP) - Amazon Seller Central, <a href="https://sellercentral.amazon.com/help/hub/reference/external/GDTDMAWM8FG2CX6U?locale=vi-VN" rel="noopener" target="_blank">https://sellercentral.amazon.com/help/hub/reference/external/GDTDMAWM8FG2CX6U?locale=vi-VN</a>
+</li>
+<li id="ref-116">
+Amazon Vendor Shortage Claims: Avoid Penalties 2026 - SalesDuo, <a href="https://salesduo.com/blog/amazon-vendor-central-shortage-claims" rel="noopener" target="_blank">https://salesduo.com/blog/amazon-vendor-central-shortage-claims</a>
+</li>
+<li id="ref-117">
+Amazon Cost Price Increase: How Vendors Get a CPI Approved, <a href="https://www.amersify.com/resources/knowledge-base/amazon-cost-price-increase" rel="noopener" target="_blank">https://www.amersify.com/resources/knowledge-base/amazon-cost-price-increase</a>
+</li>
+<li id="ref-118">
+Amazon Vendor Central Cost Price Increase Explained, <a href="https://xceleratebrands.com/blogs/amazon-vendor-central-cost-price-increase-what-amazon-documents" rel="noopener" target="_blank">https://xceleratebrands.com/blogs/amazon-vendor-central-cost-price-increase-what-amazon-documents</a>
+</li>
+<li id="ref-119">
+How to Increase Costs in Amazon Vendor Central and What to Do, <a href="https://www.bellavix.com/how-to-increase-costs-in-amazon-vendor-central-and-what-to-do-when-it-doesnt-work/" rel="noopener" target="_blank">https://www.bellavix.com/how-to-increase-costs-in-amazon-vendor-central-and-what-to-do-when-it-doesnt-work/</a>
+</li>
+<li id="ref-120">
+How to negotiate cost increases with Amazon Vendor - Azzgency, <a href="https://azzgency.com/en/negotiate-cost-increases-amazon-vendor/" rel="noopener" target="_blank">https://azzgency.com/en/negotiate-cost-increases-amazon-vendor/</a>
+</li>
+<li id="ref-121">
+Amazon Ads - Sell on Amazon, <a href="https://sell.amazon.com/advertising" rel="noopener" target="_blank">https://sell.amazon.com/advertising</a>
+</li>
+<li id="ref-122">
+Amazon Lexikon - Dype GmbH, <a href="https://dype.me/amazon-lexikon" rel="noopener" target="_blank">https://dype.me/amazon-lexikon</a>
+</li>
+<li id="ref-123">
+Payments based on delivery date - Amazon Seller Central, <a href="https://sellercentral.amazon.com/gp/help/external/202124090" rel="noopener" target="_blank">https://sellercentral.amazon.com/gp/help/external/202124090</a>
+</li>
+<li id="ref-124">
+Complete Amazon Glossary (A-Z): 450+ Terms and Acronyms You, <a href="https://consulterce.com/insights/amazon-glossary" rel="noopener" target="_blank">https://consulterce.com/insights/amazon-glossary</a>
+</li>
+</ol>
+</section>
+</main>
+</div>
+</body>
+</html>
