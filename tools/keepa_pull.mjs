@@ -13,7 +13,9 @@
 //                        This is also how an interrupted run resumes.
 //   --offers             also fetch live offers and stock (about +6 tokens per ASIN)
 //   --daily-from DATE    first day of daily.csv and deals.csv (default 2023-01-01)
-//   --deal-pct N         a price at least N% under its 30-day median counts as a deal (default 5)
+//   --deal-pct N         a price at least N% under its 30-day median counts as a deal (default 10)
+//   --deal-hours N       ... for at least N hours (default 2); drops less than 6 hours apart are one deal
+//   --dash DIR           also write the dashboard tables there (default: <repo>/local-data, gitignored; "none" = skip)
 //
 // Keys: KEEPA_API_KEYS (comma-separated) from the environment or from .env at the repo root. .env is in
 // .gitignore: never commit a key. Each call goes to the key with the most tokens left; when none has enough,
@@ -33,6 +35,10 @@
 //   categories.csv              category id → name
 //   snapshots/products_<day>.csv  products.csv of each run
 //   runs.csv, pull.log          one row per run (ASINs, tokens, keys by their last 4 characters) and the log
+//
+// Dashboard tables (--dash): the rows the Market tab reads, shaped like the Supabase tables they will become
+// (same names and columns): keepa_products.json, keepa_deals.json, keepa_daily/<ASIN>.json, keepa_meta.json.
+// They are business data: the folder is gitignored and must never be committed.
 //
 // Units: prices in USD (empty = no offer at that moment), ranks as numbers, rating in stars (0–5),
 // monthly_sold = Amazon's "bought in past month" (a lower bound: 50+, 100+, …, 1K+, …).
@@ -59,7 +65,8 @@ const OUT = path.resolve(opt('out', process.env.KEEPA_OUT || path.join(os.homedi
 const LIST = path.resolve(opt('list', path.join(OUT, 'asins.csv')));
 const RAW = path.join(OUT, 'raw'), INDEX = path.join(RAW, '_index.json'), CATS = path.join(OUT, 'categories.json');
 const FRESH_H = +opt('fresh', 20), OFFERS = flag('offers'), BUILD_ONLY = flag('build-only');
-const DAILY_FROM = opt('daily-from', '2023-01-01'), DEAL_PCT = +opt('deal-pct', 5);
+const DAILY_FROM = opt('daily-from', '2023-01-01'), DEAL_PCT = +opt('deal-pct', 10), DEAL_H = +opt('deal-hours', 2), DEAL_GAP_H = 6;
+const DASH = opt('dash', path.join(ROOT, 'local-data')) === 'none' ? null : path.resolve(opt('dash', path.join(ROOT, 'local-data')));
 const KEYS = (process.env.KEEPA_API_KEYS || process.env.KEEPA_API_KEY || '').split(',').map(s => s.trim()).filter(Boolean);
 const AMAZON_SELLER = 'ATVPDKIKX0DER';
 
@@ -268,14 +275,20 @@ const statAt = (st, key, i) => { const a = st && st[key]; if(!a) return null; co
 
 async function build(list){
   const cats = readJSON(CATS, {}), today = ptDay(Date.now());
-  const P = writer(path.join(OUT, 'products.csv'), ['asin', 'product_lines', 'role', 'our_skus', 'list_brand', 'title', 'brand', 'manufacturer', 'parent_asin', 'variations', 'color', 'size', 'model',
+  const PCOLS = ['asin', 'product_lines', 'role', 'our_skus', 'list_brand', 'title', 'brand', 'manufacturer', 'parent_asin', 'variations', 'color', 'size', 'model',
     'root_category', 'bsr', 'main_sub_category_id', 'main_sub_category', 'main_sub_rank', 'buybox', 'buybox_seller', 'buybox_is_amazon', 'buybox_is_fba', 'amazon', 'new', 'new_fba', 'list_price',
     'offers_new', 'rating', 'reviews', 'monthly_sold', 'buybox_avg30', 'buybox_avg90', 'buybox_avg180', 'buybox_avg365', 'buybox_low365', 'buybox_high365', 'new_avg30', 'new_avg90',
-    'amazon_oos_pct30', 'amazon_oos_pct90', 'coupon_pct_now', 'coupon_usd_now', 'lightning_deal_now', 'listed_since', 'tracking_since', 'keepa_last_update', 'last_price_change', 'fetched_at', 'url']);
+    'amazon_oos_pct30', 'amazon_oos_pct90', 'coupon_pct_now', 'coupon_usd_now', 'lightning_deal_now', 'listed_since', 'tracking_since', 'keepa_last_update', 'last_price_change', 'fetched_at', 'url'];
+  const P = writer(path.join(OUT, 'products.csv'), PCOLS);
+  const dashProducts = [], dashDeals = [];
+  if(DASH){ fs.rmSync(path.join(DASH, 'keepa_daily'), {recursive: true, force: true}); fs.mkdirSync(path.join(DASH, 'keepa_daily'), {recursive: true}); }
   const H = writer(path.join(OUT, 'history.csv'), ['asin', 'ts_utc', 'metric', 'value']);
   const DM = ['buybox', 'amazon', 'new', 'new_fba', 'list_price', 'lightning_deal', 'coupon_pct', 'coupon_usd', 'bsr', 'sub_rank', 'monthly_sold', 'rating', 'reviews', 'offers_new', 'buybox_seller'];
-  const D = writer(path.join(OUT, 'daily.csv'), ['date', 'asin', 'buybox', 'buybox_low', 'buybox_high', 'amazon', 'amazon_low', 'new', 'new_low', 'new_fba', 'list_price', 'lightning_deal_low',
-    'coupon_pct', 'coupon_usd', 'bsr', 'bsr_best', 'sub_rank', 'sub_rank_best', 'monthly_sold', 'rating', 'reviews', 'offers_new', 'buybox_seller', 'buybox_is_amazon']);
+  const DCOLS = ['date', 'asin', 'buybox', 'buybox_low', 'buybox_high', 'amazon', 'amazon_low', 'new', 'new_low', 'new_fba', 'list_price', 'lightning_deal_low',
+    'coupon_pct', 'coupon_usd', 'bsr', 'bsr_best', 'sub_rank', 'sub_rank_best', 'monthly_sold', 'rating', 'reviews', 'offers_new', 'buybox_seller', 'buybox_is_amazon'];
+  const D = writer(path.join(OUT, 'daily.csv'), DCOLS);
+  // keepa_daily (dashboard): one file per ASIN (asin = the file name), only the columns the Market tab reads
+  const DASH_DAILY = new Set(['date', 'buybox', 'buybox_low', 'amazon', 'new', 'new_low', 'bsr', 'bsr_best', 'sub_rank', 'monthly_sold', 'rating', 'reviews', 'offers_new', 'coupon_pct', 'lightning_deal_low', 'buybox_is_amazon']);
   const X = writer(path.join(OUT, 'deals.csv'), ['asin', 'product_lines', 'role', 'brand', 'type', 'metric', 'start_utc', 'end_utc', 'hours', 'ref_price', 'deal_price', 'drop_pct', 'coupon']);
   let nP = 0;
   for(const p of eachRaw()){
@@ -283,14 +296,19 @@ async function build(list){
     const lines = L ? [...L.lines].join('; ') : '', role = L ? (L.roles.has('Yes4All') ? 'Yes4All' : [...L.roles].join('; ')) : '', brand = p.brand || (L ? [...L.brands].join('; ') : '');
     const seller = last(S.get('buybox_seller')) || st.buyBoxSellerId || null;
     // ---- products
-    await P.row([a, lines, role, L ? [...L.skus].join('; ') : '', L ? [...L.brands].join('; ') : '', p.title, p.brand, p.manufacturer, p.parentAsin, (p.variations || []).length || null, p.color, p.size, p.model,
-      cats[p.salesRankReference] || cats[p.rootCategory] || p.rootCategory || '', last(S.get('bsr')), subId, subId ? cats[subId] || '' : '', sub ? last(S.get(sub)) : null,
-      last(S.get('buybox')) ?? usd(st.buyBoxPrice), seller, seller ? seller === AMAZON_SELLER : (st.buyBoxIsAmazon ?? null), st.buyBoxIsFBA ?? null,
-      last(S.get('amazon')), last(S.get('new')), last(S.get('new_fba')), last(S.get('list_price')), last(S.get('offers_new')), last(S.get('rating')), last(S.get('reviews')), p.monthlySold ?? last(S.get('monthly_sold')),
-      usd(statAt(st, 'avg30', 18)), usd(statAt(st, 'avg90', 18)), usd(statAt(st, 'avg180', 18)), usd(statAt(st, 'avg365', 18) ?? statAt(st, 'avg', 18)),
-      usd(statAt(st, 'minInInterval', 18)), usd(statAt(st, 'maxInInterval', 18)), usd(statAt(st, 'avg30', 1)), usd(statAt(st, 'avg90', 1)),
-      statAt(st, 'outOfStockPercentage30', 0), statAt(st, 'outOfStockPercentage90', 0), last(S.get('coupon_pct')) || null, last(S.get('coupon_usd')) || null, last(S.get('lightning_deal')),
-      ktIso(p.listedSince), ktIso(p.trackingSince), ktIso(p.lastUpdate), ktIso(p.lastPriceChange), p._fetched_at, `https://www.amazon.com/dp/${a}`]);
+    const pr = {asin: a, product_lines: lines, role, our_skus: L ? [...L.skus].join('; ') : '', list_brand: L ? [...L.brands].join('; ') : '', title: p.title, brand: p.brand, manufacturer: p.manufacturer,
+      parent_asin: p.parentAsin, variations: (p.variations || []).length || null, color: p.color, size: p.size, model: p.model,
+      root_category: cats[p.salesRankReference] || cats[p.rootCategory] || p.rootCategory || '', bsr: last(S.get('bsr')), main_sub_category_id: subId, main_sub_category: subId ? cats[subId] || '' : '', main_sub_rank: sub ? last(S.get(sub)) : null,
+      buybox: last(S.get('buybox')) ?? usd(st.buyBoxPrice), buybox_seller: seller, buybox_is_amazon: seller ? seller === AMAZON_SELLER : (st.buyBoxIsAmazon ?? null), buybox_is_fba: st.buyBoxIsFBA ?? null,
+      amazon: last(S.get('amazon')), new: last(S.get('new')), new_fba: last(S.get('new_fba')), list_price: last(S.get('list_price')), offers_new: last(S.get('offers_new')), rating: last(S.get('rating')), reviews: last(S.get('reviews')),
+      monthly_sold: p.monthlySold ?? last(S.get('monthly_sold')),
+      buybox_avg30: usd(statAt(st, 'avg30', 18)), buybox_avg90: usd(statAt(st, 'avg90', 18)), buybox_avg180: usd(statAt(st, 'avg180', 18)), buybox_avg365: usd(statAt(st, 'avg365', 18) ?? statAt(st, 'avg', 18)),
+      buybox_low365: usd(statAt(st, 'minInInterval', 18)), buybox_high365: usd(statAt(st, 'maxInInterval', 18)), new_avg30: usd(statAt(st, 'avg30', 1)), new_avg90: usd(statAt(st, 'avg90', 1)),
+      amazon_oos_pct30: statAt(st, 'outOfStockPercentage30', 0), amazon_oos_pct90: statAt(st, 'outOfStockPercentage90', 0),
+      coupon_pct_now: last(S.get('coupon_pct')) || null, coupon_usd_now: last(S.get('coupon_usd')) || null, lightning_deal_now: last(S.get('lightning_deal')),
+      listed_since: ktIso(p.listedSince), tracking_since: ktIso(p.trackingSince), keepa_last_update: ktIso(p.lastUpdate), last_price_change: ktIso(p.lastPriceChange), fetched_at: p._fetched_at, url: `https://www.amazon.com/dp/${a}`};
+    await P.row(PCOLS.map(k => pr[k]));
+    dashProducts.push(pr);
     nP++;
     // ---- history: every change Keepa has
     for(const [m, arr] of S) for(const x of arr) await H.row([a, iso(x.t), m, x.v]);
@@ -299,45 +317,74 @@ async function build(list){
     if(isFinite(firstT)){
       const start = [DAILY_FROM, ptDay(firstT)].sort()[1], days = dayRange(start, today);
       const dd = Object.fromEntries(DM.map(m => [m, dailyOf(S.get(m === 'sub_rank' ? sub : m), days)]));
+      const dash = [];
       for(let d = 0; d < days.length; d++){
         const g = m => dd[m][d], sel = g('buybox_seller').last;
-        await D.row([days[d], a, g('buybox').last, g('buybox').lo, g('buybox').hi, g('amazon').last, g('amazon').lo, g('new').last, g('new').lo, g('new_fba').last, g('list_price').last, g('lightning_deal').lo,
+        const row = [days[d], a, g('buybox').last, g('buybox').lo, g('buybox').hi, g('amazon').last, g('amazon').lo, g('new').last, g('new').lo, g('new_fba').last, g('list_price').last, g('lightning_deal').lo,
           g('coupon_pct').last || null, g('coupon_usd').last || null, g('bsr').last, g('bsr').lo, g('sub_rank').last, g('sub_rank').lo, g('monthly_sold').last, g('rating').last, g('reviews').last, g('offers_new').last,
-          sel, sel ? sel === AMAZON_SELLER : null]);
+          sel, sel ? sel === AMAZON_SELLER : null];
+        await D.row(row);
+        // dashboard row: the keepa_daily columns, empty ones left out (they read as null)
+        const o = {}; DCOLS.forEach((k, i) => { const v = row[i]; if(DASH_DAILY.has(k) && v != null && v !== '') o[k === 'date' ? 'day' : k] = typeof v === 'number' ? Math.round(v * 100) / 100 : v; });
+        dash.push(o);
       }
+      if(DASH) fs.writeFileSync(path.join(DASH, 'keepa_daily', a + '.json'), JSON.stringify(dash));
       // ---- deals: price under the median of the 30 days before, lightning deals, coupons
       const pm = (S.get('buybox') || []).some(x => x.v != null) ? 'buybox' : 'new', pd = dd[pm], from = Date.parse(DAILY_FROM + 'T00:00:00Z');
       const ref = days.map((_, d) => { const w = []; for(let k = Math.max(0, d - 30); k < d; k++) if(pd[k].last != null) w.push(pd[k].last); return w.length >= 10 ? median(w) : null; });
       const dayIdx = new Map(days.map((x, i) => [x, i])), refAt = t => ref[dayIdx.get(ptDay(t))] ?? null;
-      const out = (type, metric, e, end) => X.row([a, lines, role, brand, type, metric, iso(e.t), end ? iso(end) : '', end ? Math.round((end - e.t) / 36e5 * 10) / 10 : null,
-        e.ref, e.low, e.ref && e.low != null ? Math.round((1 - e.low / e.ref) * 1000) / 10 : null, e.coupon || null]);
+      // episodes: {type, metric, t (start), end (null = still on), ref, low, coupon}
+      const eps = [], ep = (type, metric, e, end) => eps.push({type, metric, ...e, end});
       let open = null;
       for(const x of (S.get(pm) || []).filter(x => x.t >= from)){
         const r = refAt(x.t), isDeal = x.v != null && r != null && x.v <= r * (1 - DEAL_PCT / 100);
         if(isDeal && !open) open = {t: x.t, ref: r, low: x.v};
         else if(isDeal) open.low = Math.min(open.low, x.v);
-        else if(open){ await out('price_drop', pm, open, x.t); open = null; }
+        else if(open){ ep('price_drop', pm, open, x.t); open = null; }
       }
-      if(open) await out('price_drop', pm, open, null);
+      if(open) ep('price_drop', pm, open, null);
       open = null;
       for(const x of (S.get('lightning_deal') || []).filter(x => x.t >= from)){
         if(x.v != null && !open) open = {t: x.t, ref: refAt(x.t), low: x.v};
         else if(x.v != null) open.low = Math.min(open.low, x.v);
-        else if(open){ await out('lightning_deal', 'lightning_deal', open, x.t); open = null; }
+        else if(open){ ep('lightning_deal', 'lightning_deal', open, x.t); open = null; }
       }
-      if(open) await out('lightning_deal', 'lightning_deal', open, null);
+      if(open) ep('lightning_deal', 'lightning_deal', open, null);
       open = null;
       const cp = S.get('coupon_pct') || [], cu = S.get('coupon_usd') || [];
       for(let k = 0; k < cp.length; k++){
         if(cp[k].t < from) continue;
         const label = cp[k].v ? cp[k].v + '%' : cu[k] && cu[k].v ? '$' + cu[k].v.toFixed(2) : '';
         if(label && !open) open = {t: cp[k].t, ref: refAt(cp[k].t), low: null, coupon: label};
-        else if(!label && open){ await out('coupon', 'coupon', open, cp[k].t); open = null; }
+        else if(label && open && open.coupon !== label){ ep('coupon', 'coupon', open, cp[k].t); open = {t: cp[k].t, ref: refAt(cp[k].t), low: null, coupon: label}; }
+        else if(!label && open){ ep('coupon', 'coupon', open, cp[k].t); open = null; }
       }
-      if(open) await out('coupon', 'coupon', open, null);
+      if(open) ep('coupon', 'coupon', open, null);
+      // price drops: one deal when less than DEAL_GAP_H hours apart, and only when it lasts DEAL_H hours or more
+      const merged = [];
+      for(const e of eps){
+        const prev = merged.length ? merged[merged.length - 1] : null;
+        if(e.type === 'price_drop' && prev && prev.type === 'price_drop' && prev.end != null && e.t - prev.end < DEAL_GAP_H * 36e5){ prev.end = e.end; prev.low = Math.min(prev.low, e.low); }
+        else merged.push({...e});
+      }
+      const now = Date.now();
+      for(const e of merged){
+        if(e.type === 'price_drop' && (e.end ?? now) - e.t < DEAL_H * 36e5) continue;
+        const r = {asin: a, product_lines: lines, role, brand, type: e.type, metric: e.metric, start_utc: iso(e.t), end_utc: e.end ? iso(e.end) : '',
+          hours: e.end ? Math.round((e.end - e.t) / 36e5 * 10) / 10 : null, ref_price: e.ref, deal_price: e.low,
+          drop_pct: e.ref && e.low != null ? Math.round((1 - e.low / e.ref) * 1000) / 10 : null, coupon: e.coupon || null};
+        await X.row(Object.values(r));
+        dashDeals.push(r);
+      }
     }
   }
   const counts = {products: await P.close(), history: await H.close(), daily: await D.close(), deals: await X.close()};
+  if(DASH){   // the dashboard tables (gitignored folder): see the header of this file
+    writeJSON(path.join(DASH, 'keepa_products.json'), dashProducts);
+    writeJSON(path.join(DASH, 'keepa_deals.json'), dashDeals);
+    writeJSON(path.join(DASH, 'keepa_meta.json'), {built_at: new Date().toISOString(), daily_from: DAILY_FROM, deal_pct: DEAL_PCT, deal_hours: DEAL_H, products: dashProducts.length, deals: dashDeals.length});
+    log(`dashboard tables → ${DASH}`);
+  }
   const C = writer(path.join(OUT, 'categories.csv'), ['category_id', 'name']); for(const [id, n] of Object.entries(cats)) await C.row([id, n]); await C.close();
   fs.mkdirSync(path.join(OUT, 'snapshots'), {recursive: true});
   fs.copyFileSync(path.join(OUT, 'products.csv'), path.join(OUT, 'snapshots', `products_${today}.csv`));
