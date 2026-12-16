@@ -208,6 +208,14 @@ Code: `market.js`, loaded by `market.html` (menu Sales Performance → Market; s
 
 **Shown as "Pending data integration" / "Data unavailable" (needs a source in the next phase):** BSR history by day, deal type (coupon / lightning deal / best deal) and first-detected date, market data for product lines without a research file, a live market feed (the files end Jul–Sep 2026), shared storage for the ASIN classification.
 
+**Keepa API puller (local, not wired into the dashboard yet).** `tools/keepa_pull.mjs` fetches the full Keepa history of a list of ASINs and saves it on your machine; it writes nothing to Supabase and needs no npm package (Node 18+).
+
+- Keys: put `KEEPA_API_KEYS=key1,key2` in `.env` at the repo root (in `.gitignore`; never commit a key). The script sends each call to the key with the most tokens and waits for the refill when none has enough (5 tokens / minute per key).
+- Cost: about 4 tokens per ASIN (1 + Buy Box 2 + rating history 1). The length of the history does not change the cost, so every call takes all of it (prices and BSR from when Keepa started tracking the ASIN, "bought in past month" from about 08/2023).
+- List: `<out>/asins.csv` with a column `asin` and optional `product_line`, `role` (Yes4All / competitor), `brand`, `sku`.
+- Run: `node tools/keepa_pull.mjs` (all ASINs of the list; ASINs fetched in the last 20 hours are skipped, so an interrupted run resumes), `--asins B0…,B0…` (only these), `--build-only` (rebuild the CSVs from the saved files, no tokens), `--out DIR` (default `Documents/keepa-data` in your user folder; keep it outside the repo: it is business data). Other options are listed at the top of the script.
+- Output: `raw/<ASIN>.json.gz` (the Keepa answer as is), `products.csv` (one row per ASIN: current price, Buy Box holder, BSR, main sub-category rank, monthly sold, rating, 30–365-day stats), `history.csv` (every change, UTC), `daily.csv` (one row per ASIN per US Pacific day from 2023: last / low / high, carried forward), `deals.csv` (price ≥ 5% under the 30-day median, lightning deals, coupons, with start and end), `categories.csv`, `runs.csv`.
+
 ## Inventory Tracking tab (tồn kho + incoming theo ETA mới)
 
 Source: `For_Sales_Incoming_Tracker.xlsx` — sheets `01_AMZ_incoming_details` (hàng về kho Amazon, bán AVC), `02_Y4A_incoming_details` (hàng về kho Y4A — control được, request kéo về sớm), `04_AMZ_sellable details`, `06_ USA_Sellable INV`, `07_INT Sellable INV`. Sheet 03 (Wayfair) is not loaded.
