@@ -455,6 +455,10 @@ async function loadKeepaApi(){
         sales_rank:p.bsr ?? null, rating:p.rating ?? null, rating_count:p.reviews ?? null, keepa_updated_at:at || null, src:'api'});
     });
   } catch(e){ console.info('Keepa API tables not available:', e.message); D.kx = {ok:false, meta:null, prod:new Map(), deals:[], daily:new Map(), asked:new Set()}; }
+  // specs of the ASINs noted from the research folder (lines without a research table in Supabase): product line → asin → row
+  D.kx.attrs = new Map();
+  try { (await KX.rows('market_asin_attrs')).forEach(r => { if(!D.kx.attrs.has(r.product_line)) D.kx.attrs.set(r.product_line, new Map()); D.kx.attrs.get(r.product_line).set(r.asin, r); }); }
+  catch(e){ console.info('market_asin_attrs not available:', e.message); }
 }
 // daily history of the ASINs of a line, once per ASIN; adds their BSR to D.rank
 async function loadKeepaDaily(asins){
@@ -660,8 +664,15 @@ function buildItems(l){
       if(fi >= 0 && r[fi] && !it.ful) it.ful = fulOf(r[fi]);
     });
   });
+  // ASINs the Keepa API list puts in this line (the competitors of lines whose research is not in Supabase),
+  // then the specs noted for them from the research folder; the research table wins where both have a value
+  D.kx.prod.forEach(p => { if(!String(p.product_lines || '').split('; ').includes(l.name)) return;
+    const it = get(p.asin); if(!it.brand && (p.list_brand || p.brand)) it.brand = brandName(p.list_brand || p.brand); if(!it.title && p.title) it.title = p.title; });
   // the team's own SKUs of the line always appear, also when the research file does not list them
   l.skus.forEach(r => { if(!r.asin) return; const it = get(r.asin); it.brand = 'Yes4All'; if(!it.title) it.title = r.productName || ''; });
+  ((D.kx.attrs && D.kx.attrs.get(l.name)) || new Map()).forEach((r, a) => { const it = by.get(a); if(!it) return;
+    Object.entries(r.attrs || {}).forEach(([k, v]) => { if(it.attrs[k] == null && v != null && v !== '') it.attrs[k] = String(v); });
+    if(r.ful && !it.ful) it.ful = fulOf(r.ful) || r.ful; });
   const rowByAsin = new Map(ROWS.filter(r => r.asin).map(r => [r.asin, r])), info = s => (s ? H().skuInfo(s) : null);
   by.forEach(it => {
     it.keepa = D.keepa.get(it.asin) || null;
