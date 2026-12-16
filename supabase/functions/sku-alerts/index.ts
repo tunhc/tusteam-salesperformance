@@ -6,13 +6,13 @@
 //    tokens run out or ~110 s have passed: the hourly schedule (pg_cron) finishes the list over the day whatever the
 //    token plan. Keepa: domain 1 (amazon.com), stats=180, buybox=1 (≈ 3 tokens per ASIN), history=0.
 //  • POST the daily crawl file "Ineligible adgroup -- INELIGIBLE ASIN.xlsx" as the body (Power Automate: SharePoint
-//    "Get file content" → HTTP, or the upload button on the home): log_date, country, sku, account_name, asin, …,
+//    "Get file content" → HTTP, Body = the File Content; raw bytes, base64 or {"$content": …} all work): log_date, country, sku, account_name, asin, …,
 //    delivery_status, delivery_reasons. Only our ASINs / SKUs are kept, one row per day per ASIN
 //    (load_ads_ineligible). The days in the file replace what was stored for them.
 //
 // Auth (Verify JWT OFF): header x-pull-secret = Vault "sku_alerts_secret" (pg_cron) or the INVENTORY_SECRET /
 // PULL_SECRET env of the other pull functions (Power Automate); or a signed-in team member (Authorization: Bearer
-// <user token>, is_member()) for the buttons on the home.
+// <user token>, is_member()).
 // The Keepa API key is read from Vault ("keepa_api_key") through sku_alerts_config(); it is never in the code.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { type Cell, openWorkbook, readSheetRows } from "./xlsx.ts";
@@ -20,6 +20,26 @@ import { type Cell, openWorkbook, readSheetRows } from "./xlsx.ts";
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-pull-secret, x-file-name", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 const isXlsx = (b: Uint8Array) => b.length > 4 && b[0] === 0x50 && b[1] === 0x4b;
+const b64ToBytes = (s: string) => { const bin = atob(s), out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; };
+
+// Request body → { file } (xlsx bytes) or { job } (JSON / empty). Accepts raw bytes, bare base64 text, or the
+// {"$content": base64} JSON Power Automate sends for "Get file content" (same rule as pull-hourly).
+function readBody(b: Uint8Array): { file?: Uint8Array; job?: string } {
+  if (!b.length) return { job: "keepa" };
+  if (isXlsx(b)) return { file: b };
+  const text = new TextDecoder().decode(b).trim().replace(/^"|"$/g, "");
+  if (text.startsWith("UEsDB")) { const f = b64ToBytes(text); if (isXlsx(f)) return { file: f }; }
+  let j: unknown;
+  try { j = JSON.parse(text); } catch { j = undefined; }
+  if (j && typeof j === "object") {
+    const o = j as { $content?: unknown; body?: { $content?: unknown }; job?: unknown };
+    const c = o.$content ?? o.body?.$content;
+    if (typeof c === "string") { const f = b64ToBytes(c); if (isXlsx(f)) return { file: f }; }
+    if (typeof o.job === "string") return { job: o.job };
+    if (!("$content" in o) && !o.body) return { job: "keepa" };
+  }
+  throw new Error(`Body không phải file .xlsx hay {"job":"keepa"} (bắt đầu bằng "${text.slice(0, 40)}"). Ở action HTTP của Power Automate, Body phải là File Content của bước Get file content.`);
+}
 
 // ---------------------------------------------------------------- Keepa
 const KEEPA_EPOCH = 21564000;   // Keepa minutes start at 2011-01-01 UTC
@@ -147,10 +167,12 @@ Deno.serve(async (req) => {
     }
     if (!ok) return json({ error: "Unauthorized" }, 401);
 
-    const bytes = new Uint8Array(await req.arrayBuffer());
-    if (isXlsx(bytes)) return json(await ineligibleJob(db, bytes, req.headers.get("x-file-name") ?? ""));
-    let job = "keepa";
-    try { if (bytes.length) job = JSON.parse(new TextDecoder().decode(bytes)).job ?? "keepa"; } catch { /* empty / not json */ }
+    const { file, job } = readBody(new Uint8Array(await req.arrayBuffer()));
+    if (file) {
+      let name = req.headers.get("x-file-name") ?? "";
+      try { name = decodeURIComponent(name); } catch { /* keep as sent */ }
+      return json(await ineligibleJob(db, file, name));
+    }
     if (job !== "keepa") return json({ error: `job không hợp lệ: ${job}` }, 400);
     if (!keepa_key) throw new Error("Chưa có Keepa API key trong Vault (keepa_api_key)");
     return json(await keepaJob(db, keepa_key));

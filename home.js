@@ -355,7 +355,7 @@ function renderNews(){
 // ---------------------------------------------------------------- SKU alerts (supabase_sku_alerts.sql)
 // 4 tiles: OOS risk (MOC < 1), Ineligible Ads (daily crawl file), price out of the OPR (Keepa Buy Box), listing split
 // (parent ASIN changed). A PIC sees their products; manager / leader the team or the PIC picked above.
-const AL = {oos:[], ads:[], price:[], listing:[], ok:{}, tab:'', oprN:null, asinN:null, keepaN:null, keepaAt:'', busy:'', msg:''};
+const AL = {oos:[], ads:[], price:[], listing:[], ok:{}, tab:'', oprN:null, asinN:null, keepaN:null, keepaAt:''};
 const vnToday = () => new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Ho_Chi_Minh', year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date());
 async function loadAlerts(){
   const sb = S.sb;
@@ -433,8 +433,8 @@ function renderAlerts(){
   const who = S.scope ? S.scope : 'cả team';
   const keepaTxt = AL.keepaN !== null && AL.asinN ? `Keepa đã đọc ${AL.keepaN}/${AL.asinN} ASIN hôm nay` : '';
   el.innerHTML = `<div class="card"><div class="ch"><div><h3>Cảnh báo SKU · ${esc(who)}</h3>
-      <div class="hint">Bấm một ô để xem danh sách. ${keepaTxt ? keepaTxt + ' (chạy mỗi giờ).' : ''}${AL.msg ? ` <b>${esc(AL.msg)}</b>` : ''}</div></div>
-      <div class="ch-r"><label class="btn" title="File cào hằng ngày 'Ineligible adgroup -- INELIGIBLE ASIN.xlsx': chỉ giữ ASIN của team">${AL.busy === 'up' ? 'Đang nạp…' : '⇪ Nạp file Ineligible'}<input type="file" id="hmAlFile" accept=".xlsx" hidden ${AL.busy ? 'disabled' : ''}></label></div></div>
+      <div class="hint">Bấm một ô để xem danh sách. ${keepaTxt ? keepaTxt + ' (chạy mỗi giờ).' : ''} File Ineligible do Power Automate nạp mỗi ngày.</div></div>
+</div></div>
     <div class="pcards">
       ${tile('oos', oos.length, 'crit', 'Sắp hết hàng', 'MOC < 1', `${zero ? `<b>${zero}</b> đã hết (tồn 0) · ` : ''}hết hàng trong 4 tuần · lifecycle Normal / Introduction / Turnkey`)}
       ${tile('ads', inel, 'crit', 'Ineligible Ads', 'Ads không chạy', `${Object.entries(others).map(([s, n]) => `+ <b>${n}</b> ${esc(s)}`).join(' · ') || 'Không có trạng thái khác'}${adsDay ? ` · file ngày ${dmy(adsDay)}` : ' · chưa có file'}`)}
@@ -450,16 +450,6 @@ function renderAlerts(){
     if(r.error){ b.disabled = false; return alert(/leader|permission|denied/i.test(r.error.message) ? 'Chỉ quản lý / leader chốt được.' : r.error.message); }
     await loadAlerts(); renderAlerts();
   });
-  const f = document.getElementById('hmAlFile');
-  if(f) f.onchange = async () => {
-    const file = f.files && f.files[0]; if(!file) return;
-    AL.busy = 'up'; AL.msg = ''; renderAlerts();
-    const r = await S.sb.functions.invoke('sku-alerts', {body:file, headers:{'x-file-name':encodeURIComponent(file.name)}});
-    AL.busy = '';
-    if(r.error){ let m = r.error.message; try { const j = await r.error.context.json(); if(j && j.error) m = j.error; } catch(e){} AL.msg = 'Không nạp được file: ' + m; }
-    else { const d = r.data || {}; AL.msg = `Đã nạp ${d.days || 0} ngày, ${d.ours || 0} dòng của team (file có ${fN(d.file_rows)} dòng).`; await loadAlerts(); }
-    renderAlerts();
-  };
 }
 
 // ---------------------------------------------------------------- live race
