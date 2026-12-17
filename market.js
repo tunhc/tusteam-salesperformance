@@ -67,7 +67,8 @@ const LINE_SKUS = {
 // Research files whose brand × month "revenue" figure is really units (checked against internal sales:
 // it matches Yes4All units, not GMV). These lines are shown in units and kept out of the $ totals.
 const SRC_UNITS = new Set(['Soft Kettlebells']);
-const PERIODS = [['1M', '1 tháng', 1], ['3M', '3 tháng', 3], ['6M', '6 tháng', 6], ['12M', '12 tháng', 12]];
+// key, wording, months ('ytd' = January to the last month of the source), button text
+const PERIODS = [['1M', '1 tháng', 1, '1M'], ['3M', '3 tháng', 3, '3M'], ['6M', '6 tháng', 6, '6M'], ['YTD', 'YTD', 'ytd', 'YTD'], ['12M', '1 năm', 12, '1 Year'], ['24M', '2 năm', 24, '2 Years'], ['36M', '3 năm', 36, '3 Years']];
 const UNM = 'Chưa gắn';
 const DROP = 0.05;          // Buy Box thấp hơn giá tham chiếu từ 5% mới tính là giảm giá
 // Keepa API tables written by tools/keepa_pull.mjs: keepa_products (1 row / ASIN), keepa_daily (1 row / ASIN / US day),
@@ -224,6 +225,14 @@ css.textContent = `
 #mkPeriodW{display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px 0}
 .mk-calpop{position:fixed;z-index:80;width:310px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow-lg);padding:12px 14px}
 .mk-calpop h4{margin:0 0 9px;font-size:13px;color:var(--navy)}
+.mk-calpop .ps{display:flex;flex-wrap:wrap;gap:6px}
+.mk-calpop .ps .cv-btn{flex:0 0 auto}
+.mk-calpop .sep{margin:12px 0 7px;padding-top:10px;border-top:1px solid var(--line);font-size:10.5px;font-weight:800;color:var(--navy);text-transform:uppercase;letter-spacing:.4px}
+.mk-pbtn{display:inline-flex;align-items:center;gap:0;border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 10px;font:inherit;font-size:12.5px;color:var(--ink);cursor:pointer;white-space:nowrap}
+.mk-pbtn b{color:var(--navy);font-weight:800}
+.mk-pbtn .car{color:var(--muted);margin-left:7px;font-size:10px}
+.mk-pbtn:hover,.mk-pbtn[aria-expanded="true"]{border-color:var(--orange);background:#FFF8F2}
+.mk-pbtn:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
 .mk-calpop .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .mk-calpop label{display:flex;flex-direction:column;gap:3px;font-size:10.5px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.3px}
 .mk-calpop input{font:inherit;font-size:12.5px;font-weight:400;padding:5px 6px;border:1px solid var(--line);border-radius:7px;text-transform:none;letter-spacing:0;color:var(--ink)}
@@ -477,7 +486,7 @@ const D = {ready:false, loading:null, err:null, vr:[], bm:[], aw:[], vm:[], repo
 let SCHEMA = {}, OVR = {};
 try { SCHEMA = JSON.parse(localStorage.getItem(LS.schema) || '{}') || {}; OVR = JSON.parse(localStorage.getItem(LS.map) || '{}') || {}; } catch(e){ SCHEMA = {}; OVR = {}; }
 try { const st = JSON.parse(localStorage.getItem(LS.state) || 'null'); if(st){ ['view', 'line', 'mline', 'cmp'].forEach(k => { if(typeof st[k] === 'string') S[k] = st[k]; }); if(st.period) Object.assign(S.period, st.period); if(st.range) ['daily', 'managerial'].forEach(v => { const r = st.range[v]; if(r && /^\d{4}-\d{2}-\d{2}$/.test(r.from) && /^\d{4}-\d{2}-\d{2}$/.test(r.to) && r.from <= r.to) S.range[v] = r; }); } } catch(e){}
-['daily', 'managerial'].forEach(v => { if(S.period[v] === 'custom' && !S.range[v]) S.period[v] = '3M'; });
+['daily', 'managerial'].forEach(v => { if((S.period[v] === 'custom' && !S.range[v]) || (S.period[v] !== 'custom' && !PERIODS.some(p => p[0] === S.period[v]))) S.period[v] = '3M'; });
 // the view is picked in the left menu (Market › Daily · PIC view / Managerial view): market.html?view=…
 const VIEWS = {daily:'Daily · PIC view', managerial:'Managerial view'};
 { const qv = new URLSearchParams(location.search).get('view'); if(VIEWS[qv]) S.view = qv; }
@@ -509,6 +518,7 @@ function rangeMonths(v, rr){
   return out.length ? out : best ? [best] : [];
 }
 const fixedM = v => (isCustom(v) ? rangeMonths(v) : null);
+const isYtd = v => S.period[v || S.view] === 'YTD' && !isCustom(v);
 const periodN = v => (isCustom(v) ? Math.max(1, rangeMonths(v).length) : (PERIODS.find(p => p[0] === S.period[v || S.view]) || PERIODS[1])[2]);
 const periodL = v => (isCustom(v) ? dmy(S.range[v || S.view].from) + ' – ' + dmy(S.range[v || S.view].to) : (PERIODS.find(p => p[0] === S.period[v || S.view]) || PERIODS[1])[1]);
 const CAL_ICON = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" style="vertical-align:-2px;margin-right:5px"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
@@ -523,15 +533,16 @@ function dataSpan(){
 }
 function calOpen(v, btn){
   const pop = el('mkCalPop'), r = isCustom(v) ? S.range[v] : (S.lastRange && S.lastRange[v]) || null, sp = dataSpan();
-  S.cal = {v, a:btn.closest('[id]').id};
+  S.cal = {v, a:btn.id}; btn.setAttribute('aria-expanded', 'true');
+  el('mkCalPs').innerHTML = PERIODS.map(p => `<button type="button" class="cv-btn${!isCustom(v) && S.period[v] === p[0] ? ' active' : ''}" data-pset="${p[0]}" title="${esc(p[2] === 'ytd' ? 'Từ tháng 1 tới tháng mới nhất mà nguồn có dữ liệu' : p[1] + ' gần nhất mà nguồn có dữ liệu')}">${p[3]}</button>`).join('');
   ['mkCalFrom', 'mkCalTo'].forEach(id => { el(id).min = sp.min; el(id).max = sp.max; });
   el('mkCalFrom').value = r ? r.from : ''; el('mkCalTo').value = r ? r.to : '';
-  el('mkCalTitle').textContent = 'Kỳ tùy chọn · ' + VIEWS[v];
+  el('mkCalTitle').textContent = 'Kỳ · ' + VIEWS[v];
   pop.hidden = false; calPlace(); calPreview(); el('mkCalFrom').focus();
 }
-const calClose = () => { const pop = el('mkCalPop'); if(pop) pop.hidden = true; S.cal = null; };
+const calClose = () => { const pop = el('mkCalPop'); if(pop) pop.hidden = true; if(S.cal && el(S.cal.a)) el(S.cal.a).setAttribute('aria-expanded', 'false'); S.cal = null; };
 function calPlace(){
-  const pop = el('mkCalPop'), g = S.cal && el(S.cal.a), b = g && g.querySelector('[data-v="custom"]');
+  const pop = el('mkCalPop'), b = S.cal && el(S.cal.a);
   if(!b || !b.offsetParent) return calClose();
   const r = b.getBoundingClientRect();
   pop.style.top = Math.min(r.bottom + 6, innerHeight - pop.offsetHeight - 8) + 'px'; pop.style.left = Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8)) + 'px';
@@ -557,7 +568,8 @@ function calApply(){
   const v = S.cal.v; S.period[v] = 'custom'; S.range[v] = {from:f, to:t}; calClose(); saveState(); refresh();
 }
 // the Kỳ buttons of a view: the presets, then the calendar
-const periodItems = v => PERIODS.map(p => [p[0], p[0], false, p[1] + ' gần nhất mà nguồn có dữ liệu']).concat([['custom', CAL_ICON + (isCustom(v) ? esc(shortRange(S.range[v])) : 'Tùy chọn'), false, 'Chọn ngày bắt đầu và kết thúc trên lịch']]);
+const periodBtn = (v, id) => { const p = PERIODS.find(x => x[0] === S.period[v]), lab = isCustom(v) ? shortRange(S.range[v]) : p ? p[3] : '3M';
+  return `<button type="button" class="mk-pbtn" id="${id}" data-pmenu="${v}" aria-haspopup="dialog" aria-expanded="false" title="Chọn kỳ: mốc có sẵn hoặc ngày bắt đầu / kết thúc">${CAL_ICON}<b>${esc(lab)}</b><span class="car" aria-hidden="true">▾</span></button>`; };
 const cmpL = () => S.cmp === 'yoy' ? 'cùng kỳ năm trước' : 'kỳ liền trước';
 
 // ---------------------------------------------------------------- brands
@@ -815,6 +827,7 @@ const y4Skus = l => l.skus.filter(r => !S.nospt || !isSpt(r));
 function windowOf(months, n, cmp, fixed){
   if(!months.length) return null;
   const last = months[months.length - 1], have = new Set(months);
+  if(n === 'ytd') n = +last.slice(5, 7);   // January to the last month this source has
   if(fixed && fixed.length) n = fixed.length;
   const cur = fixed && fixed.length ? fixed.slice() : Array.from({length:n}, (_, i) => mAdd(last, i - n + 1)), prev = cur.map(m => mAdd(m, cmp === 'yoy' ? -12 : -n));
   return {cur, prev, n, curOK: cur.every(m => have.has(m)), prevOK: prev.every(m => have.has(m))};
@@ -1025,7 +1038,7 @@ function drawFilterPanel(host, l, c){
   const win = c.grain && c.cur.length ? (c.grain === 'week' ? dmy(c.cur[0]).slice(0, 5) + ' – ' + dmy(addDaysIso(c.cur[c.cur.length - 1], 6)) : mLab(c.cur[0]) + ' – ' + mLab(c.cur[c.cur.length - 1])) : '';
   host.innerHTML = `<section class="card mk-fpanel" aria-label="Bộ lọc của ${esc(l.name)}">
     <div class="ftop"><h3>Bộ lọc · ${esc(l.name)}</h3>
-      <div class="pr" title="Cùng một lựa chọn với &quot;Kỳ&quot; ở thanh Phạm vi"><span class="lb">Kỳ</span>${seg('mkPeriodF', periodItems('daily'), S.period.daily)}${win ? `<span class="hint"><b style="color:var(--navy)">${esc(win)}</b>${c.grain ? ' · theo ' + (c.grain === 'week' ? 'tuần' : 'tháng') : ''}</span>` : c.grain ? '<span class="hint mk-warn">Kỳ này không có dữ liệu</span>' : ''}</div>
+      <div class="pr" title="Cùng một lựa chọn với &quot;Kỳ&quot; ở thanh Phạm vi"><span class="lb">Kỳ</span>${periodBtn('daily', 'mkPeriodF')}${win ? `<span class="hint"><b style="color:var(--navy)">${esc(win)}</b>${c.grain ? ' · theo ' + (c.grain === 'week' ? 'tuần' : 'tháng') : ''}</span>` : c.grain ? '<span class="hint mk-warn">Kỳ này không có dữ liệu</span>' : ''}</div>
       ${c.grain ? `<div class="mk-ctl" title="Cùng một lựa chọn với &quot;So với&quot; ở thanh Phạm vi"><label for="mkCmpF">So với</label><select id="mkCmpF"><option value="prev"${S.cmp === 'prev' ? ' selected' : ''}>Kỳ liền trước</option><option value="yoy"${S.cmp === 'yoy' ? ' selected' : ''}>Cùng kỳ năm trước</option></select><span class="hint" style="margin:0;font-size:11.5px">${c.prevOK ? esc(c.prevLabel) : 'chưa đủ dữ liệu kỳ so sánh'}</span></div>` : ''}
       ${!c.grain && !l.vr.length ? '' : `<div class="mk-ctl" style="margin-left:auto" title="Cách hiển thị Sales mix và ASP / BSR bên dưới"><label for="mkBarStack">Stack theo</label><select id="mkBarStack"></select><span id="mkBarMetricW"></span><span id="mkBarViewW"></span><label class="mk-chk" style="padding:0"><input type="checkbox" id="mkBarAsp"${S.bar.asp ? ' checked' : ''}> Đường ASP</label></div>`}</div>
     <div class="mk-fgrid">
@@ -1204,7 +1217,7 @@ function drawBar(l, c){
   }
   if(d.vm){
     const all = l.vm.filter(r => r.attribute === d.vm), mode = all.some(r => r.mode === 'size') ? 'size' : (all[0] || {}).mode, rows = all.filter(r => r.mode === mode);
-    const fxD = fixedM('daily'), months = fxD ? [...new Set(rows.map(r => r.month))].sort().filter(m => fxD.includes(m)) : [...new Set(rows.map(r => r.month))].sort().slice(-c.n); labels = months.map(mLab); tips = labels; unit = 'tháng'; metricL = 'market size (theo file)';
+    const fxD = fixedM('daily'), months = fxD ? [...new Set(rows.map(r => r.month))].sort().filter(m => fxD.includes(m)) : ((a) => (c.n === 'ytd' ? a.filter(m => a.length && m.slice(0, 4) === a[a.length - 1].slice(0, 4)) : a.slice(-c.n)))([...new Set(rows.map(r => r.month))].sort()); labels = months.map(mLab); tips = labels; unit = 'tháng'; metricL = 'market size (theo file)';
     const vals = [...new Set(rows.map(r => r.variation))], col = valueColors(l, {key:d.key, label:d.vm}, vals);
     segs = vals.map(v => ({name:v, color:col(v), vals: months.map(m => +(rows.find(r => r.variation === v && r.month === m) || {}).value || 0)}));
     sub = `Market size theo ${d.vm} của toàn thị trường, lấy từ chart trong file nghiên cứu (không tách được Yes4All, không theo bộ lọc)`;
@@ -1559,18 +1572,19 @@ function drawHero(stats){
   const size = sum(ser, s => s.size), y = sum(ser, s => s.yRev), share = size ? y / size : NaN;
   const sizeC = sum(cmpd, s => s.size), prevC = sum(cmpd, s => s.prevSize), yC = sum(cmpd, s => s.yRev), yP = sum(cmpd, s => s.yPrev);
   const growth = prevC ? sizeC / prevC - 1 : NaN, shareD = prevC && sizeC ? yC / sizeC - yP / prevC : NaN, yG = yP ? yC / yP - 1 : NaN;
-  el('mkHPath').innerHTML = pathHTML(['Managerial view', S.pic ? 'PIC ' + S.pic : 'Tất cả PIC', S.main || 'Portfolio', isCustom('managerial') ? winLabel(rangeMonths('managerial')) : periodL('managerial') + ' gần nhất']);
+  el('mkHPath').innerHTML = pathHTML(['Managerial view', S.pic ? 'PIC ' + S.pic : 'Tất cả PIC', S.main || 'Portfolio', isCustom('managerial') ? winLabel(rangeMonths('managerial')) : isYtd('managerial') ? 'YTD' : periodL('managerial') + ' gần nhất']);
   el('mkHVerdict').innerHTML = ser.length ? `Yes4All chiếm <span class="y">${fP(share)}</span> của ${f$(size)} thị trường${isNum(shareD) ? `, share ${moveTxt(shareD, true)} so với ${cmpL()}` : ''}`
-    : 'Phạm vi này chưa có product line nào có market data theo tháng';
+    : stats.some(s => s.l.months.length) ? `Chưa line nào đủ số thị trường cho ${isCustom('managerial') ? 'kỳ ' + periodL('managerial') : periodL('managerial') === 'YTD' ? 'YTD' : periodL('managerial') + ' gần nhất'}` : 'Phạm vi này chưa có product line nào có market data theo tháng';
   const R = [];
   if(ser.length){
     const nk = ser.filter(s => s.l.src === 'keepa').length;
-    R.push(`${ser.length} product line có market data theo $${nk ? ` (${nk} line ước tính từ Keepa, market size là ngưỡng dưới)` : ''}, ${isCustom('managerial') ? `tính trên ${winLabel(rangeMonths('managerial'))} (kỳ chọn ${periodL('managerial')}, làm tròn theo tháng)` : `mỗi line tính trên ${periodL('managerial')} gần nhất mà nguồn của nó có`}.`);
+    R.push(`${ser.length} product line có market data theo $${nk ? ` (${nk} line ước tính từ Keepa, market size là ngưỡng dưới)` : ''}, ${isCustom('managerial') ? `tính trên ${winLabel(rangeMonths('managerial'))} (kỳ chọn ${periodL('managerial')}, làm tròn theo tháng)` : isYtd('managerial') ? 'mỗi line tính từ tháng 1 tới tháng mới nhất mà nguồn của nó có (YTD)' : `mỗi line tính trên ${periodL('managerial')} gần nhất mà nguồn của nó có`}.`);
     if(cmpd.length) R.push(`Thị trường ${moveTxt(growth)}, doanh thu Yes4All ${moveTxt(yG)}${cmpd.length < ser.length ? ` (${cmpd.length}/${ser.length} line đủ kỳ so sánh)` : ''}.`);
     const byD = cmpd.filter(s => isNum(s.shareD)).sort((a, b) => b.shareD - a.shareD), up = byD[0], dn = byD[byD.length - 1];
     if(up && up.shareD > .001) R.push(`Tăng share nhiều nhất: <b>${esc(up.name)}</b> <span class="mk-up">${pp(up.shareD)}</span>.`);
     if(dn && dn.shareD < -.001) R.push(`Mất nhiều nhất: <b>${esc(dn.name)}</b> <span class="mk-dn">${pp(dn.shareD)}</span>, tương đương ${f$(-dn.shareD * dn.size)} doanh thu theo đà thị trường.`);
-  } else R.push('Market size, share và tăng trưởng cần file nghiên cứu có số bán theo tháng. Scorecard bên dưới vẫn có GMV và CM3 nội bộ.');
+  } else R.push(stats.some(s => s.l.months.length) ? `Chưa line nào có đủ số thị trường theo tháng cho ${isCustom('managerial') ? 'kỳ ' + periodL('managerial') : periodL('managerial')}: chọn kỳ ngắn hơn. Scorecard bên dưới vẫn có GMV và CM3 nội bộ của những tháng có số.`
+    : 'Market size, share và tăng trưởng cần file nghiên cứu có số bán theo tháng. Scorecard bên dưới vẫn có GMV và CM3 nội bộ.');
   el('mkHLede').innerHTML = R.join(' ');
   const left = stats.filter(s => (s.series && s.unitOnly) || s.snap).length, none = stats.filter(s => !s.series && !s.snap).length;
   el('mkMosaic').innerHTML = ser.length ? mosaicHTML(ser) + `<div class="mk-key"><span><i style="background:var(--y4a)"></i>Share Yes4All</span><span><i style="background:var(--comp)"></i>Đối thủ</span><span><u></u>Share ${esc(cmpL())}</span><span>Độ rộng cột = market size. Bấm một cột để mở deep dive.</span>${left || none ? `<span>Không lên mosaic: ${[left ? left + ' line chỉ 1 kỳ hoặc tính theo units' : '', none ? none + ' line chưa có market data' : ''].filter(Boolean).join(', ')} (xem scorecard).</span>` : ''}</div>` : '';
@@ -2216,7 +2230,9 @@ function buildShell(v){
     <div id="mkMsg"></div><div id="mkDaily"></div><div id="mkMgr" hidden></div>
     <div id="mkDrawer"></div>
     <div class="mk-calpop" id="mkCalPop" hidden role="dialog" aria-labelledby="mkCalTitle">
-      <h4 id="mkCalTitle">Kỳ tùy chọn</h4>
+      <h4 id="mkCalTitle">Kỳ</h4>
+      <div class="ps" id="mkCalPs" role="group" aria-label="Mốc có sẵn"></div>
+      <div class="sep">Tùy chọn ngày</div>
       <div class="row"><label>Từ ngày<input type="date" id="mkCalFrom"></label><label>Đến ngày<input type="date" id="mkCalTo"></label></div>
       <div class="pv" id="mkCalPv"></div><div class="nt" id="mkCalNt"></div>
       <div class="cact"><button type="button" class="btn small" data-calx>Hủy</button><button type="button" class="btn small primary" id="mkCalOk" data-calok>Áp dụng</button></div>
@@ -2235,7 +2251,7 @@ function drawScope(){
   const grp = (t, ls) => (ls.length ? `<optgroup label="${t}">${ls.map(l => opt(l.key, lab(l), S.line)).join('')}</optgroup>` : '');
   el('mkLine').innerHTML = grp('Có số bán thị trường (file nghiên cứu / Helium 10)', cov) + grp('Thị trường ước tính từ Keepa', kxL) + grp('Chỉ có số nội bộ (chưa có market data)', int) || '<option value="">Không có product line</option>';
   el('mkLineLbl').textContent = mgr ? 'Product line (deep dive)' : 'Product line';
-  el('mkPeriodW').innerHTML = seg('mkPeriod', periodItems(S.view), S.period[S.view]) + '<span class="mk-prng" id="mkPeriodRng"></span>';
+  el('mkPeriodW').innerHTML = periodBtn(S.view, 'mkPeriod') + '<span class="mk-prng" id="mkPeriodRng"></span>';
   el('mkCmp').value = S.cmp; el('mkNoSpt').checked = S.nospt;
   el('mkCap').textContent = mgr ? 'bộ lọc trên áp dụng cho cả portfolio; Product line chọn line để deep dive' : 'bộ lọc trên áp dụng cho mọi khối bên dưới';
   el('mkPic').title = el('mkMain').title = 'Product line không có SKU của team chỉ hiện khi để Tất cả PIC và Tất cả Main PL';
@@ -2271,7 +2287,7 @@ async function renderMgr(){
   const wins = new Map(); stats.forEach(s => { if(s.series && s.w && s.w.curOK){ const k = s.w.cur.join(); wins.set(k, (wins.get(k) || 0) + 1); } });
   const top = [...wins].sort((a, b) => b[1] - a[1])[0], ms = top ? top[0].split(',') : [], other = top ? sum([...wins.values()]) - top[1] : 0;
   (S.lastRange || (S.lastRange = {})).managerial = ms.length ? {from:ms[0], to:addDaysIso(mAdd(ms[ms.length - 1], 1), -1)} : null;
-  if(el('mkPeriodRng')) el('mkPeriodRng').innerHTML = ms.length ? `<b>${esc(winLabel(ms))}</b> · ${ms.length} tháng${other ? ` <span title="Kỳ có số thị trường gần nhất khác nhau giữa các nguồn">(${other} line khác kỳ)</span>` : ''}` : isCustom('managerial') ? '<span class="mk-warn">không line nào có dữ liệu đủ kỳ này</span>' : '';
+  if(el('mkPeriodRng')) el('mkPeriodRng').innerHTML = ms.length ? `<b>${esc(winLabel(ms))}</b> · ${ms.length} tháng${other ? ` <span title="Kỳ có số thị trường gần nhất khác nhau giữa các nguồn">(${other} line khác kỳ)</span>` : ''}` : stats.some(s => s.l.months.length) ? '<span class="mk-warn">không line nào có đủ dữ liệu cho kỳ này</span>' : '';
   drawHero(stats); drawMKpis(stats); drawMap(stats); drawGap(stats); drawScore(stats);
   await renderDeep();
 }
@@ -2360,8 +2376,8 @@ function act(name, b){
 }
 function onClick(e){
   const t = e.target, q = s => t.closest(s), l = lineBy(S.line), v = el('view-mk'); let b;
-  if((b = q('#mkPeriod [data-v]'))){ if(b.dataset.v === 'custom') return calOpen(S.view, b); S.period[S.view] = b.dataset.v; saveState(); return void refresh(); }
-  if((b = q('#mkPeriodF [data-v]'))){ if(b.dataset.v === 'custom') return calOpen('daily', b); S.period.daily = b.dataset.v; saveState(); return void refresh(); }
+  if((b = q('[data-pmenu]'))) return S.cal && S.cal.a === b.id ? calClose() : calOpen(b.dataset.pmenu, b);
+  if((b = q('[data-pset]')) && S.cal){ S.period[S.cal.v] = b.dataset.pset; calClose(); saveState(); return void refresh(); }
   if(q('[data-calok]')) return calApply();
   if(q('[data-calx]')) return calClose();
   if((b = q('#mkSubM [data-v]'))){ S.bar.sub = b.dataset.v; return void renderDaily(); }
@@ -2439,7 +2455,7 @@ function bind(v){
   v.addEventListener('toggle', e => { const d = e.target; if(d.dataset && d.dataset.multi && !d.open && S.dr.openMulti === d.dataset.multi) S.dr.openMulti = null; }, true);
   document.addEventListener('click', e => { if(S.openDD && !e.target.closest('.mk-dd')){ S.openDD = null; v.querySelectorAll('.mk-dd.open').forEach(x => x.classList.remove('open')); } });
   // the calendar closes on a click outside it or Escape, and follows its button when the page scrolls
-  document.addEventListener('click', e => { if(S.cal && !e.target.closest('#mkCalPop, [data-v="custom"]')) calClose(); });
+  document.addEventListener('click', e => { if(S.cal && !e.target.closest('#mkCalPop, [data-pmenu]')) calClose(); });
   addEventListener('scroll', () => { if(S.cal) calPlace(); }, {passive:true}); addEventListener('resize', () => { if(S.cal) calPlace(); });
   document.addEventListener('keydown', e => { if(e.key === 'Escape' && S.cal){ calClose(); return; } });
   document.addEventListener('keydown', e => { if(e.key !== 'Escape') return; if(S.dr.open) closeDrawer(); else if(S.openDD){ S.openDD = null; v.querySelectorAll('.mk-dd.open').forEach(x => x.classList.remove('open')); } });
