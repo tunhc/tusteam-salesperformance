@@ -1206,7 +1206,7 @@ function buildDaily(){
     <div class="card">
       <div class="mk-head"><div class="mk-tt"><h3 id="mkDealTitle">Competitor price-drop alerts</h3><span class="mk-ib" id="mkDealHint"></span></div>
         <div class="mk-ctl"><label for="mkDealF">Status</label><select id="mkDealF"><option value="active">Đang giảm</option><option value="new">Mới giảm</option><option value="ended">Đã về giá cũ</option><option value="all">Tất cả</option></select>
-          <label for="mkDealS">Sort</label><select id="mkDealS"><option value="disc">Mức giảm</option><option value="upd">Keepa mới cập nhật</option></select><span id="mkDealHidden"></span></div></div>
+          <label for="mkDealS">Sort</label><select id="mkDealS"><option value="disc">Mức giảm</option><option value="upd">Keepa mới cập nhật</option><option value="ams">AMS cao nhất</option></select><span id="mkDealHidden"></span></div></div>
       <div class="mk-strip" id="mkDealStrip"></div>
       <div class="tablewrap" style="max-height:330px"><table id="mkDeals"><thead></thead><tbody></tbody></table></div>
     </div>`;
@@ -1647,17 +1647,28 @@ function bsrMove(asin){
 
 // ---- competitor price-drop alerts (Keepa)
 const dealAmsHeading = '<th scope="col" class="num" title="Lượt mua trong tháng qua do Amazon hiển thị, theo bản Keepa mới nhất. Dấu + là ngưỡng tối thiểu.">AMS</th>';
-function dealAmsCell(asin){
+function dealAms(asin){
   const sold = D.kx.prod.get(asin)?.monthly_sold;
-  return isNum(sold) && sold > 0
+  return isNum(sold) && sold > 0 ? sold : 0;
+}
+function dealAmsCell(asin){
+  const sold = dealAms(asin);
+  return sold
     ? `<td class="num">${fN(sold)}+</td>`
     : '<td class="num mk-mut" title="Keepa chưa có số lượt mua trong tháng qua">—</td>';
+}
+function compareDeals(a, b, order, api){
+  const recent = api ? b.t0 - a.t0 : String(b.upd).localeCompare(String(a.upd));
+  if(order === 'ams') return dealAms(b.it.asin) - dealAms(a.it.asin) || recent;
+  if(order === 'upd') return recent;
+  return api ? (isNum(a.d) ? a.d : 0) - (isNum(b.d) ? b.d : 0) || recent : a.d - b.d;
 }
 function drawDeals(l, c){
   if(D.kx.ok) return drawDealsApi(l, c);
   el('mkDealHidden').innerHTML = '';
   const F = S.deal, all = c.signals, act = all.filter(s => s.status !== 'ended');
-  const list = all.filter(s => F.f === 'all' || (F.f === 'active' ? s.status !== 'ended' : s.status === F.f)).sort((a, b) => (F.sort === 'upd' ? String(b.upd).localeCompare(String(a.upd)) : a.d - b.d));
+  const list = all.filter(s => F.f === 'all' || (F.f === 'active' ? s.status !== 'ended' : s.status === F.f))
+    .sort((a, b) => compareDeals(a, b, F.sort, false));
   el('mkDealF').value = F.f; el('mkDealS').value = F.sort;
   const comp = c.vis.filter(it => !it.y4a), inK = comp.filter(it => it.keepa && it.keepa.buybox_current != null).length;
   el('mkDealStrip').innerHTML = [['Đang giảm giá', act.length, `/${inK} ASIN đối thủ có giá Keepa`], ['Mới giảm', act.filter(s => s.status === 'new').length, 'dưới cả TB 30 ngày'], ['Giảm sâu nhất', act.length ? pc(Math.min(...act.map(s => s.d))) : '—', 'so với TB 90 ngày'], ['Đã về giá cũ', all.filter(s => s.status === 'ended').length, 'TB 30D thấp, giá nay đã lên lại']]
@@ -1696,7 +1707,7 @@ function drawDealsApi(l, c){
   const hidden = c.deals.filter(s => s.deal.hidden), canEdit = canManageDeals();
   const list = (F.hidden ? hidden : all.filter(s => F.f === 'all' || (F.f === 'active' ? s.status !== 'ended' : s.status === F.f)))
     .slice()
-    .sort((a, b) => (F.sort === 'upd' ? b.t0 - a.t0 : (isNum(a.d) ? a.d : 0) - (isNum(b.d) ? b.d : 0) || b.t0 - a.t0));
+    .sort((a, b) => compareDeals(a, b, F.sort, true));
   [['active', 'Đang chạy'], ['new', 'Mới bắt đầu'], ['ended', 'Đã kết thúc']].forEach(([v, t]) => { const o = el('mkDealF').querySelector(`option[value="${v}"]`); if(o) o.textContent = t; });
   const so = el('mkDealS').querySelector('option[value="upd"]'); if(so) so.textContent = 'Mới bắt đầu nhất';
   el('mkDealF').value = F.f; el('mkDealF').disabled = !!F.hidden; el('mkDealS').value = F.sort;
