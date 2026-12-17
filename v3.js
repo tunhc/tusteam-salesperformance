@@ -2,7 +2,7 @@
 // Yes4All Sales Dashboard — v3 modules (loaded after v2.js)
 //   · AI chat box: moved to ai-chat.js (shared by every portal page)
 //   · Product Performance BI charts
-//   · Market: price → CM3 calculator with history of price vs units
+//   · Market: CM3 cost cascade (cm3Calc) and the research library, used by market.js
 //   · Projects: one-block quick entry, parsed into a status table
 // =====================================================================
 (function(){
@@ -16,12 +16,6 @@ css.textContent = `
 [hidden]{display:none !important}
 .typing{align-self:flex-start;color:var(--muted);font-size:12px;font-style:italic}
 .wf-note{font-size:11.5px;color:var(--muted)}
-.calc-grid{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:14px}
-@media (max-width:1000px){.calc-grid{grid-template-columns:minmax(0,1fr)}}
-.calc-in{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.calc-in .fld{display:flex;flex-direction:column;gap:3px}.calc-in label{font-size:10.5px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
-.calc-in input,.calc-in select{border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:12.5px Calibri, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif;width:100%}
-.cost-tbl td{padding:4px 8px;font-size:12px}.cost-tbl td.n{text-align:right;font-variant-numeric:tabular-nums}
 .proj-quick textarea{width:100%;min-height:110px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:12.8px Calibri, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif;resize:vertical}
 .pparse{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.pparse span{background:#F1F3F6;border-radius:8px;padding:4px 9px;font-size:11.8px}.pparse span b{color:var(--navy)}
 .pst{font-size:10.5px;font-weight:800;border-radius:20px;padding:2px 9px;white-space:nowrap}
@@ -211,91 +205,7 @@ function cm3Calc(k, lane, price, revenue, adsR, promoR){
   if((lane === 'DI' || lane === 'DS') && nmv > 0){ const csa = lane === 'DI' ? .505 : .40; const netPpm = (nmv - revenue + Math.abs(c.vt) + Math.abs(c.perf) + price * .25 * promoR) / nmv; tu = Math.max(0, csa - netPpm) * nmv; }
   return {c, fin, tu, revenue, cm3: pre - tu};
 }
-const CALC = {sku:null, k:null, hist:null};
-V3.renderCalc = async function(host){
-  const h = H(); if(!host) return;
-  if(!host.dataset.built){
-    host.dataset.built = '1';
-    host.innerHTML = `<div class="card"><h3 style="margin:0 0 3px">Máy tính giá → CM3</h3><div class="hint">Chọn SKU, nhập giá bán muốn thử. Chi phí theo cost stack CM3 by Lane V9.8; Ads % và Promo % mặc định lấy theo 90 ngày gần nhất của SKU. Chart bên phải: giá bán và số bán theo tuần trong 2 năm qua, đường gạch là xu hướng (log-log), vạch cam là giá đang thử.</div>
-      <div class="calc-grid" style="margin-top:8px"><div>
-        <div class="calc-in">
-          <div class="fld" style="grid-column:1/-1"><label for="ccSku">SKU</label><input id="ccSku" list="ccSkus" placeholder="Gõ SKU hoặc tên"><datalist id="ccSkus"></datalist></div>
-          <div class="fld"><label for="ccPrice">Giá bán (ASP) $</label><input id="ccPrice" type="number" step="0.01" min="0"></div>
-          <div class="fld"><label for="ccLane">Lane</label><select id="ccLane"><option>DI</option><option>DS</option><option>SPT</option></select></div>
-          <div class="fld"><label for="ccAds">Ads % GMV</label><input id="ccAds" type="number" step="0.1" min="0"></div>
-          <div class="fld"><label for="ccPromo">Promo % GMV</label><input id="ccPromo" type="number" step="0.1" min="0"></div>
-          <div class="fld"><label for="ccRev">Sell-in / unit $</label><input id="ccRev" type="number" step="0.01" min="0"></div>
-          <div class="fld"><label for="ccScale">Sell-in theo giá</label><select id="ccScale"><option value="1">Tỷ lệ theo giá (đổi list price)</option><option value="0">Giữ nguyên (chỉ giảm giá/deal)</option></select></div>
-        </div>
-        <div class="tiles" id="ccTiles" style="margin-top:10px"></div>
-        <table class="cost-tbl" id="ccCosts" style="width:100%"></table>
-        <div class="wf-note" id="ccNote"></div></div>
-        <div><div id="ccHist" class="plot tall"></div><div class="readout" id="ccRead"></div></div></div></div>`;
-    document.getElementById('ccSkus').innerHTML = ROWS.filter(r => h.isNum(r.cm3Base)).map(r => `<option value="${h.esc(r.sku)}">${h.esc(r.sku)} · ${h.esc((r.productName || '').slice(0, 60))}</option>`).join('');
-    const pick = () => { const v = document.getElementById('ccSku').value.trim().toUpperCase().split(' ')[0]; if(v && v !== CALC.sku && h.skuInfo(v)) loadSku(v); };
-    document.getElementById('ccSku').addEventListener('change', pick); document.getElementById('ccSku').addEventListener('keydown', e => { if(e.key === 'Enter') pick(); });
-    ['ccPrice','ccLane','ccAds','ccPromo','ccRev'].forEach(id => document.getElementById(id).addEventListener('input', compute));
-    document.getElementById('ccScale').addEventListener('change', () => { setRevDefault(); compute(); });
-    document.getElementById('ccLane').addEventListener('change', () => { setRevDefault(); compute(); });
-    document.getElementById('ccPrice').addEventListener('change', () => { if(document.getElementById('ccScale').value === '1') setRevDefault(); compute(); });
-  }
-  const want = (window.GS && GS.sku && h.skuInfo(GS.sku)) ? GS.sku : (CALC.sku || (ROWS.filter(r => h.isNum(r.cm3Base)).sort((a, b) => (b.actualGMV || 0) - (a.actualGMV || 0))[0] || {}).sku);
-  if(want && want !== CALC.sku) loadSku(want);
-};
-function setRevDefault(){
-  const k = CALC.k; if(!k) return; const lane = document.getElementById('ccLane').value;
-  const base = lane === 'DI' ? k.rev_di : lane === 'DS' ? k.rev_ds : k.rev_spt;
-  const price = +document.getElementById('ccPrice').value || k.asp_canon;
-  const scale = document.getElementById('ccScale').value === '1' && k.asp_canon > 0 ? price / k.asp_canon : 1;
-  document.getElementById('ccRev').value = (base * scale).toFixed(2);
-}
-async function loadSku(sku){
-  const h = H(); CALC.sku = sku; document.getElementById('ccSku').value = sku;
-  const {data, error} = await sb.rpc('cm3_inputs', {p_sku: sku});
-  if(error || !data || !data.length){ CALC.k = null; document.getElementById('ccNote').innerHTML = error && h.missingSchema(error) ? 'Cần chạy supabase_schema_v3.sql và 08_cm3_cost_stack.sql.' : 'SKU này chưa có cost stack trong file CM3 V9.8.'; document.getElementById('ccCosts').innerHTML = ''; document.getElementById('ccTiles').innerHTML = ''; return; }
-  const k = data[0]; ['fob','duty','weight_lb','cbm','asp_canon','rev_di','rev_ds','rev_spt'].forEach(f => k[f] = +k[f] || 0); CALC.k = k;
-  const mx = window.V2.state.maxDate || todayISO();
-  const [r90] = await Promise.all([h.rpcAll('sales_trend', {p_from: addDaysIso(mx, -89), p_to: mx, p_grain: 'month', p_skus: [sku]})]);
-  const a = r90.reduce((t, r) => ({gmv:t.gmv + (+r.gmv || 0), ads:t.ads + (+r.ads || 0), promo:t.promo + (+r.promo || 0), units:t.units + (+r.units || 0)}), {gmv:0, ads:0, promo:0, units:0});
-  const info = h.skuInfo(sku) || {};
-  const asp = a.units ? a.gmv / a.units : k.asp_canon;
-  document.getElementById('ccPrice').value = (asp || k.asp_canon).toFixed(2);
-  document.getElementById('ccLane').value = ['DI','DS','SPT'].includes(k.lane) ? k.lane : 'DI';
-  document.getElementById('ccAds').value = a.gmv ? (a.ads / a.gmv * 100).toFixed(1) : '7.0';
-  document.getElementById('ccPromo').value = a.gmv ? (a.promo / a.gmv * 100).toFixed(1) : '0.0';
-  setRevDefault();
-  document.getElementById('ccNote').innerHTML = `${h.esc(info.productName || '')} · cost stack ${h.esc(k.source || '')}. 90 ngày gần nhất: ASP ${h.f$2(asp)}, ${h.fN(a.units)} units, TACOS ${h.fP(h.div(a.ads, a.gmv))}, Promo ${h.fP(h.div(a.promo, a.gmv))}.`;
-  CALC.hist = await h.rpcAll('sales_trend_by_sku', {p_from: addDaysIso(mx, -728), p_to: mx, p_grain: 'week', p_skus: [sku]});
-  compute();
-}
-function compute(){
-  const h = H(), k = CALC.k; if(!k) return;
-  const price = +document.getElementById('ccPrice').value || 0, lane = document.getElementById('ccLane').value;
-  const adsR = (+document.getElementById('ccAds').value || 0) / 100, promoR = (+document.getElementById('ccPromo').value || 0) / 100, rev = +document.getElementById('ccRev').value || 0;
-  const r = cm3Calc(k, lane, price, rev, adsR, promoR);
-  // demand at this price from weekly history (log-log fit)
-  const pts = (CALC.hist || []).filter(w => +w.units > 0 && +w.gmv > 0).map(w => ({p:+w.gmv / +w.units, u:+w.units, d:w.period}));
-  let est = NaN, fit = null;
-  if(pts.length >= 6){ fit = h.ols(pts.map(p => Math.log(p.p)), pts.map(p => Math.log(p.u))); if(price > 0) est = Math.exp(fit.a + fit.b * Math.log(price)); }
-  const mktUnit = lane === 'SPT' ? 0 : price * (adsR + promoR);
-  const monthUnits = h.isNum(est) ? est * 30 / 7 : NaN;
-  document.getElementById('ccTiles').innerHTML = [['CM3 / unit', h.f$2(r.cm3), `<span>${h.fP(price ? r.cm3 / price : NaN)} giá bán</span>`], ['MKT fee / unit', h.f$2(mktUnit), `<span>Ads ${h.fP(adsR)} + Promo ${h.fP(promoR)}</span>`],
-    ['Units / tháng (ước tính)', h.fN(monthUnits), '<span>theo xu hướng giá–số bán</span>'], ['CM3 / tháng (ước tính)', h.f$(monthUnits * r.cm3), `<span>GMV ≈ ${h.f$(monthUnits * price)}</span>`]]
-    .map(([a, b, d]) => `<div class="tile"><div class="k">${a}</div><div class="v">${b}</div><div class="d">${d}</div></div>`).join('');
-  const L = {fob:'FOB', tariff:'Thuế nhập khẩu', inb:'Inbound logistics', cirro:'Cirro unload', vt:'VT / Co-op', perf:'Performance 0.5%', stor:'Storage', pp:'Pick & pack', promo:'Promo', ads:'Ads', amex:'Amex hoàn ads'};
-  const rowsC = [['Doanh thu sell-in', r.revenue], ...Object.entries(r.c).filter(([, v]) => Math.abs(v) > 1e-4).map(([q, v]) => [L[q] || q, v]), ['Chi phí vốn (financing)', r.fin], ['True-up', -r.tu]];
-  document.getElementById('ccCosts').innerHTML = '<tbody>' + rowsC.map(([l, v]) => `<tr><td>${l}</td><td class="n" style="color:${v < 0 ? 'var(--red)' : 'var(--ink)'}">${v < 0 ? '−' : ''}$${Math.abs(v).toFixed(2)}</td><td class="n wf-note">${price ? (v / price * 100).toFixed(1) + '%' : ''}</td></tr>`).join('') +
-    `<tr style="border-top:2px solid var(--line);font-weight:800"><td>CM3 / unit</td><td class="n" style="color:${r.cm3 < 0 ? 'var(--red)' : 'var(--green)'}">${r.cm3 < 0 ? '−' : ''}$${Math.abs(r.cm3).toFixed(2)}</td><td class="n">${price ? (r.cm3 / price * 100).toFixed(1) + '%' : ''}</td></tr></tbody>`;
-  // history chart
-  const now = Date.now();
-  const age = pts.map(p => (now - new Date(p.d + 'T00:00:00')) / 864e5);
-  const data = [{type:'scatter', mode:'markers', x:pts.map(p => p.p), y:pts.map(p => p.u), name:'Tuần đã bán', marker:{size:9, color:age, colorscale:[[0, '#002859'], [1, '#C9D6EA']], cmin:0, cmax:730, line:{width:1, color:'#fff'}, colorbar:{title:{text:'Ngày trước', font:{size:10}}, thickness:8, len:.6, outlinewidth:0}},
-    customdata:pts.map(p => p.d), hovertemplate:'Tuần %{customdata}<br>ASP %{x:$.2f} · %{y:,.0f} units<extra></extra>'}];
-  if(fit){ const ps = pts.map(p => p.p); const lo = Math.min(...ps, price || Infinity) * .95, hi = Math.max(...ps, price || 0) * 1.05; const xs = Array.from({length:30}, (_, i) => lo * Math.pow(hi / lo, i / 29)); data.push({type:'scatter', mode:'lines', x:xs, y:xs.map(x => Math.exp(fit.a + fit.b * Math.log(x))), name:'Xu hướng', line:{color:h.PAL.ink, width:1.4, dash:'dash'}, hoverinfo:'skip'}); }
-  h.draw('ccHist', data, h.lay({xaxis:h.ax({type:'log', tickprefix:'$', title:{text:'Giá bán trung bình tuần (log)', font:{size:11}}}), yaxis:h.ax({type:'log', tickformat:'~s', title:{text:'Units / tuần (log)', font:{size:11}}}), showlegend:false, margin:{l:56, r:8, t:8, b:46}, hovermode:'closest',
-    shapes: price ? [{type:'line', xref:'x', yref:'paper', x0:price, x1:price, y0:0, y1:1, line:{color:'#FF7000', width:2}}] : [], annotations: price && h.isNum(est) ? [{x:Math.log10(price), y:Math.log10(est), xref:'x', yref:'y', text:`${h.f$2(price)} → ~${h.fN(est)} units/tuần`, showarrow:true, arrowcolor:'#FF7000', ax:40, ay:-30, font:{size:11, color:'#7A3A00'}, bgcolor:'#FFF3EA'}] : []}));
-  document.getElementById('ccRead').innerHTML = fit ? `<b>Độ co giãn ≈ ${fit.b.toFixed(2)}</b> (từ ${pts.length} tuần): giá tăng 10% thì số bán thay đổi khoảng ${(fit.b * 10).toFixed(0)}%. Ước tính chỉ dựa trên lịch sử giá–số bán của SKU này, chưa tách ảnh hưởng của mùa vụ, deal và ads.` : 'Chưa đủ tuần có bán hàng để ước tính xu hướng giá–số bán.';
-}
+V3.cm3Calc = cm3Calc;   // the calculator UI is in market.js (Market tab → deep dive)
 
 // =====================================================================
 // Projects: quick entry
@@ -403,6 +313,7 @@ async function rsLoad(cat){
   RS.cache.set(cat, d);
   return d;
 }
+V3.rsLoad = rsLoad;
 V3.researchCategories = async function(){
   try { const rp = await H().selectAll('market_reports', q => q); return [...new Set(rp.map(r => r.category))]; } catch(e){ return []; }
 };

@@ -1933,6 +1933,7 @@ async function boot(){
     }
   }catch(_){}
   if(!(await loginP)) return;
+  if(DASH_TAB === 'mk' && window.MKT?.prefetch) MKT.prefetch();
   try{
     const months = await (early ? early.months : fetchMonths());
     if(!months.length){

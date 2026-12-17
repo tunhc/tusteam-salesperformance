@@ -4,6 +4,8 @@
 *.xls
 *.csv
 .env
+keepa-data/
+local-data/
 __pycache__/
 sql_out/
 [0-9][0-9]_*.sql
