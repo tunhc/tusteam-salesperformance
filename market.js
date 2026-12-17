@@ -240,9 +240,6 @@ css.textContent = `
 .mk-mixbar span{display:block;height:9px;background:#C9D3E0;border-radius:5px;overflow:hidden;min-width:2px;flex:none}
 .mk-mixbar i{display:block;height:100%;background:${C.y4a}}
 .mk-q{display:inline-block;padding:2px 8px;border-radius:6px;font-weight:800;font-size:11px;white-space:nowrap}
-.mk-qlg{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:4px}
-.mk-qlg span{border:1px solid;border-left-width:5px;border-radius:6px;padding:2px 9px;font-size:11.5px;font-weight:800}
-.mk-qlg small{font-weight:400;opacity:.9;margin-left:5px}
 #mkScore tr.cur td{background:#FFF3EA}
 #mkScore tr.cur td:first-child{box-shadow:inset 4px 0 0 var(--orange)}
 #mkScore td.pend{color:var(--muted);font-size:11.5px;text-align:center;background:#FAFBFC}
@@ -1502,7 +1499,7 @@ function buildMgr(){
     <div class="mk-ch"><h2 id="mkQTitle">Chất lượng tăng trưởng</h2><p>Tăng share có đi kèm cải thiện CM3 không, và Yes4All đang tăng nhanh hay chậm hơn thị trường của từng line.</p></div>
     <div class="mk-g2">
       <div class="card"><div class="mk-head"><div class="mk-tt"><h3>Market opportunity map</h3><span class="mk-ib" id="mkMapSub"></span></div><div class="mk-ctl"><span id="mkMapModeW"></span></div></div>
-        <div id="mkMap" class="plot" style="min-height:420px"></div><div class="mk-qlg" id="mkMapLg"></div><div class="mk-note" id="mkMapNote"></div></div>
+        <div id="mkMap" class="plot" style="min-height:420px"></div><div class="mk-note" id="mkMapNote"></div></div>
       <div class="card mk-gapc"><div class="mk-tt"><h3 id="mkGapTitle">Growth gap theo product line</h3><span class="mk-ib">${info('Tăng trưởng Yes4All − tăng trưởng thị trường, cùng nguồn thị trường và cùng kỳ. Thanh dài = khoảng cách lớn, cùng một thang cho hai nhóm. Mỗi nhóm cuộn riêng; bấm một dòng để mở deep dive.')}</span></div><div id="mkGap"></div><div id="mkGapNote"></div></div>
     </div>
     <div class="mk-ch"><h2><span id="mkScoreTitle">Portfolio scorecard</span><span class="mk-ib" id="mkScoreSub"></span></h2><p>Bấm tiêu đề cột để sort, bấm một dòng để mở deep dive.</p></div>
@@ -1544,6 +1541,25 @@ function drawMKpis(stats){
   ].join('');
 }
 const MAP_MIN_GMV = 2000, MAP_LABELS = 8;   // opportunity map: least Yes4All GMV a month to be placed, how many lines get a label
+const mapDot = c => `<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${c};border:1px solid #fff;margin-right:5px"></span>`;
+// axis range around the data that always shows both sides of zero (the quadrant lines)
+const mapRange = v => { const lo = Math.min(0, ...v), hi = Math.max(0, ...v), sp = Math.max(hi - lo, 2), p = sp * .1; return [Math.min(lo - p, -sp * .12), Math.max(hi + p, sp * .12)]; };
+// labels in priority order, each only where it does not cover a label already placed; the rest show on hover
+function mapLabels(host, names, X, Y, D, xr, yr, logX, prio){
+  const W = (host.clientWidth || 700) - 74, Hh = (host.clientHeight || 420) - 56;
+  const fx = v => ((logX ? Math.log10(v) : v) - xr[0]) / (xr[1] - xr[0]) * W, fy = v => (1 - (v - yr[0]) / (yr[1] - yr[0])) * Hh;
+  const boxes = [], text = names.map(() => ''), pos = names.map(() => 'top center');
+  names.map((n, i) => i).sort((a, b) => prio(b) - prio(a)).forEach(i => {
+    if(boxes.length >= MAP_LABELS) return;
+    const w = names[i].length * 6.2 + 8, x = fx(X[i]), y = fy(Y[i]), r = D[i] / 2;
+    for(const up of (Y[i] < 0 ? [false, true] : [true, false])){
+      const b = {l:x - w / 2, r:x + w / 2, t:up ? y - r - 16 : y + r + 2}; b.b = b.t + 14;
+      if(boxes.some(o => b.l < o.r && b.r > o.l && b.t < o.b && b.b > o.t)) continue;
+      boxes.push(b); text[i] = names[i]; pos[i] = up ? 'top center' : 'bottom center'; return;
+    }
+  });
+  return {text, pos};
+}
 function drawMap(stats){
   const h = H(), host = el('mkMap'), mode = S.map, hi = s => s.key === S.line;
   el('mkMapModeW').innerHTML = seg('mkMapMode', [['quality', 'Chất lượng tăng trưởng'], ['attract', 'Độ hấp dẫn thị trường']], mode);
@@ -1553,41 +1569,43 @@ function drawMap(stats){
     // a CM3 change on a few hundred dollars of GMV is noise: lines under MAP_MIN_GMV a month stay off the map (listed below it)
     const nM = s => (s.iw && s.iw.cur ? s.iw.cur.length : periodN('managerial')), small = s => !(s.gmv / nM(s) >= MAP_MIN_GMV);
     const pts = stats.filter(s => isNum(s.shareD) && isNum(s.cm3D) && !small(s)), mx = Math.max(1, ...pts.map(s => s.gmv || 0));
-    const X = pts.map(s => s.shareD * 100), Y = pts.map(s => s.cm3D * 100), rx = Math.max(1, ...X.map(Math.abs)) * 1.4, ry = Math.max(1, ...Y.map(Math.abs)) * 1.4;
+    const X = pts.map(s => s.shareD * 100), Y = pts.map(s => s.cm3D * 100), xr = mapRange(X), yr = mapRange(Y), xm = Math.max(1, ...X.map(Math.abs)), ym = Math.max(1, ...Y.map(Math.abs));
+    const DM = pts.map(s => 10 + 30 * Math.sqrt((s.gmv || 0) / mx));
     out = stats.filter(s => !pts.includes(s) && (s.series || s.snap)).map(s => [s.name, !isNum(s.shareD) ? (s.snap ? 'nguồn chỉ 1 kỳ' : 'thiếu kỳ so sánh') : !isNum(s.cm3D) ? whyNoCm3(s) || 'thiếu CM3 kỳ so sánh' : `GMV Yes4All dưới ${f$(MAP_MIN_GMV)}/tháng`]);
-    // labels: the biggest lines by GMV, the line open in the deep dive and the points far from the centre; the rest on hover
-    const big = new Set(pts.slice().sort((a, b) => (b.gmv || 0) - (a.gmv || 0)).slice(0, MAP_LABELS).map(s => s.key));
-    const lab = (s, i) => big.has(s.key) || hi(s) || Math.abs(X[i]) > rx * .45 || Math.abs(Y[i]) > ry * .45;
-    data = [{type:'scatter', mode:'markers+text', x:X, y:Y, text:pts.map((s, i) => (lab(s, i) ? s.name : '')), textposition:Y.map(y => (y < 0 ? 'bottom center' : 'top center')), textfont:{size:11, color:C.ink}, cliponaxis:false,
-      marker:{size:pts.map(s => 12 + 38 * Math.sqrt((s.gmv || 0) / mx)), color:pts.map(s => QUAD[s.q].col), opacity:.82, line:{width:pts.map(s => (hi(s) ? 3 : 1.4)), color:pts.map(s => (hi(s) ? C.navy : '#fff'))}},
+    // labels: the line open in the deep dive first, then big GMV and points far from the centre
+    const LB = mapLabels(host, pts.map(s => s.name), X, Y, DM, xr, yr, false, i => (hi(pts[i]) ? 9 : 0) + Math.sqrt((pts[i].gmv || 0) / mx) + .8 * Math.max(Math.abs(X[i]) / xm, Math.abs(Y[i]) / ym));
+    data = [{type:'scatter', mode:'markers+text', x:X, y:Y, text:LB.text, textposition:LB.pos, textfont:{size:11, color:C.ink}, cliponaxis:false,
+      marker:{size:DM, color:pts.map(s => QUAD[s.q].col), opacity:.82, line:{width:pts.map(s => (hi(s) ? 3 : 1.4)), color:pts.map(s => (hi(s) ? C.navy : '#fff'))}},
       customdata:pts.map(s => [s.key, fSz(s.l, s.size), s.share, s.cm3, s.cm3$D, QUAD[s.q].label, s.name, s.gmv]),
       hovertemplate:'<b>%{customdata[6]}</b> · %{customdata[5]}<br>Share Δ %{x:+.1f}pp · share %{customdata[2]:.1%}<br>Δ CM3 %{y:+.1f}pp · CM3 %{customdata[3]:.1%}<br>GMV Yes4All %{customdata[7]:$,.0f} · Δ CM3 $ %{customdata[4]:$,.0f}<br>Market size %{customdata[1]}<extra></extra>'}];
     const zone = (x0, x1, y0, y1, q) => ({type:'rect', xref:'x', yref:'y', x0, x1, y0, y1, fillcolor:QUAD[q].bg, opacity:.6, line:{width:0}, layer:'below'});
-    const corner = (x, y, q, xa, ya) => ({x, y, xref:'x', yref:'y', text:QUAD[q].label, showarrow:false, xanchor:xa, yanchor:ya, font:{size:11, color:QUAD[q].col}});
+    const corner = (x, y, q, xa, ya) => ({x, y, xref:'paper', yref:'paper', text:QUAD[q].label, showarrow:false, xanchor:xa, yanchor:ya, font:{size:11, color:QUAD[q].col}});
     layout = h.lay({showlegend:false, hovermode:'closest', margin:{l:58, r:16, t:12, b:44},
-      xaxis:h.ax({range:[-rx, rx], ticksuffix:'pp', zeroline:true, zerolinecolor:'#A3ACB8', title:{text:'Share Δ so với ' + cmpL(), font:{size:11, color:C.muted}}}),
-      yaxis:h.ax({range:[-ry, ry], ticksuffix:'pp', zeroline:true, zerolinecolor:'#A3ACB8', title:{text:'Δ CM3 %', font:{size:11, color:C.muted}}}),
-      shapes:[zone(0, rx, 0, ry, 'scale'), zone(0, rx, -ry, 0, 'buy'), zone(-rx, 0, 0, ry, 'invest'), zone(-rx, 0, -ry, 0, 'fix')],
-      annotations: pts.length ? [corner(rx * .97, ry * .95, 'scale', 'right', 'top'), corner(rx * .97, -ry * .95, 'buy', 'right', 'bottom'), corner(-rx * .97, ry * .95, 'invest', 'left', 'top'), corner(-rx * .97, -ry * .95, 'fix', 'left', 'bottom')]
+      xaxis:h.ax({range:xr, ticksuffix:'pp', zeroline:true, zerolinecolor:'#A3ACB8', title:{text:'Share Δ so với ' + cmpL(), font:{size:11, color:C.muted}}}),
+      yaxis:h.ax({range:yr, ticksuffix:'pp', zeroline:true, zerolinecolor:'#A3ACB8', title:{text:'Δ CM3 %', font:{size:11, color:C.muted}}}),
+      shapes:[zone(0, xr[1], 0, yr[1], 'scale'), zone(0, xr[1], yr[0], 0, 'buy'), zone(xr[0], 0, 0, yr[1], 'invest'), zone(xr[0], 0, yr[0], 0, 'fix')],
+      annotations: pts.length ? [corner(.99, .98, 'scale', 'right', 'top'), corner(.99, .02, 'buy', 'right', 'bottom'), corner(.01, .98, 'invest', 'left', 'top'), corner(.01, .02, 'fix', 'left', 'bottom')]
         : [note(!D.int && !D.intErr ? 'Đang tải sales nội bộ để tính CM3…' : 'Chưa có product line nào đủ cả Share Δ và Δ CM3 %')]});
-    setInfo('mkMapSub', 'Tăng share có đi kèm cải thiện CM3 không. Ngang = Share Δ, dọc = Δ CM3 % của SKU Yes4All cùng kỳ, bong bóng = GMV Yes4All. Nhãn hiện cho các line lớn và điểm nằm xa, rê chuột để xem line khác; bấm bong bóng để mở deep dive.');
-    el('mkMapLg').innerHTML = Object.values(QUAD).map(q => `<span style="border-color:${q.col};color:${q.col};background:${q.bg}">${q.label}<small>${q.desc}</small></span>`).join('');
+    setInfo('mkMapSub', 'Tăng share có đi kèm cải thiện CM3 không. Ngang = Share Δ, dọc = Δ CM3 % của SKU Yes4All cùng kỳ, bong bóng = GMV Yes4All. Nhãn chỉ hiện ở chỗ không bị chồng, rê chuột để xem line khác; bấm bong bóng để mở deep dive.<br><br>' + Object.values(QUAD).map(q => mapDot(q.col) + `<b>${q.label}</b>: ${q.desc}`).join('<br>'), true);
   } else {
     const pts = stats.filter(s => s.series && !s.unitOnly && isNum(s.growth) && s.size > 0), mx = Math.max(1, ...pts.map(s => s.yRev || 0));
     out = stats.filter(s => !pts.includes(s) && (s.series || s.snap)).map(s => [s.name, s.snap ? 'nguồn chỉ 1 kỳ' : s.unitOnly ? 'nguồn tính theo units' : 'thiếu kỳ so sánh']);
     const col = s => !isNum(s.shareD) ? C.other : s.shareD >= 0 ? C.good : C.bad;
-    const bigA = new Set(pts.slice().sort((a, b) => (b.yRev || 0) - (a.yRev || 0)).slice(0, MAP_LABELS).map(s => s.key));
-    data = [{type:'scatter', mode:'markers+text', x:pts.map(s => s.size), y:pts.map(s => s.growth * 100), text:pts.map(s => (bigA.has(s.key) || hi(s) ? s.name : '')), textposition:'top center', textfont:{size:11, color:C.ink}, cliponaxis:false,
-      marker:{size:pts.map(s => 12 + 42 * Math.sqrt((s.yRev || 0) / mx)), color:pts.map(col), opacity:.8, line:{width:pts.map(s => (hi(s) ? 3 : 1.4)), color:pts.map(s => (hi(s) ? C.navy : '#fff'))}},
+    const XA = pts.map(s => s.size), YA = pts.map(s => s.growth * 100), DA = pts.map(s => 10 + 32 * Math.sqrt((s.yRev || 0) / mx));
+    const lx = XA.map(Math.log10), xrA = pts.length ? [Math.min(...lx) - .15, Math.max(...lx) + .15] : [3, 7], yrA = mapRange(YA);
+    const LA = mapLabels(host, pts.map(s => s.name), XA, YA, DA, xrA, yrA, true, i => (hi(pts[i]) ? 9 : 0) + Math.sqrt((pts[i].yRev || 0) / mx));
+    data = [{type:'scatter', mode:'markers+text', x:XA, y:YA, text:LA.text, textposition:LA.pos, textfont:{size:11, color:C.ink}, cliponaxis:false,
+      marker:{size:DA, color:pts.map(col), opacity:.8, line:{width:pts.map(s => (hi(s) ? 3 : 1.4)), color:pts.map(s => (hi(s) ? C.navy : '#fff'))}},
       customdata:pts.map(s => [s.key, s.yRev, s.share, isNum(s.shareD) ? s.shareD * 100 : null, s.name]),
       hovertemplate:'<b>%{customdata[4]}</b><br>Market size %{x:$,.0f} · growth %{y:+.1f}%<br>Yes4All %{customdata[1]:$,.0f} · share %{customdata[2]:.1%} (%{customdata[3]:+.1f}pp)<extra></extra>'}];
     layout = h.lay({showlegend:false, hovermode:'closest', margin:{l:58, r:16, t:12, b:44},
-      xaxis:h.ax({type:'log', tickprefix:'$', tickformat:'~s', title:{text:'Market size (log)', font:{size:11, color:C.muted}}}),
-      yaxis:h.ax({ticksuffix:'%', zeroline:true, zerolinecolor:'#A3ACB8', title:{text:'Market growth so với ' + cmpL(), font:{size:11, color:C.muted}}}),
+      xaxis:h.ax({type:'log', range:xrA, tickprefix:'$', tickformat:'~s', title:{text:'Market size (log)', font:{size:11, color:C.muted}}}),
+      yaxis:h.ax({range:yrA, ticksuffix:'%', zeroline:true, zerolinecolor:'#A3ACB8', title:{text:'Market growth so với ' + cmpL(), font:{size:11, color:C.muted}}}),
       annotations: pts.length ? [] : [note('Chưa có product line nào đủ kỳ so sánh để tính tăng trưởng')]});
-    setInfo('mkMapSub', 'Thị trường nào lớn và đang tăng. Ngang = market size, dọc = tăng trưởng thị trường, bong bóng = doanh thu Yes4All theo nguồn thị trường (file nghiên cứu, hoặc ước tính Keepa với line gắn nhãn Keepa). Nhãn hiện cho các line lớn, rê chuột để xem line khác; bấm bong bóng để mở deep dive.');
-    el('mkMapLg').innerHTML = `<span style="border-color:${C.good};color:${C.good};background:var(--green-bg)">Yes4All tăng share</span><span style="border-color:${C.bad};color:${C.bad};background:var(--red-bg)">Yes4All mất share</span>`;
+    setInfo('mkMapSub', 'Thị trường nào lớn và đang tăng. Ngang = market size, dọc = tăng trưởng thị trường, bong bóng = doanh thu Yes4All theo nguồn thị trường (file nghiên cứu, hoặc ước tính Keepa với line gắn nhãn Keepa). Nhãn chỉ hiện ở chỗ không bị chồng, rê chuột để xem line khác; bấm bong bóng để mở deep dive.<br><br>' + mapDot(C.good) + '<b>Yes4All tăng share</b><br>' + mapDot(C.bad) + '<b>Yes4All mất share</b><br>' + mapDot(C.other) + '<b>Chưa có kỳ so sánh share</b>', true);
   }
+  // Plotly.react keeps stale text points when the point set changes (labels went missing): draw the map from scratch
+  if(host._fullLayout && root.Plotly) { try { Plotly.purge(host); } catch(e){} }
   h.draw(host, data, layout);
   if(host.removeAllListeners) host.removeAllListeners('plotly_click');
   if(host.on) host.on('plotly_click', ev => { const k = ev.points && ev.points[0] && ev.points[0].customdata && ev.points[0].customdata[0]; if(k) pickLine(k, true); });
