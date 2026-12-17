@@ -6,7 +6,6 @@ const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const db = createClient(EDGE_URL, SERVICE_KEY, {auth:{persistSession:false}});
 const BATCHES_PER_HOUR = 12;
 const ASINS_PER_RUN = 90;
-const RESERVE_PER_KEY = 15;
 const REQUEST_ASINS = 25;
 const encoder = new TextEncoder();
 const json = (body: object, status = 200) => Response.json(body, {status});
@@ -88,9 +87,8 @@ Deno.serve(async req => {
   }));
   if (mode === "check") return json({keys:checked.map(({slot, status, left, refill}) => ({slot, status, left, refill}))});
   const quotas: KeyQuota[] = checked.filter(row => row.status === 200 && Number.isFinite(row.left));
-  const reserve = scheduled ? RESERVE_PER_KEY : 0;
   const batchShare = Math.floor(quotas.reduce((sum, row) => sum + row.refill, 0) * 60 / BATCHES_PER_HOUR);
-  let budget = quotas.reduce((sum, row) => sum + Math.max(0, row.left - reserve), 0);
+  let budget = quotas.reduce((sum, row) => sum + Math.max(0, row.left), 0);
   if (scheduled) budget = Math.min(budget, batchShare);
   if (budget < 1) return json({status:"no_tokens", availableKeys:quotas.length});
 
@@ -109,8 +107,8 @@ Deno.serve(async req => {
       const perAsin = cost[groupMode];
       while (queue.length && budget >= perAsin) {
         const quota = quotas.reduce<KeyQuota | null>((best, q) => !best || q.left > best.left ? q : best, null);
-        if (!quota || quota.left - reserve < perAsin) break;
-        const count = Math.min(queue.length, REQUEST_ASINS, Math.floor((quota.left - reserve) / perAsin), Math.floor(budget / perAsin));
+        if (!quota || quota.left < perAsin) break;
+        const count = Math.min(queue.length, REQUEST_ASINS, Math.floor(quota.left / perAsin), Math.floor(budget / perAsin));
         const batch = queue.slice(0, count);
         const {data} = await keepaRequest("/product", quota.key, {
           domain:1, history:1, days:65, stats:365, asin:batch.map(row => row.asin).join(","),

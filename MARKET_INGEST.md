@@ -219,8 +219,8 @@ The cron starts one refresh at minute 5 of each hour. The Edge Function processe
 ASINs at a time and enqueues the next batch after a successful full batch, capped at 12 batches per
 hour. Price and BSR are due after 115 minutes, targeting two hours per ASIN when quota allows.
 Eligible daily requests are spread over those batches: rating for full-mode competitors and rating
-plus Buy Box for Yes4All. Each batch budgets one twelfth of the hourly refill and keeps a 15-token
-reserve per key. When other jobs use the same keys, older ASINs catch up on later runs.
+plus Buy Box for Yes4All. Each batch is limited to the available tokens and one twelfth of the
+hourly refill. When other jobs use the same keys, older ASINs catch up on later runs.
 
 ### 6.3 Deploy and verify
 
