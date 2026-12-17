@@ -1017,6 +1017,7 @@ function stackDims(l){
   [...new Set(l.vm.map(r => r.attribute))].forEach(at => a.push({key:'vm:' + at, label: at.charAt(0).toUpperCase() + at.slice(1) + ' · toàn thị trường (research)', vm:at}));
   return a;
 }
+const OTHER_LG = '__other_brands__';
 const bucketLabel = (c, k) => c.grain === 'week' ? k.slice(8, 10) + '/' + k.slice(5, 7) : mLab(k);
 function drawBar(l, c){
   const h = H(), B = S.bar, dims = stackDims(l), host = el('mkBar');
@@ -1041,35 +1042,45 @@ function drawBar(l, c){
   } else {
     const m = c.hasUnits && (B.metric === 'units' || l.unitOnly) ? 'u' : 'rev'; money = m === 'rev'; metricL = money ? 'Revenue' : 'Units'; unit = c.grain === 'week' ? 'tuần' : 'tháng';
     const idx = new Map(c.cur.map((k, i) => [k, i])); labels = c.cur.map(k => bucketLabel(c, k)); tips = c.cur.map(k => (c.grain === 'week' ? 'Tuần ' + dmy(k).slice(0, 5) + ' – ' + dmy(addDaysIso(k, 6)) : mLab(k)));
-    const by = new Map(), U = c.cur.map(() => 0), R = c.cur.map(() => 0);
-    c.obs.forEach(o => { const i = idx.get(o.key); if(i == null) return; const v = d.get(o.ent); if(B.hidden.has(v)) return; if(!by.has(v)) by.set(v, c.cur.map(() => 0)); by.get(v)[i] += isNum(o[m]) ? o[m] : 0; if(isNum(o.u)) U[i] += o.u; R[i] += o.rev; });
+    const by = new Map(), z = () => c.cur.map(() => 0);
+    c.obs.forEach(o => { const i = idx.get(o.key); if(i == null) return; const v = d.get(o.ent); if(!by.has(v)) by.set(v, {v:z(), u:z(), r:z()}); const g = by.get(v); g.v[i] += isNum(o[m]) ? o[m] : 0; if(isNum(o.u)) g.u[i] += o.u; g.r[i] += o.rev; });
     const order = d.values().filter(v => by.has(v)); [...by.keys()].forEach(v => { if(!order.includes(v)) order.push(v); });
     const col = valueColors(l, d, order);
-    segs = order.map(v => ({name:v, color:col(v), vals:by.get(v)}));
-    if(c.hasUnits && !l.unitOnly && B.asp) asp = U.map((u, i) => (u ? R[i] / u : null));
+    segs = order.map(v => ({name:v, color:col(v), vals:by.get(v).v, u:by.get(v).u, r:by.get(v).r}));
+    if(c.hasUnits && !l.unitOnly && B.asp) asp = true;
     sub = `${metricL} theo ${unit} trong kỳ ${periodL('daily')} (${c.label}), stack theo ${d.label} · bấm chú giải để ẩn / hiện`;
   }
-  if(!c.grain || d.vm) segs = segs.filter(s => !B.hidden.has(s.name) || true);
-  const share = B.view === 'share', totals = labels.map((_, i) => sum(segs.filter(s => !B.hidden.has(s.name)), s => s.vals[i]));
+  // Brand stack: Yes4All + the 5 biggest brands of the window, the rest folded into one group (one chip, one colour)
+  const allSegs = segs;
+  if(d.key === 'mkt:Brand'){
+    const y = segs.filter(s => isY4A(s.name)), top = segs.filter(s => !isY4A(s.name)).sort((a, b) => sum(b.vals) - sum(a.vals)), rest = top.slice(5);
+    if(rest.length > 1){
+      const add = f => labels.map((_, i) => sum(rest, s => (s[f] ? s[f][i] : 0)));
+      segs = [...y, ...top.slice(0, 5), {name:rest.length + ' brand khác', key:OTHER_LG, color:C.other, vals:add('vals'), u:add('u'), r:add('r'), tip:rest.map(s => s.name).join(', ')}];
+    }
+  }
+  const segKey = s => s.key || s.name, vis = segs.filter(s => !B.hidden.has(segKey(s)));
+  if(asp === true){ const U = labels.map((_, i) => sum(vis, s => s.u[i])), R = labels.map((_, i) => sum(vis, s => s.r[i])); asp = U.map((u, i) => (u ? R[i] / u : null)); }
+  const share = B.view === 'share', totals = labels.map((_, i) => sum(vis, s => s.vals[i]));
   const fmt = money ? '$,.0f' : ',.0f';
-  const data = segs.filter(s => !B.hidden.has(s.name)).map(s => ({type:'bar', name:s.name, x:labels, y:s.vals.map((v, i) => (share ? (totals[i] ? v / totals[i] : 0) : v)), marker:{color:s.color, line:{color:'#fff', width:.6}}, texttemplate:'',
-    customdata:s.vals.map((v, i) => [tips[i], v, totals[i] ? v / totals[i] : 0]), hovertemplate:`<b>${esc(s.name)}</b> · %{customdata[0]}<br>%{customdata[1]:${fmt}} (%{customdata[2]:.1%})<extra></extra>`}));
+  const data = vis.map(s => ({type:'bar', name:s.name, x:labels, y:s.vals.map((v, i) => (share ? (totals[i] ? v / totals[i] : 0) : v)), marker:{color:s.color, line:{color:'#fff', width:.6}}, texttemplate:'',
+    customdata:s.vals.map((v, i) => [tips[i], v, totals[i] ? v / totals[i] : 0]), hovertemplate:`<b>${esc(s.name)}</b>${s.tip ? '<br><span style="font-size:10.5px">' + esc(s.tip.length > 90 ? s.tip.slice(0, 88) + '…' : s.tip) + '</span>' : ''} · %{customdata[0]}<br>%{customdata[1]:${fmt}} (%{customdata[2]:.1%})<extra></extra>`}));
   if(!share && labels.length <= 20) data.push({type:'scatter', mode:'text', x:labels, y:totals, text:totals.map(v => (money ? f$(v) : fN(v))), textposition:'top center', textfont:{size:10, color:C.muted}, hoverinfo:'skip', showlegend:false, cliponaxis:false});
   if(asp) data.push({type:'scatter', mode:'lines+markers', name:'ASP', x:labels, y:asp, yaxis:'y2', line:{color:C.ink, width:1.6, dash:'dot'}, marker:{size:4, color:C.ink}, texttemplate:'', hovertemplate:'ASP %{y:$.2f}<extra></extra>'});
   h.draw(host, data, h.lay({barmode:'stack', bargap:.28, showlegend:false, hovermode:'closest', margin:{l:54, r: asp ? 46 : 12, t:16, b:34},
     xaxis:h.ax({type:'category', tickangle: labels.length > 14 ? -45 : 0}), yaxis:h.ax(share ? {tickformat:'.0%', range:[0, 1]} : {tickformat:'~s', tickprefix: money ? '$' : '', rangemode:'tozero'}),
     ...(asp ? {yaxis2: h.ax({overlaying:'y', side:'right', tickprefix:'$', showgrid:false, title:{text:'ASP', font:{size:10.5, color:C.muted}}})} : {})}));
   const grand = sum(segs, s => sum(s.vals));
-  el('mkBarLegend').innerHTML = segs.map(s => `<button type="button" class="mk-lg${B.hidden.has(s.name) ? ' off' : ''}" data-lg="${esc(s.name)}" style="border-left-color:${s.color}" title="Bấm để ẩn / hiện">${esc(s.name)}<em>${grand ? (sum(s.vals) / grand * 100).toFixed(1) : 0}%</em></button>`).join('');
+  el('mkBarLegend').innerHTML = segs.map(s => `<button type="button" class="mk-lg${B.hidden.has(segKey(s)) ? ' off' : ''}" data-lg="${esc(segKey(s))}" style="border-left-color:${s.color}" title="${s.tip ? esc(s.tip) + ' · ' : ''}Bấm để ẩn / hiện">${esc(s.name)}<em>${grand ? (sum(s.vals) / grand * 100).toFixed(1) : 0}%</em></button>`).join('');
   el('mkBarMetricW').innerHTML = seg('mkBarMetric', [['units', 'Units', fixedMetric && !unitSrc, fixedMetric ? 'Nguồn của chart này không có units' : ''], ['rev', 'Revenue', fixedMetric, unitSrc ? 'Nguồn của line này chỉ có units theo brand' : '']], unitSrc ? 'units' : fixedMetric ? null : B.metric);
   el('mkBarViewW').innerHTML = seg('mkBarView', [['size', 'Market size'], ['share', 'Market share']], B.view);
   el('mkBarAsp').disabled = !(c.grain && c.hasUnits && !d.vm && !l.unitOnly); el('mkBarAsp').checked = B.asp;
   el('mkBarSub').textContent = sub;
   // supporting metrics of the chart
-  const tot = sum(totals), n = labels.length || 1, y = segs.find(s => s.name === 'Yes4All');
+  const tot = sum(totals), n = labels.length || 1, y = vis.find(s => s.name === 'Yes4All');
   const strip = [[`Tổng ${metricL.toLowerCase()}`, money ? f$(tot) : fN(tot), unit === 'variation' ? esc(l.snapPeriod) : periodL('daily')], [`TB / ${unit}`, money ? f$(tot / n) : fN(tot / n), n + ' ' + unit]];
   if(d.key === 'mkt:Brand') strip.push(['Yes4All', y && tot ? fP(sum(y.vals) / tot) : '—', 'trong tổng đang hiện']);
-  strip.push(['Nhóm lớn nhất', segs.length ? esc(segs.slice().sort((a, b) => sum(b.vals) - sum(a.vals))[0].name) : '—', `${segs.length} nhóm`]);
+  strip.push(['Nhóm lớn nhất', allSegs.length ? esc(allSegs.slice().sort((a, b) => sum(b.vals) - sum(a.vals))[0].name) : '—', `${allSegs.length} nhóm`]);
   el('mkBarStrip').innerHTML = strip.map(([k, v, s]) => `<div><small>${k}</small><b>${v}</b><span>${s || ''}</span></div>`).join('');
 }
 
