@@ -187,13 +187,21 @@ css.textContent = `
 .mk-sub h4{margin:0;font-size:13px;color:var(--navy)}
 .mk-sub.first{margin-top:0;padding-top:0;border-top:0}
 .mk-sub .cv-btn:disabled{opacity:.5;cursor:not-allowed;border-style:dashed}
-.mk-sub .hint{margin:0 0 0 auto;font-size:11.5px}
 .mk-i{position:relative;display:inline-grid;place-items:center;width:13px;height:13px;border-radius:50%;border:1px solid #A3ACB8;color:var(--muted);font:italic 700 9px/1 Georgia,serif;margin-left:5px;cursor:help;text-transform:none;vertical-align:1px}
 .mk-i:hover,.mk-i:focus{border-color:var(--orange);color:var(--orange);outline:none}
 .mk-pop{display:none;position:absolute;z-index:70;top:18px;left:-10px;width:290px;padding:9px 11px;border-radius:9px;background:var(--navy);color:#E8EEF7;font:400 12px/1.5 Calibri,Segoe UI,Roboto,Arial,sans-serif;font-style:normal;letter-spacing:0;text-transform:none;text-align:left;white-space:normal;box-shadow:var(--shadow-lg)}
 .mk-pop b{color:#fff}
 .mk-i:hover .mk-pop,.mk-i:focus .mk-pop{display:block}
 .mk-ribbon .tile:nth-child(n+5) .mk-pop{left:auto;right:-10px}
+.mk-i.r .mk-pop{left:auto;right:-10px}
+.mk-i.u .mk-pop{top:auto;bottom:18px}
+/* explanation behind an "i" next to a title instead of a long hint line */
+.mk-tt{display:flex;align-items:center;min-width:0}
+.mk-tt>h3,.mk-tt>h4{margin:0}
+.mk-ib:empty{display:none}
+.mk-ib .mk-pop{width:340px}
+.mk-ch h2 .mk-i{vertical-align:2px}
+.mk-note{font-size:11.5px;color:var(--muted);margin-top:6px;display:flex;align-items:center}
 .mk-up{color:var(--green)} .mk-dn{color:var(--red)} .mk-mut{color:var(--muted)} .mk-warn{color:var(--amber)} .mk-y4a{color:#C2540A}
 .mk-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:6px}
 .mk-head h3{margin:0 0 2px}
@@ -427,6 +435,16 @@ const mAdd = (m, n) => H().addMonths(m.slice(0, 8) + '01', n);
 const fSz = (l, v) => (l && l.unitOnly ? fN(v) + ' units' : f$(v));   // market size of a line in the unit of its source
 const pending = (title, need) => `<div class="mk-pending"><b>${esc(title)}</b>${need}</div>`;
 const amz = asin => `<a data-pid="${esc(asin)}" href="https://www.amazon.com/dp/${encodeURIComponent(asin)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" style="color:inherit;text-decoration:none;border-bottom:1px dashed currentColor">${esc(asin)}</a>`;
+const info = (html, lab) => (html ? `<span class="mk-i" tabindex="0" role="button" aria-label="${lab || 'Giải thích'}">i<span class="mk-pop" role="tooltip">${html}</span></span>` : '');
+const setInfo = (id, txt, isHtml) => { const e = el(id); if(e) e.innerHTML = info(isHtml ? txt : esc(txt || '')); };
+// keep the popup on screen: open to the left / upwards near the edges
+function popPlace(ev){
+  const i = ev.target.closest && ev.target.closest('.mk-i'); if(!i) return;
+  const p = i.querySelector('.mk-pop'); if(!p) return;
+  i.classList.remove('r', 'u'); const b = p.getBoundingClientRect(), a = i.getBoundingClientRect();
+  if(b.right > innerWidth - 12) i.classList.add('r');
+  if(b.bottom > innerHeight - 12 && a.top > b.height + 24) i.classList.add('u');
+}
 const tile = (k, v, d, off) => `<div class="tile${off ? ' off' : ''}"><div class="k">${esc(k)}${KDEF[k] ? `<span class="mk-i" tabindex="0" role="button" aria-label="Định nghĩa ${esc(k)}">i<span class="mk-pop" role="tooltip">${KDEF[k]}</span></span>` : ''}</div><div class="v">${v}</div><div class="d">${d || ''}</div></div>`;
 const seg = (id, items, cur, attr) => `<div class="cv-toggle" id="${id}" role="group">${items.map(([v, l, dis, tip]) => `<button type="button" class="cv-btn${v === cur ? ' active' : ''}" data-${attr || 'v'}="${esc(v)}"${dis ? ' disabled' : ''}${tip ? ` title="${esc(tip)}"` : ''}>${l}</button>`).join('')}</div>`;
 
@@ -958,11 +976,11 @@ function buildDaily(){
     <div id="mkLocalD"></div>
     <div class="card" id="mkMixCard">
       <div id="mkMixBody">
-        <div class="mk-head"><div><h3 id="mkBarTitle">Sales mix</h3><div class="hint" id="mkBarSub"></div></div></div>
+        <div class="mk-head"><div class="mk-tt"><h3 id="mkBarTitle">Sales mix</h3><span class="mk-ib" id="mkBarSub"></span></div></div>
         <div class="mk-strip" id="mkBarStrip"></div>
         <div class="mk-legend" id="mkBarLegend"></div>
         <div id="mkBar" class="plot" style="min-height:360px"></div>
-        <div class="mk-sub"><h4 id="mkSubTitle">ASP theo nhóm</h4><span id="mkSubMW"></span><span class="hint" id="mkSubHint"></span></div>
+        <div class="mk-sub"><div class="mk-tt"><h4 id="mkSubTitle">ASP theo nhóm</h4><span class="mk-ib" id="mkSubHint"></span></div><span id="mkSubMW"></span></div>
         <div id="mkSub" class="plot" style="min-height:230px"></div>
       </div>
       <div class="mk-sub" id="mkTblHead"><h4>ASIN matching the filter</h4></div>
@@ -970,8 +988,7 @@ function buildDaily(){
     </div>
     <div class="mk-ch"><h2>Deals alert</h2><p>Đối thủ đang giảm giá, có coupon hoặc lightning deal theo lịch sử giá Keepa, trong product line và bộ lọc đang chọn.</p></div>
     <div class="card">
-      <div class="mk-head"><div><h3 id="mkDealTitle">Competitor price-drop alerts <span class="mk-pill pend" title="Cần feed promotion / offer của Amazon để biết coupon, lightning deal, best deal">Loại deal: pending data integration</span></h3>
-        <div class="hint" id="mkDealHint">ASIN đối thủ có Buy Box hiện tại (Keepa) thấp hơn trung bình 90 ngày từ ${Math.round(DROP * 100)}%, theo product line và bộ lọc đang chọn. Đây là tín hiệu từ giá, chưa xác nhận là deal.</div></div>
+      <div class="mk-head"><div class="mk-tt"><h3 id="mkDealTitle">Competitor price-drop alerts</h3><span class="mk-ib" id="mkDealHint"></span></div>
         <div class="mk-ctl"><label for="mkDealF">Status</label><select id="mkDealF"><option value="active">Đang giảm</option><option value="new">Mới giảm</option><option value="ended">Đã về giá cũ</option><option value="all">Tất cả</option></select>
           <label for="mkDealS">Sort</label><select id="mkDealS"><option value="disc">Mức giảm</option><option value="upd">Keepa mới cập nhật</option></select></div></div>
       <div class="mk-strip" id="mkDealStrip"></div>
@@ -1101,7 +1118,7 @@ function drawBar(l, c){
     sub = `Market size theo ${d.vm} của toàn thị trường, lấy từ chart trong file nghiên cứu (không tách được Yes4All, không theo bộ lọc)`;
   } else if(!c.grain){
     const rev = l.vr.filter(r => r.metric === 'revenue' && !isPlan(r.brand)), bs = selOf(l)['mkt:Brand'];
-    if(!rev.length){ h.draw(host, [], h.lay({annotations:[{text:'Data unavailable · product line này chưa có số bán theo brand hay variation', showarrow:false, font:{size:13, color:C.muted}}], xaxis:{visible:false}, yaxis:{visible:false}})); el('mkBarLegend').innerHTML = ''; el('mkBarStrip').innerHTML = ''; el('mkBarSub').textContent = ''; el('mkBarMetricW').innerHTML = ''; el('mkBarViewW').innerHTML = ''; el('mkBarTitle').textContent = 'Sales mix'; drawBarSub(l, c, d, null, [], [], [], {l:54, r:12}); return; }
+    if(!rev.length){ h.draw(host, [], h.lay({annotations:[{text:'Data unavailable · product line này chưa có số bán theo brand hay variation', showarrow:false, font:{size:13, color:C.muted}}], xaxis:{visible:false}, yaxis:{visible:false}})); el('mkBarLegend').innerHTML = ''; el('mkBarStrip').innerHTML = ''; el('mkBarSub').innerHTML = ''; el('mkBarMetricW').innerHTML = ''; el('mkBarViewW').innerHTML = ''; el('mkBarTitle').textContent = 'Sales mix'; drawBarSub(l, c, d, null, [], [], [], {l:54, r:12}); return; }
     labels = [...new Set(rev.map(r => r.variation))]; tips = labels; unit = 'variation'; metricL = 'market size (theo file)';
     const brands = brandsOf(l).filter(b => rev.some(r => brandName(r.brand) === b) && (!bs || !bs.size || bs.has(b)));
     segs = brands.map(b => ({name:b, color:colorOf(l, b), vals: labels.map(v => sum(rev.filter(r => brandName(r.brand) === b && r.variation === v), r => +r.value || 0))}));
@@ -1151,7 +1168,7 @@ function drawBar(l, c){
   el('mkBarMetricW').innerHTML = seg('mkBarMetric', [['units', 'Units', fixedMetric && !unitSrc, fixedMetric ? 'Nguồn của chart này không có units' : ''], ['rev', 'Revenue', fixedMetric, unitSrc ? 'Nguồn của line này chỉ có units theo brand' : '']], unitSrc ? 'units' : fixedMetric ? null : B.metric);
   el('mkBarViewW').innerHTML = seg('mkBarView', [['size', 'Market size'], ['share', 'Market share']], B.view);
   el('mkBarAsp').disabled = !(c.grain && c.hasUnits && !d.vm && !l.unitOnly); el('mkBarAsp').checked = B.asp;
-  el('mkBarSub').textContent = sub;
+  setInfo('mkBarSub', sub);
   el('mkBarTitle').textContent = `${d.vm ? 'Market size' : metricL} theo ${d.vm ? d.vm : d.label} · theo ${unit}`;
   drawBarSub(l, c, d, keys, labels, tips, vis, {l:54, r: asp ? 46 : 12});
   // supporting metrics of the chart
@@ -1178,7 +1195,7 @@ function drawBarSub(l, c, d, keys, labels, tips, vis, mg){
   const unitL = c.grain === 'week' ? 'tuần' : 'tháng';
   el('mkSubTitle').textContent = (m === 'bsr' ? 'BSR' : 'ASP') + ' theo ' + (d.vm ? d.vm : d.key === 'asin' ? 'ASIN' : d.label.toLowerCase()) + ' · theo ' + unitL;
   if(!m){
-    el('mkSubHint').textContent = '';
+    el('mkSubHint').innerHTML = '';
     try { Plotly.purge(host); } catch(e){}
     host.style.minHeight = ''; host.innerHTML = pending('Data unavailable', esc(why || 'Nguồn của line này chưa có units hay lịch sử BSR theo thời gian'));
     return;
@@ -1190,7 +1207,7 @@ function drawBarSub(l, c, d, keys, labels, tips, vis, mg){
       line:{color:s.color, width: isY4A(s.name) ? 2.6 : 1.6}, marker:{size:4, color:s.color}, customdata:keys.map((_, i) => (s.u ? s.u[i] : 0)), texttemplate:'', hovertemplate:`<b style="color:${s.color}">${esc(s.name)}</b> %{y:$.2f} (%{customdata:,.0f} units)<extra></extra>`}));
     const U = keys.map((_, i) => sum(vis, s => (s.u ? s.u[i] : 0))), R = keys.map((_, i) => sum(vis, s => (s.r ? s.r[i] : 0)));
     data.push({type:'scatter', mode:'lines', name:'Tất cả', x:labels, y:U.map((u, i) => (u > 0 ? R[i] / u : null)), customdata:U, line:{color:C.ink, width:1.6, dash:'dash'}, texttemplate:'', hovertemplate:'<b>Tất cả đang hiện</b> %{y:$.2f} (%{customdata:,.0f} units)<extra></extra>'});
-    el('mkSubHint').textContent = 'ASP = doanh thu ÷ units của các ASIN đang lọc trong mỗi nhóm · cùng màu với cột phía trên · nét đứt = tất cả đang hiện';
+    setInfo('mkSubHint', 'ASP = doanh thu ÷ units của các ASIN đang lọc trong mỗi nhóm · cùng màu với cột phía trên · nét đứt = tất cả đang hiện');
   } else {
     // bucket of a day: the week that holds it, or its month
     const wk = c.grain === 'week', idx = new Map(keys.map((k, i) => [k, i]));
@@ -1205,7 +1222,7 @@ function drawBarSub(l, c, d, keys, labels, tips, vis, mg){
       if(per.some(a => a.length)) data.push({type:'scatter', mode:'lines+markers', name:s.name, x:labels, y:per.map(a => (a.length ? median(a) : null)), connectgaps:false,
         line:{color:s.color, width: isY4A(s.name) ? 2.6 : 1.6}, marker:{size:4, color:s.color}, texttemplate:'', hovertemplate:`<b style="color:${s.color}">${esc(s.name)}</b> #%{y:,.0f}<extra></extra>`});
     });
-    el('mkSubHint').textContent = `BSR tốt nhất trong nhóm mỗi ngày (ASIN xếp hạng cao nhất), lấy trung vị theo ${unitL} · trục đảo: lên trên = bán tốt hơn · Keepa${first ? ' có từ ' + dmy(first) + ' tới ' + dmy(last) : ''}`;
+    setInfo('mkSubHint', `BSR tốt nhất trong nhóm mỗi ngày (ASIN xếp hạng cao nhất), lấy trung vị theo ${unitL} · trục đảo: lên trên = bán tốt hơn · Keepa${first ? ' có từ ' + dmy(first) + ' tới ' + dmy(last) : ''}`);
   }
   // BSR within one decade reads better on a linear axis
   const ys = data.flatMap(t => t.y).filter(v => isNum(v) && v > 0), wide = ys.length && Math.max(...ys) / Math.min(...ys) >= 10;
@@ -1311,7 +1328,7 @@ function drawDealsApi(l, c){
   const comp = c.vis.filter(it => !it.y4a), inK = comp.filter(it => D.kx.prod.has(it.asin)).length, actA = new Set(act.map(s => s.it.asin)).size;
   const types = Object.keys(DEAL_T).map(t => [t, act.filter(s => s.type === t).length]).filter(x => x[1]).map(([t, n]) => `${n} ${DEAL_T[t].toLowerCase()}`).join(' · ');
   el('mkDealTitle').innerHTML = act.length ? `${actA} ASIN đối thủ đang có deal` : 'Không ASIN đối thủ nào đang có deal';
-  el('mkDealHint').textContent = `Từ lịch sử giá Keepa của ${inK}/${comp.length} ASIN đối thủ: giảm giá = giá Buy Box (hoặc New thấp nhất) dưới trung vị 30 ngày trước đó từ ${D.kx.meta ? D.kx.meta.deal_pct : 10}% và kéo dài từ ${D.kx.meta ? D.kx.meta.deal_hours : 2} giờ; lightning deal và coupon theo Keepa. Giờ theo máy bạn. Dữ liệu Keepa tải lúc ${D.kx.meta ? fTime(Date.parse(D.kx.meta.built_at)) : '—'}.`;
+  setInfo('mkDealHint', `Từ lịch sử giá Keepa của ${inK}/${comp.length} ASIN đối thủ: giảm giá = giá Buy Box (hoặc New thấp nhất) dưới trung vị 30 ngày trước đó từ ${D.kx.meta ? D.kx.meta.deal_pct : 10}% và kéo dài từ ${D.kx.meta ? D.kx.meta.deal_hours : 2} giờ; lightning deal và coupon theo Keepa. Giờ theo máy bạn. Dữ liệu Keepa tải lúc ${D.kx.meta ? fTime(Date.parse(D.kx.meta.built_at)) : '—'}.`);
   const ended = all.filter(s => s.status === 'ended');
   el('mkDealStrip').innerHTML = [['Đang có deal', actA, types || `/${inK} ASIN đối thủ có lịch sử Keepa`], ['Mới bắt đầu', act.filter(s => s.status === 'new').length, 'trong 3 ngày qua'],
     ['Giảm sâu nhất', act.some(s => isNum(s.d)) ? pc(Math.min(...act.map(s => s.d).filter(isNum))) : '—', 'trong các deal đang chạy'], ['Đã kết thúc', ended.length, `trong 30 ngày${ended.length ? ' · TB ' + fDur(sum(ended, s => s.hours || 0) / ended.length) : ''}`]]
@@ -1485,11 +1502,11 @@ function buildMgr(){
     </section>
     <div class="mk-ch"><h2 id="mkQTitle">Chất lượng tăng trưởng</h2><p>Tăng share có đi kèm cải thiện CM3 không, và Yes4All đang tăng nhanh hay chậm hơn thị trường của từng line.</p></div>
     <div class="mk-g2">
-      <div class="card"><div class="mk-head"><div><h3>Market opportunity map</h3><div class="hint" id="mkMapSub"></div></div><div class="mk-ctl"><span id="mkMapModeW"></span></div></div>
-        <div id="mkMap" class="plot" style="min-height:420px"></div><div class="mk-qlg" id="mkMapLg"></div><div class="v2-note" id="mkMapNote" style="margin-top:6px"></div></div>
-      <div class="card mk-gapc"><h3 id="mkGapTitle">Growth gap theo product line</h3><div class="hint">Tăng trưởng Yes4All − tăng trưởng thị trường, cùng nguồn thị trường và cùng kỳ. Thanh dài = khoảng cách lớn, cùng một thang cho hai nhóm. Mỗi nhóm cuộn riêng; bấm một dòng để mở deep dive.</div><div id="mkGap"></div><div id="mkGapNote"></div></div>
+      <div class="card"><div class="mk-head"><div class="mk-tt"><h3>Market opportunity map</h3><span class="mk-ib" id="mkMapSub"></span></div><div class="mk-ctl"><span id="mkMapModeW"></span></div></div>
+        <div id="mkMap" class="plot" style="min-height:420px"></div><div class="mk-qlg" id="mkMapLg"></div><div class="mk-note" id="mkMapNote"></div></div>
+      <div class="card mk-gapc"><div class="mk-tt"><h3 id="mkGapTitle">Growth gap theo product line</h3><span class="mk-ib">${info('Tăng trưởng Yes4All − tăng trưởng thị trường, cùng nguồn thị trường và cùng kỳ. Thanh dài = khoảng cách lớn, cùng một thang cho hai nhóm. Mỗi nhóm cuộn riêng; bấm một dòng để mở deep dive.')}</span></div><div id="mkGap"></div><div id="mkGapNote"></div></div>
     </div>
-    <div class="mk-ch"><h2 id="mkScoreTitle">Portfolio scorecard</h2><p id="mkScoreSub"></p></div>
+    <div class="mk-ch"><h2><span id="mkScoreTitle">Portfolio scorecard</span><span class="mk-ib" id="mkScoreSub"></span></h2><p>Bấm tiêu đề cột để sort, bấm một dòng để mở deep dive.</p></div>
     <div class="card" style="padding:0 !important;overflow:hidden"><div class="tablewrap" style="max-height:470px;border:0;border-radius:0"><table id="mkScore"><thead></thead><tbody></tbody></table></div></div>
     <section class="card mk-hero mk-deep" id="mkDeep">
       <div class="top"><div style="min-width:0;flex:1"><div class="mk-path" id="mkDeepPath"></div><h2 class="mk-verdict" id="mkDeepName"></h2></div><div class="mk-ctl" id="mkDeepCtl"></div></div>
@@ -1500,9 +1517,9 @@ function buildMgr(){
     </section>
     <div class="mk-ch"><h2 id="mkMixTitle2">Cơ cấu thị trường và vị thế giá</h2><p>Spec nào lớn, Yes4All có mặt ở đâu, và giá của Yes4All so với đối thủ.</p></div>
     <div class="mk-g2 mk-mixrow">
-      <div class="card"><div class="mk-head"><div><h3 id="mkMixTitle">Market mix theo spec</h3><div class="hint" id="mkMixSub"></div></div><div class="mk-ctl"><label for="mkMixDim">Theo</label><select id="mkMixDim"></select><span id="mkMixMetricW"></span></div></div>
+      <div class="card"><div class="mk-head"><div class="mk-tt"><h3 id="mkMixTitle">Market mix theo spec</h3><span class="mk-ib" id="mkMixSub"></span></div><div class="mk-ctl"><label for="mkMixDim">Theo</label><select id="mkMixDim"></select><span id="mkMixMetricW"></span></div></div>
         <div class="tablewrap" style="max-height:420px"><table id="mkMix"><thead></thead><tbody></tbody></table></div></div>
-      <div class="card"><div class="mk-head"><div><h3 id="mkLandTitle">Giá vs số bán · competitive landscape</h3><div class="hint" id="mkLandSub"></div></div><div class="mk-ctl"><span id="mkLandModeW"></span></div></div>
+      <div class="card"><div class="mk-head"><div class="mk-tt"><h3 id="mkLandTitle">Giá vs số bán · competitive landscape</h3><span class="mk-ib" id="mkLandSub"></span></div><div class="mk-ctl"><span id="mkLandModeW"></span></div></div>
         <div class="mk-legend" id="mkLandLg" style="justify-content:flex-start;margin:0 0 4px"></div><div id="mkLand" class="plot" style="min-height:330px"></div><div class="readout" id="mkLandRead"></div></div>
     </div>
     <div class="mk-ch"><h2>Nếu đổi giá, CM3 và số bán thay đổi ra sao</h2><p>Cost stack CM3 by Lane V9.8 của từng SKU, số bán ước tính theo độ co giãn giá.</p></div>
@@ -1554,7 +1571,7 @@ function drawMap(stats){
       shapes:[zone(0, rx, 0, ry, 'scale'), zone(0, rx, -ry, 0, 'buy'), zone(-rx, 0, 0, ry, 'invest'), zone(-rx, 0, -ry, 0, 'fix')],
       annotations: pts.length ? [corner(rx * .97, ry * .95, 'scale', 'right', 'top'), corner(rx * .97, -ry * .95, 'buy', 'right', 'bottom'), corner(-rx * .97, ry * .95, 'invest', 'left', 'top'), corner(-rx * .97, -ry * .95, 'fix', 'left', 'bottom')]
         : [note(!D.int && !D.intErr ? 'Đang tải sales nội bộ để tính CM3…' : 'Chưa có product line nào đủ cả Share Δ và Δ CM3 %')]});
-    el('mkMapSub').textContent = 'Tăng share có đi kèm cải thiện CM3 không. Ngang = Share Δ, dọc = Δ CM3 % của SKU Yes4All cùng kỳ, bong bóng = GMV Yes4All. Nhãn hiện cho các line lớn và điểm nằm xa, rê chuột để xem line khác; bấm bong bóng để mở deep dive.';
+    setInfo('mkMapSub', 'Tăng share có đi kèm cải thiện CM3 không. Ngang = Share Δ, dọc = Δ CM3 % của SKU Yes4All cùng kỳ, bong bóng = GMV Yes4All. Nhãn hiện cho các line lớn và điểm nằm xa, rê chuột để xem line khác; bấm bong bóng để mở deep dive.');
     el('mkMapLg').innerHTML = Object.values(QUAD).map(q => `<span style="border-color:${q.col};color:${q.col};background:${q.bg}">${q.label}<small>${q.desc}</small></span>`).join('');
   } else {
     const pts = stats.filter(s => s.series && !s.unitOnly && isNum(s.growth) && s.size > 0), mx = Math.max(1, ...pts.map(s => s.yRev || 0));
@@ -1569,7 +1586,7 @@ function drawMap(stats){
       xaxis:h.ax({type:'log', tickprefix:'$', tickformat:'~s', title:{text:'Market size (log)', font:{size:11, color:C.muted}}}),
       yaxis:h.ax({ticksuffix:'%', zeroline:true, zerolinecolor:'#A3ACB8', title:{text:'Market growth so với ' + cmpL(), font:{size:11, color:C.muted}}}),
       annotations: pts.length ? [] : [note('Chưa có product line nào đủ kỳ so sánh để tính tăng trưởng')]});
-    el('mkMapSub').textContent = 'Thị trường nào lớn và đang tăng. Ngang = market size, dọc = tăng trưởng thị trường, bong bóng = doanh thu Yes4All theo nguồn thị trường (file nghiên cứu, hoặc ước tính Keepa với line gắn nhãn Keepa). Nhãn hiện cho các line lớn, rê chuột để xem line khác; bấm bong bóng để mở deep dive.';
+    setInfo('mkMapSub', 'Thị trường nào lớn và đang tăng. Ngang = market size, dọc = tăng trưởng thị trường, bong bóng = doanh thu Yes4All theo nguồn thị trường (file nghiên cứu, hoặc ước tính Keepa với line gắn nhãn Keepa). Nhãn hiện cho các line lớn, rê chuột để xem line khác; bấm bong bóng để mở deep dive.');
     el('mkMapLg').innerHTML = `<span style="border-color:${C.good};color:${C.good};background:var(--green-bg)">Yes4All tăng share</span><span style="border-color:${C.bad};color:${C.bad};background:var(--red-bg)">Yes4All mất share</span>`;
   }
   h.draw(host, data, layout);
@@ -1577,7 +1594,8 @@ function drawMap(stats){
   if(host.on) host.on('plotly_click', ev => { const k = ev.points && ev.points[0] && ev.points[0].customdata && ev.points[0].customdata[0]; if(k) pickLine(k, true); });
   const inner = stats.filter(s => !s.series && !s.snap).length;
   const why = new Map(); out.forEach(([n, r]) => why.set(r, [...(why.get(r) || []), n]));
-  el('mkMapNote').innerHTML = [out.length ? 'Không lên map: ' + [...why].map(([r, ns]) => `<b>${esc(r)}</b> (${ns.length}): ${esc(ns.join(', '))}`).join(' · ') : '', inner ? `${inner} product line chưa có market data (xem scorecard)` : ''].filter(Boolean).join('. ');
+  const miss = [out.length ? `${out.length} line không lên map` : '', inner ? `${inner} line chưa có market data` : ''].filter(Boolean).join(' · ');
+  el('mkMapNote').innerHTML = miss ? esc(miss) + info([...why].map(([r, ns]) => `<b>${esc(r)}</b> (${ns.length}): ${esc(ns.join(', '))}`).concat(inner ? [`<b>Chưa có market data</b> (${inner}): xem scorecard`] : []).join('<br>'), 'Line không lên map') : '';
 }
 // Growth gap bars in two halves (faster / slower than the market), one scale for both, each half scrolls on its own.
 function drawGap(stats){
@@ -1617,7 +1635,7 @@ function drawScore(stats){
     || `<tr><td colspan="${cols.length}" class="v2-note" style="text-align:center;padding:18px">Không có product line nào trong phạm vi PIC / Main PL này.</td></tr>`;
   const cov = stats.filter(s => s.series || s.snap).length;
   el('mkScoreTitle').textContent = `Portfolio scorecard: ${stats.length} product line, ${cov} có market data`;
-  el('mkScoreSub').innerHTML =`${stats.length} product line trong phạm vi, ${cov} có market data. Market size, growth, share lấy từ file nghiên cứu, hoặc ước tính từ Keepa ở các line gắn nhãn Keepa (market size là ngưỡng dưới); GMV và CM3 từ sales nội bộ của SKU Yes4All trên cùng các tháng. Strategy = Share Δ × Δ CM3 %. Bấm tiêu đề để sort, bấm dòng để mở deep dive.${stats.some(s => s.cm3Cov < .8) ? ' <span class="mk-warn">*</span> CM3 chỉ tính trên SKU có cost stack.' : ''}`;
+  setInfo('mkScoreSub', `Market size, growth, share lấy từ file nghiên cứu, hoặc ước tính từ Keepa ở các line gắn nhãn Keepa (market size là ngưỡng dưới); GMV và CM3 từ sales nội bộ của SKU Yes4All trên cùng các tháng. Strategy = Share Δ × Δ CM3 %.${stats.some(s => s.cm3Cov < .8) ? ' <b>*</b> CM3 chỉ tính trên SKU có cost stack.' : ''}`, true);
 }
 
 // ---- deep dive of one product line
@@ -1673,7 +1691,7 @@ function drawMix(l){
   el('mkMixDim').innerHTML = dims.map(d => `<option value="${esc(d.key)}"${d.key === M.dim ? ' selected' : ''}>${esc(d.label)}</option>`).join('');
   el('mkMixDim').disabled = dims.length < 2;
   const d = dims.find(x => x.key === M.dim);
-  if(!d){ el('mkMixTitle').textContent = 'Market mix'; el('mkMixMetricW').innerHTML = ''; el('mkMixSub').textContent = ''; t.tHead.innerHTML = ''; t.tBodies[0].innerHTML = `<tr><td style="white-space:normal;padding:10px">${pending('Pending data integration', 'Product line này chưa có số bán theo spec hay brand. Khi có file nghiên cứu (ASIN × tuần) hoặc feed thị trường, bảng này tự hiện.')}</td></tr>`; return; }
+  if(!d){ el('mkMixTitle').textContent = 'Market mix'; el('mkMixMetricW').innerHTML = ''; el('mkMixSub').innerHTML = ''; t.tHead.innerHTML = ''; t.tBodies[0].innerHTML = `<tr><td style="white-space:normal;padding:10px">${pending('Pending data integration', 'Product line này chưa có số bán theo spec hay brand. Khi có file nghiên cứu (ASIN × tuần) hoặc feed thị trường, bảng này tự hiện.')}</td></tr>`; return; }
   const w = windowOf(l.months, n, S.cmp), units = !d.vr && l.hasUnits && (M.metric === 'units' || !!l.unitOnly);
   el('mkMixMetricW').innerHTML = seg('mkMixMetric', [['rev', 'Revenue', !!l.unitOnly && !d.vr, 'Nguồn của line này chỉ có units theo brand'], ['units', 'Units', d.vr || !l.hasUnits, 'Nguồn không có units']], units ? 'units' : 'rev');
   let rows = [], T = 0, Y = 0, TP = 0, click = false, sub = '';
@@ -1725,7 +1743,7 @@ function drawMix(l){
     || `<tr><td colspan="6" class="v2-note" style="text-align:center;padding:18px">Không có số bán nào khớp bộ lọc trong kỳ này.</td></tr>`;
   const topR = rows.filter(r => r.v !== UNM).sort((a, b) => b.val - a.val)[0], gaps = d.brand ? 0 : rows.filter(r => r.v !== UNM && !r.y && T && r.val / T >= .1).length;
   el('mkMixTitle').textContent = topR && T ? `${d.brand ? 'Brand' : d.vr ? 'Variation' : d.label} lớn nhất: ${topR.v}, ${fP(topR.val / T)} ${units ? 'units' : d.vr ? 'market size' : 'doanh thu'}${gaps ? ` · ${gaps} nhóm từ 10% chưa có Yes4All` : ''}` : 'Market mix';
-  el('mkMixSub').textContent = sub + ' Thanh = quy mô nhóm, phần cam = Yes4All.' + (d.brand || d.vr ? '' : ` Share chung của Yes4All trong phạm vi: ${fP(S0)}.`);
+  setInfo('mkMixSub', sub + ' Thanh = quy mô nhóm, phần cam = Yes4All.' + (d.brand || d.vr ? '' : ` Share chung của Yes4All trong phạm vi: ${fP(S0)}.`));
 }
 // ---- competitive landscape
 // Axis of a positive measure. Linear while the values stay within about one order of magnitude; beyond that a log
@@ -1783,7 +1801,7 @@ function drawLand(l){
   if(!mode){
     try { Plotly.purge(host); } catch(e){}
     host.innerHTML = pending('Pending data integration', l.kind === 'internal' ? 'Product line này chưa có file nghiên cứu thị trường. Cần giá và số bán của ASIN đối thủ để vẽ tương quan giá × số bán.' : l.unitOnly ? 'File của line này chỉ có units theo brand, không có giá, nên chưa vẽ được giá × số bán.' : 'Nguồn của line này không có giá kèm units theo ASIN hay brand, cũng không có bảng giá theo variation.');
-    el('mkLandLg').innerHTML = ''; el('mkLandRead').innerHTML = ''; el('mkLandRead').hidden = true; el('mkLandSub').textContent = ''; return;
+    el('mkLandLg').innerHTML = ''; el('mkLandRead').innerHTML = ''; el('mkLandRead').hidden = true; el('mkLandSub').innerHTML = ''; return;
   }
   if(host.querySelector('.mk-pending')) host.innerHTML = '';
   el('mkLandRead').hidden = false;
@@ -1792,7 +1810,7 @@ function drawLand(l){
     const L = ladderPlot(l, host, focus);
     el('mkLandTitle').textContent = 'Price ladder · competitive landscape';
     el('mkLandLg').innerHTML = L.brands.map(b => `<button type="button" class="mk-lg${focus && focus !== b ? ' off' : ''}" data-brand="${esc(b)}" style="border-left-color:${isPlan(b) ? C.y4a : colorOf(l, b)};text-decoration:none">${esc(b)}</button>`).join('');
-    el('mkLandSub').textContent = L.sub; el('mkLandRead').innerHTML = L.read;
+    setInfo('mkLandSub', L.sub); el('mkLandRead').innerHTML = L.read;
     return;
   }
   el('mkLandTitle').textContent = 'Giá vs số bán · competitive landscape';
@@ -1838,9 +1856,9 @@ function drawLand(l){
     shapes: isNum(avgP) && pts.length > 1 ? [{type:'line', xref:'x', yref:'paper', x0:avgP, x1:avgP, y0:0, y1:1, line:{color:'#98A2B3', width:1, dash:'dot'}, layer:'below'}] : []}));
   // legend chips only where marks are not labelled one by one
   el('mkLandLg').innerHTML = byBrand ? '' : brands.map(b => `<button type="button" class="mk-lg${focus && focus !== b ? ' off' : ''}" data-brand="${esc(b)}" style="border-left-color:${colorOf(l, b)};text-decoration:none" title="Bấm để làm nổi brand này">${esc(b)}<em>${pts.filter(p => p.brand === b).length} ASIN</em></button>`).join('');
-  el('mkLandSub').textContent = byBrand
+  setInfo('mkLandSub', byBrand
     ? `Mỗi bong bóng là một brand trong ${perL}: ngang = giá bình quân (doanh thu ÷ units), dọc = units / tháng, kích thước và % = share doanh thu.${moved.length ? ` Mũi tên = dịch chuyển từ ${winLabel(w.prev)} (vòng rỗng).` : ''} Theo bộ lọc Brand của product line.`
-    : `Mỗi chấm là một ASIN: giá Buy Box bình quân và units / tuần trong ${perL}, sau bộ lọc trong product line.${fit ? ' Đường gạch = xu hướng giá–số bán giữa các ASIN.' : ''} Bấm chú giải để làm nổi một brand.`;
+    : `Mỗi chấm là một ASIN: giá Buy Box bình quân và units / tuần trong ${perL}, sau bộ lọc trong product line.${fit ? ' Đường gạch = xu hướng giá–số bán giữa các ASIN.' : ''} Bấm chú giải để làm nổi một brand.`);
   // readout
   const R = [], rankU = pts.slice().sort((a, b) => b.units - a.units), times = x => (x >= 10 ? x.toFixed(0) : x.toFixed(1));
   if(!pts.length) R.push(`Không có ${who} nào có số bán trong kỳ và bộ lọc này.`);
@@ -2266,6 +2284,7 @@ function onKey(e){
   if((e.key === 'Enter' || e.key === ' ') && t.matches && t.matches('.mk-gb[data-line]')){ e.preventDefault(); pickLine(t.dataset.line, true); }
 }
 function bind(v){
+  v.addEventListener('mouseover', popPlace); v.addEventListener('focusin', popPlace);
   // Market › Daily / Managerial in the left menu: switch in place, no reload (ctrl / middle click still opens a tab)
   const rail = document.getElementById('dRail');
   if(rail) rail.addEventListener('click', e => { const a = e.target.closest('a[data-mkv]'); if(!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return; e.preventDefault(); setView(a.dataset.mkv); });
