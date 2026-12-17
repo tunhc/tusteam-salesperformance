@@ -185,6 +185,7 @@ css.textContent = `
 .mk-ffoot .mk-tags{flex-basis:auto;padding:0;border:0}
 .mk-sub{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin:14px 0 2px;padding-top:10px;border-top:1px solid var(--line)}
 .mk-sub h4{margin:0;font-size:13px;color:var(--navy)}
+.mk-sub.first{margin-top:0;padding-top:0;border-top:0}
 .mk-sub .cv-btn:disabled{opacity:.5;cursor:not-allowed;border-style:dashed}
 .mk-sub .hint{margin:0 0 0 auto;font-size:11.5px}
 .mk-i{position:relative;display:inline-grid;place-items:center;width:13px;height:13px;border-radius:50%;border:1px solid #A3ACB8;color:var(--muted);font:italic 700 9px/1 Georgia,serif;margin-left:5px;cursor:help;text-transform:none;vertical-align:1px}
@@ -959,16 +960,16 @@ function buildDaily(){
     <div id="mkNoMkt" hidden></div>
     <div id="mkLocalD"></div>
     <div class="card" id="mkMixCard">
-      <div class="mk-head"><div><h3 id="mkBarTitle">Sales mix</h3><div class="hint" id="mkBarSub"></div></div></div>
-      <div class="mk-strip" id="mkBarStrip"></div>
-      <div class="mk-legend" id="mkBarLegend"></div>
-      <div id="mkBar" class="plot" style="min-height:360px"></div>
-      <div class="mk-sub"><h4 id="mkSubTitle">ASP theo nhóm</h4><span id="mkSubMW"></span><span class="hint" id="mkSubHint"></span></div>
-      <div id="mkSub" class="plot" style="min-height:230px"></div>
-    </div>
-    <div class="card">
-      <div class="mk-head"><h3>ASIN matching the filter</h3></div>
-      <div class="tablewrap mk-tbl"><table id="mkTbl"><thead></thead><tbody></tbody></table></div>
+      <div id="mkMixBody">
+        <div class="mk-head"><div><h3 id="mkBarTitle">Sales mix</h3><div class="hint" id="mkBarSub"></div></div></div>
+        <div class="mk-strip" id="mkBarStrip"></div>
+        <div class="mk-legend" id="mkBarLegend"></div>
+        <div id="mkBar" class="plot" style="min-height:360px"></div>
+        <div class="mk-sub"><h4 id="mkSubTitle">ASP theo nhóm</h4><span id="mkSubMW"></span><span class="hint" id="mkSubHint"></span></div>
+        <div id="mkSub" class="plot" style="min-height:230px"></div>
+      </div>
+      <div class="mk-sub" id="mkTblHead"><h4>ASIN matching the filter</h4></div>
+      <div class="tablewrap mk-tbl" style="margin-top:8px"><table id="mkTbl"><thead></thead><tbody></tbody></table></div>
     </div>
     <div class="card">
       <div class="mk-head"><div><h3 id="mkDealTitle">Competitor price-drop alerts <span class="mk-pill pend" title="Cần feed promotion / offer của Amazon để biết coupon, lightning deal, best deal">Loại deal: pending data integration</span></h3>
@@ -1467,7 +1468,7 @@ async function renderDaily(){
   if(!l.items){ el('mkDKpis').innerHTML = '<div class="v2-note">Đang tải bảng ASIN của ' + esc(l.name) + '…</div>'; await ensureItems(l); if(S.line !== l.key || S.view !== 'daily') return; }
   const c = dailyCtx(l);
   const noMkt = !c.grain && !l.vr.length;   // nothing from a research file: keep the frame, say what is missing
-  el('mkMixCard').hidden = noMkt; el('mkNoMkt').hidden = !noMkt;
+  el('mkMixBody').hidden = noMkt; el('mkTblHead').classList.toggle('first', noMkt); el('mkNoMkt').hidden = !noMkt;
   el('mkNoMkt').innerHTML = noMkt ? `<div class="card">${pending('Pending data integration', `${esc(l.name)} chưa có số bán và giá của đối thủ theo thời gian (${l.kind === 'tables' ? 'file nghiên cứu chỉ có bảng đối thủ' : 'chưa có file nghiên cứu thị trường'}). Sales mix và share sẽ hiện ở đây khi có nguồn. Bên dưới là các ASIN của line với giá, BSR, rating hiện tại từ Keepa; GMV và CM3 của line xem ở Managerial view.`)}</div>` : '';
   drawLocal(el('mkLocalD'), l, c); drawDailyHero(l, c); drawDailyKpis(l, c); drawActions(l, c);
   l._barOff = null; if(!noMkt) drawBar(l, c);
