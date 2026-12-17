@@ -5,6 +5,8 @@
 -- and the time of its last message, so the chat box on every portal page can list past chats
 -- ("Của tôi" / "Cả team") and search them. Team members read every chat (as before), and an
 -- account may rename or delete only its own chats. Safe to run again.
+-- Guest accounts: supabase_guest.sql (section 6) replaces these policies with guest-aware ones;
+-- re-run it after this file.
 -- =====================================================================
 alter table chat_sessions add column if not exists user_email text default lower(auth.jwt() ->> 'email');
 alter table chat_sessions add column if not exists title text;

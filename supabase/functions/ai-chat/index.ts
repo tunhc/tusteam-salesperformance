@@ -10,7 +10,8 @@
 // Deploy: Edge Functions → new function "ai-chat", paste this file, keep
 // "Verify JWT" ON. Secrets: ANTHROPIC_API_KEY (required), ANTHROPIC_WORKSPACE_ID
 // (only for API keys that are not scoped to a workspace), AI_DAILY_LIMIT
-// (optional, default 300 questions per 24 h).
+// (optional, default 300 questions per 24 h), AI_GUEST_DAILY_LIMIT (optional,
+// default 20 questions per guest account per 24 h).
 import Anthropic from "npm:@anthropic-ai/sdk";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -67,18 +68,20 @@ const TOOLS: Anthropic.Beta.BetaTool[] = [{
   strict: true,
 }];
 
-// Team login check (LOGIN_SETUP.md). Off until the secret REQUIRE_LOGIN=true is set,
-// so this can be deployed before the login screen is live.
+// Who is calling (LOGIN_SETUP.md): a team member, a guest account (supabase_guest.sql), or —
+// while the secret REQUIRE_LOGIN is not "true" — anyone. Guests get their own daily limit.
 // deno-lint-ignore no-explicit-any
-async function memberUser(req: Request, db: any) {
-  if ((Deno.env.get("REQUIRE_LOGIN") ?? "").toLowerCase() !== "true") return { email: "" };
+async function caller(req: Request, db: any): Promise<{ email: string; guest: boolean } | null> {
+  const open = (Deno.env.get("REQUIRE_LOGIN") ?? "").toLowerCase() !== "true";
   const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
-  if (!token) return null;
-  const { data, error } = await db.auth.getUser(token);   // the anon key is not a user: fails here
-  const email = data?.user?.email;
-  if (error || !email) return null;
-  const { data: ok } = await db.rpc("is_member_email", { e: email });
-  return ok === true ? { email } : null;
+  const { data } = token ? await db.auth.getUser(token) : { data: null };   // the anon key is not a user
+  const email = (data?.user?.email ?? "").toLowerCase();
+  if (email) {
+    const [m, g] = await Promise.all([db.rpc("is_member_email", { e: email }), db.rpc("is_guest_email", { e: email })]);
+    if (m.data === true) return { email, guest: false };
+    if (g.data === true) return { email, guest: true };
+  }
+  return open ? { email: "", guest: false } : null;
 }
 
 Deno.serve(async (req) => {
@@ -94,12 +97,19 @@ Deno.serve(async (req) => {
   if (message.length > 4000) return json({ error: "Câu hỏi quá dài (tối đa 4.000 ký tự)." }, 413);
 
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-  if (!(await memberUser(req, db))) return json({ error: "Cần đăng nhập dashboard để dùng AI." }, 401);
-  const { data: session } = await db.from("chat_sessions").select("id, user_name, team").eq("id", sessionId).maybeSingle();
-  if (!session) return json({ error: "Phiên chat không tồn tại. Bấm Bắt đầu lại." }, 404);
+  const who = await caller(req, db);
+  if (!who) return json({ error: "Cần đăng nhập dashboard để dùng AI." }, 401);
+  const { data: session } = await db.from("chat_sessions").select("id, user_name, team, user_email").eq("id", sessionId).maybeSingle();
+  if (!session || (who.guest && session.user_email !== who.email)) return json({ error: "Phiên chat không tồn tại. Bấm Bắt đầu lại." }, 404);
 
-  const limit = Number(Deno.env.get("AI_DAILY_LIMIT") ?? "300");
   const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+  if (who.guest) {
+    const gl = Number(Deno.env.get("AI_GUEST_DAILY_LIMIT") ?? "20");
+    const { count: gc } = await db.from("chat_messages").select("id, chat_sessions!inner(user_email)", { count: "exact", head: true })
+      .eq("role", "user").gte("created_at", since).eq("chat_sessions.user_email", who.email);
+    if ((gc ?? 0) >= gl) return json({ error: `Tài khoản khách được hỏi tối đa ${gl} câu trong 24 giờ. Thử lại sau nhé.` }, 429);
+  }
+  const limit = Number(Deno.env.get("AI_DAILY_LIMIT") ?? "300");
   const { count } = await db.from("chat_messages").select("id", { count: "exact", head: true }).eq("role", "user").gte("created_at", since);
   if ((count ?? 0) >= limit) return json({ error: `Đã dùng hết ${limit} câu hỏi trong 24 giờ qua.` }, 429);
 

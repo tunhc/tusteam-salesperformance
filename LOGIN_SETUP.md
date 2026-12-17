@@ -95,17 +95,27 @@ Màn hình đăng nhập có thêm tab **Tạo tài khoản khách**: người n
 
 Guest **xem được mọi dashboard nhưng chỉ đọc**:
 - Không sửa, lưu, upload hay chụp snapshot được gì. Database từ chối mọi request ghi của guest với thông báo "Tài khoản khách chỉ được xem".
-- Không thấy danh bạ team (`team_members`, gồm SĐT, sinh nhật) và không có nút **Hỏi AI**.
+- Không thấy danh bạ team (`team_members`, gồm SĐT, sinh nhật).
+- **Dùng được AI** (hộp chat "Hỏi AI" và các nút "Hỏi AI" trong dashboard), nhưng:
+  - Khách chỉ thấy chat của chính mình, không thấy tab "Cả team". Thành viên team vẫn thấy mọi chat, kể cả chat của khách.
+  - Mỗi khách có hạn mức riêng trong 24 giờ: 20 câu hỏi chat và 10 khuyến nghị AI mới. Câu trả lời đã có sẵn trong cache thì không tính. Muốn đổi hạn mức thì đặt secret `AI_GUEST_DAILY_LIMIT` cho từng hàm `ai-chat` / `ai-recommend`.
+  - Câu hỏi của khách vẫn tính vào hạn mức chung của cả site (`AI_DAILY_LIMIT`).
 - Thấy toàn bộ số liệu như role `viewer`. **Ai có link site cũng tự tạo được tài khoản khách**, nên coi như số liệu đọc được với bất kỳ ai tự đăng ký.
 
 Cài đặt (sau bước 5):
 1. SQL Editor: chạy **`supabase_guest.sql`**. Dòng `select` cuối phải ra `pre_request = pgrst.db_pre_request=public.tt_pre_request`.
-2. Deploy hàm tạo tài khoản khách và hàm `sku-alerts` (đã đổi cách kiểm tra quyền, để guest không chạy được):
+2. Deploy hàm tạo tài khoản khách, hàm `sku-alerts` (đã đổi cách kiểm tra quyền, để guest không chạy được) và 2 hàm AI (nhận khách, có hạn mức riêng):
    ```bash
    supabase functions deploy guest-signup
    ```
    ```bash
    supabase functions deploy sku-alerts
+   ```
+   ```bash
+   supabase functions deploy ai-chat
+   ```
+   ```bash
+   supabase functions deploy ai-recommend
    ```
 3. Merge code lên `main`.
 4. Giữ **tắt** *Allow new users to sign up* trong Supabase. Guest đi qua hàm `guest-signup`, không cần bật mục này.
@@ -116,7 +126,7 @@ Kiểm tra bằng cửa sổ ẩn danh: tạo một tài khoản khách → th�
 - Danh sách khách nằm ở Table Editor → `guest_accounts`. **Khóa một khách:** đặt `active = false` (có hiệu lực ngay). **Xóa hẳn:** xóa user ở Authentication → Users, rồi xóa dòng trong `guest_accounts`.
 - Một email chỉ là thành viên **hoặc** khách. Khi thêm người mới vào `team_members` mà báo "đang là tài khoản khách", hãy xóa tài khoản khách đó trước (Authentication → Users, rồi dòng trong `guest_accounts`), sau đó thêm lại như bình thường.
 - **Tắt hẳn tính năng khách:** chạy lại PART A của `supabase_auth.sql`. Guest không đăng ký thêm được và mất quyền đọc ngay.
-- Sau khi chạy lại PART A vì lý do khác, phải chạy lại `supabase_guest.sql`, nếu không guest sẽ mất quyền đọc.
+- Sau khi chạy lại PART A hoặc `supabase_chat.sql` vì lý do khác, phải chạy lại `supabase_guest.sql`, nếu không guest sẽ mất quyền đọc hoặc mất chat AI.
 
 ---
 
