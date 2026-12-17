@@ -128,17 +128,24 @@ begin
   return jsonb_build_object('rows', n, 'from', d0, 'to', d1, 'source', p_source);
 end $$;
 
--- ASINs to read from Keepa now: ours, not yet read today (VN day); active listings first.
+-- ASINs worth a Keepa read: SKU not discontinued (same lifecycles v_alert_price leaves out), and the SKU's main
+-- ASIN or an ASIN the follow-up marks active. Old / inactive extra ASINs of a SKU are no longer read: their
+-- Buy Box is not the SKU's price (e.g. a smaller pack), so they only raised false OPR alerts and spent tokens.
+-- The price and listing alerts use the same list, so a dropped ASIN never shows with stale Keepa data.
+create or replace view v_keepa_watch with (security_invoker = on) as
+select distinct coalesce(p.asin, s.asin) asin
+from skus s left join product_asins p on p.sku = s.sku
+where coalesce(p.asin, s.asin) ~* '^B0[0-9A-Z]{8}$'
+  and lower(trim(coalesce(s.lifecycle, ''))) not in ('inactived', 'withdrawal', 'obsoleted')
+  and (p.asin is null or p.asin = s.asin or lower(trim(coalesce(p.asin_status, s.asin_status, ''))) = 'active');
+
+-- ASINs to read from Keepa now: on the watch list, not yet read today (VN day); never-read first.
 create or replace function keepa_asins_due(p_limit int default 100)
 returns table(asin text) language sql security definer set search_path = public as $$
-  with ours as (
-    select p.asin, p.sku, p.asin_status from product_asins p
-    union select k.asin, k.sku, k.asin_status from skus k where k.asin ~* '^B0[0-9A-Z]{8}$' and k.asin not in (select asin from product_asins))
-  select o.asin from ours o
-  left join skus s on s.sku = o.sku
-  left join keepa_master m on m.asin = o.asin
+  select w.asin from v_keepa_watch w
+  left join keepa_master m on m.asin = w.asin
   where m.asin is null or (m.run_time at time zone 'UTC' at time zone 'Asia/Ho_Chi_Minh')::date < (now() at time zone 'Asia/Ho_Chi_Minh')::date
-  order by (lower(coalesce(s.lifecycle, '')) in ('normal', 'introduction', 'turnkey')) desc, (o.asin_status = 'active') desc, m.run_time nulls first, o.asin
+  order by m.run_time nulls first, w.asin
   limit p_limit;
 $$;
 
@@ -268,7 +275,8 @@ from v_product_master pm
 join keepa_master m on m.asin = pm.asin
 join price_reference r on r.sku = pm.sku and r.rrp_low is not null and r.rrp_high is not null
 where m.buybox_current is not null and (m.buybox_current > r.rrp_high or m.buybox_current < r.rrp_low)
-  and lower(coalesce(pm.lifecycle, '')) not in ('inactived', 'withdrawal', 'obsoleted');
+  and lower(coalesce(pm.lifecycle, '')) not in ('inactived', 'withdrawal', 'obsoleted')
+  and pm.asin in (select asin from v_keepa_watch);
 
 create or replace view v_alert_listing with (security_invoker = on) as
 select pm.sku, p.asin, pm.product_name, pm.pic, pm.main_pl, pm.sub_pl, pm.category, pm.lifecycle,
@@ -280,10 +288,11 @@ select pm.sku, p.asin, pm.product_name, pm.pic, pm.main_pl, pm.sub_pl, pm.catego
 from product_asins p
 join keepa_master m on m.asin = p.asin
 left join v_product_master pm on pm.asin = p.asin
-where p.parent_asin_ok is not null and p.parent_asin_ok <> '' and coalesce(m.parent_asin, '') <> p.parent_asin_ok;
+where p.parent_asin_ok is not null and p.parent_asin_ok <> '' and coalesce(m.parent_asin, '') <> p.parent_asin_ok
+  and p.asin in (select asin from v_keepa_watch);
 
-grant select on v_product_master, v_alert_oos, v_alert_ads, v_alert_price, v_alert_listing to authenticated;
-revoke all on v_product_master, v_alert_oos, v_alert_ads, v_alert_price, v_alert_listing from anon;
+grant select on v_product_master, v_keepa_watch, v_alert_oos, v_alert_ads, v_alert_price, v_alert_listing to authenticated;
+revoke all on v_product_master, v_keepa_watch, v_alert_oos, v_alert_ads, v_alert_price, v_alert_listing from anon;
 
 -- ---------------------------------------------------------------- schedule (already set up on 2026-12-16; run once on a new project, after the Vault secrets exist)
 -- Keepa: every hour at :17; each run reads what is due today until Keepa tokens run out, so the whole list is read
