@@ -68,12 +68,14 @@ const LINE_SKUS = {
 const SRC_UNITS = new Set(['Soft Kettlebells']);
 // key, wording, months ('ytd' = January to the last month of the source), button text
 const PERIODS = [['1M', '1 tháng', 1, '1M'], ['3M', '3 tháng', 3, '3M'], ['6M', '6 tháng', 6, '6M'], ['YTD', 'YTD', 'ytd', 'YTD'], ['12M', '1 năm', 12, '1 Year'], ['24M', '2 năm', 24, '2 Years'], ['36M', '3 năm', 36, '3 Years']];
+const CHART_GRAINS = {auto:'Tự động', day:'Ngày', week:'Tuần', month:'Tháng', quarter:'Quý', year:'Năm'};
+const DAILY_ESTIMATE = 'Ước tính: số bán và doanh thu tuần chia đều cho 7 ngày. Tuần không đủ 7 ngày chia theo số ngày của nguồn.';
 const UNM = 'Chưa gắn';
 const DROP = 0.05;          // Buy Box thấp hơn giá tham chiếu từ 5% mới tính là giảm giá
 // Compare against the local exports on localhost, or add ?market-source=supabase to preview hosted data there.
 const MARKET_REMOTE = !/^(localhost|127\.0\.0\.1)$/.test(location.hostname) || new URLSearchParams(location.search).get('market-source') === 'supabase';
 const MARKET_LOCAL_DIR = 'local-data/';
-const LS = {state:'mk-state-v1', schema:'mk-spec-schema-v1', map:'mk-asin-map-v1'};
+const LS = {state:'mk-state-v1', schema:'mk-spec-schema-v1', map:'mk-asin-map-v1', grain:'mk-chart-grain'};
 // Colours: Yes4All luôn là cam; 2 đối thủ lớn nhất xanh dương / xanh lá; còn lại thang xám-xanh.
 const C = {y4a:'#E86A10', c1:'#2a78d6', c2:'#1baf7a', rest:['#7A8AA0', '#9A86C9', '#C9A227', '#4FA3A5', '#C77B93', '#93A1B4', '#B4BDCB', '#CBD2DC'], other:'#A3ACB8',
   good:'#1E8E5A', bad:'#D64545', warn:'#B8860B', navy:'#002859', ink:'#1B2733', muted:'#66707C', line:'#E4E5E6'};
@@ -472,7 +474,7 @@ const S = {
   view:'daily', pic:'', main:'', line:'', mline:'', period:{daily:'3M', managerial:'3M'}, range:{daily:null, managerial:null}, cmp:'prev', nospt:true,
   sel:{},                       // local filters per line: {lineKey: {dimKey: Set}}
   openDD:null,
-  bar:{stack:null, metric:'units', view:'size', asp:true, hidden:new Set(), sub:'asp'},
+  bar:{stack:null, metric:'units', view:'size', asp:true, hidden:new Set(), sub:'asp', grain:'auto'},
   tbl:{k:'units', d:-1}, deal:{f:'active', sort:'disc'},
   map:'quality', score:{k:'size', d:-1}, mix:{dim:null, metric:'rev'}, land:'scatter', focusBrand:null,
   calc:null, bep:null,
@@ -482,6 +484,7 @@ const D = {ready:false, loading:null, err:null, vr:[], bm:[], aw:[], vm:[], repo
 let SCHEMA = {}, OVR = {};
 try { SCHEMA = JSON.parse(localStorage.getItem(LS.schema) || '{}') || {}; OVR = JSON.parse(localStorage.getItem(LS.map) || '{}') || {}; } catch(e){ SCHEMA = {}; OVR = {}; }
 try { const st = JSON.parse(localStorage.getItem(LS.state) || 'null'); if(st){ ['view', 'line', 'mline', 'cmp'].forEach(k => { if(typeof st[k] === 'string') S[k] = st[k]; }); if(st.period) Object.assign(S.period, st.period); if(st.range) ['daily', 'managerial'].forEach(v => { const r = st.range[v]; if(r && /^\d{4}-\d{2}-\d{2}$/.test(r.from) && /^\d{4}-\d{2}-\d{2}$/.test(r.to) && r.from <= r.to) S.range[v] = r; }); } } catch(e){}
+try { const grain = localStorage.getItem(LS.grain); if(Object.hasOwn(CHART_GRAINS, grain)) S.bar.grain = grain; } catch(e){}
 ['daily', 'managerial'].forEach(v => { if((S.period[v] === 'custom' && !S.range[v]) || (S.period[v] !== 'custom' && !PERIODS.some(p => p[0] === S.period[v]))) S.period[v] = '3M'; });
 // the view is picked in the left menu (Market › Daily · PIC view / Managerial view): market.html?view=…
 const VIEWS = {daily:'Daily · PIC view', managerial:'Managerial view'};
@@ -556,7 +559,7 @@ function calPreview(){
     el('mkCalNt').textContent = 'Số thị trường của line này theo tuần: một tuần được tính khi có ít nhất 4 ngày nằm trong kỳ.';
   } else {
     pv.innerHTML = `Sẽ tính trên <b>${ms.length} tháng</b>: ${winLabel(ms)}`;
-    el('mkCalNt').textContent = (v === 'daily' && days > 100 ? 'Kỳ dài hơn 100 ngày nên chart theo tháng. ' : '') + 'Số thị trường và sales nội bộ theo tháng: một tháng được tính khi kỳ phủ ít nhất nửa tháng.';
+    el('mkCalNt').textContent = 'Số thị trường và sales nội bộ theo tháng: một tháng được tính khi kỳ phủ ít nhất nửa tháng.';
   }
 }
 function calApply(){
@@ -1132,10 +1135,15 @@ function drawFilterPanel(host, l, c){
   const tags = Object.entries(selOf(l)).flatMap(([k, s]) => [...s].map(v => `<button type="button" class="mk-tagx" data-untag="${esc(JSON.stringify([k, v]))}" title="Bỏ lọc">${esc(k.slice(k.indexOf(':') + 1))}: <b>${esc(v)}</b><span>✕</span></button>`));
   const grp = (t, body, extra, tip) => `<div class="mk-fgrp"><div class="gt"${tip ? ` title="${esc(tip)}"` : ''}>${t}${extra || ''}</div><div class="gc">${body}</div></div>`;
   const y4 = l.skus.length ? y4Dims(l).filter(d => d.values().length) : [];
-  const win = c.grain && c.cur.length ? (c.grain === 'week' ? dmy(c.cur[0]).slice(0, 5) + ' – ' + dmy(addDaysIso(c.cur[c.cur.length - 1], 6)) : mLab(c.cur[0]) + ' – ' + mLab(c.cur[c.cur.length - 1])) : '';
+  const source = stackDims(l).find(d => d.key === S.bar.stack);
+  const canGroup = c.grain || source?.vm;
+  const chosen = chartGrainAvailable(l, source, S.bar.grain) ? S.bar.grain : 'auto';
+  const grainOptions = Object.entries(CHART_GRAINS).map(([key, label]) =>
+    `<option value="${key}"${key === chosen ? ' selected' : ''}${chartGrainAvailable(l, source, key) ? '' : ' disabled'}>${label}</option>`).join('');
   host.innerHTML = `<section class="card mk-fpanel" aria-label="Bộ lọc của ${esc(l.name)}">
     <div class="ftop"><h3>Bộ lọc · ${esc(l.name)}</h3>
-      <div class="pr" title="Cùng một lựa chọn với &quot;Kỳ&quot; ở thanh Phạm vi"><span class="lb">Kỳ</span>${periodBtn('daily', 'mkPeriodF')}${win ? `<span class="hint"><b style="color:var(--navy)">${esc(win)}</b>${c.grain ? ' · theo ' + (c.grain === 'week' ? 'tuần' : 'tháng') : ''}</span>` : c.grain ? '<span class="hint mk-warn">Kỳ này không có dữ liệu</span>' : ''}</div>
+      <div class="pr" title="Cùng một lựa chọn với &quot;Kỳ&quot; ở thanh Phạm vi"><span class="lb">Kỳ</span>${periodBtn('daily', 'mkPeriodF')}${c.label ? `<span class="hint"><b style="color:var(--navy)">${esc(c.label)}</b></span>` : c.grain ? '<span class="hint mk-warn">Kỳ này không có dữ liệu</span>' : ''}</div>
+      ${canGroup ? `<div class="mk-ctl" title="Cách nhóm thời gian trên biểu đồ. Ngày và tuần cần nguồn số bán theo tuần."><label for="mkBarGrain">Theo</label><select id="mkBarGrain">${grainOptions}</select>${chosen === 'day' ? info(DAILY_ESTIMATE, 'Cách tính ước tính theo ngày') : ''}</div>` : ''}
       ${c.grain ? `<div class="mk-ctl" title="Cùng một lựa chọn với &quot;So với&quot; ở thanh Phạm vi"><label for="mkCmpF">So với</label><select id="mkCmpF"><option value="prev"${S.cmp === 'prev' ? ' selected' : ''}>Kỳ liền trước</option><option value="yoy"${S.cmp === 'yoy' ? ' selected' : ''}>Cùng kỳ năm trước</option></select><span class="hint" style="margin:0;font-size:11.5px">${c.prevOK ? esc(c.prevLabel) : 'chưa đủ dữ liệu kỳ so sánh'}</span></div>` : ''}
       ${!c.grain && !l.vr.length ? '' : `<div class="mk-ctl" style="margin-left:auto" title="Cách hiển thị Sales mix và ASP / BSR bên dưới"><label for="mkBarStack">Stack theo</label><select id="mkBarStack"></select><span id="mkBarMetricW"></span><span id="mkBarViewW"></span><label class="mk-chk" style="padding:0"><input type="checkbox" id="mkBarAsp"${S.bar.asp ? ' checked' : ''}> Đường ASP</label></div>`}</div>
     <div class="mk-fgrid">
@@ -1304,46 +1312,140 @@ function stackDims(l){
 }
 const OTHER_LG = '__other_brands__';
 const LAND_TOP = 5;   // competitor brands with their own colour and chip in the price vs units scatter
-const bucketLabel = (c, k) => c.grain === 'week' ? k.slice(8, 10) + '/' + k.slice(5, 7) : mLab(k);
+const chartGrainAvailable = (l, d, grain) => !['day', 'week'].includes(grain) || (l.kind === 'asin' && !d?.vm);
+const weekDay = iso => new Date(iso + 'T00:00:00Z').getUTCDay();
+function chartBucket(day, grain, weekStart){
+  if(grain === 'day') return day;
+  if(grain === 'week') return addDaysIso(day, -((weekDay(day) - weekStart + 7) % 7));
+  if(grain === 'year') return day.slice(0, 4) + '-01-01';
+  if(grain === 'quarter') return mAdd(day, -((+day.slice(5, 7) - 1) % 3));
+  return day.slice(0, 8) + '01';
+}
+function chartWindow(keys, sourceGrain, grain, weekStart = 0){
+  const days = new Map(), bounds = new Map();
+  for(const start of keys){
+    const count = sourceGrain === 'week' ? 7 : H().daysIn(start);
+    for(let i = 0; i < count; i++){
+      const day = addDaysIso(start, i), key = grain === sourceGrain ? start : chartBucket(day, grain, weekStart);
+      days.set(day, key);
+      if(bounds.has(key)) bounds.get(key).to = day;
+      else bounds.set(key, {from:day, to:day});
+    }
+  }
+  return {keys:[...bounds.keys()], bounds, days, source:new Set(keys)};
+}
+// The chart can regroup a selected period without changing its dates or the KPI and ASIN-table totals.
+function* chartObservations(c, window, grain){
+  if(grain === c.grain || c.l.kind !== 'asin'){
+    for(const o of c.obs){
+      if(window.source.has(o.key)) yield grain === c.grain ? o : {...o, key:window.days.get(o.key)};
+    }
+    return;
+  }
+  // Use the original weekly records. A week that crosses buckets contributes the fraction of days in each.
+  const weights = new Map();
+  for(const it of c.vis){
+    if(!it.wk) continue;
+    for(const [start, o] of it.wk){
+      if(!(o.p > 0)) continue;
+      const count = o.d || 7, id = start + '|' + count;
+      if(!weights.has(id)){
+        const counts = new Map();
+        for(let i = 0; i < count; i++){
+          const key = window.days.get(addDaysIso(start, i));
+          if(key) counts.set(key, (counts.get(key) || 0) + 1);
+        }
+        weights.set(id, counts);
+      }
+      for(const [key, days] of weights.get(id)){
+        const u = o.u * days / count;
+        yield {ent:it, key, u, rev:o.p * u};
+      }
+    }
+  }
+}
+function chartBucketLabel(key, grain){
+  if(grain === 'day' || grain === 'week') return key.slice(8, 10) + '/' + key.slice(5, 7) + '/' + key.slice(2, 4);
+  if(grain === 'year') return key.slice(0, 4);
+  if(grain === 'quarter') return 'Q' + Math.ceil(+key.slice(5, 7) / 3) + ' ' + key.slice(0, 4);
+  return mLab(key);
+}
+const chartBucketTip = ({from, to}) => from === to ? dmy(from) : dmy(from) + ' – ' + dmy(to);
+function chartXAxis(labels, grain){
+  const dense = ['day', 'week'].includes(grain) && labels.length > 14;
+  const axis = {type:'category', tickangle:labels.length > 14 ? -45 : 0, automargin:true};
+  if(dense){
+    const step = Math.ceil((labels.length - 1) / 12);
+    axis.tickmode = 'array';
+    axis.tickvals = labels.filter((_, i) => i % step === 0 || i === labels.length - 1);
+  }
+  return H().ax(axis);
+}
 function drawBar(l, c){
   const h = H(), B = S.bar, dims = stackDims(l), host = el('mkBar');
   if(!dims.some(d => d.key === B.stack)) B.stack = dims[0].key;
   const d = dims.find(x => x.key === B.stack);
+  const grain = B.grain !== 'auto' && chartGrainAvailable(l, d, B.grain) ? B.grain : d.vm ? 'month' : c.grain;
+  const unitLabel = grain ? CHART_GRAINS[grain].toLowerCase() : '';
   el('mkBarStack').innerHTML = dims.map(x => `<option value="${esc(x.key)}"${x.key === B.stack ? ' selected' : ''}>${esc(x.label)}</option>`).join('');
-  let labels = [], tips = [], segs = [], asp = null, unit = '', metricL = '', money = false, sub = '', keys = null, prevBy = null, cmpOn = false;
+  let labels = [], tips = [], segs = [], asp = null, unit = '', metricL = '', money = false, sub = '', buckets = null, prevBy = null, prevCount = 0, cmpOn = false;
   const fixedMetric = !!d.vm || !c.grain || !c.hasUnits || !!l.unitOnly, unitSrc = !!l.unitOnly && !d.vm && !!c.grain;
   if(c.grain && !c.cur.length && !d.vm){
     const sp = [l.weeks && l.weeks.length ? l.weeks[0] : l.months[0], l.weeks && l.weeks.length ? addDaysIso(l.weeks[l.weeks.length - 1], 6) : l.months.length ? addDaysIso(mAdd(l.months[l.months.length - 1], 1), -1) : ''];
     h.draw(host, [], h.lay({annotations:[{text:`Không có dữ liệu trong kỳ ${isCustom('daily') ? periodL('daily') : 'này'}` + (sp[0] && sp[1] ? `<br><span style="font-size:11.5px">Số thị trường của line này có từ ${dmy(sp[0])} tới ${dmy(sp[1])}</span>` : ''), showarrow:false, font:{size:13, color:C.muted}}], xaxis:{visible:false}, yaxis:{visible:false}}));
     ['mkBarLegend', 'mkBarStrip', 'mkBarSub', 'mkBarMetricW', 'mkBarViewW'].forEach(id => { el(id).innerHTML = ''; }); el('mkBarTitle').textContent = 'Sales mix';
-    drawBarSub(l, c, d, null, [], [], [], {l:54, r:12}); return;
+    drawBarSub(l, c, d, null, [], [], {l:54, r:12}, grain); return;
   }
   if(d.vm){
     const all = l.vm.filter(r => r.attribute === d.vm), mode = all.some(r => r.mode === 'size') ? 'size' : (all[0] || {}).mode, rows = all.filter(r => r.mode === mode);
-    const fxD = fixedM('daily'), months = fxD ? [...new Set(rows.map(r => r.month))].sort().filter(m => fxD.includes(m)) : ((a) => (c.n === 'ytd' ? a.filter(m => a.length && m.slice(0, 4) === a[a.length - 1].slice(0, 4)) : a.slice(-c.n)))([...new Set(rows.map(r => r.month))].sort()); labels = months.map(mLab); tips = labels; unit = 'tháng'; metricL = 'market size (theo file)';
+    const fxD = fixedM('daily'), months = fxD ? [...new Set(rows.map(r => r.month))].sort().filter(m => fxD.includes(m)) : ((a) => (c.n === 'ytd' ? a.filter(m => a.length && m.slice(0, 4) === a[a.length - 1].slice(0, 4)) : a.slice(-c.n)))([...new Set(rows.map(r => r.month))].sort());
+    const window = chartWindow(months, 'month', grain);
+    labels = window.keys.map(k => chartBucketLabel(k, grain)); tips = [...window.bounds.values()].map(chartBucketTip);
+    unit = unitLabel; metricL = 'market size (theo file)';
     const vals = [...new Set(rows.map(r => r.variation))], col = valueColors(l, {key:d.key, label:d.vm}, vals);
-    segs = vals.map(v => ({name:v, color:col(v), vals: months.map(m => +(rows.find(r => r.variation === v && r.month === m) || {}).value || 0)}));
+    const by = new Map(vals.map(v => [v, new Map()]));
+    rows.forEach(r => {
+      const key = window.days.get(r.month);
+      if(!key) return;
+      const series = by.get(r.variation);
+      series.set(key, (series.get(key) || 0) + (+r.value || 0));
+    });
+    segs = vals.map(v => ({name:v, color:col(v), vals:window.keys.map(k => by.get(v).get(k) || 0)}));
     sub = `Market size theo ${d.vm} của toàn thị trường, lấy từ chart trong file nghiên cứu (không tách được Yes4All, không theo bộ lọc)`;
   } else if(!c.grain){
     const rev = l.vr.filter(r => r.metric === 'revenue' && !isPlan(r.brand)), bs = selOf(l)['mkt:Brand'];
-    if(!rev.length){ h.draw(host, [], h.lay({annotations:[{text:'Data unavailable · product line này chưa có số bán theo brand hay variation', showarrow:false, font:{size:13, color:C.muted}}], xaxis:{visible:false}, yaxis:{visible:false}})); el('mkBarLegend').innerHTML = ''; el('mkBarStrip').innerHTML = ''; el('mkBarSub').innerHTML = ''; el('mkBarMetricW').innerHTML = ''; el('mkBarViewW').innerHTML = ''; el('mkBarTitle').textContent = 'Sales mix'; drawBarSub(l, c, d, null, [], [], [], {l:54, r:12}); return; }
+    if(!rev.length){ h.draw(host, [], h.lay({annotations:[{text:'Data unavailable · product line này chưa có số bán theo brand hay variation', showarrow:false, font:{size:13, color:C.muted}}], xaxis:{visible:false}, yaxis:{visible:false}})); el('mkBarLegend').innerHTML = ''; el('mkBarStrip').innerHTML = ''; el('mkBarSub').innerHTML = ''; el('mkBarMetricW').innerHTML = ''; el('mkBarViewW').innerHTML = ''; el('mkBarTitle').textContent = 'Sales mix'; drawBarSub(l, c, d, null, [], [], {l:54, r:12}, grain); return; }
     labels = [...new Set(rev.map(r => r.variation))]; tips = labels; unit = 'variation'; metricL = 'market size (theo file)';
     const brands = brandsOf(l).filter(b => rev.some(r => brandName(r.brand) === b) && (!bs || !bs.size || bs.has(b)));
     segs = brands.map(b => ({name:b, color:colorOf(l, b), vals: labels.map(v => sum(rev.filter(r => brandName(r.brand) === b && r.variation === v), r => +r.value || 0))}));
     sub = `Nguồn chỉ có 1 kỳ (${l.snapPeriod || 'snapshot'}): market size theo variation, stack theo brand`;
   } else {
-    const m = c.hasUnits && (B.metric === 'units' || l.unitOnly) ? 'u' : 'rev'; money = m === 'rev'; metricL = money ? 'Revenue' : 'Units'; unit = c.grain === 'week' ? 'tuần' : 'tháng';
-    const idx = new Map(c.cur.map((k, i) => [k, i])); labels = c.cur.map(k => bucketLabel(c, k)); tips = c.cur.map(k => (c.grain === 'week' ? 'Tuần ' + dmy(k).slice(0, 5) + ' – ' + dmy(addDaysIso(k, 6)) : mLab(k)));
-    const by = new Map(), z = () => c.cur.map(() => 0); keys = c.cur;
-    c.obs.forEach(o => { const i = idx.get(o.key); if(i == null) return; const v = d.get(o.ent); if(!by.has(v)) by.set(v, {v:z(), u:z(), r:z()}); const g = by.get(v); g.v[i] += isNum(o[m]) ? o[m] : 0; if(isNum(o.u)) g.u[i] += o.u; g.r[i] += o.rev; });
+    const m = c.hasUnits && (B.metric === 'units' || l.unitOnly) ? 'u' : 'rev'; money = m === 'rev'; metricL = money ? 'Revenue' : 'Units'; unit = unitLabel;
+    const weekday = l.weeks.length ? weekDay(l.weeks[0]) : 0;
+    buckets = chartWindow(c.cur, c.grain, grain, weekday);
+    const idx = new Map(buckets.keys.map((k, i) => [k, i]));
+    labels = buckets.keys.map(k => chartBucketLabel(k, grain)); tips = [...buckets.bounds.values()].map(chartBucketTip);
+    const by = new Map(), z = () => labels.map(() => 0);
+    for(const o of chartObservations(c, buckets, grain)){
+      const i = idx.get(o.key), v = d.get(o.ent);
+      if(!by.has(v)) by.set(v, {v:z(), u:z(), r:z()});
+      const g = by.get(v); g.v[i] += isNum(o[m]) ? o[m] : 0; if(isNum(o.u)) g.u[i] += o.u; g.r[i] += o.rev;
+    }
     const order = d.values().filter(v => by.has(v)); [...by.keys()].forEach(v => { if(!order.includes(v)) order.push(v); });
     const col = valueColors(l, d, order);
     segs = order.map(v => ({name:v, color:col(v), vals:by.get(v).v, u:by.get(v).u, r:by.get(v).r}));
     // the same groups over the comparison period, for the cards under the title
     cmpOn = true;
-    if(c.prevOK){ const ps = new Set(c.prev); prevBy = new Map(); c.obs.forEach(o => { if(!ps.has(o.key)) return; const v = d.get(o.ent); prevBy.set(v, (prevBy.get(v) || 0) + (isNum(o[m]) ? o[m] : 0)); }); }
+    if(c.prevOK){
+      prevBy = new Map();
+      prevCount = chartWindow(c.prev, c.grain, grain, weekday).keys.length;
+      // Comparison cards use the complete comparison period regardless of the chart grouping.
+      const ps = new Set(c.prev);
+      c.obs.forEach(o => { if(!ps.has(o.key)) return; const v = d.get(o.ent); prevBy.set(v, (prevBy.get(v) || 0) + (isNum(o[m]) ? o[m] : 0)); });
+    }
     if(c.hasUnits && !l.unitOnly && B.asp) asp = true;
     sub = `${metricL} theo ${unit} trong kỳ ${isCustom('daily') ? 'tùy chọn' : periodL('daily')} (${c.label}), stack theo ${d.label} · bấm chú giải để ẩn / hiện`;
+    if(grain === 'day') sub += ' · ' + DAILY_ESTIMATE;
   }
   // Brand stack: Yes4All + the 5 biggest brands of the window, the rest folded into one group (one chip, one colour)
   const allSegs = segs;
@@ -1366,13 +1468,14 @@ function drawBar(l, c){
   let aspU = null;
   if(asp === true){ const U = labels.map((_, i) => sum(vis, s => s.u[i])), R = labels.map((_, i) => sum(vis, s => s.r[i])); asp = U.map((u, i) => (u ? R[i] / u : null)); aspU = U; }
   const share = B.view === 'share', totals = labels.map((_, i) => sum(vis, s => s.vals[i]));
-  const fmt = money ? '$,.0f' : ',.0f';
+  const decimals = grain === 'day' ? ',.2f' : ',.0f', fmt = money ? '$' + decimals : decimals;
   const data = vis.map(s => ({type:'bar', name:s.name, x:labels, y:s.vals.map((v, i) => (share ? (totals[i] ? v / totals[i] : 0) : v)), marker:{color:s.color, line:{color:'#fff', width:.6}}, texttemplate:'',
     customdata:s.vals.map((v, i) => [tips[i], v, totals[i] ? v / totals[i] : 0]), hovertemplate:`<b>${esc(s.name)}</b>${s.tip ? '<br><span style="font-size:10.5px">' + esc(s.tip.length > 90 ? s.tip.slice(0, 88) + '…' : s.tip) + '</span>' : ''} · %{customdata[0]}<br>%{customdata[1]:${fmt}} (%{customdata[2]:.1%})<extra></extra>`}));
-  if(!share && labels.length <= 20) data.push({type:'scatter', mode:'text', x:labels, y:totals, text:totals.map(v => (money ? f$(v) : fN(v))), textposition:'top center', textfont:{size:10, color:C.muted}, hoverinfo:'skip', showlegend:false, cliponaxis:false});
-  if(asp) data.push({type:'scatter', mode:'lines+markers', name:'ASP', x:labels, y:asp, yaxis:'y2', line:{color:C.ink, width:1.6, dash:'dot'}, marker:{size:4, color:C.ink}, customdata:aspU, texttemplate:'', hovertemplate:'ASP %{y:$.2f} (%{customdata:,.0f} units)<extra></extra>'});
+  const shortValue = v => grain === 'day' ? (money ? f$2(v) : v.toLocaleString('en-US', {maximumFractionDigits:2})) : money ? f$(v) : fN(v);
+  if(!share && labels.length <= 20) data.push({type:'scatter', mode:'text', x:labels, y:totals, text:totals.map(shortValue), textposition:'top center', textfont:{size:10, color:C.muted}, hoverinfo:'skip', showlegend:false, cliponaxis:false});
+  if(asp) data.push({type:'scatter', mode:'lines+markers', name:'ASP', x:labels, y:asp, yaxis:'y2', line:{color:C.ink, width:1.6, dash:'dot'}, marker:{size:4, color:C.ink}, customdata:aspU, texttemplate:'', hovertemplate:`ASP %{y:$.2f} (%{customdata:${decimals}} units)<extra></extra>`});
   h.draw(host, data, h.lay({barmode:'stack', bargap:.28, showlegend:false, hovermode:'closest', margin:{l:54, r: asp ? 46 : 12, t:16, b:34},
-    xaxis:h.ax({type:'category', tickangle: labels.length > 14 ? -45 : 0}), yaxis:h.ax(share ? {tickformat:'.0%', range:[0, 1]} : {tickformat:'~s', tickprefix: money ? '$' : '', rangemode:'tozero'}),
+    xaxis:chartXAxis(labels, grain), yaxis:h.ax(share ? {tickformat:'.0%', range:[0, 1]} : {tickformat:'~s', tickprefix: money ? '$' : '', rangemode:'tozero'}),
     ...(asp ? {yaxis2: h.ax({overlaying:'y', side:'right', tickprefix:'$', showgrid:false, title:{text:'ASP', font:{size:10.5, color:C.muted}}})} : {})}));
   const grand = sum(segs, s => sum(s.vals));
   el('mkBarLegend').innerHTML = segs.map(s => `<button type="button" class="mk-lg${B.hidden.has(segKey(s)) ? ' off' : ''}" data-lg="${esc(segKey(s))}" style="border-left-color:${s.color}" title="${s.tip ? esc(s.tip) + ' · ' : ''}Bấm để ẩn / hiện">${esc(s.name)}<em>${grand ? (sum(s.vals) / grand * 100).toFixed(1) : 0}%</em></button>`).join('');
@@ -1381,7 +1484,7 @@ function drawBar(l, c){
   el('mkBarAsp').disabled = !(c.grain && c.hasUnits && !d.vm && !l.unitOnly); el('mkBarAsp').checked = B.asp;
   setInfo('mkBarSub', sub);
   el('mkBarTitle').textContent = `${d.vm ? 'Market size' : metricL} theo ${d.vm ? d.vm : d.label} · theo ${unit}`;
-  drawBarSub(l, c, d, keys, labels, tips, vis, {l:54, r: asp ? 46 : 12});
+  drawBarSub(l, c, d, buckets, labels, vis, {l:54, r: asp ? 46 : 12}, grain);
   // supporting metrics of the chart
   const tot = sum(totals), n = labels.length || 1, y = vis.find(s => s.name === 'Yes4All');
   const fV = v => (money ? f$(v) : fN(v)), pv = s => sum(s.names || [s.name], k => prevBy.get(k) || 0), ptot = prevBy ? sum(vis, pv) : NaN;
@@ -1389,7 +1492,7 @@ function drawBar(l, c){
   const g = ptot > 0 ? tot / ptot - 1 : NaN, none = cmpOn && !prevBy ? '<span class="mk-warn">Chưa đủ dữ liệu kỳ so sánh</span>' : '';
   const top = allSegs.length ? allSegs.slice().sort((a, b) => sum(b.vals) - sum(a.vals))[0].name : null, topP = prevBy && prevBy.size ? [...prevBy].sort((a, b) => b[1] - a[1])[0][0] : null;
   const strip = [[`Tổng ${metricL.toLowerCase()}`, fV(tot), unit === 'variation' ? esc(l.snapPeriod) : isCustom('daily') ? 'kỳ tùy chọn' : periodL('daily'), prevBy ? `${arrow(g)}vs ${fV(ptot)}` : none],
-    [`TB / ${unit}`, fV(tot / n), n + ' ' + unit, prevBy ? `${arrow(g)}vs ${fV(ptot / (c.prev.length || 1))}` : '']];
+    [`TB / ${unit}`, shortValue(tot / n), n + ' ' + unit, prevCount ? `${arrow(ptot > 0 ? (tot / n) / (ptot / prevCount) - 1 : NaN)}vs ${shortValue(ptot / prevCount)}` : '']];
   if(d.key === 'mkt:Brand') strip.push(['Yes4All', y && tot ? fP(sum(y.vals) / tot) : '—', 'trong tổng đang hiện', prevBy && y && tot && ptot ? `${arrow(sum(y.vals) / tot - pv(y) / ptot, true)}vs ${fP(pv(y) / ptot)}` : '']);
   strip.push(['Nhóm lớn nhất', top ? esc(top) : '—', `${allSegs.length} nhóm`, topP ? (topP === top ? 'kỳ trước cũng dẫn đầu' : `kỳ trước: <b>${esc(topP)}</b>`) : '']);
   const cmpTip = prevBy ? ` title="${esc('So với ' + cmpL() + ': ' + c.prevLabel)}"` : '';
@@ -1399,8 +1502,9 @@ function drawBar(l, c){
 // Under the Sales mix: ASP or BSR of each group of the stack, same colours and same buckets as the bars.
 //   ASP = revenue ÷ units of the visible ASINs of the group in the bucket; dashed = all visible ASINs.
 //   BSR = best (lowest) Keepa BSR among the group's visible ASINs on each day, median of the days of the bucket.
-function drawBarSub(l, c, d, keys, labels, tips, vis, mg){
+function drawBarSub(l, c, d, buckets, labels, vis, mg, grain){
   const h = H(), B = S.bar, host = el('mkSub');
+  const keys = buckets?.keys;
   const aspOK = !!keys && c.hasUnits && !l.unitOnly;
   const names = s => s.names || [s.name];
   const memOf = s => { const ns = new Set(names(s)); return c.vis.filter(it => it.asin && ns.has(d.get(it))); };
@@ -1409,7 +1513,7 @@ function drawBarSub(l, c, d, keys, labels, tips, vis, mg){
   const why = !keys ? (d.vm ? 'Chart này lấy market size từ file nghiên cứu, không có giá hay BSR theo nhóm' : 'Nguồn của line này chỉ có 1 kỳ, chưa có chuỗi theo thời gian') : '';
   el('mkSubMW').innerHTML = seg('mkSubM', [['asp', 'ASP', !aspOK, aspOK ? 'Giá bán bình quân = doanh thu ÷ units' : why || (l.unitOnly ? 'Nguồn của line này chỉ có units theo brand' : 'Nguồn của line này chưa có units')],
     ['bsr', 'BSR', !bsrOK, bsrOK ? 'BSR theo ngày từ Keepa' : why || (l.ranksLoading ? 'Đang tải lịch sử BSR…' : 'Chưa có lịch sử BSR của ASIN nào trong nhóm')]], m);
-  const unitL = c.grain === 'week' ? 'tuần' : 'tháng';
+  const unitL = grain ? CHART_GRAINS[grain].toLowerCase() : 'thời gian';
   el('mkSubTitle').textContent = (m === 'bsr' ? 'BSR' : 'ASP') + ' theo ' + (d.vm ? d.vm : d.key === 'asin' ? 'ASIN' : d.label.toLowerCase()) + ' · theo ' + unitL;
   if(!m){
     el('mkSubHint').innerHTML = '';
@@ -1420,31 +1524,34 @@ function drawBarSub(l, c, d, keys, labels, tips, vis, mg){
   host.style.minHeight = '230px'; if(host.querySelector('.mk-pending')) host.innerHTML = '';
   let data = [];
   if(m === 'asp'){
+    const decimals = grain === 'day' ? ',.2f' : ',.0f';
     vis.forEach(s => data.push({type:'scatter', mode:'lines+markers', name:s.name, x:labels, y:keys.map((_, i) => (s.u && s.u[i] > 0 ? s.r[i] / s.u[i] : null)), connectgaps:false,
-      line:{color:s.color, width: isY4A(s.name) ? 2.6 : 1.6}, marker:{size:4, color:s.color}, customdata:keys.map((_, i) => (s.u ? s.u[i] : 0)), texttemplate:'', hovertemplate:`<b style="color:${s.color}">${esc(s.name)}</b> %{y:$.2f} (%{customdata:,.0f} units)<extra></extra>`}));
+      line:{color:s.color, width: isY4A(s.name) ? 2.6 : 1.6}, marker:{size:4, color:s.color}, customdata:keys.map((_, i) => (s.u ? s.u[i] : 0)), texttemplate:'', hovertemplate:`<b style="color:${s.color}">${esc(s.name)}</b> %{y:$.2f} (%{customdata:${decimals}} units)<extra></extra>`}));
     const U = keys.map((_, i) => sum(vis, s => (s.u ? s.u[i] : 0))), R = keys.map((_, i) => sum(vis, s => (s.r ? s.r[i] : 0)));
-    data.push({type:'scatter', mode:'lines', name:'Tất cả', x:labels, y:U.map((u, i) => (u > 0 ? R[i] / u : null)), customdata:U, line:{color:C.ink, width:1.6, dash:'dash'}, texttemplate:'', hovertemplate:'<b>Tất cả đang hiện</b> %{y:$.2f} (%{customdata:,.0f} units)<extra></extra>'});
+    data.push({type:'scatter', mode:'lines', name:'Tất cả', x:labels, y:U.map((u, i) => (u > 0 ? R[i] / u : null)), customdata:U, line:{color:C.ink, width:1.6, dash:'dash'}, texttemplate:'', hovertemplate:`<b>Tất cả đang hiện</b> %{y:$.2f} (%{customdata:${decimals}} units)<extra></extra>`});
     setInfo('mkSubHint', 'ASP = doanh thu ÷ units của các ASIN đang lọc trong mỗi nhóm · cùng màu với cột phía trên · nét đứt = tất cả đang hiện');
   } else {
-    // bucket of a day: the week that holds it, or its month
-    const wk = c.grain === 'week', idx = new Map(keys.map((k, i) => [k, i]));
-    const bucket = day => { if(!wk){ const i = idx.get(day.slice(0, 7) + '-01'); return i == null ? -1 : i; }
-      for(let i = keys.length - 1; i >= 0; i--){ if(day >= keys[i]) return day < addDaysIso(keys[i], 7) ? i : -1; } return -1; };
+    const idx = new Map(keys.map((k, i) => [k, i]));
     let first = '', last = '';
     vis.forEach(s => {
       const best = new Map();
       memOf(s).forEach(it => { const r = rk(it); if(r) r.forEach((v, day) => { if(!isNum(v) || v <= 0) return; const b = best.get(day); if(b == null || v < b) best.set(day, v); }); });
       const per = keys.map(() => []);
-      best.forEach((v, day) => { const i = bucket(day); if(i < 0) return; per[i].push(v); if(!first || day < first) first = day; if(day > last) last = day; });
+      best.forEach((v, day) => { const i = idx.get(buckets.days.get(day)); if(i == null) return; per[i].push(v); if(!first || day < first) first = day; if(day > last) last = day; });
       if(per.some(a => a.length)) data.push({type:'scatter', mode:'lines+markers', name:s.name, x:labels, y:per.map(a => (a.length ? median(a) : null)), connectgaps:false,
         line:{color:s.color, width: isY4A(s.name) ? 2.6 : 1.6}, marker:{size:4, color:s.color}, texttemplate:'', hovertemplate:`<b style="color:${s.color}">${esc(s.name)}</b> #%{y:,.0f}<extra></extra>`});
     });
     setInfo('mkSubHint', `BSR tốt nhất trong nhóm mỗi ngày (ASIN xếp hạng cao nhất), lấy trung vị theo ${unitL} · trục đảo: lên trên = bán tốt hơn · Keepa${first ? ' có từ ' + dmy(first) + ' tới ' + dmy(last) : ''}`);
   }
-  // BSR within one decade reads better on a linear axis
-  const ys = data.flatMap(t => t.y).filter(v => isNum(v) && v > 0), wide = ys.length && Math.max(...ys) / Math.min(...ys) >= 10;
+  // BSR within one decade reads better on a linear axis.
+  let minRank = Infinity, maxRank = 0;
+  if(m === 'bsr') for(const trace of data) for(const v of trace.y){
+    if(!isNum(v) || v <= 0) continue;
+    minRank = Math.min(minRank, v); maxRank = Math.max(maxRank, v);
+  }
+  const wide = maxRank / minRank >= 10;
   h.draw(host, data, h.lay({showlegend:false, hovermode:'x unified', margin:{l:mg.l, r:mg.r, t:8, b:30},
-    xaxis:h.ax({type:'category', tickangle: labels.length > 14 ? -45 : 0}),
+    xaxis:chartXAxis(labels, grain),
     yaxis:h.ax(m === 'bsr' ? (wide ? {type:'log', autorange:'reversed', dtick:'D2', tickformat:'~s'} : {autorange:'reversed', tickformat:'~s'}) : {tickprefix:'$'}),
     annotations: data.length ? [] : [{text:'Không nhóm nào có số liệu trong kỳ này', showarrow:false, font:{size:13, color:C.muted}}]}));
 }
@@ -2581,6 +2688,11 @@ function onChange(e){
   if(id === 'mkNoSpt'){ S.nospt = t.checked; return void refresh(); }
   if(!l) return;
   if(t.matches('.mk-menu input[data-k]')){ const sel = selOf(l), s = sel[t.dataset.k] || (sel[t.dataset.k] = new Set()); if(t.checked) s.add(t.dataset.val); else s.delete(t.dataset.val); return void refreshLine(); }
+  if(id === 'mkBarGrain' && Object.hasOwn(CHART_GRAINS, t.value)){
+    S.bar.grain = t.value;
+    try { localStorage.setItem(LS.grain, t.value); } catch(e){}
+    return void renderDaily();
+  }
   if(id === 'mkBarStack'){ S.bar.stack = t.value; S.bar.hidden = new Set(); return void renderDaily(); }
   if(id === 'mkBarAsp'){ S.bar.asp = t.checked; return void renderDaily(); }
   if(id === 'mkDealF'){ S.deal.f = t.value; return void renderDaily(); }
