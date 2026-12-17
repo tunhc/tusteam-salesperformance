@@ -271,8 +271,9 @@ repeat share through both (section 9).
 ## 6. Keepa pull (`pull-keepa`)
 
 ### 6.1 Keepa facts this design relies on (measured on our 760 ASINs, Dec 2026)
-- Plan: 2 keys × 5 tokens / minute. Tokens not used **expire after 60 minutes**, so a key holds at most ~300.
-  Real budget: ~10 tokens / minute, ~1,200 per 2 hours. `/token` reports `tokensLeft` and costs nothing.
+- Plan: 3 keys × 5 tokens / minute, each key its own bucket. A key holds at most **300 tokens** (60 minutes of
+  refill, seen with `/token` on 2026-12-17), so tokens cannot be saved up. Real budget: ~15 tokens / minute,
+  ~1,800 per 2 hours, ~21,600 per day. `/token` reports `tokensLeft` and `refillRate` and costs nothing.
 - `/product` costs **1 token per ASIN** (up to 100 ASINs per request). `buybox=1` adds 2 per ASIN; `rating=1` may
   add 1; `offers` adds 6 per 10 offers (not used). `stats`, `history` and `days` change the payload, not the cost.
 - The response includes the change history (`csv` arrays, `salesRanks`, `couponHistory`, …): with `days=2` each
@@ -285,8 +286,8 @@ repeat share through both (section 9).
 - Time: Keepa minutes → epoch ms = `(t + 21564000) * 60000`. Prices are cents, `-1` = no offer. Rating is ×10.
   The parsing exists in `tools/keepa_pull.mjs`: `kt`, `CSV_TYPES`, `seriesOf`, `mainSub`, `dailyOf`, deal detection
   in `build()`.
-- Not measured by us, check in the Keepa API docs (or with one test call) before relying on them: the `days`
-  parameter (history limited to the last N days) and the 60-minute token expiry. If `days` is missing, request
+- Not measured by us, check in the Keepa API docs (or with one test call) before relying on it: the `days`
+  parameter (history limited to the last N days). If `days` is missing, request
   `history=1` and keep only the changes after the previous fetch; the cost is the same, the payload larger.
 
 ### 6.2 Passes and budget (all ASINs = active rows of `market_asins`, distinct ASIN)
@@ -298,10 +299,14 @@ repeat share through both (section 9).
 | daily | Yes4All | 24 h | + `rating=1&buybox=1` | 3–4 / ASIN |
 
 A daily fetch also counts as a price fetch. With ~750 ASINs (~176 Yes4All): ~9,000 + ~750 + ~600 ≈ 10.4k tokens
-per day against ~14.4k produced, and ≤ ~1,200 per 2 h. Growth beyond ~1,000 hot ASINs needs a bigger plan or
-cold tiers.
+per day against ~21.6k produced (3 keys), and ≤ ~1,800 per 2 h. Room left: about 1,500 hot ASINs, or the Yes4All
+Buy Box every 2 h instead of daily (+~4.2k / day).
 
 ### 6.3 One run (pg_cron every 10 min; also callable by hand with `{"asins": […]}` for tests)
+Why every 10 minutes and not one big run every 2 hours: a full refresh needs ~750 tokens but the keys hold at most
+~900 at a time and an Edge Function cannot wait the refill. Each 10-minute run spends what refilled since the last
+one (~150 tokens) on the ASINs fetched longest ago, so every ASIN still comes round about every 2 hours, tokens never
+expire unused, and a failed run is caught up by the next one.
 1. `x-pull-secret` check (Edge secret `KEEPA_PULL_SECRET`; keys in Edge secret `KEEPA_API_KEYS`, comma-separated).
 2. `/token` for each key; budget = Σ tokensLeft − reserve (20).
 3. Due list, oldest first: daily-pass ASINs whose `last_daily_fetch` is older than 24 h (spread: take at most
