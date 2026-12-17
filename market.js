@@ -110,7 +110,6 @@ const css = document.createElement('style');
 css.textContent = `
 #view-mk{--mk-top:50px}
 .mk-scope{position:sticky;top:var(--mk-top);z-index:40;border-left:4px solid var(--navy);padding:9px 14px;margin-bottom:6px;gap:8px 10px}
-.mk-scope .mk-views .cv-btn{font-size:12px;padding:6px 9px}
 /* selects share the row: each field starts from a small basis and grows, so the bar stays on one line
    down to about 1050 px of content and wraps tidily below that */
 .mk-scope .fld{min-width:0}
@@ -448,6 +447,21 @@ const D = {ready:false, loading:null, err:null, vr:[], bm:[], aw:[], vm:[], repo
 let SCHEMA = {}, OVR = {};
 try { SCHEMA = JSON.parse(localStorage.getItem(LS.schema) || '{}') || {}; OVR = JSON.parse(localStorage.getItem(LS.map) || '{}') || {}; } catch(e){ SCHEMA = {}; OVR = {}; }
 try { const st = JSON.parse(localStorage.getItem(LS.state) || 'null'); if(st){ ['view', 'line', 'mline', 'cmp'].forEach(k => { if(typeof st[k] === 'string') S[k] = st[k]; }); if(st.period) Object.assign(S.period, st.period); } } catch(e){}
+// the view is picked in the left menu (Market › Daily · PIC view / Managerial view): market.html?view=…
+const VIEWS = {daily:'Daily · PIC view', managerial:'Managerial view'};
+{ const qv = new URLSearchParams(location.search).get('view'); if(VIEWS[qv]) S.view = qv; }
+if(!VIEWS[S.view]) S.view = 'daily';
+// menu highlight, breadcrumb and URL follow the view
+function syncNav(){
+  document.querySelectorAll('#dRail a[data-mkv]').forEach(a => { const on = a.dataset.mkv === S.view; a.classList.toggle('on', on); if(on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  const cr = document.getElementById('dCrumb'); if(cr) cr.innerHTML = `Market <i>/</i> <b>${VIEWS[S.view]}</b>`;
+  const u = new URL(location.href); if(u.searchParams.get('view') !== S.view){ u.searchParams.set('view', S.view); history.replaceState(history.state, '', u); }
+}
+function setView(v){
+  if(!VIEWS[v]) return; const ch = S.view !== v; S.view = v; S.openDD = null; saveState(); syncNav();
+  const app = document.getElementById('dApp'); if(app) app.classList.remove('open');
+  return ch ? refresh().then(() => window.scrollTo({top:0, behavior:'smooth'})) : Promise.resolve();
+}
 function saveState(){ try { localStorage.setItem(LS.state, JSON.stringify({view:S.view, line:S.line, mline:S.mline, cmp:S.cmp, period:S.period})); } catch(e){} }
 const periodN = v => (PERIODS.find(p => p[0] === S.period[v || S.view]) || PERIODS[1])[2];
 const periodL = v => (PERIODS.find(p => p[0] === S.period[v || S.view]) || PERIODS[1])[1];
@@ -2034,7 +2048,6 @@ function saveSchema(l){
 // ---------------------------------------------------------------- shell, scope bar, orchestration
 function buildShell(v){
   v.innerHTML = `<div class="filterbar mk-scope" id="mkScope">
-      <div class="fld"><label>Chế độ xem</label><div class="cv-toggle mk-views" id="mkViews" role="group" aria-label="Chế độ xem"><button type="button" class="cv-btn" data-v="daily">Daily · PIC view</button><button type="button" class="cv-btn" data-v="managerial">Managerial view</button></div></div>
       <div class="fld f-pic"><label for="mkPic">PIC</label><select id="mkPic"></select></div>
       <div class="fld f-main"><label for="mkMain">Main PL</label><select id="mkMain"></select></div>
       <div class="fld key f-line"><label for="mkLine" id="mkLineLbl">Product line</label><select id="mkLine"></select></div>
@@ -2055,7 +2068,7 @@ function drawScope(){
   const lines = scopeLines();
   if(!lines.some(l => l.key === S.line)) S.line = (lines.find(l => l.kind === 'asin') || lines.find(l => l.covered) || lines[0] || {}).key || '';
   const mgr = S.view === 'managerial', opt = (v, t, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`;
-  document.querySelectorAll('#mkViews .cv-btn').forEach(b => { const on = b.dataset.v === S.view; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); });
+  syncNav();
   el('mkPic').innerHTML = opt('', 'Tất cả PIC', S.pic) + pics.map(p => opt(p, p, S.pic)).join('');
   el('mkMain').innerHTML = opt('', 'Tất cả Main PL', S.main) + mains.map(p => opt(p, p, S.main)).join('');
   const lab = l => l.name + (l.skus.length ? ` (${l.skus.length} SKU)` : ''), kxL = lines.filter(l => l.src === 'keepa'), cov = lines.filter(l => l.kind !== 'internal' && l.src !== 'keepa'), int = lines.filter(l => l.kind === 'internal');
@@ -2175,7 +2188,7 @@ function act(name, b){
     case 'classify': return openDrawer('map');
     case 'classify-missing': return openDrawer('map', {only:true});
     case 'clearsel': if(l) S.sel[l.key] = {}; S.openDD = null; return refreshLine();
-    case 'todaily': S.view = 'daily'; saveState(); return refresh().then(() => window.scrollTo({top:0, behavior:'smooth'}));
+    case 'todaily': return setView('daily');
     case 'optprice': if(isNum(CALC.opt)){ el('mkcPrice').value = CALC.opt.toFixed(2); el('mkcSlide').value = CALC.opt; if(el('mkcScale').value === '1') calcSetRev(); calcCompute(); } return;
     case 'calcreset': return calcReset();
     case 'copyasin': case 'copynok': { if(!l) return; const vis = visible(l).filter(it => name === 'copyasin' || !it.keepa);
@@ -2198,7 +2211,6 @@ function copyText(s, msg){
 }
 function onClick(e){
   const t = e.target, q = s => t.closest(s), l = lineBy(S.line), v = el('view-mk'); let b;
-  if((b = q('#mkViews [data-v]'))){ if(S.view !== b.dataset.v){ S.view = b.dataset.v; S.openDD = null; saveState(); refresh(); } return; }
   if((b = q('#mkPeriod [data-v]'))){ S.period[S.view] = b.dataset.v; saveState(); return void refresh(); }
   if((b = q('#mkPeriodF [data-v]'))){ S.period.daily = b.dataset.v; saveState(); return void refresh(); }
   if((b = q('#mkSubM [data-v]'))){ S.bar.sub = b.dataset.v; return void renderDaily(); }
@@ -2265,6 +2277,9 @@ function onKey(e){
   if((e.key === 'Enter' || e.key === ' ') && t.matches && t.matches('.mk-gb[data-line]')){ e.preventDefault(); pickLine(t.dataset.line, true); }
 }
 function bind(v){
+  // Market › Daily / Managerial in the left menu: switch in place, no reload (ctrl / middle click still opens a tab)
+  const rail = document.getElementById('dRail');
+  if(rail) rail.addEventListener('click', e => { const a = e.target.closest('a[data-mkv]'); if(!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return; e.preventDefault(); setView(a.dataset.mkv); });
   v.addEventListener('mouseover', pidShow); v.addEventListener('mouseout', pidHide); v.addEventListener('mousemove', pidMove); v.addEventListener('click', () => { if(PID) PID.classList.remove('show'); }, true); addEventListener('scroll', () => { if(PID) PID.classList.remove('show'); }, {passive:true});
   v.addEventListener('click', onClick); v.addEventListener('change', onChange); v.addEventListener('input', onInput); v.addEventListener('keydown', onKey);
   v.addEventListener('toggle', e => { const d = e.target; if(d.dataset && d.dataset.multi && !d.open && S.dr.openMulti === d.dataset.multi) S.dr.openMulti = null; }, true);

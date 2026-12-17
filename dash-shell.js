@@ -13,11 +13,16 @@ window.DASH_TAB = window.DASH_PAGES[window.DASH_TAB] ? window.DASH_TAB : 'sales'
   var link = function(href, label, on, icon){ return '<a class="nav' + (on ? ' on' : '') + '" href="' + href + '">' + (icon ? svg(icon) : '') + '<span>' + label + '</span></a>'; };
   var group = function(icon, label, kids, open, on){ return '<div class="grp' + (open ? ' open' : '') + '"><button class="nav' + (on ? ' on' : '') + '" type="button" data-grp>' + svg(icon) + '<span>' + label + '</span>' + chev + '</button><div class="sub">' + kids + '</div></div>'; };
   var salesTabs = ['sales', 'btr', 'inv', 'sp', 'wr', 'ads', 'perf'];
+  // Market has two views on the same page: ?view=daily | managerial, else the last one used (market.js state)
+  var MKV = {daily: 'Daily · PIC view', managerial: 'Managerial view'};
+  var mkView = function(){ var q = new URLSearchParams(location.search).get('view'); if(MKV[q]) return q;
+    try { var st = JSON.parse(localStorage.getItem('mk-state-v1') || 'null'); if(st && MKV[st.view]) return st.view; } catch(e){} return 'daily'; };
+  var mkLink = function(v){ return '<a class="nav' + (tab === 'mk' && mkView() === v ? ' on' : '') + '" href="' + P.mk + '?view=' + v + '" data-mkv="' + v + '"><span>' + MKV[v] + '</span></a>'; };
   var rail = '<a class="logo" href="index.html" title="Trang chủ"><span class="mk"><img src="assets/logo.png" alt="Yes4All"></span><span><b>TusTeam Portal</b><small>Yes4All · SSO Amazon US</small></span></a>'
     + link('index.html', 'Trang chủ', false, 'home')
     + '<div class="gl">Workspaces</div>'
     + group('sales', 'Sales Performance', salesTabs.map(function(t){ return link(P[t], T[t], t === tab); }).join(''), true, salesTabs.indexOf(tab) >= 0)
-    + link(P.mk, T.mk, tab === 'mk', 'market')
+    + group('market', T.mk, mkLink('daily') + mkLink('managerial'), tab === 'mk', tab === 'mk')
     + group('team', 'Team', link('org.html', 'Org Chart') + link('people.html', 'Portfolio nhân sự'), false, false)
     + group('book', 'Knowledge Hub', link('handbooks.html', 'Handbooks') + link('glossary.html', 'Q&amp;A · Từ điển'), false, false)
     + '<div class="rail-foot"><span class="dot"></span>Đã đăng nhập trên trình duyệt này</div>';
@@ -27,10 +32,10 @@ window.DASH_TAB = window.DASH_PAGES[window.DASH_TAB] ? window.DASH_TAB : 'sales'
   // shows tab t: title, view, menu highlight (also used when switching tabs inside the page, below)
   function mark(t){
     document.getElementById('dTitle').textContent = T[t];
-    document.getElementById('dCrumb').innerHTML = (salesTabs.indexOf(t) >= 0 ? 'Sales Performance <i>/</i> ' : '') + '<b>' + T[t] + '</b>';
+    document.getElementById('dCrumb').innerHTML = t === 'mk' ? T.mk + ' <i>/</i> <b>' + MKV[mkView()] + '</b>' : (salesTabs.indexOf(t) >= 0 ? 'Sales Performance <i>/</i> ' : '') + '<b>' + T[t] + '</b>';
     document.title = 'Yes4All · ' + T[t];
     document.querySelectorAll('main > .view').forEach(function(v){ v.classList.toggle('active', v.id === 'view-' + t); });
-    document.querySelectorAll('#dRail a.nav').forEach(function(a){ a.classList.toggle('on', a.getAttribute('href') === P[t]); });
+    document.querySelectorAll('#dRail a.nav').forEach(function(a){ a.classList.toggle('on', a.dataset.mkv ? t === 'mk' && a.dataset.mkv === mkView() : a.getAttribute('href') === P[t]); });
     document.querySelectorAll('#dRail .grp').forEach(function(g){ g.querySelector('[data-grp]').classList.toggle('on', !!g.querySelector('a.nav.on')); });
     app.classList.remove('open');
   }

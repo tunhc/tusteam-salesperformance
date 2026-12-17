@@ -88,7 +88,7 @@ const DASH_TABS = [
 const NAV = [
   {id:'home', label:'Trang chủ', icon:'home', href:'index.html'},
   {id:'sales', label:'Sales Performance', icon:'sales', kids:DASH_TABS.map(t => ({id:'dash-' + t.tab, label:t.label, href:DASH_PAGE[t.tab]}))},
-  {id:'market', label:'Market', icon:'market', href:DASH_PAGE.mk},
+  {id:'market', label:'Market', icon:'market', kids:[{id:'mk-daily', label:'Daily · PIC view', href:DASH_PAGE.mk + '?view=daily'}, {id:'mk-mgr', label:'Managerial view', href:DASH_PAGE.mk + '?view=managerial'}]},
   {id:'team', label:'Team', icon:'team', kids:[{id:'org', label:'Org Chart', href:'org.html'}, {id:'people', label:'Portfolio nhân sự', href:'people.html'}]},
   {id:'kb', label:'Knowledge Hub', icon:'book', kids:[{id:'handbooks', label:'Handbooks', href:'handbooks.html'}, {id:'glossary', label:'Q&A · Từ điển', href:'glossary.html'}]},
 ];
