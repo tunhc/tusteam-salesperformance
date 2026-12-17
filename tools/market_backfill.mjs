@@ -14,7 +14,9 @@
 //   keepa_products              <local-data>/keepa_products.json, sub_ranks from <keepa-data>/raw/*.json.gz
 //   keepa_daily                 <keepa-data>/daily.csv
 //   keepa_deals                 <local-data>/keepa_deals.json
-//   h10_asin_weekly             <local-data>/h10_asin_weekly.json (tools/h10_import.py)
+//   h10_asin_weekly             <local-data>/h10_asin_weekly.json (tools/h10_import.py): only the weeks the Market tab
+//                               counts (units > 0, revenue > 0, not repeated on a variation sibling)
+//   h10_asin_titles             the Helium 10 title of each ASIN of that file (once per ASIN)
 // Keepa tables keep only the ASINs of the list.
 //
 // market_lines and market_asins are only seeded: a row that already exists is left as it is, so edits made in the
@@ -32,9 +34,9 @@ import readline from 'node:readline';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const TABLES = ['market_lines', 'market_asins', 'keepa_products', 'keepa_daily', 'keepa_deals', 'h10_asin_weekly'];
+export const TABLES = ['market_lines', 'market_asins', 'keepa_products', 'keepa_daily', 'keepa_deals', 'h10_asin_weekly', 'h10_asin_titles'];
 const PK = {market_lines: 'product_line', market_asins: 'product_line,asin', keepa_products: 'asin', keepa_daily: 'asin,day',
-  keepa_deals: 'asin,type,start_utc', h10_asin_weekly: 'asin,week_start'};
+  keepa_deals: 'asin,type,start_utc', h10_asin_weekly: 'asin,week_start', h10_asin_titles: 'asin'};
 const SEED_ONLY = new Set(['market_lines', 'market_asins']);
 const BATCH = {keepa_daily: 2000};
 
@@ -144,11 +146,8 @@ export async function* rowsDaily(src, b, report = {}){
   for await (const r of streamCsv(path.join(src.kd, 'daily.csv'))){
     if(!b.listed.has(r.asin)){ report.skipped_not_listed++; continue; }
     const d = day(r.date); if(!d || d < src.dailyFrom){ report.skipped_before++; continue; }
-    yield {asin: r.asin, day: d, buybox: num(r.buybox), buybox_low: num(r.buybox_low), buybox_high: num(r.buybox_high),
-      amazon: num(r.amazon), new: num(r.new), new_low: num(r.new_low), list_price: num(r.list_price),
-      lightning_deal_low: num(r.lightning_deal_low), coupon_pct: num(r.coupon_pct), coupon_usd: num(r.coupon_usd),
-      bsr: int(r.bsr), bsr_best: int(r.bsr_best), sub_rank: int(r.sub_rank), sub_rank_best: int(r.sub_rank_best), monthly_sold: int(r.monthly_sold),
-      rating: num(r.rating), reviews: int(r.reviews), offers_new: int(r.offers_new), buybox_is_amazon: bool(r.buybox_is_amazon)};
+    // only the columns keepa_daily keeps (supabase_market_slim.sql)
+    yield {asin: r.asin, day: d, buybox: num(r.buybox), amazon: num(r.amazon), new: num(r.new), bsr: int(r.bsr), sub_rank: int(r.sub_rank)};
   }
 }
 
@@ -163,8 +162,22 @@ export function rowsDeals(src, b, report = {}){
 export function rowsH10(src, b, report = {}){
   const rows = readJSON(path.join(src.ld, 'h10_asin_weekly.json'));
   report.not_listed = new Set(rows.filter(r => !b.listed.has(r.asin)).map(r => r.asin)).size;   // kept: sales of the line still count
-  return rows.map(r => ({asin: r.asin, week_start: day(r.week_start), days: int(r.days) ?? 7, units: num(r.units) ?? 0, revenue: num(r.revenue) ?? 0,
-    brand: txt(r.brand), title: txt(r.title), dup_of: txt(r.dup_of), source: txt(r.source), imported_at: utc(r.imported_at)}));
+  const out = rows.map(r => ({asin: r.asin, week_start: day(r.week_start), days: int(r.days) ?? 7, units: num(r.units) ?? 0, revenue: num(r.revenue) ?? 0,
+    brand: txt(r.brand), dup_of: txt(r.dup_of), imported_at: utc(r.imported_at)}));
+  // weeks the Market tab never reads (no sales, or the estimate repeated on a variation sibling) are not stored
+  const kept = out.filter(r => r.units > 0 && r.revenue > 0 && !r.dup_of);
+  report.skipped_unused = out.length - kept.length;
+  return kept;
+}
+
+// h10_asin_titles: one title per ASIN (the greatest, as max(title) in SQL)
+export function rowsH10Titles(src){
+  const best = new Map();
+  for(const r of readJSON(path.join(src.ld, 'h10_asin_weekly.json'))){
+    const t = txt(r.title); if(!t) continue;
+    const cur = best.get(r.asin); if(!cur || t > cur.title) best.set(r.asin, {asin: r.asin, title: t, imported_at: utc(r.imported_at)});
+  }
+  return [...best.values()];
 }
 
 // ---------------------------------------------------------------- checks
@@ -240,7 +253,8 @@ async function main(){
   const api = apply ? rest() : null, b = loadBase(src);
   const lines = new Set(b.list.map(r => r.product_line));
   const rowsOf = (table, rep) => table === 'market_lines' ? rowsLines(b) : table === 'market_asins' ? rowsAsins(b, rep) : table === 'keepa_products' ? rowsProducts(src, b, rep)
-    : table === 'keepa_daily' ? rowsDaily(src, b, rep) : table === 'keepa_deals' ? rowsDeals(src, b, rep) : rowsH10(src, b, rep);
+    : table === 'keepa_daily' ? rowsDaily(src, b, rep) : table === 'keepa_deals' ? rowsDeals(src, b, rep)
+    : table === 'h10_asin_titles' ? rowsH10Titles(src) : rowsH10(src, b, rep);
   for(const table of TABLES.filter(t => only.includes(t))){
     // 1) build and check every row; 2) only when nothing failed, build again and write
     let t0 = Date.now(), rep = {}, chk = checker(table, {lines}), bytes = 0;
