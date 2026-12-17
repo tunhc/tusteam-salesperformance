@@ -4,7 +4,7 @@ import { keepaRows } from "../_shared/keepa_rows.mjs";
 const EDGE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const db = createClient(EDGE_URL, SERVICE_KEY, {auth:{persistSession:false}});
-const INTERVAL_MINUTES = 5;
+const BATCHES_PER_HOUR = 12;
 const ASINS_PER_RUN = 90;
 const RESERVE_PER_KEY = 15;
 const REQUEST_ASINS = 25;
@@ -55,20 +55,30 @@ Deno.serve(async req => {
   }
   const mode = req.headers.get("x-market-keepa-mode") ?? "cron";
   const list = req.headers.get("x-market-keepa-asins") ?? "";
-  if (!["cron", "check", "dry_run", "sync"].includes(mode)) return json({error:"Unknown mode"}, 400);
+  if (!["cron", "hourly", "check", "dry_run", "sync"].includes(mode)) return json({error:"Unknown mode"}, 400);
+  const hourly = mode === "hourly";
+  const scheduled = hourly || mode === "cron";
+  const hour = Number(req.headers.get("x-market-keepa-hour"));
+  const stepHeader = req.headers.get("x-market-keepa-step");
+  const step = Number(stepHeader);
+  if (hourly && (hour !== Math.floor(Number(ts) / 3600) || stepHeader == null ||
+      !Number.isInteger(step) || step < 0 || step >= BATCHES_PER_HOUR)) {
+    return json({error:"Invalid scheduled batch"}, 400);
+  }
   const asins = list ? [...new Set(list.split(","))] : null;
-  if (mode === "cron" || mode === "check") {
+  if (scheduled || mode === "check") {
     if (asins) return json({error:"This mode does not accept an ASIN list"}, 400);
   } else if (!asins?.length || asins.length > 20 || asins.some(a => !/^B0[A-Z0-9]{8}$/.test(a))) {
     return json({error:"Supply 1–20 tracked ASINs"}, 400);
   }
   let config;
   try { config = await rpc("market_keepa_config"); } catch { return json({error:"Keepa configuration unavailable"}, 500); }
-  if (!await validSignature(config.signing_secret ?? "", signature, `market-keepa:${ts}:${mode}:${list}`)) {
+  const signedMessage = `market-keepa:${ts}:${mode}:${hourly ? `${hour}:${step}` : list}`;
+  if (!await validSignature(config.signing_secret ?? "", signature, signedMessage)) {
     return json({error:"Unauthorized"}, 401);
   }
-  const manual = mode !== "cron";
-  const slot = manual ? null : Math.floor(Number(ts) / (INTERVAL_MINUTES * 60));
+  // Minute-based hourly slots stay ahead of the old five-minute slots during rollout.
+  const slot = hourly ? hour * 60 + step : scheduled ? Math.floor(Number(ts) / 300) : null;
 
   const keys = Array.isArray(config.keys) ? config.keys as string[] : [];
   const checked = await Promise.all(keys.map(async (key, i) => {
@@ -78,17 +88,18 @@ Deno.serve(async req => {
   }));
   if (mode === "check") return json({keys:checked.map(({slot, status, left, refill}) => ({slot, status, left, refill}))});
   const quotas: KeyQuota[] = checked.filter(row => row.status === 200 && Number.isFinite(row.left));
-  const reserve = manual ? 0 : RESERVE_PER_KEY;
-  const hourlyShare = Math.floor(quotas.reduce((sum, row) => sum + row.refill, 0) * INTERVAL_MINUTES);
+  const reserve = scheduled ? RESERVE_PER_KEY : 0;
+  const batchShare = Math.floor(quotas.reduce((sum, row) => sum + row.refill, 0) * 60 / BATCHES_PER_HOUR);
   let budget = quotas.reduce((sum, row) => sum + Math.max(0, row.left - reserve), 0);
-  if (!manual) budget = Math.min(budget, hourlyShare);
+  if (scheduled) budget = Math.min(budget, batchShare);
   if (budget < 1) return json({status:"no_tokens", availableKeys:quotas.length});
 
   const run = crypto.randomUUID();
+  const limit = Math.min(ASINS_PER_RUN, budget);
   let claimed = false, requested = 0, written = 0, dailyRows = 0, deals = 0, tokens = 0, failures = 0;
   let status = "error";
   try {
-    const result = await rpc("market_keepa_claim", {p_run:run, p_slot:slot, p_asins:asins, p_limit:Math.min(ASINS_PER_RUN, budget)});
+    const result = await rpc("market_keepa_claim", {p_run:run, p_slot:slot, p_asins:asins, p_limit:limit});
     if (!result.claimed) return json({status:"already_running"});
     claimed = true;
     const candidates = result.candidates as Candidate[];
@@ -133,7 +144,7 @@ Deno.serve(async req => {
       }
     }
     status = failures || written < requested ? "partial" : requested ? "ok" : "skipped";
-    return json({status, mode, requested, processed:written, dailyRows, deals, tokens, failures});
+    return json({status, mode, ...(hourly ? {hour, step} : {}), requested, processed:written, dailyRows, deals, tokens, failures});
   } catch (error) {
     console.error(error instanceof Error ? error.message : "Keepa batch failed");
     return json({status, requested, processed:written, dailyRows, deals, tokens, failures}, 500);
@@ -142,7 +153,11 @@ Deno.serve(async req => {
       try {
         await rpc("market_keepa_finish", {p_run:run, p_status:mode === "dry_run" && status !== "error" ? "dry_run" : status,
           p_requested:requested, p_written:mode === "dry_run" ? 0 : written,
-          p_message:`mode=${mode}; processed=${written}; daily=${dailyRows}; deals=${deals}; tokens=${tokens}; failures=${failures}`});
+          p_message:`mode=${mode}; ${hourly ? `hour=${hour}; step=${step + 1}; ` : ""}processed=${written}; daily=${dailyRows}; deals=${deals}; tokens=${tokens}; failures=${failures}`});
+        if (hourly && status === "ok" && requested === limit && step + 1 < BATCHES_PER_HOUR) {
+          try { await rpc("market_keepa_enqueue_hour", {p_hour:hour, p_step:step + 1}); }
+          catch { console.error("Could not enqueue the next Keepa hourly batch"); }
+        }
       } catch { console.error("Keepa run logging failed"); }
     }
   }

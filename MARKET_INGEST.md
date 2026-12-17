@@ -13,7 +13,7 @@ Local prototypes are the reference implementations:
 | Prototype | What it does today | Becomes |
 |---|---|---|
 | `tools/h10_import.py` | Reads Helium 10 Market Tracker exports into `local-data/h10_asin_weekly.json`, `market_asins.json`, `h10_meta.json` | Edge Function `ingest-h10` + upload UI in the Market tab |
-| `tools/keepa_pull.mjs` | Pulls full Keepa history into `<keepa-data>/raw` and exports tables locally | Edge Function `pull-keepa` refreshes recent data every five minutes in batches |
+| `tools/keepa_pull.mjs` | Pulls full Keepa history into `<keepa-data>/raw` and exports tables locally | Edge Function `pull-keepa` refreshes recent data in batches started by an hourly cron |
 | `tools/market_backfill.mjs` | Dry run by default; `--apply` upserts the local files into the 6 tables with the service-role key | one-time load (phase 5), re-runnable |
 | `tools/keepa_find.mjs` | Keepa Product Finder: proposes competitors per line | stays local for now (section 9, phase 7) |
 | `market.js` → `KX`, `loadH10()` | Reads local exports on localhost and Supabase on hosted pages | Use `?market-source=supabase` to preview the hosted source on localhost |
@@ -58,7 +58,7 @@ Non-goals
 ## 3. Data flow
 
 ```
- Team member (Market tab)                              pg_cron, every five minutes
+ Team member (Market tab)                              pg_cron, hourly at minute 5
    │ upload 2 files (revenue + units)                    │ net.http_post + signed header
    ▼                                                     ▼
  Storage bucket market-uploads (private)            Edge Function pull-keepa
@@ -215,12 +215,12 @@ repeat share through both (section 9).
 `keepa_api_key`. It deduplicates the entries and probes each token bucket. Four distinct keys were
 verified on 2026-12-17, each refilling at five tokens per minute at the time of the test.
 
-The cron runs every five minutes and selects up to 90 active ASINs by oldest fetch time. Price and BSR
-are due after 115 minutes, targeting two hours per ASIN when quota allows. Eligible daily requests
-are spread across the day: rating for full-mode competitors and rating plus Buy Box for Yes4All.
-The token budget is capped by the available balances and effective refill over five minutes. Each
-scheduled run leaves a 15-token reserve per key. When other jobs use the same keys, older ASINs catch
-up on later runs.
+The cron starts one refresh at minute 5 of each hour. The Edge Function processes up to 90 active
+ASINs at a time and enqueues the next batch after a successful full batch, capped at 12 batches per
+hour. Price and BSR are due after 115 minutes, targeting two hours per ASIN when quota allows.
+Eligible daily requests are spread over those batches: rating for full-mode competitors and rating
+plus Buy Box for Yes4All. Each batch budgets one twelfth of the hourly refill and keeps a 15-token
+reserve per key. When other jobs use the same keys, older ASINs catch up on later runs.
 
 ### 6.3 Deploy and verify
 
@@ -308,7 +308,7 @@ and its research specs, `keepa_products` (+ `sub_ranks` from `raw/*.json.gz`), `
 | 0b | Backfill: `tools/market_backfill.mjs --apply` — completed in production on 2026-12-17 | Row counts as the dry run (section 11); `keepa_daily` covers 2023-01-01 → the day of the local pull |
 | 1 | Shared Keepa parser (`_shared/keepa_parse.mjs`); shared server-side Helium 10 parser pending | Local Keepa exports and the scheduled job use the same history and deal rules |
 | 2 | `ingest-h10` + Storage bucket + upload dialog | The two current exports loaded through the dialog give the same row count, unit sum, revenue sum and repeat share as `python tools/h10_import.py --build-only` |
-| 3 | `pull-keepa`, live RPCs and five-minute cron — deployed 2026-12-17 | A signed production run wrote product, daily and deal rows. Monitor actual per-ASIN freshness and Buy Box coverage over the first day. |
+| 3 | `pull-keepa`, live RPCs and hourly cron — deployed 2026-12-17 | A signed production run wrote product, daily and deal rows. Monitor actual per-ASIN freshness and Buy Box coverage over the first day. |
 | 6 | Dashboard in Supabase mode | Managerial hero, scorecard and a deep dive show the same numbers in local and Supabase mode for the same data; source chip shows the Helium 10 date |
 | 7 | Competitor suggestions (optional) | `keepa_find.mjs` output goes to a review list instead of straight into the ASIN list |
 | 8 | Cleanup | Local-only Keepa market estimate removed or kept behind localhost; README updated |
