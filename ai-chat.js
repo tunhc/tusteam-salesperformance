@@ -140,7 +140,7 @@
         <button type="button" data-full title="Phóng to toàn màn hình">⤢</button>
         <button type="button" data-hide title="Ẩn chat (Esc)">—</button></div>
       <div class="aic-main">
-        <aside class="aic-side"><div class="aic-tabs"><button type="button" data-scope="me">Của tôi</button><button type="button" data-scope="team">Cả team</button></div>
+        <aside class="aic-side"><div class="aic-tabs"><button type="button" data-scope="me">Của tôi</button>${TT_AUTH.guest ? '' : '<button type="button" data-scope="team">Cả team</button>'}</div>
           <input class="aic-q" type="search" placeholder="Tìm trong câu hỏi & câu trả lời…"><div class="aic-list"></div></aside>
         <div class="aic-chat"><div class="aic-ro" hidden></div><div class="aic-body"></div>
           <div class="aic-in"><textarea placeholder="Hỏi số liệu hoặc xin tư vấn Amazon… (Enter để gửi, Shift+Enter xuống dòng)"></textarea><button type="button">Gửi</button></div></div>
@@ -242,7 +242,7 @@
     const t = document.createElement('div'); t.className = 'aic-typing'; t.textContent = 'AI đang tra dữ liệu…'; body.appendChild(t); body.scrollTop = body.scrollHeight;
     try {
       if(!st.sid){
-        const {data, error} = await sb.from('chat_sessions').insert({user_name: myName(), team: 'Team Cẩm Tú', user_email: myEmail()}).select('id, user_name, user_email, team, title, started_at').single();
+        const {data, error} = await sb.from('chat_sessions').insert({user_name: myName(), team: TT_AUTH.guest ? 'Khách' : 'Team Cẩm Tú', user_email: myEmail()}).select('id, user_name, user_email, team, title, started_at').single();
         if(error) throw new Error('Không tạo được phiên chat: ' + error.message);
         st.sid = data.id; save(); viewing = data;
       }
@@ -260,7 +260,7 @@
   // ---------------------------------------------------------------- history
   let listTok = 0;
   async function loadList(){
-    const tok = ++listTok, scope = st.hist === 'team' ? 'team' : 'me';
+    const tok = ++listTok, scope = st.hist === 'team' && !TT_AUTH.guest ? 'team' : 'me';   // a guest reads only their own chats
     panel.querySelectorAll('[data-scope]').forEach(b => b.classList.toggle('on', b.dataset.scope === scope));
     const list = panel.querySelector('.aic-list'), q = panel.querySelector('.aic-q').value.trim();
     if(!list.children.length) list.innerHTML = '<div class="aic-empty">Đang tải…</div>';
@@ -282,7 +282,7 @@
     if(tok !== listTok) return;
     if(error){ list.innerHTML = `<div class="aic-empty">${/user_email|last_at|title/.test(error.message) ? 'Cần chạy supabase_chat.sql.' : esc(error.message)}</div>`; return; }
     const rows = (data || []).filter(s => s.title || snips[s.id]);
-    if(!rows.length){ list.innerHTML = `<div class="aic-empty">${q ? `Không tìm thấy “${esc(q)}”${scope === 'me' ? ' trong chat của bạn. Thử tab Cả team.' : '.'}` : scope === 'me' ? 'Bạn chưa có chat nào.' : 'Chưa có chat nào.'}</div>`; return; }
+    if(!rows.length){ list.innerHTML = `<div class="aic-empty">${q ? `Không tìm thấy “${esc(q)}”${scope === 'me' ? ' trong chat của bạn.' + (TT_AUTH.guest ? '' : ' Thử tab Cả team.') : '.'}` : scope === 'me' ? 'Bạn chưa có chat nào.' : 'Chưa có chat nào.'}</div>`; return; }
     const hl = s => { const t = String(s).replace(/\*\*|`|^#+\s*/gm, '').replace(/\s+/g, ' '); const i = t.toLowerCase().indexOf(q.toLowerCase()); const part = i > 60 ? '…' + t.slice(i - 50) : t; return esc(part.slice(0, 220)).replace(new RegExp(esc(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), m => `<mark>${m}</mark>`); };
     let lastDay = '';
     list.innerHTML = rows.map(s => {
@@ -314,10 +314,10 @@
     panel.querySelectorAll('.aic-it').forEach(b => b.classList.toggle('on', b.dataset.id === cur));
   }
 
-  // start once the page has logged in (auth.js fills TT_AUTH); not for guest accounts:
-  // ai-chat answers team members only (is_member_email)
+  // start once the page has logged in (auth.js fills TT_AUTH, TT_AUTH.ready once member / guest is known).
+  // Guest accounts chat too: they see only their own chats, with their own daily limit (supabase_guest.sql).
   (function wait(){
-    if(window.TT_AUTH && TT_AUTH.ready && TT_AUTH.user && TT_AUTH.sb && !document.getElementById('tt-login')){ if(!TT_AUTH.guest){ sb = TT_AUTH.sb; mount(); } }
+    if(window.TT_AUTH && TT_AUTH.ready && TT_AUTH.user && TT_AUTH.sb && !document.getElementById('tt-login')){ sb = TT_AUTH.sb; mount(); }
     else setTimeout(wait, 400);
   })();
 })();
