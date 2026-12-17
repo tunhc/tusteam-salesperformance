@@ -152,7 +152,10 @@ Deno.serve(async req => {
         await rpc("market_keepa_finish", {p_run:run, p_status:mode === "dry_run" && status !== "error" ? "dry_run" : status,
           p_requested:requested, p_written:mode === "dry_run" ? 0 : written,
           p_message:`mode=${mode}; ${hourly ? `hour=${hour}; step=${step + 1}; ` : ""}processed=${written}; daily=${dailyRows}; deals=${deals}; tokens=${tokens}; failures=${failures}`});
-        if (hourly && status === "ok" && requested === limit && step + 1 < BATCHES_PER_HOUR) {
+        // A partial batch that still wrote rows (a Keepa hiccup on one request) keeps the hour going;
+        // nothing written means Keepa is down or out of tokens, so the hour stops there.
+        const progressed = status === "ok" || (status === "partial" && written > 0);
+        if (hourly && progressed && requested === limit && step + 1 < BATCHES_PER_HOUR) {
           try { await rpc("market_keepa_enqueue_hour", {p_hour:hour, p_step:step + 1}); }
           catch { console.error("Could not enqueue the next Keepa hourly batch"); }
         }

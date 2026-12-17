@@ -364,7 +364,7 @@ async function loadAlerts(){
   const [, , , , oprN, asinN, keepaN, last] = await Promise.all([
     view('oos', 'v_alert_oos'), view('ads', 'v_alert_ads'), view('price', 'v_alert_price'), view('listing', 'v_alert_listing'),
     cnt(sb.from('price_reference').select('sku', {count:'exact', head:true}).not('rrp_low', 'is', null).not('rrp_high', 'is', null)),
-    cnt(sb.from('product_asins').select('asin', {count:'exact', head:true})),
+    cnt(sb.from('v_keepa_watch').select('asin', {count:'exact', head:true})),
     cnt(sb.from('keepa_master_daily').select('asin', {count:'exact', head:true}).eq('day', vnToday())),
     sb.from('keepa_master').select('run_time').order('run_time', {ascending:false}).limit(1).then(r => r.data && r.data[0] ? r.data[0].run_time : '', () => ''),
   ]);
