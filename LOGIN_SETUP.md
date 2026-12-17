@@ -5,7 +5,7 @@ Sau khi làm xong các bước dưới đây:
 - Link chính `https://tunhc.github.io/tusteam-salesperformance/` giờ là **TusTeam Portal**. Mỗi tab dashboard là một trang riêng (`tracking-target.html`, `btr-tracking.html`, …), layout giữ nguyên. Link cũ dạng `…/#btr` hay `dashboard.html#btr` tự chuyển sang đúng trang.
 - Lần đầu mở trang nào cũng thấy màn hình đăng nhập có logo ngôi sao Yes4All. Mỗi người nhập **email công ty** (gõ `thula` hay `thula@yes4all.com` đều được) và mật khẩu.
 - **Chỉ đăng nhập một lần cho mỗi trình duyệt.** Phiên đăng nhập được lưu trong trình duyệt (localStorage, tác dụng như cookie "ghi nhớ đăng nhập") và tự gia hạn. Mọi trang của site dùng chung phiên này, nên không bị hỏi lại cho tới khi bấm **Đăng xuất** hoặc xóa dữ liệu trình duyệt.
-- **Không ai tự tạo được tài khoản.** Chỉ quản lý thêm người.
+- **Thành viên team không tự tạo được tài khoản.** Chỉ quản lý thêm người. Người ngoài team tự tạo được **tài khoản khách** (chỉ xem), xem bước 7.
 - **Database khóa luôn.** Anon key không đọc được gì nữa, kể cả khi gọi thẳng API Supabase. Tài khoản bị tắt (`active = false`) mất quyền ngay ở lần tải dữ liệu tiếp theo.
 - Hộp chat AI và nút "Hỏi AI" chỉ chạy khi đã đăng nhập.
 
@@ -88,6 +88,35 @@ Kiểm tra bằng **cửa sổ ẩn danh** (incognito):
    supabase functions deploy ai-recommend
    ```
 2. Đặt secret `REQUIRE_LOGIN` = `true` (Edge Functions → Secrets).
+
+## Bước 7 — Tài khoản khách (guest)
+
+Màn hình đăng nhập có thêm tab **Tạo tài khoản khách**: người ngoài team nhập email bất kỳ (chỉ cần đúng cú pháp, không gửi mail xác nhận), tên hiển thị (không bắt buộc) và tự đặt mật khẩu (ít nhất 8 ký tự). Tạo xong là vào portal luôn. Lần sau họ đăng nhập ở tab **Đăng nhập** bằng email đầy đủ và mật khẩu đó.
+
+Guest **xem được mọi dashboard nhưng chỉ đọc**:
+- Không sửa, lưu, upload hay chụp snapshot được gì. Database từ chối mọi request ghi của guest với thông báo "Tài khoản khách chỉ được xem".
+- Không thấy danh bạ team (`team_members`, gồm SĐT, sinh nhật) và không có nút **Hỏi AI**.
+- Thấy toàn bộ số liệu như role `viewer`. **Ai có link site cũng tự tạo được tài khoản khách**, nên coi như số liệu đọc được với bất kỳ ai tự đăng ký.
+
+Cài đặt (sau bước 5):
+1. SQL Editor: chạy **`supabase_guest.sql`**. Dòng `select` cuối phải ra `pre_request = pgrst.db_pre_request=public.tt_pre_request`.
+2. Deploy hàm tạo tài khoản khách và hàm `sku-alerts` (đã đổi cách kiểm tra quyền, để guest không chạy được):
+   ```bash
+   supabase functions deploy guest-signup
+   ```
+   ```bash
+   supabase functions deploy sku-alerts
+   ```
+3. Merge code lên `main`.
+4. Giữ **tắt** *Allow new users to sign up* trong Supabase. Guest đi qua hàm `guest-signup`, không cần bật mục này.
+
+Kiểm tra bằng cửa sổ ẩn danh: tạo một tài khoản khách → thấy dữ liệu các tab. Thử bấm lưu ở Weekly Review → báo lỗi "chỉ được xem".
+
+**Vận hành:**
+- Danh sách khách nằm ở Table Editor → `guest_accounts`. **Khóa một khách:** đặt `active = false` (có hiệu lực ngay). **Xóa hẳn:** xóa user ở Authentication → Users, rồi xóa dòng trong `guest_accounts`.
+- Một email chỉ là thành viên **hoặc** khách. Khi thêm người mới vào `team_members` mà báo "đang là tài khoản khách", hãy xóa tài khoản khách đó trước (Authentication → Users, rồi dòng trong `guest_accounts`), sau đó thêm lại như bình thường.
+- **Tắt hẳn tính năng khách:** chạy lại PART A của `supabase_auth.sql`. Guest không đăng ký thêm được và mất quyền đọc ngay.
+- Sau khi chạy lại PART A vì lý do khác, phải chạy lại `supabase_guest.sql`, nếu không guest sẽ mất quyền đọc.
 
 ---
 
