@@ -315,7 +315,7 @@ css.textContent = `
 #mkMix th,#mkMix td{padding:7px 8px}
 #mkMix td small{margin-left:5px;color:var(--muted);font-weight:400;font-variant-numeric:tabular-nums}
 @media (max-width:1100px){.mk-g2,.mk-g2.even,.mk-calc{grid-template-columns:minmax(0,1fr)}}
-@media (max-width:760px){.mk-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.mk-verdict{font-size:21px}.mk-scope{position:static}.mk-form{grid-template-columns:1fr 1fr}.mk-form .two{grid-column:1/-1}}
+@media (max-width:760px){.mk-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.mk-verdict{font-size:21px}.mk-form{grid-template-columns:1fr 1fr}.mk-form .two{grid-column:1/-1}}
 
 /* ---------------- report layer: orange = Yes4All only, slate / brand colours = competitors, green / red = change only */
 #view-mk{--y4a:#E86A10;--y4a-ink:#C2540A;--comp:#D5DCE5;--comp-h:#BCC7D4}
@@ -324,7 +324,7 @@ css.textContent = `
 .mk-path{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:6px}
 .mk-path span+span::before{content:'›';margin-right:6px;color:#B4BDCB;font-weight:400}
 .mk-path span:last-child{color:var(--navy)}
-.mk-verdict{margin:0 0 8px;font-size:27px;line-height:1.2;font-weight:700;color:var(--navy);letter-spacing:-.25px;max-width:64ch;text-wrap:balance}
+.mk-verdict{margin:0 0 8px;font-size:27px;line-height:1.2;font-weight:700;color:var(--navy);letter-spacing:-.25px;text-wrap:balance}
 .mk-verdict .nm{white-space:nowrap}
 .mk-verdict .y{color:var(--y4a-ink)}
 .mk-verdict .mk-up,.mk-verdict .mk-dn{font-weight:700}
