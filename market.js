@@ -410,6 +410,7 @@ css.textContent = `
 .mk-gapl .mk-empty{padding:10px;color:var(--muted);font-size:12px}
 @media (max-width:1100px){.mk-gapw{min-height:620px}}
 /* share bar inside the scorecard */
+#view-mk thead th{z-index:3}   /* sticky header stays above positioned cells (share bars) while the table scrolls */
 .mk-sb{display:inline-block;position:relative;width:64px;height:7px;background:#EEF1F5;border-radius:4px;vertical-align:1px;margin-right:7px}
 .mk-sb i{position:absolute;left:0;top:0;bottom:0;background:var(--y4a);border-radius:4px}
 .mk-sb u{position:absolute;top:-3px;bottom:-3px;width:0;border-left:2px solid var(--navy)}
@@ -1503,7 +1504,7 @@ function buildMgr(){
       <div class="card mk-gapc"><div class="mk-tt"><h3 id="mkGapTitle">Growth gap theo product line</h3><span class="mk-ib">${info('Tăng trưởng Yes4All − tăng trưởng thị trường, cùng nguồn thị trường và cùng kỳ. Thanh dài = khoảng cách lớn, cùng một thang cho hai nhóm. Mỗi nhóm cuộn riêng; bấm một dòng để mở deep dive.')}</span></div><div id="mkGap"></div><div id="mkGapNote"></div></div>
     </div>
     <div class="mk-ch"><h2><span id="mkScoreTitle">Portfolio scorecard</span><span class="mk-ib" id="mkScoreSub"></span></h2><p>Bấm tiêu đề cột để sort, bấm một dòng để mở deep dive.</p></div>
-    <div class="card" style="padding:0 !important;overflow:hidden"><div class="tablewrap" style="max-height:470px;border:0;border-radius:0"><table id="mkScore"><thead></thead><tbody></tbody></table></div></div>
+    <div class="card" style="padding:0 !important;overflow:hidden"><div class="tablewrap" id="mkScoreWrap" style="max-height:230px;border:0;border-radius:0"><table id="mkScore"><thead></thead><tbody></tbody></table></div></div>
     <section class="card mk-hero mk-deep" id="mkDeep">
       <div class="top"><div style="min-width:0;flex:1"><div class="mk-path" id="mkDeepPath"></div><h2 class="mk-verdict" id="mkDeepName"></h2></div><div class="mk-ctl" id="mkDeepCtl"></div></div>
       <p class="mk-lede" id="mkDeepRead"></p>
@@ -1560,6 +1561,7 @@ function mapLabels(host, names, X, Y, D, xr, yr, logX, prio){
   });
   return {text, pos};
 }
+const SCORE_ROWS = 5;   // rows of the portfolio scorecard shown before it scrolls
 function drawMap(stats){
   const h = H(), host = el('mkMap'), mode = S.map, hi = s => s.key === S.line;
   el('mkMapModeW').innerHTML = seg('mkMapMode', [['quality', 'Chất lượng tăng trưởng'], ['attract', 'Độ hấp dẫn thị trường']], mode);
@@ -1651,6 +1653,9 @@ function drawScore(stats){
       <td style="color:var(--muted);font-size:11.5px">${s.series ? esc(winLabel(s.w.cur)) : s.snap ? esc(l.snapPeriod) : s.iw && isNum(s.gmv) ? esc(winLabel(s.iw.cur)) + ' (nội bộ)' : '—'}</td></tr>`; }).join('')
     || `<tr><td colspan="${cols.length}" class="v2-note" style="text-align:center;padding:18px">Không có product line nào trong phạm vi PIC / Main PL này.</td></tr>`;
   const cov = stats.filter(s => s.series || s.snap).length;
+  // show 5 rows, the rest scroll under the sticky header
+  const st = el('mkScore'), five = [...st.tBodies[0].rows].slice(0, SCORE_ROWS).reduce((a, r) => a + r.offsetHeight, 0);
+  if(five) el('mkScoreWrap').style.maxHeight = (st.tHead.offsetHeight + five + 1) + 'px';
   el('mkScoreTitle').textContent = `Portfolio scorecard: ${stats.length} product line, ${cov} có market data`;
   setInfo('mkScoreSub', `Market size, growth, share lấy từ file nghiên cứu, hoặc ước tính từ Keepa ở các line gắn nhãn Keepa (market size là ngưỡng dưới); GMV và CM3 từ sales nội bộ của SKU Yes4All trên cùng các tháng. Strategy = Share Δ × Δ CM3 %.${stats.some(s => s.cm3Cov < .8) ? ' <b>*</b> CM3 chỉ tính trên SKU có cost stack.' : ''}`, true);
 }
