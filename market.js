@@ -1681,6 +1681,20 @@ function mapLabels(host, names, X, Y, D, xr, yr, logX, prio){
   });
   return {text, pos};
 }
+// hover cards of the opportunity map: numbers formatted here, one idea per line, changes in green / red
+const mapHL = cols => ({bgcolor:'#fff', bordercolor:cols, align:'left', font:{size:12, color:C.ink, family:'Calibri, Segoe UI, Roboto, Arial, sans-serif'}});
+const mapD = (v, f) => (isNum(v) ? `<span style="color:${v > 5e-4 ? C.good : v < -5e-4 ? C.bad : C.muted}"><b>${f(v)}</b></span>` : '<span style="color:#98A2B3">—</span>');
+const mapD$ = v => mapD(v, x => (x >= 0 ? '+' : '−') + f$(Math.abs(x)));
+const mapSub = t => `<span style="color:#667085;font-size:11px">${t}</span>`;
+const mapTipQ = s => `<b style="font-size:13px">${esc(s.name)}</b><br><span style="color:${QUAD[s.q].col}"><b>● ${QUAD[s.q].label}</b></span>${mapSub(' · ' + QUAD[s.q].desc)}<br>`
+  + `<br>Share Yes4All  <b>${fP(s.share)}</b>  ${mapD(s.shareD, pp)}`
+  + `<br>CM3 %  <b>${fP(s.cm3)}</b>  ${mapD(s.cm3D, pp)}   CM3 $ ${mapD$(s.cm3$D)}`
+  + `<br>GMV Yes4All  <b>${f$(s.gmv)}</b>   Market  <b>${fSz(s.l, s.size)}</b>`
+  + `<br>${mapSub('Thay đổi so với ' + cmpL() + ' · bấm để mở deep dive')}`;
+const mapTipA = s => `<b style="font-size:13px">${esc(s.name)}</b><br>`
+  + `<br>Market  <b>${f$(s.size)}</b>  ${mapD(s.growth, pc)}`
+  + `<br>Yes4All  <b>${f$(s.yRev)}</b>   share <b>${fP(s.share)}</b>  ${mapD(s.shareD, pp)}`
+  + `<br>${mapSub('Thay đổi so với ' + cmpL() + ' · bấm để mở deep dive')}`;
 const SCORE_ROWS = 5;   // rows of the portfolio scorecard shown before it scrolls
 function drawMap(stats){
   const h = H(), host = el('mkMap'), mode = S.map, hi = s => s.key === S.line;
@@ -1698,8 +1712,8 @@ function drawMap(stats){
     const LB = mapLabels(host, pts.map(s => s.name), X, Y, DM, xr, yr, false, i => (hi(pts[i]) ? 9 : 0) + Math.sqrt((pts[i].gmv || 0) / mx) + .8 * Math.max(Math.abs(X[i]) / xm, Math.abs(Y[i]) / ym));
     data = [{type:'scatter', mode:'markers+text', x:X, y:Y, text:LB.text, textposition:LB.pos, textfont:{size:11, color:C.ink}, cliponaxis:false,
       marker:{size:DM, color:pts.map(s => QUAD[s.q].col), opacity:.82, line:{width:pts.map(s => (hi(s) ? 3 : 1.4)), color:pts.map(s => (hi(s) ? C.navy : '#fff'))}},
-      customdata:pts.map(s => [s.key, fSz(s.l, s.size), s.share, s.cm3, s.cm3$D, QUAD[s.q].label, s.name, s.gmv]),
-      hovertemplate:'<b>%{customdata[6]}</b> · %{customdata[5]}<br>Share Δ %{x:+.1f}pp · share %{customdata[2]:.1%}<br>Δ CM3 %{y:+.1f}pp · CM3 %{customdata[3]:.1%}<br>GMV Yes4All %{customdata[7]:$,.0f} · Δ CM3 $ %{customdata[4]:$,.0f}<br>Market size %{customdata[1]}<extra></extra>'}];
+      customdata:pts.map(s => [s.key]), hovertext:pts.map(mapTipQ), hoverlabel:mapHL(pts.map(s => QUAD[s.q].col)),
+      hovertemplate:'%{hovertext}<extra></extra>'}];
     const zone = (x0, x1, y0, y1, q) => ({type:'rect', xref:'x', yref:'y', x0, x1, y0, y1, fillcolor:QUAD[q].bg, opacity:.6, line:{width:0}, layer:'below'});
     const corner = (x, y, q, xa, ya) => ({x, y, xref:'paper', yref:'paper', text:QUAD[q].label, showarrow:false, xanchor:xa, yanchor:ya, font:{size:11, color:QUAD[q].col}});
     layout = h.lay({showlegend:false, hovermode:'closest', margin:{l:58, r:16, t:12, b:44},
@@ -1718,8 +1732,8 @@ function drawMap(stats){
     const LA = mapLabels(host, pts.map(s => s.name), XA, YA, DA, xrA, yrA, true, i => (hi(pts[i]) ? 9 : 0) + Math.sqrt((pts[i].yRev || 0) / mx));
     data = [{type:'scatter', mode:'markers+text', x:XA, y:YA, text:LA.text, textposition:LA.pos, textfont:{size:11, color:C.ink}, cliponaxis:false,
       marker:{size:DA, color:pts.map(col), opacity:.8, line:{width:pts.map(s => (hi(s) ? 3 : 1.4)), color:pts.map(s => (hi(s) ? C.navy : '#fff'))}},
-      customdata:pts.map(s => [s.key, s.yRev, s.share, isNum(s.shareD) ? s.shareD * 100 : null, s.name]),
-      hovertemplate:'<b>%{customdata[4]}</b><br>Market size %{x:$,.0f} · growth %{y:+.1f}%<br>Yes4All %{customdata[1]:$,.0f} · share %{customdata[2]:.1%} (%{customdata[3]:+.1f}pp)<extra></extra>'}];
+      customdata:pts.map(s => [s.key]), hovertext:pts.map(mapTipA), hoverlabel:mapHL(pts.map(col)),
+      hovertemplate:'%{hovertext}<extra></extra>'}];
     layout = h.lay({showlegend:false, hovermode:'closest', margin:{l:58, r:16, t:12, b:44},
       xaxis:h.ax({type:'log', range:xrA, tickprefix:'$', tickformat:'~s', title:{text:'Market size (log)', font:{size:11, color:C.muted}}}),
       yaxis:h.ax({range:yrA, ticksuffix:'%', zeroline:true, zerolinecolor:'#A3ACB8', title:{text:'Market growth so với ' + cmpL(), font:{size:11, color:C.muted}}}),
