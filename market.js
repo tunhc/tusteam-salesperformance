@@ -359,6 +359,21 @@ css.textContent = `
 .mk-lede{margin:0;font-size:13.5px;line-height:1.6;color:var(--ink);max-width:110ch}
 .mk-lede b{color:var(--navy)}
 .mk-hero{padding:22px 24px 0 !important;overflow:visible}
+.mk-hero-title{display:flex;align-items:baseline;gap:10px}
+.mk-hero-title .mk-i{width:18px;height:18px;margin:0;font-size:11px}
+.mk-hero-title .mk-i:focus-visible,.mk-hstat .mk-i:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
+.mk-hero-title .mk-pop,.mk-hstat .mk-pop{width:min(290px,calc(100vw - 24px))}
+.mk-hsummary{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.mk-hstat{flex:1 1 175px;min-width:0;padding:9px 12px;border:1px solid var(--line);border-radius:9px;background:#F7F9FC}
+.mk-hstat.line{flex-basis:240px}
+.mk-hstat-label{font-size:11.5px;font-weight:700;color:var(--muted)}
+.mk-hstat-value{display:flex;align-items:baseline;gap:4px 9px;flex-wrap:wrap;margin-top:3px;font-size:18px;line-height:1.25;font-weight:800;font-variant-numeric:tabular-nums}
+.mk-hstat-value .name{color:var(--navy);font-size:13px;overflow-wrap:anywhere}
+.mk-hstat small{display:block;margin-top:3px;color:var(--muted);font-size:11.5px}
+.mk-numeric-tip-row{display:flex;align-items:baseline;justify-content:space-between;gap:6px 12px;padding:2px 0}
+.mk-numeric-tip-row b{flex-shrink:0;text-align:right;font-variant-numeric:tabular-nums}
+.mk-pop .mk-numeric-tip-row .mk-up{color:#8FE5BA}
+.mk-pop .mk-numeric-tip-row .mk-dn{color:#FFB3BC}
 .mk-hero .mk-ribbon{margin:18px -24px 0}
 /* KPI ribbon: one band with hairline dividers instead of a card per number */
 .mk-ribbon{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border-top:1px solid var(--line)}
@@ -380,14 +395,21 @@ css.textContent = `
 .mk-mos-y span{position:absolute;right:0;transform:translateY(50%)}
 .mk-mos{position:relative;display:flex;gap:3px;height:240px}
 .mk-mos::after{content:'';position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(to top,transparent 0 calc(25% - 1px),rgba(255,255,255,.75) calc(25% - 1px) 25%)}
-.mk-mc{position:relative;flex:1 1 0;min-width:12px;background:var(--comp);border:0;border-radius:5px 5px 0 0;padding:0;cursor:pointer;overflow:hidden;font:inherit;transition:background .15s}
+.mk-mc{position:relative;flex:1 1 0;min-width:12px;background:var(--comp);border:0;border-radius:5px 5px 0 0;padding:0;cursor:pointer;font:inherit;transition:background .15s}
 .mk-mc:hover,.mk-mc:focus-visible{background:var(--comp-h);outline:none}
 .mk-mc:focus-visible{box-shadow:0 0 0 2px var(--orange)}
 .mk-mc.cur{box-shadow:inset 0 0 0 2px var(--navy)}
-.mk-mc i{position:absolute;left:0;right:0;bottom:0;background:var(--y4a);transform-origin:bottom}
-.mk-mc u{position:absolute;left:0;right:0;height:0;border-top:2px dashed var(--navy);opacity:.75;z-index:1}
-.mk-mc b{position:absolute;left:0;right:0;text-align:center;font-size:12.5px;font-weight:800;color:var(--y4a-ink);z-index:2;font-variant-numeric:tabular-nums;white-space:nowrap}
-.mk-mc b.in{color:#fff}
+.mk-mc .fill{position:absolute;inset:0;border-radius:inherit;overflow:hidden}
+.mk-mc .fill i{position:absolute;left:0;right:0;bottom:0;background:var(--y4a);transform-origin:bottom}
+.mk-mc .fill u{position:absolute;left:0;right:0;height:0;border-top:2px dashed var(--navy);opacity:.75;z-index:1}
+.mk-mc .fill b{position:absolute;left:0;right:0;text-align:center;font-size:12.5px;font-weight:800;color:var(--y4a-ink);z-index:2;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mk-mc .fill b.in{color:#fff}
+.mk-mc .mk-pop{top:calc(100% + 8px);left:0;width:min(290px,calc(100vw - 24px));padding:11px 13px;pointer-events:none}
+.mk-mc:hover,.mk-mc:focus-visible{z-index:3}
+.mk-mc:hover .mk-pop,.mk-mc:focus-visible .mk-pop{display:block}
+.mk-mosaic-tip-title{display:block;font-size:14px;overflow-wrap:anywhere}
+.mk-mosaic-tip-meta{display:block;margin:3px 0 6px;color:#C3D3E7}
+.mk-mosaic-tip-foot{display:block;margin-top:7px;padding-top:6px;border-top:1px solid #FFFFFF33;color:#C3D3E7}
 .mk-mos-x{display:flex;gap:3px;margin-top:7px;grid-column:2}
 .mk-mos-x div{flex:1 1 0;min-width:12px;overflow:hidden;font-size:11.5px;line-height:1.3}
 .mk-mos-x b{display:block;color:var(--ink);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -464,8 +486,17 @@ const info = (html, lab) => (html ? `<span class="mk-i" tabindex="0" role="butto
 const setInfo = (id, txt, isHtml) => { const e = el(id); if(e) e.innerHTML = info(isHtml ? txt : esc(txt || '')); };
 // keep the popup on screen: open to the left / upwards near the edges
 function popPlace(ev){
-  const i = ev.target.closest && ev.target.closest('.mk-i'); if(!i) return;
+  const i = ev.target.closest && ev.target.closest('.mk-i, .mk-mc'); if(!i) return;
   const p = i.querySelector('.mk-pop'); if(!p) return;
+  if(i.classList.contains('mk-mc') || i.closest('.mk-hero-title, .mk-hsummary')){
+    const a = i.getBoundingClientRect(), {width, height} = p.getBoundingClientRect();
+    if(!width) return;
+    const x = Math.max(12, Math.min(a.left + (a.width - width) / 2, innerWidth - width - 12));
+    const y = a.top - height - 8 >= 12 ? a.top - height - 8 : Math.max(12, Math.min(a.bottom + 8, innerHeight - height - 12));
+    p.style.left = (x - a.left) + 'px';
+    p.style.top = (y - a.top) + 'px';
+    return;
+  }
   i.classList.remove('r', 'u'); const b = p.getBoundingClientRect(), a = i.getBoundingClientRect();
   if(b.right > innerWidth - 12) i.classList.add('r');
   if(b.bottom > innerHeight - 12 && a.top > b.height + 24) i.classList.add('u');
@@ -1875,17 +1906,43 @@ function drawDailyHero(l, c){
   el('mkDShare').innerHTML = shareBar(l, by, prevY, fv);
   animateOnce(hero, 'daily');
 }
+const marketTipValue = (label, value, cls = '') => `<span class="mk-numeric-tip-row"><span>${esc(label)}</span><b class="${cls}">${esc(value)}</b></span>`;
 function mosaicHTML(rows){
   const T = sum(rows, s => s.size); if(!T) return '';
   const cols = rows.map((s, i) => { const f = s.size / T, sh = isNum(s.share) ? s.share : 0, pv = isNum(s.shareD) ? s.share - s.shareD : NaN, wide = f >= .045;
-    const tip = `${s.name}\nMarket size ${f$(s.size)} (${fP(f)} phạm vi)\nShare Yes4All ${fP(sh)}${isNum(s.shareD) ? ' (' + pp(s.shareD) + ' so với ' + cmpL() + ')' : ''}\nBấm để mở deep dive`;
+    const tipId = 'mkMosaicTip' + i;
+    const period = s.w?.cur?.length ? `<span class="mk-mosaic-tip-meta">${esc(winLabel(s.w.cur))}</span>` : '';
+    const compare = isNum(s.shareD) ? `<span class="mk-mosaic-tip-meta">So với ${esc(s.w?.prev?.length ? winLabel(s.w.prev) : cmpL())}</span>
+      ${marketTipValue('Share kỳ so sánh', fP(pv))}${marketTipValue('Thay đổi share', pp(s.shareD), sgn(s.shareD))}` : '';
     const lab = sh >= .14 ? `<b class="in" style="bottom:calc(${(sh * 100).toFixed(2)}% - 21px)">${fP(sh, 0)}</b>` : `<b style="bottom:calc(${(Math.max(sh, isNum(pv) ? pv : 0) * 100).toFixed(2)}% + 4px)">${fP(sh, sh < .1 ? 1 : 0)}</b>`;
-    return `<button type="button" class="mk-mc${s.key === S.line ? ' cur' : ''}" style="flex-grow:${f.toFixed(5)}" data-line="${esc(s.key)}" title="${esc(tip)}" aria-label="${esc(tip.replace(/\n/g, ', '))}"><i style="height:${(sh * 100).toFixed(2)}%;animation-delay:${i * 45}ms"></i>${isNum(pv) ? `<u style="bottom:${(pv * 100).toFixed(2)}%"></u>` : ''}${wide ? lab : ''}</button>`; }).join('');
+    return `<button type="button" class="mk-mc${s.key === S.line ? ' cur' : ''}" style="flex-grow:${f.toFixed(5)}" data-line="${esc(s.key)}" aria-label="Mở deep dive ${esc(s.name)}" aria-describedby="${tipId}">
+      <span class="fill" aria-hidden="true"><i style="height:${(sh * 100).toFixed(2)}%;animation-delay:${i * 45}ms"></i>${isNum(pv) ? `<u style="bottom:${(pv * 100).toFixed(2)}%"></u>` : ''}${wide ? lab : ''}</span>
+      <span class="mk-pop" id="${tipId}" role="tooltip"><b class="mk-mosaic-tip-title">${esc(s.name)}</b>${period}
+        ${marketTipValue('Quy mô thị trường', f$(s.size))}
+        ${marketTipValue('Tỷ trọng trong phạm vi', fP(f))}
+        ${marketTipValue('Share Yes4All', fP(s.share))}
+        ${compare}<span class="mk-mosaic-tip-foot">Bấm để mở deep dive</span>
+      </span>
+    </button>`; }).join('');
   const xs = rows.map(s => { const f = s.size / T; return `<div class="${s.key === S.line ? 'cur' : ''}" style="flex-grow:${f.toFixed(5)}">${f >= .045 ? `<b title="${esc(s.name)}">${esc(s.name)}</b><span>${f$(s.size)}${isNum(s.shareD) ? ` · <em class="${sgn(s.shareD)}" style="font-style:normal;font-weight:700">${pp(s.shareD)}</em>` : ''}</span>` : ''}</div>`; }).join('');
   return `<div class="mk-mosaic"><div class="mk-mos-y" aria-hidden="true">${[0, 25, 50, 75, 100].map(v => `<span style="bottom:${v}%">${v}%</span>`).join('')}</div><div class="mk-mos" role="group" aria-label="Market mosaic theo product line">${cols}</div><div class="mk-mos-x">${xs}</div></div>`;
 }
 // a Keepa line whose competitors are exactly another line's: one market, counted once in the portfolio totals
 const dupMkt = s => !!(s.l && (s.l.dupOf || (s.l.kx && s.l.kx.dupOf)));
+function heroChange(label, delta, current, previous){
+  const tip = marketTipValue('Kỳ hiện tại', f$(current)) + marketTipValue(cmpL(), f$(previous));
+  return `<div class="mk-hstat"><div class="mk-hstat-label">${label}${info(tip, 'Số liệu ' + label)}</div>
+    <strong class="mk-hstat-value ${sgn(delta)}">${pc(delta)}</strong></div>`;
+}
+function heroShareChange(label, s, loss){
+  const before = s.share - s.shareD;
+  const amount = loss ? f$(-s.shareD * s.size) : '';
+  const tip = marketTipValue('Share Yes4All kỳ này', fP(s.share)) + marketTipValue('Share ' + cmpL(), fP(before))
+    + (loss ? marketTipValue('Quy mô thị trường kỳ này', f$(s.size)) + '<span>Doanh thu hụt theo đà thị trường = mức giảm share × quy mô thị trường kỳ này.</span>' : '');
+  return `<div class="mk-hstat line"><div class="mk-hstat-label">${label}${info(tip, 'Số liệu ' + label)}</div>
+    <div class="mk-hstat-value"><strong class="name">${esc(s.name)}</strong><strong class="${sgn(s.shareD)}">${pp(s.shareD)}</strong></div>
+    ${loss ? `<small><b>${amount}</b> hụt so với mức giữ nguyên share</small>` : ''}</div>`;
+}
 function drawHero(stats){
   const ser = stats.filter(s => s.series && !s.unitOnly && s.size > 0 && !dupMkt(s)).sort((a, b) => b.size - a.size), cmpd = ser.filter(s => s.prevSize > 0);
   const size = sum(ser, s => s.size), y = sum(ser, s => s.yRev), share = size ? y / size : NaN;
@@ -1895,16 +1952,21 @@ function drawHero(stats){
   el('mkHVerdict').innerHTML = ser.length ? `Yes4All chiếm <span class="y">${fP(share)}</span> của ${f$(size)} thị trường${isNum(shareD) ? `, share ${moveTxt(shareD, true)} so với ${cmpL()}` : ''}`
     : stats.some(s => s.l.months.length) ? `Chưa line nào đủ số thị trường cho ${isCustom('managerial') ? 'kỳ ' + periodL('managerial') : periodL('managerial') === 'YTD' ? 'YTD' : periodL('managerial') + ' gần nhất'}` : 'Phạm vi này chưa có product line nào có market data theo tháng';
   const R = [];
+  let scope = '';
   if(ser.length){
     const nk = ser.filter(s => s.l.src === 'keepa').length;
-    R.push(`${ser.length} product line có market data theo $${nk ? ` (${nk} line ước tính từ Keepa, market size là ngưỡng dưới)` : ''}, ${isCustom('managerial') ? `tính trên ${winLabel(rangeMonths('managerial'))} (kỳ chọn ${periodL('managerial')}, làm tròn theo tháng)` : isYtd('managerial') ? 'mỗi line tính từ tháng 1 tới tháng mới nhất mà nguồn của nó có (YTD)' : `mỗi line tính trên ${periodL('managerial')} gần nhất mà nguồn của nó có`}.`);
-    if(cmpd.length) R.push(`Thị trường ${moveTxt(growth)}, doanh thu Yes4All ${moveTxt(yG)}${cmpd.length < ser.length ? ` (${cmpd.length}/${ser.length} line đủ kỳ so sánh)` : ''}.`);
+    scope = `${ser.length} product line có market data theo $${nk ? ` (${nk} line ước tính từ Keepa, market size là ngưỡng dưới)` : ''}, ${isCustom('managerial') ? `tính trên ${winLabel(rangeMonths('managerial'))} (kỳ chọn ${periodL('managerial')}, làm tròn theo tháng)` : isYtd('managerial') ? 'mỗi line tính từ tháng 1 tới tháng mới nhất mà nguồn của nó có (YTD)' : `mỗi line tính trên ${periodL('managerial')} gần nhất mà nguồn của nó có`}.`;
+    if(cmpd.length){
+      R.push(heroChange('Tăng trưởng thị trường', growth, sizeC, prevC), heroChange('Doanh thu Yes4All', yG, yC, yP));
+    }
+    if(cmpd.length < ser.length) scope += ` ${cmpd.length}/${ser.length} line đủ kỳ so sánh.`;
     const byD = cmpd.filter(s => isNum(s.shareD)).sort((a, b) => b.shareD - a.shareD), up = byD[0], dn = byD[byD.length - 1];
-    if(up && up.shareD > .001) R.push(`Tăng share nhiều nhất: <b>${esc(up.name)}</b> <span class="mk-up">${pp(up.shareD)}</span>.`);
-    if(dn && dn.shareD < -.001) R.push(`Mất nhiều nhất: <b>${esc(dn.name)}</b> <span class="mk-dn">${pp(dn.shareD)}</span>, tương đương ${f$(-dn.shareD * dn.size)} doanh thu theo đà thị trường.`);
-  } else R.push(stats.some(s => s.l.months.length) ? `Chưa line nào có đủ số thị trường theo tháng cho ${isCustom('managerial') ? 'kỳ ' + periodL('managerial') : periodL('managerial')}: chọn kỳ ngắn hơn. Scorecard bên dưới vẫn có GMV và CM3 nội bộ của những tháng có số.`
-    : 'Market size, share và tăng trưởng cần file nghiên cứu có số bán theo tháng. Scorecard bên dưới vẫn có GMV và CM3 nội bộ.');
-  el('mkHLede').innerHTML = R.join(' ');
+    if(up && up.shareD > .001) R.push(heroShareChange('Tăng share nhiều nhất', up, false));
+    if(dn && dn.shareD < -.001) R.push(heroShareChange('Mất share nhiều nhất', dn, true));
+  } else R.push(`<p class="mk-lede">${stats.some(s => s.l.months.length) ? `Chưa line nào có đủ số thị trường theo tháng cho ${esc(isCustom('managerial') ? 'kỳ ' + periodL('managerial') : periodL('managerial'))}. Scorecard bên dưới vẫn có GMV và CM3 nội bộ của những tháng có số.`
+    : 'Market size, share và tăng trưởng cần file nghiên cứu có số bán theo tháng. Scorecard bên dưới vẫn có GMV và CM3 nội bộ.'}</p>`);
+  el('mkHeroScope').innerHTML = info(esc(scope), 'Phạm vi và kỳ so sánh');
+  el('mkHLede').innerHTML = R.join('');
   const left = stats.filter(s => (s.series && s.unitOnly) || s.snap).length, none = stats.filter(s => !s.series && !s.snap).length;
   el('mkMosaic').innerHTML = ser.length ? mosaicHTML(ser) + `<div class="mk-key"><span><i style="background:var(--y4a)"></i>Share Yes4All</span><span><i style="background:var(--comp)"></i>Đối thủ</span><span><u></u>Share ${esc(cmpL())}</span><span>Độ rộng cột = market size. Bấm một cột để mở deep dive.</span>${left || none ? `<span>Không lên mosaic: ${[left ? left + ' line chỉ 1 kỳ hoặc tính theo units' : '', none ? none + ' line chưa có market data' : ''].filter(Boolean).join(', ')} (xem scorecard).</span>` : ''}</div>` : '';
   animateOnce(el('mkHero'), 'mgr');
@@ -1947,8 +2009,8 @@ function buildMgr(){
   el('mkMgr').innerHTML = `
     <section class="card mk-hero" id="mkHero">
       <div class="mk-path" id="mkHPath"></div>
-      <h2 class="mk-verdict" id="mkHVerdict"></h2>
-      <p class="mk-lede" id="mkHLede"></p>
+      <div class="mk-hero-title"><h2 class="mk-verdict" id="mkHVerdict"></h2><span class="mk-ib" id="mkHeroScope"></span></div>
+      <div class="mk-hsummary" id="mkHLede"></div>
       <div id="mkMosaic"></div>
       <div class="mk-ribbon" id="mkMKpis"></div>
     </section>
