@@ -2,8 +2,8 @@
 //
 //  • POST {"job":"keepa"} (or an empty body): reads our ASINs from the Keepa API — Buy Box now / 30 / 90 / 180 days,
 //    parent ASIN, list price, bought last month, offers, coupon — into keepa_master + keepa_master_daily
-//    (upsert_keepa_api). Only ASINs not read yet today (VN day) are asked for, 100 per request, until the Keepa
-//    tokens run out or ~110 s have passed: the hourly schedule (pg_cron) finishes the list over the day whatever the
+//    (upsert_keepa_api). Only ASINs not read yet today (VN day) are asked for, 100 per request and key, until the
+//    Keepa tokens of every key run out or ~110 s have passed: the hourly schedule (pg_cron) finishes the list over the day whatever the
 //    token plan. Keepa: domain 1 (amazon.com), stats=180, buybox=1 (≈ 3 tokens per ASIN), history=0.
 //  • POST the daily crawl file "Ineligible adgroup -- INELIGIBLE ASIN.xlsx" as the body (Power Automate: SharePoint
 //    "Get file content" → HTTP, Body = the File Content; raw bytes, base64 or {"$content": …} all work): log_date, country, sku, account_name, asin, …,
@@ -13,7 +13,8 @@
 // Auth (Verify JWT OFF): header x-pull-secret = Vault "sku_alerts_secret" (pg_cron) or the INVENTORY_SECRET /
 // PULL_SECRET env of the other pull functions (Power Automate); or a signed-in team member (Authorization: Bearer
 // <user token>, is_member()).
-// The Keepa API key is read from Vault ("keepa_api_key") through sku_alerts_config(); it is never in the code.
+// The Keepa API keys are read from Vault ("keepa_api_key" + comma-separated "keepa_api_keys") through
+// sku_alerts_config(); they are never in the code. Several keys are used in parallel (see keepaJob).
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { type Cell, openWorkbook, readSheetRows } from "./xlsx.ts";
 
@@ -75,35 +76,65 @@ export function keepaRow(p: any) {
   };
 }
 
+// Several Keepa keys (Vault keepa_api_key + keepa_api_keys): each key has its own token bucket, so every round the
+// ASINs due are split between the keys that still have tokens and asked for in parallel (one request per key).
+// A key out of tokens, or refused by Keepa (wrong / expired key), sits out for the rest of the run.
+type KeyState = { key: string; tag: string; left: number | null; out: string; asins: number; calls: number };
+const TOKENS_PER_ASIN = 3;
+
+async function keepaCall(k: KeyState, batch: string[]) {
+  const url = `https://api.keepa.com/product?key=${encodeURIComponent(k.key)}&domain=1&asin=${batch.join(",")}&stats=180&buybox=1&history=0`;
+  const res = await fetch(url); k.calls++;
+  const body = await res.json().catch(() => ({}));
+  if (typeof body.tokensLeft === "number") k.left = body.tokensLeft;
+  const err = body.error ? JSON.stringify(body.error) : "";
+  if (res.status === 429 || /token/i.test(err)) {
+    // asked for more than the key holds: next round asks for what its tokens cover, else it sits out
+    if (!(k.left !== null && k.left >= TOKENS_PER_ASIN && k.left < batch.length * TOKENS_PER_ASIN))
+      k.out = `hết token (refill sau ${Math.round((body.refillIn ?? 0) / 1000)} s)`;
+    return null;
+  }
+  if (!res.ok || !Array.isArray(body.products)) { k.out = `Keepa ${res.status}: ${(err || JSON.stringify(body)).slice(0, 120)}`; return null; }
+  if (k.left !== null && k.left < TOKENS_PER_ASIN) k.out = `hết token (còn ${k.left})`;
+  k.asins += batch.length;
+  // ASINs Keepa does not know still count as read today (empty row) so the next run moves on
+  const got = new Map(body.products.filter((p: { asin?: string }) => p && p.asin).map((p: { asin: string }) => [p.asin, keepaRow(p)]));
+  return batch.map((a) => got.get(a) ?? { asin: a, parent_asin: null });
+}
+
 // deno-lint-ignore no-explicit-any
-async function keepaJob(db: any, key: string) {
-  const t0 = Date.now(); let read = 0, calls = 0, tokensLeft: number | null = null, stop = "";
+async function keepaJob(db: any, keys: string[]) {
+  const t0 = Date.now();
+  const ks: KeyState[] = keys.map((key, i) => ({ key, tag: `key ${i + 1} (…${key.slice(-4)})`, left: null, out: "", asins: 0, calls: 0 }));
+  let read = 0, stop = "";
   while (Date.now() - t0 < 110_000) {
-    const due = await db.rpc("keepa_asins_due", { p_limit: 100 });
+    const live = ks.filter((k) => !k.out);
+    if (!live.length) { stop = "mọi key Keepa đã hết token, chạy tiếp lần sau"; break; }
+    // what each live key can afford this round (unknown tokens = a full request of 100)
+    const cap = live.map((k) => Math.min(100, k.left === null ? 100 : Math.floor(k.left / TOKENS_PER_ASIN)));
+    const due = await db.rpc("keepa_asins_due", { p_limit: cap.reduce((a, b) => a + b, 0) || 1 });
     if (due.error) throw due.error;
     const asins: string[] = (due.data ?? []).map((r: { asin: string }) => r.asin);
     if (!asins.length) { stop = "xong: mọi ASIN đã đọc hôm nay"; break; }
-    // enough tokens for the batch? (≈ 3 per ASIN with buybox=1) — otherwise ask for what the tokens cover
-    let batch = asins;
-    if (tokensLeft !== null && tokensLeft < batch.length * 3) {
-      batch = asins.slice(0, Math.floor(Math.max(0, tokensLeft) / 3));
-      if (!batch.length) { stop = `hết token Keepa (còn ${tokensLeft}), chạy tiếp lần sau`; break; }
+    const jobs: Promise<Record<string, unknown>[] | null>[] = [];
+    let pos = 0;
+    live.forEach((k, i) => {
+      if (cap[i] <= 0) { k.out = `hết token (còn ${k.left})`; return; }
+      const batch = asins.slice(pos, pos + cap[i]); pos += batch.length;
+      if (batch.length) jobs.push(keepaCall(k, batch));
+    });
+    if (!jobs.length) continue;
+    const rows = (await Promise.all(jobs)).filter((r): r is Record<string, unknown>[] => !!r).flat();
+    if (rows.length) {
+      const up = await db.rpc("upsert_keepa_api", { p_rows: rows });
+      if (up.error) throw up.error;
+      read += rows.length;
     }
-    const url = `https://api.keepa.com/product?key=${encodeURIComponent(key)}&domain=1&asin=${batch.join(",")}&stats=180&buybox=1&history=0`;
-    const res = await fetch(url); calls++;
-    const body = await res.json().catch(() => ({}));
-    if (typeof body.tokensLeft === "number") tokensLeft = body.tokensLeft;
-    if (res.status === 429 || (body.error && /token/i.test(JSON.stringify(body.error)))) { stop = `hết token Keepa (refill sau ${Math.round((body.refillIn ?? 0) / 1000)} s)`; break; }
-    if (!res.ok || !Array.isArray(body.products)) throw new Error(`Keepa ${res.status}: ${JSON.stringify(body.error ?? body).slice(0, 300)}`);
-    // ASINs Keepa does not know still count as read today (empty row) so the next run moves on
-    const got = new Map(body.products.filter((p: { asin?: string }) => p && p.asin).map((p: { asin: string }) => [p.asin, keepaRow(p)]));
-    const rows = batch.map((a) => got.get(a) ?? { asin: a, parent_asin: null });
-    const up = await db.rpc("upsert_keepa_api", { p_rows: rows });
-    if (up.error) throw up.error;
-    read += batch.length;
-    if (batch.length < asins.length) { stop = `hết token Keepa (còn ${tokensLeft}), chạy tiếp lần sau`; break; }
   }
-  return { job: "keepa", asins_read: read, keepa_calls: calls, tokens_left: tokensLeft, note: stop || "dừng sau ~110 s, chạy tiếp lần sau", ms: Date.now() - t0 };
+  return {
+    job: "keepa", asins_read: read, note: stop || "dừng sau ~110 s, chạy tiếp lần sau", ms: Date.now() - t0,
+    keys: ks.map((k) => ({ key: k.tag, asins: k.asins, calls: k.calls, tokens_left: k.left, status: k.out || "ok" })),
+  };
 }
 
 // ---------------------------------------------------------------- Ineligible ASIN crawl file
@@ -152,7 +183,8 @@ Deno.serve(async (req) => {
   try {
     const cfg = await db.rpc("sku_alerts_config");
     if (cfg.error) throw cfg.error;
-    const { keepa_key, secret } = cfg.data ?? {};
+    const { keepa_key, keepa_keys, secret } = cfg.data ?? {};
+    const keys: string[] = Array.isArray(keepa_keys) && keepa_keys.length ? keepa_keys : keepa_key ? [keepa_key] : [];
     // who is calling
     const given = req.headers.get("x-pull-secret") ?? "";
     const envSecrets = [secret, Deno.env.get("INVENTORY_SECRET"), Deno.env.get("PULL_SECRET")].filter(Boolean);
@@ -174,8 +206,8 @@ Deno.serve(async (req) => {
       return json(await ineligibleJob(db, file, name));
     }
     if (job !== "keepa") return json({ error: `job không hợp lệ: ${job}` }, 400);
-    if (!keepa_key) throw new Error("Chưa có Keepa API key trong Vault (keepa_api_key)");
-    return json(await keepaJob(db, keepa_key));
+    if (!keys.length) throw new Error("Chưa có Keepa API key trong Vault (keepa_api_key / keepa_api_keys)");
+    return json(await keepaJob(db, keys));
   } catch (e) {
     return json({ error: e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e) }, 500);
   }

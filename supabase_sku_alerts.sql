@@ -19,7 +19,8 @@
 --   keepa_master / keepa_master_daily (supabase_keepa_master.sql) — filled from the Keepa API by the
 --                         sku-alerts Edge Function; keepa_master_daily gets parent_asin for the listing check
 -- Writers (service role only): load_product_asins, load_ads_ineligible, upsert_keepa_api, keepa_asins_due.
--- The Keepa API key and the job secret live in Supabase Vault (keepa_api_key, sku_alerts_secret), read by the
+-- The Keepa API keys and the job secret live in Supabase Vault (keepa_api_key, keepa_api_keys = more keys comma
+-- separated, sku_alerts_secret), read by the
 -- Edge Function through sku_alerts_config(); never in this repo.
 -- =====================================================================
 
@@ -199,11 +200,19 @@ begin
 end $$;
 
 -- Keepa key + job secret for the Edge Function, from Vault
+-- keepa_keys: keepa_api_key first, then the comma-separated keepa_api_keys (duplicates dropped); the Edge Function
+-- splits the ASINs due between them and asks Keepa in parallel, each key with its own tokens.
 create or replace function sku_alerts_config()
 returns jsonb language sql security definer set search_path = public, vault as $$
+  with raw as (
+    select trim(u.x) key, case s.name when 'keepa_api_key' then 0 else 1000 end + u.n ord
+    from vault.decrypted_secrets s, unnest(string_to_array(s.decrypted_secret, ',')) with ordinality u(x, n)
+    where s.name in ('keepa_api_key', 'keepa_api_keys')),
+  k as (select key, min(ord) ord from raw where key <> '' group by key)
   select jsonb_build_object(
-    'keepa_key', (select decrypted_secret from vault.decrypted_secrets where name = 'keepa_api_key'),
-    'secret',    (select decrypted_secret from vault.decrypted_secrets where name = 'sku_alerts_secret'));
+    'keepa_key',  (select key from k order by ord limit 1),
+    'keepa_keys', coalesce((select jsonb_agg(key order by ord) from k), '[]'::jsonb),
+    'secret',     (select decrypted_secret from vault.decrypted_secrets where name = 'sku_alerts_secret'));
 $$;
 
 do $$ declare f text; begin
