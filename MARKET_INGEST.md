@@ -93,22 +93,22 @@ write only through the `market_*` RPCs below, which check the role in `team_memb
 | `market_lines` | product line (~36) | spec configuration of the line (`spec_schema`: specs, single / multi, allowed values, main / sub); `main_sub_category` = the Keepa sub-category whose rank is shown as Sub Rank | backfill seeds it (main sub-category = the one most ASINs of the line rank in); managers / leaders edit it in the tab |
 | `market_asins` | ASIN × line (~865) | the ASIN list: role (Yes4All / competitor), SKU, `fetch_mode` (full / lite), active; `attrs` = specs noted from the research folder, `specs` = specs set in "Classify ASINs" (win over `attrs` and the research table; a key set to null = cleared), `ful` = fulfillment | backfill seeds it from `asins.csv` + `market_asin_attrs.json`; PICs add ASINs and classify in the tab |
 | `keepa_products` | ASIN | what Keepa shows now: title, brand, image, price, Buy Box, BSR, Sub Rank (main + `sub_ranks` jsonb of all), rating, reviews, 30–365-day stats; ASIN table, hover cards, landscape | `pull-keepa`: targets every 2 h while tokens are available, rating daily for full-mode competitors, Buy Box and rating daily for Yes4All |
-| `keepa_daily` | ASIN × US Pacific day | price last / low / high, BSR, Sub Rank, monthly sold, rating, reviews, Buy Box held by Amazon; trend charts, period comparison, competitor tracking | `pull-keepa` rewrites the days its fetch covers; backfill from 2023-01-01 (~743k rows, ~93 MB) |
+| `keepa_daily` | ASIN × US Pacific day | last Buy Box, Amazon and lowest New price of the day, BSR, Sub Rank (the other columns were dropped on 2026-12-17, `supabase_market_slim.sql`); BSR and Keepa price charts | `pull-keepa` rewrites the days its fetch covers; backfill from 2023-01-01 (~743k rows, ~93 MB) |
 | `keepa_deals` | deal | price drop / lightning deal / coupon with start, end, 30-day median reference, deal price, drop %; `hidden` (+ by, at, note) when a PIC hides it in Deals alert: the row stays, later fetches keep the flag | `pull-keepa` recomputes the last 35 days of each fetched ASIN (upsert, never deletes); backfill ~11.4k rows |
-| `h10_asin_weekly` | ASIN × week | Helium 10 units and revenue: market size, share, sales mix, opportunity map, scorecard; `dup_of` marks a variation family's estimate repeated on a sibling | the upload dialog (`ingest-h10`); backfill ~94k rows from the two current exports |
+| `h10_asin_weekly` | ASIN × week | Helium 10 units and revenue: market size, share, sales mix, opportunity map, scorecard. Only weeks with units and revenue, not repeated on a variation sibling (the backfill skips the rest) | the upload dialog (`ingest-h10`); backfill ~94k rows from the two current exports |
 
 Run log: the shared `ingest_runs` (source `market: …`), not a table of its own. Upload history = its rows with
 source `market: h10 …`.
 
 Primary keys: `market_lines (product_line)`, `market_asins (product_line, asin)` (+ index on `asin`),
 `keepa_products (asin)`, `keepa_daily (asin, day)`, `keepa_deals (asin, type, start_utc)` (+ index on `end_utc`),
-`h10_asin_weekly (asin, week_start)`.
+`h10_asin_weekly (asin, week_start)`, `h10_asin_titles (asin)` (the Helium 10 title, once per ASIN).
 
 Read RPCs (the API returns at most 1000 rows per request; these return one `jsonb`, null for non-members):
-- `market_h10_series()` → `{meta: {period_from, period_to, weeks, asins, files, imported_at}, asins: [{asin, brand,
-  title, week[], days[], units[], revenue[], dup_of[]}]}` (~2.7 MB for 606 ASINs × 155 weeks; replaces `h10_meta`).
-- `market_keepa_daily(p_asins text[], p_from date)` → `[{asin, day[], buybox[], …}]` column-wise (one line of ~30
-  ASINs over a year: ~1 MB).
+- `market_h10_catalog_v2()` → `{asins, version, meta}`; `market_h10_batch_v2(p_asins)` → compact weeks per ASIN
+  (`supabase_market_h10_v2.sql`).
+- `market_keepa_daily_v2(p_asins text[], p_from date)` → `[{a, d0, o[], b[], p[]}]`: day offsets, BSR and Keepa price
+  (`supabase_market_keepa_daily_v2.sql`).
 - `keepa_products`, `market_asins`, `market_lines` and recent `keepa_deals` are small enough to read as tables.
 
 Write RPCs (members only, role checked, the email of the caller recorded):
@@ -268,11 +268,11 @@ and its research specs, `keepa_products` (+ `sub_ranks` from `raw/*.json.gz`), `
 ## 7. Dashboard changes (`market.js`)
 
 - Hosted pages read Supabase. Localhost reads local exports by default and supports `?market-source=supabase`.
-- **Helium 10 weeks**: after the base schema, apply `supabase_market_h10_batches.sql`. The dashboard reads
-  `market_h10_catalog()` for tracked ASINs with sales history, then calls `market_h10_batch()` with up to
-  80 ASINs per request and four requests in flight. Each batch supplies the date coverage for its ASINs.
-  The loaded series is reused while navigating the dashboard.
-- **Daily history**: `KX.daily()` calls `market_keepa_daily()` in batches for ASINs shown in a line.
+- **Helium 10 weeks**: after the base schema, apply `supabase_market_h10_v2.sql`. The dashboard reads
+  `market_h10_catalog_v2()` for tracked ASINs with sales history, then calls `market_h10_batch_v2()` in batches
+  and keeps the series in IndexedDB until the catalog version changes.
+- **Daily history**: `KX.daily()` calls `market_keepa_daily_v2()` in batches for ASINs shown in a line, from the
+  chart period start.
 - **Tracked ASINs and specs**: `market_asins` supplies the ASIN-to-line mapping, the research-folder attributes
   and stored specs. `market_lines` provides stored configuration. Apply `supabase_market_asin_removal.sql`
   to enable **Không phải đối thủ**.

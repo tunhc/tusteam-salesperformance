@@ -121,14 +121,8 @@ begin
   from jsonb_array_elements(p_daily) patch
   left join keepa_daily existing on existing.asin = patch->>'asin' and existing.day = (patch->>'day')::date
   on conflict (asin, day) do update set
-      (buybox, buybox_low, buybox_high, amazon, new,
-       new_low, list_price, lightning_deal_low, coupon_pct, coupon_usd,
-       bsr, bsr_best, sub_rank, sub_rank_best, monthly_sold,
-       rating, reviews, offers_new, buybox_is_amazon) =
-      (excluded.buybox, excluded.buybox_low, excluded.buybox_high, excluded.amazon, excluded.new,
-       excluded.new_low, excluded.list_price, excluded.lightning_deal_low, excluded.coupon_pct, excluded.coupon_usd,
-       excluded.bsr, excluded.bsr_best, excluded.sub_rank, excluded.sub_rank_best, excluded.monthly_sold,
-       excluded.rating, excluded.reviews, excluded.offers_new, excluded.buybox_is_amazon)
+      (buybox, amazon, new, bsr, sub_rank) =
+      (excluded.buybox, excluded.amazon, excluded.new, excluded.bsr, excluded.sub_rank)
   where current is distinct from excluded;
 
   -- Never assign hidden / hidden_by / hidden_at / hidden_note on conflict.

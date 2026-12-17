@@ -81,19 +81,14 @@ create table if not exists keepa_products (
   no_listing           boolean not null default false   -- Keepa returned no title
 );
 
--- 1 row per ASIN per US Pacific day. Price columns: last value of the day, _low / _high during the day
--- (the value carried in from the day before counts). Ranks: last of the day, _best = lowest during the day.
--- sub_rank = rank in the ASIN's main sub-category. Prices in USD.
+-- 1 row per ASIN per US Pacific day: last value of the day. sub_rank = rank in the ASIN's main
+-- sub-category. Prices in USD. Only what the Market charts draw (supabase_market_slim.sql dropped the
+-- other columns; the current rating, reviews, monthly sold, coupon and Buy Box owner are in keepa_products).
 create table if not exists keepa_daily (
   asin               text not null,
   day                date not null,
-  buybox             real, buybox_low real, buybox_high real,
-  amazon             real, new real, new_low real, list_price real,
-  lightning_deal_low real, coupon_pct real, coupon_usd real,
-  bsr                int, bsr_best int, sub_rank int, sub_rank_best int,
-  monthly_sold       int,               -- Amazon "bought in past month" (lower bound)
-  rating             real, reviews int, offers_new smallint,
-  buybox_is_amazon   boolean,
+  buybox             real, amazon real, new real,
+  bsr                int, sub_rank int,
   primary key (asin, day)
 );
 
@@ -120,7 +115,8 @@ create table if not exists keepa_deals (
 );
 create index if not exists keepa_deals_end on keepa_deals (end_utc);
 
--- Helium 10 Market Tracker: units and revenue per ASIN per week.
+-- Helium 10 Market Tracker: units and revenue per ASIN per week. Only the weeks the Market tab counts
+-- (units > 0, revenue > 0, not a duplicate of a variation sibling): tools/market_backfill.mjs skips the rest.
 create table if not exists h10_asin_weekly (
   asin        text not null,
   week_start  date not null,            -- Sunday, or the period start for a clipped first week
@@ -128,11 +124,16 @@ create table if not exists h10_asin_weekly (
   units       numeric not null,
   revenue     numeric not null,
   brand       text,
-  title       text,
   dup_of      text,                     -- sibling ASIN that keeps this variation family's estimate; null = counted
-  source      text,                     -- export file name
   imported_at timestamptz not null default now(),
   primary key (asin, week_start)
+);
+
+-- Helium 10 product title, one row per ASIN (it was repeated on every week).
+create table if not exists h10_asin_titles (
+  asin        text primary key,
+  title       text,
+  imported_at timestamptz not null default now()
 );
 
 
@@ -142,7 +143,7 @@ do $$
 declare
   t text; ai boolean := exists(select 1 from pg_roles where rolname = 'ai_reader');
 begin
-  foreach t in array array['market_lines', 'market_asins', 'keepa_products', 'keepa_daily', 'keepa_deals', 'h10_asin_weekly'] loop
+  foreach t in array array['market_lines', 'market_asins', 'keepa_products', 'keepa_daily', 'keepa_deals', 'h10_asin_weekly', 'h10_asin_titles'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('drop policy if exists %I on public.%I', 'member read ' || t, t);
     execute format('create policy %I on public.%I for select to authenticated using ((select public.is_member()))', 'member read ' || t, t);
@@ -161,42 +162,8 @@ end $$;
 -- ---------------------------------------------------------------- 3. read functions
 -- The API returns at most 1000 rows per request; these return one jsonb instead.
 
--- Helium 10 weeks, column-wise per ASIN: {meta, asins: [{asin, brand, title, week[], days[], units[], revenue[], dup_of[]}]}
-create or replace function market_h10_series() returns jsonb
-language sql stable security definer set search_path = public as $$
-  select case when not (select is_member()) then null else jsonb_build_object(
-    'meta', (select jsonb_build_object('period_from', min(week_start), 'period_to', max(week_start + days - 1),
-                                       'weeks', count(distinct week_start), 'asins', count(distinct asin),
-                                       'files', coalesce(jsonb_agg(distinct source) filter (where source is not null), '[]'),
-                                       'imported_at', max(imported_at))
-             from h10_asin_weekly),
-    'asins', coalesce((select jsonb_agg(a) from (
-        select jsonb_build_object('asin', asin, 'brand', max(brand), 'title', max(title),
-                                  'week', jsonb_agg(week_start order by week_start), 'days', jsonb_agg(days order by week_start),
-                                  'units', jsonb_agg(units order by week_start), 'revenue', jsonb_agg(revenue order by week_start),
-                                  'dup_of', jsonb_agg(dup_of order by week_start)) a
-        from h10_asin_weekly group by asin) x), '[]'))
-  end
-$$;
-
--- Daily Keepa history of some ASINs from a day on, column-wise per ASIN:
--- [{asin, day[], buybox[], buybox_low[], amazon[], new[], new_low[], bsr[], bsr_best[], sub_rank[], monthly_sold[],
---   rating[], reviews[], offers_new[], coupon_pct[], lightning_deal_low[], buybox_is_amazon[]}]
-create or replace function market_keepa_daily(p_asins text[], p_from date default null) returns jsonb
-language sql stable security definer set search_path = public as $$
-  select case when not (select is_member()) then null else coalesce((select jsonb_agg(a) from (
-    select jsonb_build_object('asin', asin, 'day', jsonb_agg(day order by day),
-      'buybox', jsonb_agg(buybox order by day), 'buybox_low', jsonb_agg(buybox_low order by day),
-      'amazon', jsonb_agg(amazon order by day), 'new', jsonb_agg(new order by day), 'new_low', jsonb_agg(new_low order by day),
-      'bsr', jsonb_agg(bsr order by day), 'bsr_best', jsonb_agg(bsr_best order by day), 'sub_rank', jsonb_agg(sub_rank order by day),
-      'monthly_sold', jsonb_agg(monthly_sold order by day), 'rating', jsonb_agg(rating order by day),
-      'reviews', jsonb_agg(reviews order by day), 'offers_new', jsonb_agg(offers_new order by day),
-      'coupon_pct', jsonb_agg(coupon_pct order by day), 'lightning_deal_low', jsonb_agg(lightning_deal_low order by day),
-      'buybox_is_amazon', jsonb_agg(buybox_is_amazon order by day)) a
-    from keepa_daily
-    where asin = any(p_asins) and (p_from is null or day >= p_from)
-    group by asin) x), '[]') end
-$$;
+-- Helium 10 weeks: market_h10_catalog_v2() / market_h10_batch_v2() (supabase_market_h10_v2.sql).
+-- Keepa daily history: market_keepa_daily_v2() (supabase_market_keepa_daily_v2.sql).
 
 
 -- ---------------------------------------------------------------- 4. write functions (team members)
@@ -281,7 +248,7 @@ end $$;
 do $$
 declare f text;
 begin
-  foreach f in array array['market_h10_series()', 'market_keepa_daily(text[], date)', 'market_my_role()',
+  foreach f in array array['market_my_role()',
                            'market_need_role(text[])', 'market_set_specs(text, text, jsonb)',
                            'market_save_asin(text, text, text, text, text, boolean)',
                            'market_set_line(text, jsonb, text, boolean)',
@@ -296,5 +263,5 @@ end $$;
 select c.relname as table_name, c.relrowsecurity as rls,
        (select count(*) from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname) as policies
 from pg_class c join pg_namespace n on n.oid = c.relnamespace
-where n.nspname = 'public' and c.relname in ('market_lines', 'market_asins', 'keepa_products', 'keepa_daily', 'keepa_deals', 'h10_asin_weekly')
+where n.nspname = 'public' and c.relname in ('market_lines', 'market_asins', 'keepa_products', 'keepa_daily', 'keepa_deals', 'h10_asin_weekly', 'h10_asin_titles')
 order by 1;

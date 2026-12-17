@@ -1,5 +1,5 @@
 -- Market tab: Helium 10 is the only source of market sales (the research files are no longer read).
--- Apply after supabase_market_ingest.sql and supabase_market_h10_batches.sql. Safe to run again.
+-- Apply after supabase_market_ingest.sql. Safe to run again.
 --
 -- 1. market_h10_catalog_v2(): the ASINs to read, plus a version string and the export period, so the
 --    browser keeps the series it already has (IndexedDB) until a new Helium 10 import changes the version.
@@ -7,7 +7,7 @@
 --    variation sibling), in a compact shape: about 2.5 MB for every ASIN instead of about 10 MB.
 -- 3. One-time copy of the competitor specs and fulfillment that the tab read from the research tables
 --    (market_tables) into market_asins.attrs / ful, so spec filters keep working without those tables.
--- The v1 functions stay for pages still running the previous market.js.
+-- The title comes from h10_asin_titles (supabase_market_slim.sql moved it out of the weekly rows).
 begin;
 
 create or replace function public.market_h10_catalog_v2() returns jsonb
@@ -48,7 +48,7 @@ begin
     select coalesce(jsonb_agg(series order by asin), '[]'::jsonb)
     from (
       select asin, jsonb_build_object(
-        'a', asin, 'b', max(brand), 't', max(title), 'w0', w0,
+        'a', asin, 'b', max(brand), 't', (select t.title from public.h10_asin_titles t where t.asin = rows.asin), 'w0', w0,
         'o', jsonb_agg(week_start - w0 order by week_start),
         'd', case when bool_and(days = 7) then null else jsonb_agg(days order by week_start) end,
         'u', jsonb_agg(round(units, 2) order by week_start),
