@@ -965,7 +965,7 @@ function buildDaily(){
       <div id="mkSub" class="plot" style="min-height:230px"></div>
     </div>
     <div class="card">
-      <div class="mk-head"><div><h3>ASIN matching the filter</h3><div class="hint" id="mkTblSub"></div></div><div class="mk-ctl" id="mkTblCtl"></div></div>
+      <div class="mk-head"><h3>ASIN matching the filter</h3></div>
       <div class="tablewrap mk-tbl"><table id="mkTbl"><thead></thead><tbody></tbody></table></div>
     </div>
     <div class="card">
@@ -1236,7 +1236,7 @@ function drawTable(l, c){
   const msOK = D.kx.ok && c.vis.some(it => D.kx.prod.has(it.asin));
   const cols = [['brand', 'Brand'], ['asin', 'ASIN'], ...dims.map(d => [d.key, d.label]), ['price', 'Giá hiện tại', 1], ['bb', 'Buy Box'], ['d30', 'vs TB 30D', 1], ['d90', 'vs TB 90D', 1], ...(pinOK ? [['units', 'Units ' + periodL('daily'), 1]] : []),
     ...(msOK ? [['msold', 'Bán/tháng', 1]] : []), ['bsr', 'BSR', 1], ['rating', 'Rating', 1]];
-  const off = l._barOff, tv = off ? c.vis.filter(it => !off.names.has(off.d.get(it))) : c.vis, nOff = c.vis.length - tv.length;
+  const off = l._barOff, tv = off ? c.vis.filter(it => !off.names.has(off.d.get(it))) : c.vis;
   const rows = tv.map(it => { const cur = kp(it, 'buybox_current'), a30 = kp(it, 'buybox_30d'), a90 = kp(it, 'buybox_90d'), kx = D.kx.prod.get(it.asin);
     return {it, kx, brand:it.brand, asin:it.asin, price:cur, d30: cur > 0 && a30 > 0 ? cur / a30 - 1 : NaN, d90: cur > 0 && a90 > 0 ? cur / a90 - 1 : NaN, units:unitsIn(it, c),
       msold: kx && isNum(kx.monthly_sold) ? kx.monthly_sold : NaN, bsr:kp(it, 'sales_rank'), bb:bbRank(it), bsrD:bsrMove(it.asin), rating: isNum(it.rating) ? it.rating : NaN}; });
@@ -1257,10 +1257,6 @@ function drawTable(l, c){
       ${pinOK ? `<td class="num">${isNum(r.units) ? fN(r.units) : '<span class="mk-mut">—</span>'}</td>` : ''}${msOK ? `<td class="num" title="Amazon &quot;bought in past month&quot; (Keepa API): ngưỡng dưới, không phải số chính xác">${isNum(r.msold) ? fN(r.msold) + '+' : '<span class="mk-mut" title="Dưới 50 hoặc Amazon không hiện">—</span>'}</td>` : ''}<td class="num"${sub ? ` title="${esc(sub)}"` : ''}>${isNum(r.bsr) ? '#' + Math.round(r.bsr).toLocaleString('en-US') : '<span class="mk-mut">—</span>'}${isNum(r.bsrD.d) && Math.abs(r.bsrD.d) >= .005 ? ` <small class="${r.bsrD.d < 0 ? 'mk-up' : 'mk-dn'}" title="BSR ${esc(r.bsrD.txt)} (Keepa; BSR nhỏ hơn = bán tốt hơn)">${r.bsrD.d < 0 ? '▲' : '▼'}${Math.abs(r.bsrD.d * 100).toFixed(0)}%</small>` : ''}</td>
       <td class="num">${isNum(r.rating) ? r.rating.toFixed(1) + '★' + (isNum(kp(it, 'rating_count')) ? ` <small>(${fN(kp(it, 'rating_count'))})</small>` : '') : '<span class="mk-mut">—</span>'}</td></tr>`; }).join('')
     || `<tr><td colspan="${cols.length + 1}" class="v2-note" style="text-align:center;padding:18px">${(l.items || []).length ? 'Không có ASIN nào khớp bộ lọc. Bỏ bớt lọc trong product line.' : 'File nghiên cứu của line này chưa liệt kê ASIN nào.'}</td></tr>`;
-  const nK = tv.filter(it => it.keepa).length;
-  el('mkTblSub').innerHTML = `<b>${rows.length}</b> / ${(l.items || []).length} ASIN khớp bộ lọc${nOff ? ` (ẩn ${nOff} ASIN của nhóm đang tắt ở chú giải Sales mix)` : ''} · giá hiện tại, TB 30 / 90 ngày, BSR và rating lấy từ Keepa (${nK}/${rows.length} ASIN có trong Keepa${D.keepaAt ? ', cập nhật ' + dmy(D.keepaAt.slice(0, 10)) : ''}${D.kx.ok ? ', bản mới hơn giữa file export và Keepa API' : ''}) · ${c.grain && pinOK ? 'units trong kỳ ' + esc(c.label) + (l.src === 'h10' ? ' từ Helium 10' : ' từ file nghiên cứu') : l.src === 'keepa' ? 'units của line ước tính từ Keepa (cột Bán/tháng)' : 'nguồn không có units theo từng ASIN'}${msOK ? ' · Bán/tháng = "bought in past month" Amazon hiển thị (ngưỡng dưới), rê chuột vào BSR để xem rank trong sub-category' : ''} · bấm tiêu đề để sort · ${D.rankDays.length >= 2 ? `▲▼ cạnh BSR = thay đổi BSR so với ${dmy(rankFrom())} (Keepa theo ngày)` : `<span class="mk-pill pend" title="Keepa lưu BSR theo ngày của ASIN Yes4All từ ${D.rankDays.length ? dmy(D.rankDays[0]) : '—'}; thay đổi BSR hiện khi có từ 2 ngày">Thay đổi BSR: đang tích lũy (${D.rankDays.length} ngày)</span>`}`;
-  const noK = tv.filter(it => !it.keepa).length;
-  el('mkTblCtl').innerHTML = `<button type="button" class="btn small" data-act="copyasin" title="Copy ASIN đang hiện trong bảng, mỗi dòng một ASIN (ví dụ để dán vào Helium 10)">Copy ${rows.length} ASIN</button>${noK ? `<button type="button" class="btn small" data-act="copynok" title="ASIN chưa có trong file Keepa: thêm vào Keepa để có giá, Buy Box, BSR">Copy ${noK} ASIN chưa có Keepa</button>` : ''}`;
 }
 // Buy Box of an ASIN from Keepa: who holds it (Amazon or not) or none; Amazon's own offer and the lowest New price in the tooltip
 const bbRank = it => (!it.keepa ? NaN : it.keepa.buybox_current == null ? 0 : it.keepa.buybox_seller === 'Amazon' ? 2 : 1);
@@ -2194,8 +2190,6 @@ function act(name, b){
     case 'todaily': return setView('daily');
     case 'optprice': if(isNum(CALC.opt)){ el('mkcPrice').value = CALC.opt.toFixed(2); el('mkcSlide').value = CALC.opt; if(el('mkcScale').value === '1') calcSetRev(); calcCompute(); } return;
     case 'calcreset': return calcReset();
-    case 'copyasin': case 'copynok': { if(!l) return; const off = l._barOff, vis = visible(l).filter(it => !(off && off.names.has(off.d.get(it)))).filter(it => name === 'copyasin' || !it.keepa);
-      return copyText(vis.map(it => it.asin).join('\n'), `Đã copy ${vis.length} ASIN${name === 'copynok' ? ' chưa có trong Keepa' : ''} của ${l.name}`); }
     case 'dr-close': return closeDrawer();
     case 'dr-unpick': R.picked = new Set(); return drawDrRows(l);
     case 'dr-bulk': { const d = specDims(l).find(x => x.key === R.bulkK), v = el('mkDrBulkV').value; if(!d || !v) return;
@@ -2206,11 +2200,6 @@ function act(name, b){
     case 'dr-default': if(window.confirm('Khôi phục cấu hình spec mặc định của ' + l.name + '? Spec đã chỉnh tay cho từng ASIN vẫn được giữ.')){ delete SCHEMA[l.key]; try { localStorage.setItem(LS.schema, JSON.stringify(SCHEMA)); } catch(e){} S.sel[l.key] = {}; R.draft = null; R.msg = 'Đã về cấu hình mặc định.'; drawDrSchema(l); } return;
     case 'dr-saveschema': return saveSchema(l);
   }
-}
-function copyText(s, msg){
-  const fallback = () => window.prompt('Copy (Ctrl+C):', s);
-  if(navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(s).then(() => H().toast(msg), fallback);
-  fallback();
 }
 function onClick(e){
   const t = e.target, q = s => t.closest(s), l = lineBy(S.line), v = el('view-mk'); let b;
