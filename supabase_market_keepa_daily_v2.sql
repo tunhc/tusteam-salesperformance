@@ -3,7 +3,7 @@
 -- stays for pages still running the previous market.js.
 --
 -- One object per ASIN: a = ASIN, d0 = first day, o = day offset of each row from d0,
--- b = BSR, p = Keepa price = lowest New price, else Buy Box. The New price is there on about 91 % of
+-- b = BSR, s = Sub Rank (rank in the ASIN's main sub-category), p = Keepa price = lowest New price, else Buy Box. The New price is there on about 91 % of
 -- the days (Buy Box on about 20 %: the 2-hourly competitor fetch does not ask for it) and is within
 -- 0.1-0.3 % of the Buy Box on the days that have both.
 begin;
@@ -24,14 +24,15 @@ begin
         'a', asin, 'd0', d0,
         'o', jsonb_agg(day - d0 order by day),
         'b', jsonb_agg(bsr order by day),
+        's', jsonb_agg(sub_rank order by day),
         'p', jsonb_agg(price order by day)
       ) as series
       from (
-        select k.asin, k.day, k.bsr, round(coalesce(k.new, k.buybox)::numeric, 2) as price,
+        select k.asin, k.day, k.bsr, k.sub_rank, round(coalesce(k.new, k.buybox)::numeric, 2) as price,
                min(k.day) over (partition by k.asin) as d0
         from public.keepa_daily k
         where k.asin = any(p_asins) and (p_from is null or k.day >= p_from)
-          and (k.bsr is not null or k.new is not null or k.buybox is not null)
+          and (k.bsr is not null or k.sub_rank is not null or k.new is not null or k.buybox is not null)
       ) rows
       group by asin, d0
     ) batch

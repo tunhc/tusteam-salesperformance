@@ -517,7 +517,7 @@ const S = {
   calc:null, bep:null,
   dr:{open:false, tab:'map', q:'', only:false, picked:new Set(), openMulti:null, draft:null, msg:''},
 };
-const D = {ready:false, loading:null, err:null, vr:[], bm:[], aw:[], vm:[], reports:[], keepa:new Map(), keepaAt:null, rank:new Map(), rankDays:[], kp:new Map(), kx:{ok:false, meta:null, prod:new Map(), deals:[]}, int:null, intLoading:null, intLast:null, intFirst:null, lines:[], rowsRef:null};
+const D = {ready:false, loading:null, err:null, vr:[], bm:[], aw:[], vm:[], reports:[], keepa:new Map(), keepaAt:null, rank:new Map(), rankDays:[], srank:new Map(), kp:new Map(), kx:{ok:false, meta:null, prod:new Map(), deals:[]}, int:null, intLoading:null, intLast:null, intFirst:null, lines:[], rowsRef:null};
 let SCHEMA = {}, OVR = {};
 try { SCHEMA = JSON.parse(localStorage.getItem(LS.schema) || '{}') || {}; OVR = JSON.parse(localStorage.getItem(LS.map) || '{}') || {}; } catch(e){ SCHEMA = {}; OVR = {}; }
 try { const st = JSON.parse(localStorage.getItem(LS.state) || 'null'); if(st){ ['view', 'line', 'mline', 'cmp'].forEach(k => { if(typeof st[k] === 'string') S[k] = st[k]; }); if(st.period) Object.assign(S.period, st.period); if(st.range) ['daily', 'managerial'].forEach(v => { const r = st.range[v]; if(r && /^\d{4}-\d{2}-\d{2}$/.test(r.from) && /^\d{4}-\d{2}-\d{2}$/.test(r.to) && r.from <= r.to) S.range[v] = r; }); } } catch(e){}
@@ -691,11 +691,11 @@ const KX = {
         calls.push(() => marketRpc('market_keepa_daily_v2', {p_asins:batch, p_from:from || null}));
       }
       const parts = await pooled(calls, 3, 2);
-      // v2: a = ASIN, d0 = first day, o = day offsets, b = BSR, p = price (lowest New, else Buy Box)
+      // v2: a = ASIN, d0 = first day, o = day offsets, b = BSR, s = Sub Rank, p = price (lowest New, else Buy Box)
       return parts.flat().flatMap(r => { const t0 = Date.parse(r.d0 + 'T00:00:00Z');
-        return r.o.map((o, i) => ({asin:r.a, day:new Date(t0 + o * 864e5).toISOString().slice(0, 10), bsr:r.b[i], price:r.p[i]})); });
+        return r.o.map((o, i) => ({asin:r.a, day:new Date(t0 + o * 864e5).toISOString().slice(0, 10), bsr:r.b[i], sub:r.s ? r.s[i] : null, price:r.p[i]})); });
     }
-    const per = await pooled(asins.map(a => () => fetch(MARKET_LOCAL_DIR + 'keepa_daily/' + a + '.json', {cache:'no-store'}).then(r => (r.ok ? r.json() : [])).then(rows => rows.map(o => ({asin:a, ...o, price:o.new ?? o.buybox ?? null}))).catch(() => [])), 8, 1);
+    const per = await pooled(asins.map(a => () => fetch(MARKET_LOCAL_DIR + 'keepa_daily/' + a + '.json', {cache:'no-store'}).then(r => (r.ok ? r.json() : [])).then(rows => rows.map(o => ({asin:a, ...o, sub:o.sub_rank ?? null, price:o.new ?? o.buybox ?? null}))).catch(() => [])), 8, 1);
     return per.flat();
   },
 };
@@ -821,8 +821,8 @@ function loadLegacyRanks(){
   }).catch(e => { D.legacyRanks = null; console.warn('keepa_rank_daily', e); });
   return D.legacyRanks;
 }
-// daily history of the ASINs of a line from the day `from` on ('' = all of it); adds their BSR to D.rank and their
-// Keepa price to D.kp. D.kx.asked keeps, per ASIN, the first day already loaded: a longer period loads the rest.
+// daily history of the ASINs of a line from the day `from` on ('' = all of it); adds their BSR to D.rank, their
+// Sub Rank (rank in the ASIN's own main sub-category) to D.srank and their Keepa price to D.kp. D.kx.asked keeps, per ASIN, the first day already loaded: a longer period loads the rest.
 const kxCovers = (a, from) => D.kx.asked.has(a) && (D.kx.asked.get(a) === '' || (from !== '' && D.kx.asked.get(a) <= from));
 async function loadKeepaDaily(asins, from = ''){
   if(!D.kx.ok) return;
@@ -834,6 +834,7 @@ async function loadKeepaDaily(asins, from = ''){
       rows.forEach(r => {
         const day = r.day, price = r.price == null ? NaN : +r.price;
         if(isNum(price) && price > 0){ if(!D.kp.has(r.asin)) D.kp.set(r.asin, new Map()); D.kp.get(r.asin).set(day, price); }
+        if(isNum(r.sub) && r.sub > 0){ if(!D.srank.has(r.asin)) D.srank.set(r.asin, new Map()); D.srank.get(r.asin).set(day, r.sub); }
         if(!isNum(r.bsr)) return;
         if(!D.rank.has(r.asin)) D.rank.set(r.asin, new Map());
         const ranks = D.rank.get(r.asin);
@@ -1579,14 +1580,18 @@ function drawBarSub(l, c, d, buckets, labels, vis, mg, grain){
   const memOf = s => { const ns = new Set(names(s)); return c.vis.filter(it => it.asin && ns.has(d.get(it))); };
   const rk = it => D.rank.get(it.asin), bsrOK = !!keys && vis.some(s => memOf(s).some(it => rk(it) && rk(it).size));
   const kpOf = it => D.kp.get(it.asin), kpOK = !!keys && vis.some(s => memOf(s).some(it => kpOf(it) && kpOf(it).size));
-  const ok = {asp:aspOK, bsr:bsrOK, kp:kpOK};
-  let m = ok[B.sub] ? B.sub : ['asp', 'bsr', 'kp'].find(k => ok[k]) || null;
+  // Sub Rank: only ASINs whose own main sub-category is the line's, so every rank is in the same list
+  const sub = lineSub(l), srk = it => (subOwn(it.asin, sub) ? D.srank.get(it.asin) : null);
+  const srOK = !!keys && !!sub.low && vis.some(s => memOf(s).some(it => srk(it) && srk(it).size));
+  const ok = {asp:aspOK, bsr:bsrOK, sr:srOK, kp:kpOK};
+  let m = ok[B.sub] ? B.sub : ['asp', 'bsr', 'sr', 'kp'].find(k => ok[k]) || null;
   const why = !keys ? (d.vm ? 'Chart này lấy market size từ file nghiên cứu, không có giá hay BSR theo nhóm' : 'Nguồn của line này chỉ có 1 kỳ, chưa có chuỗi theo thời gian') : '';
   el('mkSubMW').innerHTML = seg('mkSubM', [['asp', 'ASP', !aspOK, aspOK ? 'Giá bán bình quân = doanh thu ÷ units' : why || (l.unitOnly ? 'Nguồn của line này chỉ có units theo brand' : 'Nguồn của line này chưa có units')],
     ['bsr', 'BSR', !bsrOK, bsrOK ? 'BSR theo ngày từ Keepa' : why || (l.ranksLoading ? 'Đang tải lịch sử BSR…' : 'Chưa có lịch sử BSR của ASIN nào trong nhóm')],
+    ['sr', 'Sub Rank', !srOK, srOK ? `Hạng trong sub-category ${sub.name} theo ngày từ Keepa` : why || (!sub.low ? 'Line chưa có sub-category: chọn trong Cấu hình line' : l.ranksLoading ? 'Đang tải lịch sử Sub Rank…' : `Chưa có lịch sử Sub Rank trong ${sub.name} của ASIN nào trong nhóm`)],
     ['kp', 'Giá Keepa', !kpOK, kpOK ? 'Giá niêm yết theo ngày từ Keepa: giá New thấp nhất (≈ Buy Box), thiếu thì lấy Buy Box' : why || (l.ranksLoading ? 'Đang tải lịch sử giá Keepa…' : 'Chưa có lịch sử giá Keepa của ASIN nào trong nhóm')]], m);
   const unitL = grain ? CHART_GRAINS[grain].toLowerCase() : 'thời gian';
-  el('mkSubTitle').textContent = (m === 'bsr' ? 'BSR' : m === 'kp' ? 'Giá Keepa' : 'ASP') + ' theo ' + (d.vm ? d.vm : d.key === 'asin' ? 'ASIN' : d.label.toLowerCase()) + ' · theo ' + unitL;
+  el('mkSubTitle').textContent = (m === 'bsr' ? 'BSR' : m === 'sr' ? 'Sub Rank' : m === 'kp' ? 'Giá Keepa' : 'ASP') + ' theo ' + (d.vm ? d.vm : d.key === 'asin' ? 'ASIN' : d.label.toLowerCase()) + ' · theo ' + unitL;
   if(!m){
     el('mkSubHint').innerHTML = '';
     try { Plotly.purge(host); } catch(e){}
@@ -1619,28 +1624,32 @@ function drawBarSub(l, c, d, buckets, labels, vis, mg, grain){
     if(data.length) data.push({type:'scatter', mode:'lines', name:'Tất cả', x:labels, y:all.y, line:{color:C.ink, width:1.6, dash:'dash'}, texttemplate:'', hovertemplate:'<b>Tất cả đang hiện</b> %{y:$.2f}<extra></extra>'});
     setInfo('mkSubHint', `Giá Keepa = giá New thấp nhất mỗi ngày (≈ Buy Box, thiếu thì lấy Buy Box), trung vị các ASIN đang lọc trong nhóm rồi trung vị theo ${unitL} · giá niêm yết, khác ASP là giá bán bình quân theo Helium 10 · nét đứt = tất cả đang hiện${first ? ' · Keepa có từ ' + dmy(first) + ' tới ' + dmy(last) : ''}`);
   } else {
-    const idx = new Map(keys.map((k, i) => [k, i]));
+    const idx = new Map(keys.map((k, i) => [k, i])), get = m === 'sr' ? srk : rk;
     let first = '', last = '';
     vis.forEach(s => {
       const best = new Map();
-      memOf(s).forEach(it => { const r = rk(it); if(r) r.forEach((v, day) => { if(!isNum(v) || v <= 0) return; const b = best.get(day); if(b == null || v < b) best.set(day, v); }); });
+      memOf(s).forEach(it => { const r = get(it); if(r) r.forEach((v, day) => { if(!isNum(v) || v <= 0) return; const b = best.get(day); if(b == null || v < b) best.set(day, v); }); });
       const per = keys.map(() => []);
       best.forEach((v, day) => { const i = idx.get(buckets.days.get(day)); if(i == null) return; per[i].push(v); if(!first || day < first) first = day; if(day > last) last = day; });
       if(per.some(a => a.length)) data.push({type:'scatter', mode:'lines+markers', name:s.name, x:labels, y:per.map(a => (a.length ? median(a) : null)), connectgaps:false,
         line:{color:s.color, width: isY4A(s.name) ? 2.6 : 1.6}, marker:{size:4, color:s.color}, texttemplate:'', hovertemplate:`<b style="color:${s.color}">${esc(s.name)}</b> #%{y:,.0f}<extra></extra>`});
     });
-    setInfo('mkSubHint', `BSR tốt nhất trong nhóm mỗi ngày (ASIN xếp hạng cao nhất), lấy trung vị theo ${unitL} · trục đảo: lên trên = bán tốt hơn · Keepa${first ? ' có từ ' + dmy(first) + ' tới ' + dmy(last) : ''}`);
+    const shown = vis.flatMap(memOf), inSub = shown.filter(it => subOwn(it.asin, sub)).length;
+    setInfo('mkSubHint', m === 'sr'
+      ? `Sub Rank = hạng trong sub-category ${sub.name}: hạng tốt nhất trong nhóm mỗi ngày, lấy trung vị theo ${unitL} · chỉ tính ASIN có sub-category chính là ${sub.name} (${fN(inSub)}/${fN(shown.length)} ASIN đang hiện) · trục đảo: lên trên = bán tốt hơn · Keepa${first ? ' có từ ' + dmy(first) + ' tới ' + dmy(last) : ''}`
+      : `BSR tốt nhất trong nhóm mỗi ngày (ASIN xếp hạng cao nhất), lấy trung vị theo ${unitL} · trục đảo: lên trên = bán tốt hơn · Keepa${first ? ' có từ ' + dmy(first) + ' tới ' + dmy(last) : ''}`);
   }
   // BSR within one decade reads better on a linear axis.
   let minRank = Infinity, maxRank = 0;
-  if(m === 'bsr') for(const trace of data) for(const v of trace.y){
+  const ranked = m === 'bsr' || m === 'sr';
+  if(ranked) for(const trace of data) for(const v of trace.y){
     if(!isNum(v) || v <= 0) continue;
     minRank = Math.min(minRank, v); maxRank = Math.max(maxRank, v);
   }
   const wide = maxRank / minRank >= 10;
   h.draw(host, data, h.lay({showlegend:false, hovermode:'x unified', margin:{l:mg.l, r:mg.r, t:8, b:30},
     xaxis:chartXAxis(labels, grain),
-    yaxis:h.ax(m === 'bsr' ? (wide ? {type:'log', autorange:'reversed', dtick:'D2', tickformat:'~s'} : {autorange:'reversed', tickformat:'~s'}) : {tickprefix:'$'}),
+    yaxis:h.ax(ranked ? (wide ? {type:'log', autorange:'reversed', dtick:'D2', tickformat:'~s'} : {autorange:'reversed', tickformat:'~s'}) : {tickprefix:'$'}),
     annotations: data.length ? [] : [{text:'Không nhóm nào có số liệu trong kỳ này', showarrow:false, font:{size:13, color:C.muted}}]}));
 }
 
@@ -1700,30 +1709,33 @@ function drawTable(l, c){
   const T = S.tbl, dims = specDims(l), pinOK = l.kind === 'asin';
   const canRemove = canRemoveCompetitor(l);
   const msOK = D.kx.ok && c.vis.some(it => D.kx.prod.has(it.asin));
+  const sub = lineSub(l), srOK = msOK && !!sub.low;
   const cols = [['brand', 'Brand'], ['asin', 'ASIN'], ...dims.map(d => [d.key, d.label]), ['price', 'Giá hiện tại', 1], ['bb', 'Buy Box'], ['d30', 'vs TB 30D', 1], ['d90', 'vs TB 90D', 1], ...(pinOK ? [['units', 'Units ' + periodL('daily'), 1]] : []),
-    ...(msOK ? [['msold', 'Bán/tháng', 1]] : []), ['bsr', 'BSR', 1], ['rating', 'Rating', 1]];
+    ...(msOK ? [['msold', 'Bán/tháng', 1]] : []), ['bsr', 'BSR', 1], ...(srOK ? [['srank', 'Sub Rank', 1, `Hạng trong sub-category ${sub.name} (Keepa)`]] : []), ['rating', 'Rating', 1]];
   const off = l._barOff, tv = off ? c.vis.filter(it => !off.names.has(off.d.get(it))) : c.vis;
   const rows = tv.map(it => {
     const buybox = kp(it, 'buybox_current'), lowestNew = kp(it, 'new_current'), kx = D.kx.prod.get(it.asin);
     const useNew = !it.y4a && !(buybox > 0) && lowestNew > 0;
     const cur = useNew ? lowestNew : buybox, a30 = kp(it, useNew ? 'new_avg30' : 'buybox_30d'), a90 = kp(it, useNew ? 'new_avg90' : 'buybox_90d');
     return {it, kx, brand:it.brand, asin:it.asin, price:cur, useNew, d30: cur > 0 && a30 > 0 ? cur / a30 - 1 : NaN, d90: cur > 0 && a90 > 0 ? cur / a90 - 1 : NaN, units:unitsIn(it, c),
-      msold: kx && isNum(kx.monthly_sold) ? kx.monthly_sold : NaN, bsr:kp(it, 'sales_rank'), bb:bbRank(it), bsrD:bsrMove(it.asin), rating: isNum(it.rating) ? it.rating : NaN}; });
-  const val = (r, k) => { if(k.startsWith('spec:')){ const v = dimBy(l, k).get(r.it); return Array.isArray(v) ? v.length : v; } return r[k]; };
+      msold: kx && isNum(kx.monthly_sold) ? kx.monthly_sold : NaN, bsr:kp(it, 'sales_rank'), bb:bbRank(it), bsrD:bsrMove(it.asin), sr:srOK ? subRankNow(it.asin, sub) : null, srD:srOK && subOwn(it.asin, sub) ? bsrMove(it.asin, D.srank) : {d:NaN}, rating: isNum(it.rating) ? it.rating : NaN}; });
+  const val = (r, k) => { if(k.startsWith('spec:')){ const v = dimBy(l, k).get(r.it); return Array.isArray(v) ? v.length : v; } return k === 'srank' ? r.sr.v : r[k]; };
   if(!cols.some(x => x[0] === T.k)){ T.k = pinOK ? 'units' : 'brand'; T.d = pinOK ? -1 : 1; }
   rows.sort((a, b) => { const x = val(a, T.k), y = val(b, T.k); if(typeof x === 'number' || typeof y === 'number'){ const nx = isNum(x), ny = isNum(y); return nx && ny ? T.d * (x - y) : nx ? -1 : ny ? 1 : 0; } return T.d * natCmp(x, y); });
   if(!isNum(rows[0] && rows[0].units) && T.k === 'units') rows.sort((a, b) => (msOK ? (isNum(b.msold) ? b.msold : -1) - (isNum(a.msold) ? a.msold : -1) : 0) || (b.it.y4a - a.it.y4a) || natCmp(a.brand, b.brand));
   const dchg = (v, alertDown) => !isNum(v) ? '<span class="mk-mut">—</span>' : Math.abs(v) < .005 ? '<span class="mk-mut">0%</span>' : `<span class="${v < 0 ? (alertDown ? 'mk-warn' : 'mk-mut') : 'mk-mut'}" style="font-weight:${Math.abs(v) >= DROP ? 800 : 400}">${v < 0 ? '▼' : '▲'} ${Math.abs(v * 100).toFixed(1)}%</span>`;
   const t = el('mkTbl');
-  t.tHead.innerHTML = '<tr><th>#</th>' + cols.map(([k, n, num]) => `<th data-sort="${esc(k)}"${num ? ' class="num"' : ''}>${esc(n)}${T.k === k ? (T.d === 1 ? ' ↑' : ' ↓') : ''}</th>`).join('') + (canRemove ? '<th scope="col" class="mk-remove-col">Xóa</th>' : '') + '</tr>';
+  t.tHead.innerHTML = '<tr><th>#</th>' + cols.map(([k, n, num, tip]) => `<th data-sort="${esc(k)}"${num ? ' class="num"' : ''}${tip ? ` title="${esc(tip)}"` : ''}>${esc(n)}${T.k === k ? (T.d === 1 ? ' ↑' : ' ↓') : ''}</th>`).join('') + (canRemove ? '<th scope="col" class="mk-remove-col">Xóa</th>' : '') + '</tr>';
   t.tBodies[0].innerHTML = rows.map((r, i) => { const it = r.it, col = colorOf(l, it.brand);
     const specs = dims.map(d => { const v = d.get(it); const gap = `<td><button type="button" class="mk-link warn" data-map="${esc(it.asin)}" title="Gắn spec cho ASIN này">${UNM}</button></td>`; return Array.isArray(v) ? (v.length ? `<td title="${esc(v.join(', '))}">${v.length} mục</td>` : gap) : v === UNM ? gap : `<td>${esc(v)}</td>`; }).join('');
-    const ttl = (it.title || (r.kx && r.kx.title) || '').slice(0, 140), sub = r.kx && isNum(r.kx.main_sub_rank) ? `#${fN(r.kx.main_sub_rank)} trong ${r.kx.main_sub_category || 'sub-category'}` : '';
+    const ttl = (it.title || (r.kx && r.kx.title) || '').slice(0, 140), mainSub = r.kx && isNum(r.kx.main_sub_rank) ? `#${fN(r.kx.main_sub_rank)} trong ${r.kx.main_sub_category || 'sub-category'}` : '';
+    const move = (m, what) => (isNum(m.d) && Math.abs(m.d) >= .005 ? ` <small class="${m.d < 0 ? 'mk-up' : 'mk-dn'}" title="${what} ${esc(m.txt)} (Keepa; hạng nhỏ hơn = bán tốt hơn)">${m.d < 0 ? '▲' : '▼'}${Math.abs(m.d * 100).toFixed(0)}%</small>` : '');
     return `<tr class="${it.y4a ? 'y4a' : ''}" title="${esc(ttl)}">
       <td class="mk-mut">${i + 1}</td><td style="color:${it.y4a ? '#C2540A' : col === C.other ? C.ink : col};font-weight:800">${esc(it.brand)}</td>
       <td>${amz(it.asin)}${it.sku ? ` <small>${esc(it.sku)}</small>` : ''}</td>${specs}
       <td class="num">${isNum(r.price) ? f$2(r.price) + (r.useNew ? ' <small class="mk-mut">New</small>' : '') : '<span class="mk-mut">—</span>'}</td>${bbCell(it)}<td class="num">${dchg(r.d30, !it.y4a)}</td><td class="num">${dchg(r.d90, !it.y4a)}</td>
-      ${pinOK ? `<td class="num">${isNum(r.units) ? fN(r.units) : '<span class="mk-mut">—</span>'}</td>` : ''}${msOK ? `<td class="num" title="Amazon &quot;bought in past month&quot; (Keepa API): ngưỡng dưới, không phải số chính xác">${isNum(r.msold) ? fN(r.msold) + '+' : '<span class="mk-mut" title="Dưới 50 hoặc Amazon không hiện">—</span>'}</td>` : ''}<td class="num"${sub ? ` title="${esc(sub)}"` : ''}>${isNum(r.bsr) ? '#' + Math.round(r.bsr).toLocaleString('en-US') : '<span class="mk-mut">—</span>'}${isNum(r.bsrD.d) && Math.abs(r.bsrD.d) >= .005 ? ` <small class="${r.bsrD.d < 0 ? 'mk-up' : 'mk-dn'}" title="BSR ${esc(r.bsrD.txt)} (Keepa; BSR nhỏ hơn = bán tốt hơn)">${r.bsrD.d < 0 ? '▲' : '▼'}${Math.abs(r.bsrD.d * 100).toFixed(0)}%</small>` : ''}</td>
+      ${pinOK ? `<td class="num">${isNum(r.units) ? fN(r.units) : '<span class="mk-mut">—</span>'}</td>` : ''}${msOK ? `<td class="num" title="Amazon &quot;bought in past month&quot; (Keepa API): ngưỡng dưới, không phải số chính xác">${isNum(r.msold) ? fN(r.msold) + '+' : '<span class="mk-mut" title="Dưới 50 hoặc Amazon không hiện">—</span>'}</td>` : ''}<td class="num"${mainSub && !srOK ? ` title="${esc(mainSub)}"` : ''}>${isNum(r.bsr) ? '#' + Math.round(r.bsr).toLocaleString('en-US') : '<span class="mk-mut">—</span>'}${move(r.bsrD, 'BSR')}</td>
+      ${srOK ? `<td class="num" title="${esc(r.sr.tip)}">${isNum(r.sr.v) ? '#' + Math.round(r.sr.v).toLocaleString('en-US') : '<span class="mk-mut">—</span>'}${move(r.srD, 'Sub Rank')}</td>` : ''}
       <td class="num">${isNum(r.rating) ? r.rating.toFixed(1) + '★' + (isNum(kp(it, 'rating_count')) ? ` <small>(${fN(kp(it, 'rating_count'))})</small>` : '') : '<span class="mk-mut">—</span>'}</td>
       ${canRemove ? `<td class="mk-remove-col">${it.y4a ? '' : `<button type="button" class="mk-remove-asin" data-remove-competitor="${esc(it.asin)}" title="Không phải đối thủ — xóa khỏi PL" aria-label="Xóa ASIN ${esc(it.asin)} khỏi product line (không phải đối thủ)"${pendingAsinRemovals.has(l.cat + '|' + it.asin) ? ' disabled' : ''}>${REMOVE_ASIN_ICON}</button>`}</td>` : ''}</tr>`; }).join('')
     || `<tr><td colspan="${cols.length + 1 + Number(canRemove)}" class="v2-note" style="text-align:center;padding:18px">${(l.items || []).length ? 'Không có ASIN nào khớp bộ lọc. Bỏ bớt lọc trong product line.' : 'Danh sách ASIN của Market chưa có ASIN nào cho line này.'}</td></tr>`;
@@ -1741,10 +1753,32 @@ function bbCell(it){
 }
 // BSR change of one of our ASINs: last day of the Keepa rank history against the earliest of the last 7 days
 const rankFrom = () => { const ds = D.rankDays; return ds.length ? ds[Math.max(0, ds.length - 8)] : null; };
-function bsrMove(asin){
-  const m = D.rank.get(asin), d0 = rankFrom(), ds = D.rankDays; if(!m || ds.length < 2) return {d:NaN};
+function bsrMove(asin, ranks = D.rank){
+  const m = ranks.get(asin), d0 = rankFrom(), ds = D.rankDays; if(!m || ds.length < 2) return {d:NaN};
   const a = m.get(d0), b = m.get(ds[ds.length - 1]);
   return isNum(a) && isNum(b) && a > 0 ? {d: b / a - 1, txt: `#${fN(a)} (${dmy(d0)}) → #${fN(b)} (${dmy(ds[ds.length - 1])})`} : {d:NaN};
+}
+
+// Sub-category whose rank is the line's Sub Rank: set in "Cấu hình line", else the one most of its ASINs rank in
+// (market_lines.main_sub_category); id = its Keepa category id, to read sub_ranks of ASINs ranked there too.
+const subKey = v => String(v || '').trim().toLowerCase();
+function lineSub(l){
+  const name = String(schemaOf(l).sub || D.marketLines.get(l.name)?.main_sub_category || '').trim(), low = subKey(name);
+  let id = null;
+  if(low) for(const p of D.kx.prod.values()) if(p.main_sub_category_id != null && subKey(p.main_sub_category) === low){ id = String(p.main_sub_category_id); break; }
+  return {name, low, id};
+}
+// the ASIN's own main sub-category is the line's: its daily Sub Rank (keepa_daily) is a rank there
+const subOwn = (asin, sub) => !!sub.low && subKey(D.kx.prod.get(asin)?.main_sub_category) === sub.low;
+// current Sub Rank of an ASIN in the line's sub-category: its main one, else its rank there from sub_ranks
+function subRankNow(asin, sub){
+  const p = D.kx.prod.get(asin); if(!p || !sub.low) return {v:NaN, tip:''};
+  const other = isNum(+p.main_sub_rank) && p.main_sub_rank != null ? `#${fN(+p.main_sub_rank)} trong ${p.main_sub_category || 'sub-category chính của ASIN'}` : '';
+  if(subOwn(asin, sub) && other) return {v:+p.main_sub_rank, tip:other};
+  let sr = p.sub_ranks; if(typeof sr === 'string') try { sr = JSON.parse(sr); } catch(e){ sr = null; }
+  const v = sr && sub.id != null && sr[sub.id] != null ? +sr[sub.id] : NaN;
+  return isNum(v) && v > 0 ? {v, tip:`#${fN(v)} trong ${sub.name}` + (other ? ` · sub-category chính của ASIN: ${other}` : '')}
+    : {v:NaN, tip: other ? `Không xếp hạng trong ${sub.name} · ${other}` : 'Keepa chưa có Sub Rank'};
 }
 
 // ---- competitor price-drop alerts (Keepa)
