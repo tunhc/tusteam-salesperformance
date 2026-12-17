@@ -530,8 +530,10 @@ try { const grain = localStorage.getItem(LS.grain); if(Object.hasOwn(CHART_GRAIN
 const VIEWS = {daily:'Daily · PIC view', managerial:'Managerial view'};
 { const qv = new URLSearchParams(location.search).get('view'); if(VIEWS[qv]) S.view = qv; }
 if(!VIEWS[S.view]) S.view = 'daily';
-// menu highlight, breadcrumb and URL follow the view
+// menu highlight, breadcrumb and URL follow the view, only while Market is the open tab: a render that
+// finishes after the user moved to another tab (data still loading) must not light Market up next to it
 function syncNav(){
+  if(window.DASH_TAB !== 'mk') return;
   document.querySelectorAll('#dRail a[data-mkv]').forEach(a => { const on = a.dataset.mkv === S.view; a.classList.toggle('on', on); if(on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   const cr = document.getElementById('dCrumb'); if(cr) cr.innerHTML = `Market <i>/</i> <b>${VIEWS[S.view]}</b>`;
   const u = new URL(location.href); if(u.searchParams.get('view') !== S.view){ u.searchParams.set('view', S.view); history.replaceState(history.state, '', u); }
@@ -2939,7 +2941,14 @@ function bind(v){
   v.addEventListener('mouseover', popPlace); v.addEventListener('focusin', popPlace);
   // Market › Daily / Managerial in the left menu: switch in place, no reload (ctrl / middle click still opens a tab)
   const rail = document.getElementById('dRail');
-  if(rail) rail.addEventListener('click', e => { const a = e.target.closest('a[data-mkv]'); if(!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return; e.preventDefault(); setView(a.dataset.mkv); });
+  // From another tab of the page the click also opens the Market tab (DashNav), with the view picked.
+  if(rail) rail.addEventListener('click', e => {
+    const a = e.target.closest('a[data-mkv]'); if(!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+    e.preventDefault();
+    if(window.DASH_TAB === 'mk') return setView(a.dataset.mkv);
+    if(VIEWS[a.dataset.mkv]){ S.view = a.dataset.mkv; S.openDD = null; saveState(); }
+    if(window.DashNav) window.DashNav('mk', true); else location.href = a.href;
+  });
   v.addEventListener('mouseover', pidShow); v.addEventListener('mouseout', pidHide); v.addEventListener('mousemove', pidMove); v.addEventListener('click', () => { if(PID) PID.classList.remove('show'); }, true); addEventListener('scroll', () => { if(PID) PID.classList.remove('show'); }, {passive:true});
   v.addEventListener('click', onClick); v.addEventListener('change', onChange); v.addEventListener('input', onInput); v.addEventListener('keydown', onKey);
   v.addEventListener('toggle', e => { const d = e.target; if(d.dataset && d.dataset.multi && !d.open && S.dr.openMulti === d.dataset.multi) S.dr.openMulti = null; }, true);
