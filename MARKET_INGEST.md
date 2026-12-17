@@ -5,14 +5,15 @@ Written for the engineer or agent who implements it. Read it whole before writin
 decisions still open, with the default to use if nobody answers.
 
 Status (2026-12-17): all six tables have been created and backfilled in production. The Market frontend reads
-them in hosted mode and uses the existing role-checked RPC to hide and restore deals. Shared editing for
-classification and ASIN lists, the ingest Edge Functions, and the upload UI are still pending.
+them in hosted mode and uses the existing role-checked RPC to hide and restore deals. Keepa refresh uses
+`pull-keepa` with Supabase Cron. Shared editing for classification and ASIN lists and the Helium 10
+upload UI are still pending.
 Local prototypes are the reference implementations:
 
 | Prototype | What it does today | Becomes |
 |---|---|---|
 | `tools/h10_import.py` | Reads Helium 10 Market Tracker exports into `local-data/h10_asin_weekly.json`, `market_asins.json`, `h10_meta.json` | Edge Function `ingest-h10` + upload UI in the Market tab |
-| `tools/keepa_pull.mjs` | Pulls the full Keepa history of every listed ASIN into `<keepa-data>/raw`, builds `keepa_products`, `keepa_daily`, `keepa_deals`, `keepa_monthly` | Edge Function `pull-keepa` (every hour, writes daily rows and deals itself); the script stays for local work |
+| `tools/keepa_pull.mjs` | Pulls full Keepa history into `<keepa-data>/raw` and exports tables locally | Edge Function `pull-keepa` refreshes recent data every five minutes in batches |
 | `tools/market_backfill.mjs` | Dry run by default; `--apply` upserts the local files into the 6 tables with the service-role key | one-time load (phase 5), re-runnable |
 | `tools/keepa_find.mjs` | Keepa Product Finder: proposes competitors per line | stays local for now (section 9, phase 7) |
 | `market.js` → `KX`, `loadH10()` | Reads local exports on localhost and Supabase on hosted pages | Use `?market-source=supabase` to preview the hosted source on localhost |
@@ -39,9 +40,8 @@ Non-goals
 
 ## 2. House patterns to follow (already in the repo)
 
-- **Scheduled server work** = Supabase Edge Function with "Verify JWT" **off**, authenticated by a header secret
-  (`x-pull-secret`), called by `pg_cron` + `pg_net` with the secret read from Vault. See
-  `supabase_auto_ingest.sql` step 3 and `supabase/functions/pull-hourly/index.ts`.
+- **Scheduled server work** uses `pg_cron` and `pg_net` to call Edge Functions. The Keepa job turns
+  gateway JWT verification off and validates a time-limited HMAC header using its Vault signing secret.
 - **Browser-called functions** = "Verify JWT" **on**; the page calls `sb.functions.invoke(name, {body})`; the
   function resolves the user with `db.auth.getUser(token)` and checks `is_member_email` (and the role in
   `team_members` when needed). See `supabase/functions/ai-recommend/index.ts`.
@@ -58,14 +58,14 @@ Non-goals
 ## 3. Data flow
 
 ```
- Team member (Market tab)                              pg_cron, every hour
-   │ upload 2 files (revenue + units)                    │ net.http_post + x-pull-secret
+ Team member (Market tab)                              pg_cron, every five minutes
+   │ upload 2 files (revenue + units)                    │ net.http_post + signed header
    ▼                                                     ▼
  Storage bucket market-uploads (private)            Edge Function pull-keepa
    │ path                                              │ 1. token status of each key (/token, free)
    ▼                                                   │ 2. due ASINs (market_asins × keepa_products.fetched_at)
- Edge Function ingest-h10                              │ 3. /product in batches of ≤100 ASINs, last 35 days of history
-   │ parse, validate, preview (dry run)                │ 4. parse (shared module) → keepa_apply():
+ Edge Function ingest-h10                              │ 3. /product in batches of ≤25 ASINs, 65-day history
+   │ parse, validate, preview (dry run)                │ 4. parse (shared module) → market_keepa_apply():
    │ h10_apply(): upsert weeks, mark family repeats    │    products, daily rows of the fetched days, deals
    ▼                                                   ▼
  h10_asin_weekly, ingest_runs                       keepa_products, keepa_daily, keepa_deals, ingest_runs
@@ -92,7 +92,7 @@ write only through the `market_*` RPCs below, which check the role in `team_memb
 |---|---|---|---|
 | `market_lines` | product line (~36) | spec configuration of the line (`spec_schema`: specs, single / multi, allowed values, main / sub); `main_sub_category` = the Keepa sub-category whose rank is shown as Sub Rank | backfill seeds it (main sub-category = the one most ASINs of the line rank in); managers / leaders edit it in the tab |
 | `market_asins` | ASIN × line (~865) | the ASIN list: role (Yes4All / competitor), SKU, `fetch_mode` (full / lite), active; `attrs` = specs noted from the research folder, `specs` = specs set in "Classify ASINs" (win over `attrs` and the research table; a key set to null = cleared), `ful` = fulfillment | backfill seeds it from `asins.csv` + `market_asin_attrs.json`; PICs add ASINs and classify in the tab |
-| `keepa_products` | ASIN (~750) | what Keepa shows now: title, brand, image, price, Buy Box, BSR, Sub Rank (main + `sub_ranks` jsonb of all), rating, reviews, 30–365-day stats; ASIN table, hover cards, landscape | `pull-keepa`: every ASIN every 2 h, rating daily, Buy Box daily for Yes4All |
+| `keepa_products` | ASIN | what Keepa shows now: title, brand, image, price, Buy Box, BSR, Sub Rank (main + `sub_ranks` jsonb of all), rating, reviews, 30–365-day stats; ASIN table, hover cards, landscape | `pull-keepa`: targets every 2 h while tokens are available, rating daily for full-mode competitors, Buy Box and rating daily for Yes4All |
 | `keepa_daily` | ASIN × US Pacific day | price last / low / high, BSR, Sub Rank, monthly sold, rating, reviews, Buy Box held by Amazon; trend charts, period comparison, competitor tracking | `pull-keepa` rewrites the days its fetch covers; backfill from 2023-01-01 (~743k rows, ~93 MB) |
 | `keepa_deals` | deal | price drop / lightning deal / coupon with start, end, 30-day median reference, deal price, drop %; `hidden` (+ by, at, note) when a PIC hides it in Deals alert: the row stays, later fetches keep the flag | `pull-keepa` recomputes the last 35 days of each fetched ASIN (upsert, never deletes); backfill ~11.4k rows |
 | `h10_asin_weekly` | ASIN × week | Helium 10 units and revenue: market size, share, sales mix, opportunity map, scorecard; `dup_of` marks a variation family's estimate repeated on a sibling | the upload dialog (`ingest-h10`); backfill ~94k rows from the two current exports |
@@ -196,84 +196,61 @@ repeat share through both (section 9).
 ## 6. Keepa pull (`pull-keepa`)
 
 ### 6.1 Keepa facts this design relies on (measured on our 760 ASINs, Dec 2026)
-- Plan: 3 keys × 5 tokens / minute, each key its own bucket. A key holds at most **300 tokens** (60 minutes of
-  refill, seen with `/token` on 2026-12-17), so tokens cannot be saved up. Real budget: ~15 tokens / minute,
-  ~1,800 per 2 hours, ~21,600 per day. `/token` reports `tokensLeft` and `refillRate` and costs nothing.
+- Each key has its own bucket. At five tokens per minute, a key can hold up to **300 tokens** (60 minutes of
+  refill, seen with `/token` on 2026-12-17). `/token` reports `tokensLeft` and `refillRate` and costs nothing.
 - `/product` costs **1 token per ASIN** (up to 100 ASINs per request). `buybox=1` adds 2 per ASIN; `rating=1` may
   add 1; `offers` adds 6 per 10 offers (not used). `stats`, `history` and `days` change the payload, not the cost.
-- The response includes the change history (`csv` arrays, `salesRanks`, `couponHistory`, …): with `days=35` each
-  fetch returns every change of the last 35 days, so changes between two fetches are not missed and the 30-day
-  median of a deal can be computed from the same response.
+- The response includes change history (`csv` arrays, `salesRanks`, `couponHistory`, …). The live job requests
+  65 days so recent deal calculations include a 30-day price comparison window.
 - Price changes are rare: 0.12–0.15 per ASIN per day (about weekly). Keepa records BSR about 2.7 times / day on
   its own; our request makes it refresh (80 % of ASINs were updated within 1 h before our fetch, 87 % within 2 h,
   98 % within 6 h).
 - Buy Box price = lowest New price (landed) on 99.4 % of 36.6k ASIN-days. So competitors use `new` (1 token);
   Buy Box (holder, Amazon or not, FBA) is fetched for Yes4All ASINs only, once a day.
 - Time: Keepa minutes → epoch ms = `(t + 21564000) * 60000`. Prices are cents, `-1` = no offer. Rating is ×10.
-  The parsing exists in `tools/keepa_pull.mjs`: `kt`, `CSV_TYPES`, `seriesOf`, `mainSub`, `dailyOf`, deal detection
-  in `build()`.
-- Not measured by us, check in the Keepa API docs (or with one test call) before relying on it: the `days`
-  parameter (history limited to the last N days). If `days` is missing, request
-  `history=1` and keep only the changes after the previous fetch; the cost is the same, the payload larger.
 
-### 6.2 Passes and budget (all ASINs = active rows of `market_asins`, distinct ASIN)
-| Pass | Who | Every | Params | Tokens |
-|---|---|---|---|---|
-| price | all active | 2 h | `stats=365&history=1&days=35` | 1 / ASIN |
-| daily | competitors with `fetch_mode` full | 24 h | + `rating=1` | 1–2 / ASIN |
-| daily | Yes4All | 24 h | + `rating=1&buybox=1` | 3–4 / ASIN |
+### 6.2 Live refresh and token budget
 
-A daily fetch also counts as a price fetch. With ~750 ASINs (~176 Yes4All): ~9,000 + ~750 + ~600 ≈ 10.4k tokens
-per day against ~21.6k produced (3 keys), and ≤ ~1,800 per 2 h. Room left: about 1,500 hot ASINs, or the Yes4All
-Buy Box every 2 h instead of daily (+~4.2k / day).
+`pull-keepa` reads the comma-separated key list in Vault (`keepa_api_keys`) and also accepts
+`keepa_api_key`. It deduplicates the entries and probes each token bucket. Four distinct keys were
+verified on 2026-12-17, each refilling at five tokens per minute at the time of the test.
 
-### 6.3 One run (pg_cron every hour, minute 5; also callable by hand with `{"asins": […]}` for tests)
-Cadence: **one run per hour, each ASIN's price every 2 hours** (half of the list per run). The 3 keys refill
-900 tokens per hour and hold at most 900, so each run starts with a full budget and nothing refilled is wasted.
-A run needs ~430 tokens today (~375 price + ~55 daily share), so half the budget is headroom: up to ~1,700 hot
-ASINs, and a failed run is caught up an hour later.
+The cron runs every five minutes and selects up to 90 active ASINs by oldest fetch time. Price and BSR
+are due after 115 minutes, targeting two hours per ASIN when quota allows. Eligible daily requests
+are spread across the day: rating for full-mode competitors and rating plus Buy Box for Yes4All.
+The token budget is capped by the available balances and effective refill over five minutes. Each
+scheduled run leaves a 15-token reserve per key. When other jobs use the same keys, older ASINs catch
+up on later runs.
 
-| Cadence (cron) | Tokens per run, today | Headroom | A failed run waits | Note |
-|---|---|---|---|---|
-| every 2 h | ~860 of 900 | ~40 ASINs | 2 h | half of the refill expires unused |
-| **every 1 h (default)** | ~430 of 900 | ~50 % | 1 h | |
-| every 10 min | ~70 of 150 | ~50 % | 10 min | 144 runs a day |
+### 6.3 Deploy and verify
 
-The cadence is only the cron expression (`'5 * * * *'`); the function decides what to fetch from the due list, so
-changing it needs no code change. Price every hour for every ASIN also fits (~810 of 900 per run, ~19.4k of 21.6k a
-day) by setting the hot interval to 1 h, at the cost of the headroom.
+1. Apply `supabase_market_keepa_live.sql` after the Market tables are available. The service-only RPCs
+   read the Vault configuration, claim an exclusive lease, apply batches, and log the outcome.
+2. Deploy `pull-keepa` with JWT gateway verification off. The handler requires a short-lived
+   HMAC signature for every request. Cron sends the signature and timestamp without the provider
+   keys or the signing secret.
+3. For a manual call, set `x-market-keepa-mode` to `check`, `dry_run` or `sync`.
+   Use an empty ASIN list for `check`, or send up to 20 tracked ASINs in `x-market-keepa-asins`,
+   comma-separated. Set `x-market-keepa-ts` to epoch seconds and sign
+   `market-keepa:<ts>:<mode>:<asin-list>` with HMAC-SHA256 using the hex-decoded Vault signing secret.
+   Set `x-market-keepa-signature` to the hex digest.
+4. Apply `supabase_market_keepa_cron.sql` after validating the smoke test. This installs the
+   `market-keepa-pull` job. Check `ingest_runs` entries with source `market: keepa live`
+   for requested and written ASINs, row counts, token use, and partial failures.
 
-1. `x-pull-secret` check (Edge secret `KEEPA_PULL_SECRET`; keys in Edge secret `KEEPA_API_KEYS`, comma-separated).
-2. `/token` for each key; budget = Σ tokensLeft − reserve (20).
-3. Due list, oldest first, cut at the budget:
-   - daily pass: ASINs whose `last_daily_fetch` is older than 24 h, at most 1/24 of them per run (spread over the day);
-   - price pass: the quota is `ceil(active ASINs × run cadence ÷ 2 h)` (= half the list per hourly run) of the
-     oldest `fetched_at`, plus any ASIN older than 2 h 15 min (catch-up after a failure). The quota is what spreads
-     the list into two halves; without it every ASIN fetched in the first run would come due in the same run again
-     two hours later.
-4. Group by params, ≤100 ASINs per request, send each request to the key with the most tokens; on HTTP 429 stop
-   and log. A run is ~5 requests of 100 ASINs, well inside the Edge wall-clock limit.
-5. Parse (shared module, 6.5) and call `keepa_apply(p jsonb)` (service role) once per run, in one transaction:
-   - upsert `keepa_products` (current values, `sub_ranks`, `fetched_at`; `last_daily_fetch` for the daily pass;
-     `no_listing` when Keepa returns no title); a sub-category name Keepa has not named yet is fetched with
-     `/category` (~1 token) and stored in `main_sub_category`;
-   - upsert `keepa_daily` for the US Pacific days the response covers (all 35, so a late Keepa correction lands
-     too): last / low / high of the day, the value carried in from the day before counts. Same rules as `dailyOf()`;
-   - upsert `keepa_deals` of the last 35 days of each fetched ASIN, never touching `hidden*` and never deleting
-     (a deal that no longer qualifies after a correction stays; rare). Same rules as `build()` (`DEAL_PCT=10`,
-     `DEAL_H=2`, `DEAL_GAP_H=6`); the 30-day median comes from the same response.
-6. Write a row in `ingest_runs` (source `market: keepa`; key suffixes only, never a full key, no ASIN or price in
-   `message`).
+### 6.4 Recent history
 
-### 6.4 Once a day (the first run after 08:00 UTC = 00:00 PT)
-- `h10_mark_repeats('-infinity', 'infinity')`, for parents Keepa learned since.
-- Nothing else: daily rows and deals are written by every run.
+The function requests 65 days of Keepa history to give deal calculations a 30-day comparison
+window. It writes the last 35 days in US Pacific time. Each successful product batch is applied
+transactionally. The database skips unchanged daily rows and preserves Buy Box fields omitted by
+price-only calls and the hide flags on existing deals. Helium 10 deduplication stays with the
+Helium 10 import process.
 
-### 6.5 Shared parsing code
-Move the pure parsing of `tools/keepa_pull.mjs` (`kt`, `CSV_TYPES`, `seriesOf`, `mainSub`, `dailyOf`, deal
-detection) into `supabase/functions/_shared/keepa_parse.js` (plain ES module, no imports, no Node or Deno APIs)
-and import it from both the Edge Function and the Node tool, so local and server agree. Same for the Helium 10
-parser if you want the Node side to use it (the Python tool can stay as is).
+### 6.5 Shared parser
+
+The local puller and Edge Function share the Keepa parsing and deal rules in
+`supabase/functions/_shared/keepa_parse.mjs`. The Edge-only projection into the database tables
+is in `keepa_rows.mjs`.
 
 ### 6.6 Backfill (once, local): `tools/market_backfill.mjs`
 Loads all 6 tables from the files the local tools already built (header of the script lists them): the ASIN list
@@ -314,8 +291,7 @@ and its research specs, `keepa_products` (+ `sub_ranks` from `raw/*.json.gz`), `
 
 - Never commit: keys, the service-role key, exports, `local-data/`, `<keepa-data>`, ASIN lists, test files made
   from real exports. Tests use small synthetic exports.
-- Secrets live in Edge Function secrets (`KEEPA_API_KEYS`, `KEEPA_PULL_SECRET`) and Vault (the cron's copy of
-  the pull secret). Logs show key suffixes only.
+- The live Keepa job reads its provider keys and cron signing secret from Vault through a service-only RPC. Logs show request counts and token usage.
 - RLS: members read; the service role writes; members write only through the `market_*` RPCs, which check the
   role (viewers cannot write). Storage bucket `market-uploads`: private,
   insert for members under `h10/`, no public read; the function reads with the service role.
@@ -330,9 +306,9 @@ and its research specs, `keepa_products` (+ `sub_ranks` from `raw/*.json.gz`), `
 |---|---|---|
 | 0 | `supabase_market_ingest.sql` (tables, policies, RPCs) — applied in production on 2026-12-17 | Tables exist, RLS on, a member can read, anon cannot |
 | 0b | Backfill: `tools/market_backfill.mjs --apply` — completed in production on 2026-12-17 | Row counts as the dry run (section 11); `keepa_daily` covers 2023-01-01 → the day of the local pull |
-| 1 | Shared parsers (`_shared/keepa_parse.js`, `ingest-h10/h10.ts`) + Deno tests on synthetic files | Tests pass; clipped weeks, kind detection, family repeats and Keepa time / price conversions covered |
+| 1 | Shared Keepa parser (`_shared/keepa_parse.mjs`); shared server-side Helium 10 parser pending | Local Keepa exports and the scheduled job use the same history and deal rules |
 | 2 | `ingest-h10` + Storage bucket + upload dialog | The two current exports loaded through the dialog give the same row count, unit sum, revenue sum and repeat share as `python tools/h10_import.py --build-only` |
-| 3 | `pull-keepa` + `keepa_apply()` + cron every hour (needs the Edge secrets) | Over 24 h: every active ASIN fetched 11–13 times, each run uses ≤ ~half the budget, no error in `ingest_runs`, tokens never run out, Yes4All ASINs have a Buy Box from today; `keepa_daily` of a past day matches the local build from the same raw data on a sample of ASINs; deals match |
+| 3 | `pull-keepa`, live RPCs and five-minute cron — deployed 2026-12-17 | A signed production run wrote product, daily and deal rows. Monitor actual per-ASIN freshness and Buy Box coverage over the first day. |
 | 6 | Dashboard in Supabase mode | Managerial hero, scorecard and a deep dive show the same numbers in local and Supabase mode for the same data; source chip shows the Helium 10 date |
 | 7 | Competitor suggestions (optional) | `keepa_find.mjs` output goes to a review list instead of straight into the ASIN list |
 | 8 | Cleanup | Local-only Keepa market estimate removed or kept behind localhost; README updated |

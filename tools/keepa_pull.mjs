@@ -51,6 +51,7 @@ import path from 'node:path';
 import os from 'node:os';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
+import { AMAZON_SELLER, dailyOf, dayRange, dealEpisodes, iso, mainSub, productSnapshot, ptDay, seriesOf } from '../supabase/functions/_shared/keepa_parse.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
@@ -73,7 +74,6 @@ const MONTHLY_FROM = '2023-09-01';   // first complete month of Amazon's "bought
 const DAILY_FROM = opt('daily-from', '2023-01-01'), DEAL_PCT = +opt('deal-pct', 10), DEAL_H = +opt('deal-hours', 2), DEAL_GAP_H = 6;
 const DASH = opt('dash', path.join(ROOT, 'local-data')) === 'none' ? null : path.resolve(opt('dash', path.join(ROOT, 'local-data')));
 const KEYS = (process.env.KEEPA_API_KEYS || process.env.KEEPA_API_KEY || '').split(',').map(s => s.trim()).filter(Boolean);
-const AMAZON_SELLER = 'ATVPDKIKX0DER';
 
 fs.mkdirSync(RAW, {recursive: true});
 const logFile = path.join(OUT, 'pull.log');
@@ -197,74 +197,12 @@ async function fetchCategories(){
 }
 
 // ---------------------------------------------------------------- parsing
-const kt = t => (t + 21564000) * 60000;                                   // Keepa minutes → epoch ms
-const usd = v => v == null || v < 0 ? null : v / 100;
-const posNum = v => v == null || v < 0 ? null : v;
-// csv index → [metric, value parser, step (3 = price + shipping)]
-const CSV_TYPES = {
-  0: ['amazon', usd], 1: ['new', usd], 2: ['used', usd], 3: ['bsr', posNum], 4: ['list_price', usd],
-  7: ['new_fbm', usd, 3], 8: ['lightning_deal', usd], 9: ['warehouse', usd], 10: ['new_fba', usd],
-  11: ['offers_new', posNum], 12: ['offers_used', posNum], 16: ['rating', v => v == null || v < 0 ? null : v / 10],
-  17: ['reviews', posNum], 18: ['buybox', usd, 3],
-};
 function* eachRaw(){
   for(const f of fs.readdirSync(RAW).filter(f => f.endsWith('.json.gz')).sort()){
     let o; try { o = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(RAW, f)))); } catch(e){ log(`skip ${f}: ${e.message}`); continue; }
     if(o && o.product){ o.product._fetched_at = o.fetched_at; yield o.product; }
   }
 }
-// every history of a product as Map metric → [{t, v}] sorted by time
-function seriesOf(p){
-  const S = new Map(), put = (m, t, v) => { if(!S.has(m)) S.set(m, []); S.get(m).push({t, v}); };
-  for(const [i, [m, fn, step = 2]] of Object.entries(CSV_TYPES)){
-    const a = p.csv && p.csv[i]; if(!Array.isArray(a)) continue;
-    for(let k = 0; k + step - 1 < a.length; k += step){
-      const raw = step === 3 ? (a[k + 1] < 0 ? a[k + 1] : a[k + 1] + Math.max(0, a[k + 2])) : a[k + 1];
-      put(m, kt(a[k]), fn(raw));
-    }
-  }
-  for(const [id, a] of Object.entries(p.salesRanks || {})){
-    if(String(id) === String(p.salesRankReference) && S.has('bsr')) continue;
-    for(let k = 0; k + 1 < a.length; k += 2) put('sub_rank:' + id, kt(a[k]), posNum(a[k + 1]));
-  }
-  const ms = p.monthlySoldHistory; if(Array.isArray(ms)) for(let k = 0; k + 1 < ms.length; k += 2) put('monthly_sold', kt(ms[k]), posNum(ms[k + 1]));
-  const ch = p.couponHistory;
-  if(Array.isArray(ch)) for(let k = 0; k + 2 < ch.length; k += 3){
-    const v = ch[k + 1], t = kt(ch[k]);   // one-time coupon: negative = percent off, positive = cents off, 0 = none
-    put('coupon_pct', t, v < 0 ? -v : 0); put('coupon_usd', t, v > 0 ? v / 100 : 0);
-  }
-  const bs = p.buyBoxSellerIdHistory;
-  if(Array.isArray(bs)) for(let k = 0; k + 1 < bs.length; k += 2){ const id = String(bs[k + 1]); put('buybox_seller', kt(+bs[k]), id === '-1' || id === '-2' ? null : id); }
-  for(const a of S.values()) a.sort((x, y) => x.t - y.t);
-  return S;
-}
-const last = a => a && a.length ? a[a.length - 1].v : null;
-// the sub-category the product is ranked in most over the last 365 days
-function mainSub(S){
-  const since = Date.now() - 365 * 864e5;
-  return [...S.keys()].filter(m => m.startsWith('sub_rank:')).map(m => ({m, n: S.get(m).filter(x => x.t >= since && x.v != null).length, t: S.get(m).at(-1).t}))
-    .sort((a, b) => b.n - a.n || b.t - a.t)[0]?.m || null;
-}
-
-// US Pacific day of an instant (cached by hour)
-const ptFmt = new Intl.DateTimeFormat('en-CA', {timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit'});
-const dayCache = new Map();
-const ptDay = ms => { const h = Math.floor(ms / 36e5); let d = dayCache.get(h); if(!d){ d = ptFmt.format(new Date(h * 36e5)); dayCache.set(h, d); } return d; };
-function dayRange(from, to){ const out = []; for(let t = Date.parse(from + 'T12:00:00Z'), e = Date.parse(to + 'T12:00:00Z'); t <= e; t += 864e5) out.push(new Date(t).toISOString().slice(0, 10)); return out; }
-// per day: value at the end of the day, lowest and highest value during the day (the carried value included)
-function dailyOf(a, days){
-  const res = new Array(days.length); let j = 0, cur = null;
-  if(!a) return res.fill({last: null, lo: null, hi: null});
-  while(j < a.length && ptDay(a[j].t) < days[0]){ cur = a[j].v; j++; }
-  for(let d = 0; d < days.length; d++){
-    let lo = typeof cur === 'number' ? cur : Infinity, hi = typeof cur === 'number' ? cur : -Infinity;
-    while(j < a.length && ptDay(a[j].t) <= days[d]){ cur = a[j].v; if(typeof cur === 'number'){ lo = Math.min(lo, cur); hi = Math.max(hi, cur); } j++; }
-    res[d] = {last: cur, lo: lo === Infinity ? null : lo, hi: hi === -Infinity ? null : hi};
-  }
-  return res;
-}
-const median = a => { if(!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
-
 // ---------------------------------------------------------------- CSV output
 const cell = v => v == null || (typeof v === 'number' && !isFinite(v)) ? '' : typeof v === 'number' ? String(Math.round(v * 10000) / 10000)
   : /[",\n\r]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
@@ -274,16 +212,6 @@ function writer(file, header){
     async row(arr){ n++; if(!ws.write(arr.map(cell).join(',') + '\n')) await new Promise(r => ws.once('drain', r)); },
     async close(){ await new Promise(r => ws.end(r)); fs.renameSync(tmp, file); return n; },
   };
-}
-const iso = ms => ms ? new Date(ms).toISOString().slice(0, 16).replace('T', ' ') : '';
-const ktIso = t => t > 0 ? iso(kt(t)) : '';
-const statAt = (st, key, i) => { const a = st && st[key]; if(!a) return null; const v = a[i]; return Array.isArray(v) ? v[1] : v; };
-
-// main product image: the file name on m.media-amazon.com/images/I/ (Keepa "images", older objects "imagesCSV")
-function mainImage(p){
-  const im = Array.isArray(p.images) ? (p.images.find(x => x && x.variant === 'MAIN') || p.images[0]) : null;
-  if(im && (im.l || im.m)) return im.l || im.m;
-  return p.imagesCSV ? String(p.imagesCSV).split(',')[0] || null : null;
 }
 async function build(list){
   const cats = readJSON(CATS, {}), today = ptDay(Date.now());
@@ -305,21 +233,13 @@ async function build(list){
   const MO = writer(path.join(OUT, 'monthly.csv'), ['asin', 'month', 'units', 'price', 'rev', 'days']), dashMonthly = [], thisMonth = today.slice(0, 7) + '-01';
   let nP = 0;
   for(const p of eachRaw()){
-    const a = p.asin, L = list.get(a), S = seriesOf(p), st = p.stats || {}, sub = mainSub(S), subId = sub ? sub.slice(9) : null;
+    const a = p.asin, L = list.get(a), S = seriesOf(p), sub = mainSub(S);
     const lines = L ? [...L.lines].join('; ') : '', role = L ? (L.roles.has('Yes4All') ? 'Yes4All' : [...L.roles].join('; ')) : '', brand = p.brand || (L ? [...L.brands].join('; ') : '');
-    const seller = last(S.get('buybox_seller')) || st.buyBoxSellerId || null;
-    // ---- products
-    const pr = {asin: a, product_lines: lines, role, our_skus: L ? [...L.skus].join('; ') : '', list_brand: L ? [...L.brands].join('; ') : '', title: p.title, brand: p.brand, manufacturer: p.manufacturer,
-      parent_asin: p.parentAsin, variations: (p.variations || []).length || null, color: p.color, size: p.size, model: p.model,
-      root_category: cats[p.salesRankReference] || cats[p.rootCategory] || p.rootCategory || '', bsr: last(S.get('bsr')), main_sub_category_id: subId, main_sub_category: subId ? cats[subId] || '' : '', main_sub_rank: sub ? last(S.get(sub)) : null,
-      buybox: last(S.get('buybox')) ?? usd(st.buyBoxPrice), buybox_seller: seller, buybox_is_amazon: seller ? seller === AMAZON_SELLER : (st.buyBoxIsAmazon ?? null), buybox_is_fba: st.buyBoxIsFBA ?? null,
-      amazon: last(S.get('amazon')), new: last(S.get('new')), new_fba: last(S.get('new_fba')), list_price: last(S.get('list_price')), offers_new: last(S.get('offers_new')), rating: last(S.get('rating')), reviews: last(S.get('reviews')),
-      monthly_sold: p.monthlySold ?? last(S.get('monthly_sold')),
-      buybox_avg30: usd(statAt(st, 'avg30', 18)), buybox_avg90: usd(statAt(st, 'avg90', 18)), buybox_avg180: usd(statAt(st, 'avg180', 18)), buybox_avg365: usd(statAt(st, 'avg365', 18) ?? statAt(st, 'avg', 18)),
-      buybox_low365: usd(statAt(st, 'minInInterval', 18)), buybox_high365: usd(statAt(st, 'maxInInterval', 18)), new_avg30: usd(statAt(st, 'avg30', 1)), new_avg90: usd(statAt(st, 'avg90', 1)),
-      amazon_oos_pct30: statAt(st, 'outOfStockPercentage30', 0), amazon_oos_pct90: statAt(st, 'outOfStockPercentage90', 0),
-      coupon_pct_now: last(S.get('coupon_pct')) || null, coupon_usd_now: last(S.get('coupon_usd')) || null, lightning_deal_now: last(S.get('lightning_deal')),
-      listed_since: ktIso(p.listedSince), tracking_since: ktIso(p.trackingSince), keepa_last_update: ktIso(p.lastUpdate), last_price_change: ktIso(p.lastPriceChange), fetched_at: p._fetched_at, url: `https://www.amazon.com/dp/${a}`, image: mainImage(p)};
+    const pr = {
+      ...productSnapshot(p, S, cats, sub, p._fetched_at),
+      product_lines: lines, role, our_skus: L ? [...L.skus].join('; ') : '',
+      list_brand: L ? [...L.brands].join('; ') : '', url: `https://www.amazon.com/dp/${a}`,
+    };
     await P.row(PCOLS.map(k => pr[k]));
     dashProducts.push(pr);
     nP++;
@@ -357,50 +277,10 @@ async function build(list){
         await MO.row(Object.values(r));
         if(units > 0) dashMonthly.push(r);
       }
-      // ---- deals: price under the median of the 30 days before, lightning deals, coupons
-      const pm = (S.get('buybox') || []).some(x => x.v != null) ? 'buybox' : 'new', pd = dd[pm], from = Date.parse(DAILY_FROM + 'T00:00:00Z');
-      const ref = days.map((_, d) => { const w = []; for(let k = Math.max(0, d - 30); k < d; k++) if(pd[k].last != null) w.push(pd[k].last); return w.length >= 10 ? median(w) : null; });
-      const dayIdx = new Map(days.map((x, i) => [x, i])), refAt = t => ref[dayIdx.get(ptDay(t))] ?? null;
-      // episodes: {type, metric, t (start), end (null = still on), ref, low, coupon}
-      const eps = [], ep = (type, metric, e, end) => eps.push({type, metric, ...e, end});
-      let open = null;
-      for(const x of (S.get(pm) || []).filter(x => x.t >= from)){
-        const r = refAt(x.t), isDeal = x.v != null && r != null && x.v <= r * (1 - DEAL_PCT / 100);
-        if(isDeal && !open) open = {t: x.t, ref: r, low: x.v};
-        else if(isDeal) open.low = Math.min(open.low, x.v);
-        else if(open){ ep('price_drop', pm, open, x.t); open = null; }
-      }
-      if(open) ep('price_drop', pm, open, null);
-      open = null;
-      for(const x of (S.get('lightning_deal') || []).filter(x => x.t >= from)){
-        if(x.v != null && !open) open = {t: x.t, ref: refAt(x.t), low: x.v};
-        else if(x.v != null) open.low = Math.min(open.low, x.v);
-        else if(open){ ep('lightning_deal', 'lightning_deal', open, x.t); open = null; }
-      }
-      if(open) ep('lightning_deal', 'lightning_deal', open, null);
-      open = null;
-      const cp = S.get('coupon_pct') || [], cu = S.get('coupon_usd') || [];
-      for(let k = 0; k < cp.length; k++){
-        if(cp[k].t < from) continue;
-        const label = cp[k].v ? cp[k].v + '%' : cu[k] && cu[k].v ? '$' + cu[k].v.toFixed(2) : '';
-        if(label && !open) open = {t: cp[k].t, ref: refAt(cp[k].t), low: null, coupon: label};
-        else if(label && open && open.coupon !== label){ ep('coupon', 'coupon', open, cp[k].t); open = {t: cp[k].t, ref: refAt(cp[k].t), low: null, coupon: label}; }
-        else if(!label && open){ ep('coupon', 'coupon', open, cp[k].t); open = null; }
-      }
-      if(open) ep('coupon', 'coupon', open, null);
-      // price drops: one deal when less than DEAL_GAP_H hours apart, and only when it lasts DEAL_H hours or more
-      const merged = [];
-      for(const e of eps){
-        const prev = merged.length ? merged[merged.length - 1] : null;
-        if(e.type === 'price_drop' && prev && prev.type === 'price_drop' && prev.end != null && e.t - prev.end < DEAL_GAP_H * 36e5){ prev.end = e.end; prev.low = Math.min(prev.low, e.low); }
-        else merged.push({...e});
-      }
-      const now = Date.now();
-      for(const e of merged){
-        if(e.type === 'price_drop' && (e.end ?? now) - e.t < DEAL_H * 36e5) continue;
-        const r = {asin: a, product_lines: lines, role, brand, type: e.type, metric: e.metric, start_utc: iso(e.t), end_utc: e.end ? iso(e.end) : '',
-          hours: e.end ? Math.round((e.end - e.t) / 36e5 * 10) / 10 : null, ref_price: e.ref, deal_price: e.low,
-          drop_pct: e.ref && e.low != null ? Math.round((1 - e.low / e.ref) * 1000) / 10 : null, coupon: e.coupon || null};
+      for (const deal of dealEpisodes(S, days, dd, DAILY_FROM, Date.now(), {
+        dealPct: DEAL_PCT, dealHours: DEAL_H, dealGapHours: DEAL_GAP_H,
+      })) {
+        const r = {asin: a, product_lines: lines, role, brand, ...deal, end_utc: deal.end_utc || ''};
         await X.row(Object.values(r));
         dashDeals.push(r);
       }
