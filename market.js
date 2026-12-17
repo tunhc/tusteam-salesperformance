@@ -491,7 +491,8 @@ const H10_SRC = 'Số bán theo tuần của từng ASIN từ Helium 10 Market T
 async function loadH10(){
   D.h10n = 0; if(KEEPA_API.source === 'off') return;
   try {
-    const [wk, list] = await Promise.all([KX.rows('h10_asin_weekly'), KX.rows('market_asins')]);
+    const [wk, list, meta] = await Promise.all([KX.rows('h10_asin_weekly'), KX.rows('market_asins'), KX.rows('h10_meta').catch(() => null)]);
+    D.h10meta = meta && meta.period_to ? meta : null;
     const lines = new Map(), y4 = new Set();
     list.forEach(r => { if(!r.product_line || !r.asin) return; if(!lines.has(r.asin)) lines.set(r.asin, new Set()); lines.get(r.asin).add(r.product_line); if(r.role === 'Yes4All') y4.add(r.asin); });
     // Yes4All ASINs of each line of the list: their SKUs belong to the line even in weeks without sales
@@ -2079,10 +2080,13 @@ function drawScope(){
   el('mkCap').textContent = mgr ? 'bộ lọc trên áp dụng cho cả portfolio; Product line chọn line để deep dive' : 'bộ lọc trên áp dụng cho mọi khối bên dưới';
   el('mkPic').title = el('mkMain').title = 'Product line không có SKU của team chỉ hiện khi để Tất cả PIC và Tất cả Main PL';
   const l = lineBy(S.line), today = todayISO(), old = d => d && (Date.parse(today) - Date.parse(d)) / 864e5 > 45, chips = [];
-  if(l && l.src === 'h10') chips.push(`<span class="mk-src" title="${esc(H10_SRC)}">Market <b>Helium 10</b> tới <b>${dmy(l.asOf)}</b></span>`);
+  // Helium 10: the last day of the export, and the last complete month the monthly numbers use
+  const hm = D.h10meta, hTip = hm ? ` Export Helium 10: ${dmy(hm.period_from)} – ${dmy(hm.period_to)}, ${hm.asins} ASIN, nhập lúc ${dmy(String(hm.imported_at).slice(0, 10))}.` : '';
+  if(l && l.src === 'h10') chips.push(`<span class="mk-src${old(l.asOf) ? ' old' : ''}" title="${esc(H10_SRC + hTip + (l.months.length ? ` Số theo tháng tính tới tháng đủ ngày cuối cùng: ${mLab(l.months[l.months.length - 1])}.` : ''))}">Market <b>Helium 10</b> tới <b>${dmy(l.asOf)}</b>${l.months.length ? ` · tháng đủ: ${mLab(l.months[l.months.length - 1])}` : ''}</span>`);
   else if(l && l.src === 'keepa') chips.push(`<span class="mk-src" title="${esc(KEEPA_SRC)} ${l.kx.comp} ASIN đối thủ có số bán.">Market <b>ước tính Keepa</b> tới <b>${dmy(l.asOf)}</b></span>`);
   else if(l) chips.push(l.asOf ? `<span class="mk-src${old(l.asOf) ? ' old' : ''}" title="File nghiên cứu là dữ liệu tĩnh. Kỳ được tính lùi từ tháng cuối mà nguồn của product line có dữ liệu, không phải từ hôm nay.">Market data tới <b>${dmy(l.asOf)}</b></span>`
     : l.vr.length ? `<span class="mk-src old" title="Nguồn chỉ có 1 kỳ">Market data <b>${esc(l.snapPeriod || '1 kỳ')}</b></span>` : `<span class="mk-src old">Market data <b>chưa có</b></span>`);
+  if(hm && mgr && !(l && l.src === 'h10')) chips.push(`<span class="mk-src${old(hm.period_to) ? ' old' : ''}" title="${esc(H10_SRC + hTip)}">Helium 10 tới <b>${dmy(hm.period_to)}</b></span>`);
   if(l && l.unitOnly) chips.push('<span class="mk-src old" title="Số theo brand trong file nghiên cứu của line này là units, không phải doanh thu (đã đối chiếu với units nội bộ của Yes4All). Share và tăng trưởng tính theo units; line không cộng vào tổng market size $.">Nguồn tính theo <b>units</b></span>');
   if(D.keepaAt) chips.push(`<span class="mk-src${old(D.keepaAt.slice(0, 10)) ? ' old' : ''}" title="Buy Box, BSR, rating hiện tại từ file Keepa">Keepa <b>${dmy(D.keepaAt.slice(0, 10))}</b></span>`);
   if(mgr) chips.push(D.intLast ? `<span class="mk-src" title="Tháng đủ ngày gần nhất của sales nội bộ, dùng cho GMV và CM3">Sales nội bộ tới <b>${mLab(D.intLast)}</b></span>` : `<span class="mk-src">${D.intErr ? 'Sales nội bộ: không tải được' : 'Đang tải sales nội bộ…'}</span>`);

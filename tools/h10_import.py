@@ -2,6 +2,8 @@
 """Helium 10 Market Tracker exports -> weekly sales per ASIN, saved on this machine (nothing goes to Supabase).
 
     python tools/h10_import.py EXPORT.zip [EXPORT2.zip ...]     add these exports, then rebuild the tables
+    python tools/h10_import.py --replace NEW.zip NEW2.zip       the new exports replace every saved one (the old ones
+                                                                move to <out>/helium10/exports/replaced/<time>/)
     python tools/h10_import.py --build-only                     rebuild the tables from the exports already saved
 
 An export is a zip (or the csv inside it) of the Market Tracker table: a line "Current period: ", "<from> - <to>",
@@ -21,6 +23,8 @@ Dashboard tables, shaped like the Supabase tables they will become (same names a
   h10_asin_weekly.json   one row per ASIN x week: asin, week_start, days (7, fewer for a clipped week), units,
                          revenue, brand, title, dup_of, source, imported_at
   market_asins.json      the ASIN list: product_line, role, brand, asin, sku, source
+  h10_meta.json          period of the exports (period_from / period_to = the last day of data), weeks, ASINs,
+                         files, imported_at: the dashboard says how recent the Helium 10 numbers are
 dup_of: Helium 10 gives every child of some variation families the family's estimate (same units in the same week).
 Summing them counts the family several times, so in a week where children of one parent (parent ASIN from the Keepa
 products table) show the same units, the child with the most revenue keeps them and the others point to it.
@@ -55,6 +59,7 @@ LIST = os.path.abspath(opt("list", os.path.join(OUT, "asins.csv")))
 _dash = opt("dash", os.path.join(ROOT, "local-data"))
 DASH = None if _dash == "none" else os.path.abspath(_dash)
 BUILD_ONLY = "--build-only" in args
+REPLACE = "--replace" in args
 FILES = [a for a in args if not a.startswith("--")]
 H10 = os.path.join(OUT, "helium10")
 EXPORTS = os.path.join(H10, "exports")
@@ -115,15 +120,28 @@ def main():
     for p in FILES:
         if not os.path.exists(p):
             raise SystemExit(f"not found: {p}")
+    if REPLACE and FILES:
+        old = [f for f in os.listdir(EXPORTS) if f.lower().endswith((".zip", ".csv"))]
+        if old:
+            dst = os.path.join(EXPORTS, "replaced", datetime.now().strftime("%Y%m%d-%H%M%S"))
+            os.makedirs(dst, exist_ok=True)
+            for f in old:
+                shutil.move(os.path.join(EXPORTS, f), os.path.join(dst, f))
+            print(f"  {len(old)} saved export(s) moved to {dst}")
+    for p in FILES:
+        if not os.path.exists(p):
+            raise SystemExit(f"not found: {p}")
         shutil.copy2(p, os.path.join(EXPORTS, os.path.basename(p)))
     if not FILES and not BUILD_ONLY:
         raise SystemExit("give the export files, or --build-only")
     # every saved export, oldest first, so the most recent one wins
     saved = sorted((os.path.join(EXPORTS, f) for f in os.listdir(EXPORTS) if f.lower().endswith((".zip", ".csv"))), key=os.path.getmtime)
-    cells, info = {}, {}
+    cells, info, periods = {}, {}, []
     for name, text in load_files(saved):
-        kind, rows, _ = read_export(name, text)
-        print(f"  {name}: {kind}, {len(rows)} ASIN")
+        kind, rows, to = read_export(name, text)
+        frm = datetime.strptime(text.split("\n", 1)[0].split(",", 1)[1].strip().strip('"').split(" - ")[0].strip(), "%B %d, %Y").date()
+        periods.append((frm, to, name))
+        print(f"  {name}: {kind}, {len(rows)} ASIN, {frm} .. {to}")
         for asin, o in rows.items():
             info[asin] = {"brand": o["brand"], "title": o["title"], "source": name.split("!")[0]}
             for w, (v, d) in o["weeks"].items():
@@ -192,7 +210,13 @@ def main():
         json.dump(weekly, open(os.path.join(DASH, "h10_asin_weekly.json"), "w", encoding="utf-8"), ensure_ascii=False)
         ma = [{k: (r.get(k) or None) for k in ("product_line", "role", "brand", "asin", "sku", "source")} for r in lst]
         json.dump(ma, open(os.path.join(DASH, "market_asins.json"), "w", encoding="utf-8"), ensure_ascii=False)
-        print(f"  dashboard tables -> {DASH}: h10_asin_weekly ({len(weekly)}), market_asins ({len(ma)})")
+        meta = {"period_from": min(p[0] for p in periods).isoformat() if periods else None,
+                "period_to": max(p[1] for p in periods).isoformat() if periods else None,
+                "weeks": len({r["week_start"] for r in weekly}), "asins": len(have),
+                "files": sorted({p[2].split("!")[0] for p in periods}), "imported_at": now}
+        json.dump(meta, open(os.path.join(DASH, "h10_meta.json"), "w", encoding="utf-8"), ensure_ascii=False)
+        print(f"  dashboard tables -> {DASH}: h10_asin_weekly ({len(weekly)}), market_asins ({len(ma)}), h10_meta "
+              f"(data {meta['period_from']} .. {meta['period_to']})")
 
 
 if __name__ == "__main__":
