@@ -10,8 +10,10 @@
 // the site (dashboard + portal, same origin) opens without asking again,
 // until "Đăng xuất" or the browser data is cleared.
 //
-// Accounts are created by the manager (LOGIN_SETUP.md); there is no sign-up.
-// The real lock is in the database (supabase_auth.sql).
+// Team accounts are created by the manager (LOGIN_SETUP.md). The only sign-up is
+// the "Tạo tài khoản khách" tab: any valid email + own password, read-only access
+// (Edge Function guest-signup, supabase_guest.sql).
+// The real lock is in the database (supabase_auth.sql, supabase_guest.sql).
 // =====================================================================
 (function(){
   'use strict';
@@ -44,6 +46,12 @@
 .tt-login .go:disabled{opacity:.6;cursor:wait}
 .tt-login .err{background:#FBE8E8;color:#C53030;border-radius:10px;padding:10px 12px;font-size:12.8px}
 .tt-login .foot{margin-top:18px;padding-top:12px;border-top:1px solid #E3E7ED;font-size:11.5px;color:#8C96A4;text-align:center}
+.tt-login .tabs{margin-top:20px;display:grid;grid-template-columns:1fr 1fr;gap:4px;background:#EEF1F5;border-radius:11px;padding:4px}
+.tt-login .tabs button{border:0;background:transparent;border-radius:8px;padding:8px 10px;font:inherit;font-size:13px;font-weight:700;color:#5F6B7C;cursor:pointer}
+.tt-login .tabs button[aria-selected=true]{background:#fff;color:#152238;box-shadow:0 1px 3px rgba(0,40,89,.15)}
+.tt-login .tabs + form{margin-top:16px}
+.tt-login .note{font-size:12.3px;line-height:1.5;color:#5F6B7C;background:#F4F6F9;border-radius:10px;padding:9px 12px}
+.tt-login input[type=email]{font:inherit;font-size:14.5px;text-transform:none;letter-spacing:0;color:#152238;border:1px solid #C9D1DC;border-radius:10px;padding:11px 12px;outline:none}
 /* Yes4All star with glow + shine (same effect as the dashboard header) */
 .tt-mark{position:relative;width:64px;height:64px;margin:0 auto;border-radius:17px;background:radial-gradient(circle at 50% 42%,#fff 0%,#fff 58%,#FFE9D6 100%);display:grid;place-items:center;overflow:hidden;
   box-shadow:0 0 0 1px rgba(255,255,255,.7),0 0 14px 2px rgba(255,140,40,.55),0 0 34px 6px rgba(255,112,0,.28);animation:ttLogoGlow 3.2s ease-in-out infinite}
@@ -55,6 +63,12 @@
     document.head.appendChild(st);
   }
 
+  const tabs = cur => `<div class="tabs" role="tablist">
+        <button type="button" role="tab" data-tab="member" aria-selected="${cur === 'member'}">Đăng nhập</button>
+        <button type="button" role="tab" data-tab="guest" aria-selected="${cur === 'guest'}">Tạo tài khoản khách</button></div>`;
+  const bindTabs = (sb, el) => el.querySelectorAll('[data-tab]').forEach(b => b.onclick = () =>
+    b.dataset.tab === 'guest' ? showGuestSignup(sb) : showLogin(sb));
+
   function showLogin(sb, error, username){
     css();
     let el = document.getElementById('tt-login');
@@ -63,13 +77,15 @@
       <div class="hd"><div class="tt-mark"><img src="assets/logo.png" alt="Yes4All"></div>
         <h1 id="ttLoginH">TusTeam Portal</h1>
         <p>Đăng nhập một lần, trình duyệt này sẽ nhớ cho lần sau.</p></div>
+      ${tabs('member')}
       <form id="ttForm" autocomplete="on">
-        <label>Email công ty / tên đăng nhập<input type="text" id="ttUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="VD: thula hoặc thula@yes4all.com" value="${esc(username || '')}" required></label>
+        <label>Email / tên đăng nhập<input type="text" id="ttUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="VD: thula, thula@yes4all.com hoặc email khách" value="${esc(username || '')}" required></label>
         <label>Mật khẩu<input type="password" id="ttPass" name="password" autocomplete="current-password" required></label>
         ${error ? `<div class="err" role="alert">${error}</div>` : ''}
         <button class="go" type="submit" id="ttGo">Đăng nhập</button>
       </form>
-      <div class="foot">Chưa có tài khoản hoặc quên mật khẩu? Liên hệ quản lý team.</div></div>`;
+      <div class="foot">Thành viên team chưa có tài khoản hoặc quên mật khẩu? Liên hệ quản lý team.</div></div>`;
+    bindTabs(sb, el);
     const f = el.querySelector('#ttForm');
     (username ? el.querySelector('#ttPass') : el.querySelector('#ttUser')).focus();
     f.onsubmit = async e => {
@@ -84,6 +100,49 @@
         showLogin(sb, msg, u); return;
       }
       location.reload();   // boot the page again (same URL and #tab), now with the session
+    };
+  }
+
+  // Guest sign-up: any valid email + a password chosen here. Read-only access to every
+  // dashboard (supabase_guest.sql); the account is made by the Edge Function guest-signup.
+  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;   // same rule as guest-signup and guest_accounts
+  function showGuestSignup(sb, error, v){
+    css(); v = v || {};
+    let el = document.getElementById('tt-login');
+    if(!el){ el = document.createElement('div'); el.id = 'tt-login'; el.className = 'tt-login'; document.body.appendChild(el); }
+    el.innerHTML = `<div class="box" role="dialog" aria-labelledby="ttGuestH">
+      <div class="hd"><div class="tt-mark"><img src="assets/logo.png" alt="Yes4All"></div>
+        <h1 id="ttGuestH">TusTeam Portal</h1>
+        <p>Tài khoản khách xem được mọi dashboard, không sửa được dữ liệu.</p></div>
+      ${tabs('guest')}
+      <form id="ttGForm" autocomplete="on" novalidate>
+        <label>Email<input type="email" id="ttGMail" name="email" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="ban@congty.com" value="${esc(v.email || '')}" required></label>
+        <label>Tên hiển thị<input type="text" id="ttGName" name="name" autocomplete="name" maxlength="80" placeholder="Không bắt buộc" value="${esc(v.name || '')}"></label>
+        <label>Đặt mật khẩu<input type="password" id="ttGP1" autocomplete="new-password" minlength="8" placeholder="Ít nhất 8 ký tự" required></label>
+        <label>Nhập lại mật khẩu<input type="password" id="ttGP2" autocomplete="new-password" minlength="8" required></label>
+        ${error ? `<div class="err" role="alert">${error}</div>` : ''}
+        <button class="go" type="submit" id="ttGGo">Tạo tài khoản và vào portal</button>
+      </form>
+      <div class="foot">Lần sau: đăng nhập ở tab Đăng nhập bằng email và mật khẩu này.</div></div>`;
+    bindTabs(sb, el);
+    el.querySelector(v.email ? '#ttGP1' : '#ttGMail').focus();
+    el.querySelector('#ttGForm').onsubmit = async e => {
+      e.preventDefault();
+      const email = el.querySelector('#ttGMail').value.trim().toLowerCase(), name = el.querySelector('#ttGName').value.trim();
+      const p1 = el.querySelector('#ttGP1').value, p2 = el.querySelector('#ttGP2').value, keep = {email, name};
+      if(!EMAIL_RE.test(email)) return showGuestSignup(sb, 'Email không đúng định dạng (VD: ten@congty.com).', keep);
+      if(p1.length < 8) return showGuestSignup(sb, 'Mật khẩu cần ít nhất 8 ký tự.', keep);
+      if(p1 !== p2) return showGuestSignup(sb, 'Hai mật khẩu không khớp.', keep);
+      const btn = el.querySelector('#ttGGo'); btn.disabled = true; btn.textContent = 'Đang tạo tài khoản…';
+      const {error: fe} = await sb.functions.invoke('guest-signup', {body: {email, password: p1, name}});
+      if(fe){
+        let msg = fe.message;
+        try{ const b = await fe.context.json(); if(b && b.error) msg = b.error; }catch(_){}
+        return showGuestSignup(sb, esc(msg || 'Không tạo được tài khoản.'), keep);
+      }
+      const {error: le} = await sb.auth.signInWithPassword({email, password: p1});
+      if(le) return showLogin(sb, 'Đã tạo tài khoản nhưng chưa đăng nhập được: ' + esc(le.message), email);
+      location.reload();
     };
   }
 
@@ -126,6 +185,9 @@
   // products (pic_name = the 2-word name in skus.pic); "manager" / "leader" see the whole team.
   window.ttMyPic = () => { const p = TT_AUTH.profile; return p && p.role === 'pic' && p.pic_name ? p.pic_name : ''; };
   window.ttIsLead = () => { const p = TT_AUTH.profile; return !!p && (p.role === 'manager' || p.role === 'leader'); };
+  // a guest account (guest_accounts, supabase_guest.sql): sees the whole team like a viewer, read only;
+  // TT_AUTH.profile stays null (no team_members row)
+  window.ttIsGuest = () => !!TT_AUTH.guest;
 
   window.ttRequireLogin = async function(sb){
     TT_AUTH.sb = sb;
@@ -137,12 +199,19 @@
     try{
       const {data, error} = await sb.rpc('my_profile');
       if(data && data.username){ TT_AUTH.profile = data; TT_AUTH.name = data.display_name || TT_AUTH.name; }
-      // account exists but was removed from / deactivated in team_members
-      else if(!error && data === null){ await sb.auth.signOut(); showLogin(sb, 'Tài khoản này đã bị khóa. Liên hệ quản lý team.', TT_AUTH.username); return null; }
+      // no row: PostgREST returns an object of nulls (not null) for a composite-returning function
+      else if(!error){
+        // not a team member: an active guest, or an account removed from / deactivated in team_members or guest_accounts
+        const g = await sb.rpc('my_guest');
+        if(g.data && g.data.email){ TT_AUTH.guest = true; TT_AUTH.name = g.data.display_name || TT_AUTH.name; }
+        else { await sb.auth.signOut(); showLogin(sb, 'Tài khoản này đã bị khóa. Liên hệ quản lý team.', TT_AUTH.username); return null; }
+      }
     }catch(_){}
     // accounts created with the shared default password must set their own first
     if(u.user_metadata?.must_change_password){ showFirstPassword(sb); return null; }
     document.getElementById('tt-login')?.remove();
+    if(TT_AUTH.guest) document.body.classList.add('tt-guest');
+    TT_AUTH.ready = true;   // profile / guest known: TT_AUTH.user alone is set before that
     sb.auth.onAuthStateChange(ev => { if(ev === 'SIGNED_OUT') showLogin(sb); });
     return u;
   };

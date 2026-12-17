@@ -12,6 +12,9 @@
 --
 -- Safe to re-run. Re-run PART B after re-running any older supabase_*.sql
 -- file, because those recreate the old "public …" policies.
+-- Guest accounts (supabase_guest.sql) redefine is_member() and
+-- block_unknown_signup(): re-run supabase_guest.sql after re-running PART A,
+-- or guests can no longer sign up nor read.
 -- =====================================================================
 
 
@@ -70,7 +73,8 @@ grant execute on function is_member() to authenticated, service_role;
 grant execute on function my_profile() to authenticated;
 
 drop policy if exists "member read team_members" on team_members;
-create policy "member read team_members" on team_members for select to authenticated using ((select is_member()));
+-- members only (not guests, see supabase_guest.sql): phones and birthdays
+create policy "member read team_members" on team_members for select to authenticated using ((select is_member_email(auth.jwt() ->> 'email')));
 -- no insert/update policy: edit team_members in the Table Editor
 
 -- 3. Refuse every new account that is not listed in team_members (covers
@@ -141,6 +145,12 @@ begin
       execute format('grant execute on function %s to authenticated, service_role', f.sig);
     end if;
   end loop;
+end $$;
+-- the API's pre-request (supabase_guest.sql) must stay callable by every API role
+do $$ begin
+  if to_regprocedure('public.tt_pre_request()') is not null then
+    grant execute on function public.tt_pre_request() to anon, authenticated, service_role;
+  end if;
 end $$;
 -- the sign-up trigger runs as supabase_auth_admin and needs these
 grant execute on function block_unknown_signup() to supabase_auth_admin;

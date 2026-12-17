@@ -314,9 +314,10 @@
     panel.querySelectorAll('.aic-it').forEach(b => b.classList.toggle('on', b.dataset.id === cur));
   }
 
-  // start once the page has logged in (auth.js fills TT_AUTH)
+  // start once the page has logged in (auth.js fills TT_AUTH); not for guest accounts:
+  // ai-chat answers team members only (is_member_email)
   (function wait(){
-    if(window.TT_AUTH && TT_AUTH.user && TT_AUTH.sb && !document.getElementById('tt-login')){ sb = TT_AUTH.sb; mount(); }
+    if(window.TT_AUTH && TT_AUTH.ready && TT_AUTH.user && TT_AUTH.sb && !document.getElementById('tt-login')){ if(!TT_AUTH.guest){ sb = TT_AUTH.sb; mount(); } }
     else setTimeout(wait, 400);
   })();
 })();

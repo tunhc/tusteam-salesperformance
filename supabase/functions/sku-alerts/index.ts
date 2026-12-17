@@ -160,9 +160,13 @@ Deno.serve(async (req) => {
     if (!ok) {
       const tok = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
       if (tok) {
-        const user = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: `Bearer ${tok}` } }, auth: { persistSession: false } });
-        const m = await user.rpc("is_member");
-        ok = !m.error && m.data === true;
+        // a team member, not a guest: is_member() is also true for guests in read-only calls (supabase_guest.sql)
+        const { data: u, error: ue } = await db.auth.getUser(tok);
+        const email = u?.user?.email;
+        if (!ue && email) {
+          const m = await db.rpc("is_member_email", { e: email });
+          ok = !m.error && m.data === true;
+        }
       }
     }
     if (!ok) return json({ error: "Unauthorized" }, 401);
