@@ -152,6 +152,18 @@ css.textContent = `
 .mk-tagx span{margin-left:6px;opacity:.6}
 .mk-link{border:0;background:none;padding:0;color:var(--navy);font:700 11.5px inherit;font-family:inherit;text-decoration:underline;cursor:pointer}
 .mk-link.warn{color:var(--amber)}
+/* hover card of an ASIN (image, brand, title, price, rating), like the research reports */
+.mk-pid{position:fixed;z-index:999;display:none;gap:10px;max-width:320px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(16,24,40,.18);padding:10px;pointer-events:none}
+.mk-pid.show{display:flex}
+.mk-pid img{width:84px;height:84px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px;flex:none}
+.mk-pid .nb{width:84px;height:84px;flex:none;border:1px dashed var(--line);border-radius:8px;display:grid;place-items:center;font-size:10.5px;color:var(--muted);text-align:center}
+.mk-pid .bd{min-width:0}
+.mk-pid .br{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.3px;color:var(--navy)}
+.mk-pid .br.y{color:#C2540A}
+.mk-pid .tt{font-size:12px;color:var(--ink);line-height:1.32;margin:2px 0 6px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.mk-pid .mt{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;font-weight:800;color:var(--ink)}
+.mk-pid .mt span{font-weight:600;color:var(--muted)}
+.mk-pid .hn{font-size:10.5px;color:var(--muted);margin-top:5px}
 /* Daily: filter panel of the product line, grouped like the research reports (period, specs, market, Y4A SKU) */
 .mk-fpanel{margin-bottom:12px;padding:12px 14px}
 .mk-fpanel .ftop{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap;margin-bottom:10px}
@@ -420,7 +432,7 @@ const dmy = iso => iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.sl
 const mAdd = (m, n) => H().addMonths(m.slice(0, 8) + '01', n);
 const fSz = (l, v) => (l && l.unitOnly ? fN(v) + ' units' : f$(v));   // market size of a line in the unit of its source
 const pending = (title, need) => `<div class="mk-pending"><b>${esc(title)}</b>${need}</div>`;
-const amz = asin => `<a href="https://www.amazon.com/dp/${encodeURIComponent(asin)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" style="color:inherit;text-decoration:none;border-bottom:1px dashed currentColor">${esc(asin)}</a>`;
+const amz = asin => `<a data-pid="${esc(asin)}" href="https://www.amazon.com/dp/${encodeURIComponent(asin)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" style="color:inherit;text-decoration:none;border-bottom:1px dashed currentColor">${esc(asin)}</a>`;
 const tile = (k, v, d, off) => `<div class="tile${off ? ' off' : ''}"><div class="k">${esc(k)}${KDEF[k] ? `<span class="mk-i" tabindex="0" role="button" aria-label="Định nghĩa ${esc(k)}">i<span class="mk-pop" role="tooltip">${KDEF[k]}</span></span>` : ''}</div><div class="v">${v}</div><div class="d">${d || ''}</div></div>`;
 const seg = (id, items, cur, attr) => `<div class="cv-toggle" id="${id}" role="group">${items.map(([v, l, dis, tip]) => `<button type="button" class="cv-btn${v === cur ? ' active' : ''}" data-${attr || 'v'}="${esc(v)}"${dis ? ' disabled' : ''}${tip ? ` title="${esc(tip)}"` : ''}>${l}</button>`).join('')}</div>`;
 
@@ -2267,6 +2279,37 @@ MKT.render = async function(){
   await refresh();
 };
 
+// ---------------------------------------------------------------- hover card of an ASIN link ([data-pid])
+// Keepa product (image, title, Buy Box, rating, bought in past month), else the row of the current line.
+// The row's own title tooltip is held back while the card shows, so the two do not stack.
+let PID = null;
+function pidCard(){ if(!PID){ PID = document.createElement('div'); PID.className = 'mk-pid'; PID.setAttribute('role', 'tooltip'); document.body.appendChild(PID); } return PID; }
+function pidShow(e){
+  const a = e.target.closest && e.target.closest('[data-pid]'); if(!a || a.contains(e.relatedTarget)) return;
+  const asin = a.dataset.pid, k = D.kx.prod.get(asin) || {}, l = lineBy(S.line), it = l && l.items ? l.items.find(x => x.asin === asin) : null;
+  const brand = k.brand || (it && it.brand) || '', title = k.title || (it && it.title) || '', y4 = it ? it.y4a : isY4A(brand);
+  const price = isNum(k.buybox) ? k.buybox : isNum(k.new) ? k.new : NaN, img = k.image ? `https://m.media-amazon.com/images/I/${encodeURIComponent(String(k.image).replace(/\.[a-z]+$/i, ''))}._SL200_.jpg` : '';
+  const meta = [isNum(price) ? `${f$2(price)}${isNum(k.buybox) ? '' : ' <span>New</span>'}` : '', isNum(k.rating) ? `★ ${(+k.rating).toFixed(1)} <span>(${fN(k.reviews || 0)})</span>` : '',
+    isNum(k.monthly_sold) && k.monthly_sold > 0 ? `${fN(k.monthly_sold)}+ <span>/ tháng</span>` : ''].filter(Boolean);
+  const tr = a.closest('[title]');
+  if(tr && tr !== a){ tr.dataset.ttl = tr.title; tr.removeAttribute('title'); }
+  const c = pidCard();
+  c.innerHTML = `${img ? `<img src="${img}" alt="" referrerpolicy="no-referrer">` : '<div class="nb">Chưa có ảnh</div>'}<div class="bd"><div class="br${y4 ? ' y' : ''}">${esc(brand || '—')} · ${esc(asin)}</div><div class="tt">${esc(title || 'Chưa có tiêu đề')}</div>
+    ${meta.length ? `<div class="mt">${meta.map(x => `<b>${x}</b>`).join('')}</div>` : ''}${a.closest('tr[data-pin]') ? '<div class="hn">Bấm dòng để thêm / bớt trên chart · bấm ASIN để mở Amazon</div>' : ''}</div>`;
+  c.classList.add('show'); pidMove(e);
+}
+function pidMove(e){
+  if(!PID || !PID.classList.contains('show')) return;
+  const w = PID.offsetWidth, h = PID.offsetHeight; let x = e.clientX + 14, y = e.clientY + 16;
+  if(x + w > innerWidth - 8) x = e.clientX - w - 14; if(y + h > innerHeight - 8) y = e.clientY - h - 12;
+  PID.style.left = Math.max(8, x) + 'px'; PID.style.top = Math.max(8, y) + 'px';
+}
+function pidHide(e){
+  const a = e.target.closest && e.target.closest('[data-pid]'); if(!a || a.contains(e.relatedTarget)) return;
+  if(PID) PID.classList.remove('show');
+  const tr = a.closest('[data-ttl]'); if(tr){ tr.title = tr.dataset.ttl; delete tr.dataset.ttl; }
+}
+
 // ---------------------------------------------------------------- events (one delegate on the tab)
 function act(name, b){
   const l = lineBy(S.line), R = S.dr;
@@ -2372,6 +2415,7 @@ function onKey(e){
   if((e.key === 'Enter' || e.key === ' ') && t.matches && t.matches('.mk-gb[data-line]')){ e.preventDefault(); pickLine(t.dataset.line, true); }
 }
 function bind(v){
+  v.addEventListener('mouseover', pidShow); v.addEventListener('mouseout', pidHide); v.addEventListener('mousemove', pidMove); v.addEventListener('click', () => { if(PID) PID.classList.remove('show'); }, true); addEventListener('scroll', () => { if(PID) PID.classList.remove('show'); }, {passive:true});
   v.addEventListener('click', onClick); v.addEventListener('change', onChange); v.addEventListener('input', onInput); v.addEventListener('keydown', onKey);
   v.addEventListener('toggle', e => { const d = e.target; if(d.dataset && d.dataset.multi && !d.open && S.dr.openMulti === d.dataset.multi) S.dr.openMulti = null; }, true);
   document.addEventListener('click', e => { if(S.openDD && !e.target.closest('.mk-dd')){ S.openDD = null; v.querySelectorAll('.mk-dd.open').forEach(x => x.classList.remove('open')); } });

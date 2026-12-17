@@ -134,6 +134,7 @@ create table if not exists keepa_products (   -- current state, 1 row per ASIN, 
   asin text primary key,
   title text, brand text, list_brand text, manufacturer text, model text, color text, size text,
   parent_asin text, variations int, root_category text,
+  image text,             -- main image file name on m.media-amazon.com/images/I/ (product.images, MAIN), for hover cards
   main_sub_category_id bigint, main_sub_category text, main_sub_rank numeric, bsr numeric,
   new numeric,            -- lowest New price incl. shipping (landed), USD: the price shown for competitors
   amazon numeric, list_price numeric, offers_new int,

@@ -279,12 +279,18 @@ const iso = ms => ms ? new Date(ms).toISOString().slice(0, 16).replace('T', ' ')
 const ktIso = t => t > 0 ? iso(kt(t)) : '';
 const statAt = (st, key, i) => { const a = st && st[key]; if(!a) return null; const v = a[i]; return Array.isArray(v) ? v[1] : v; };
 
+// main product image: the file name on m.media-amazon.com/images/I/ (Keepa "images", older objects "imagesCSV")
+function mainImage(p){
+  const im = Array.isArray(p.images) ? (p.images.find(x => x && x.variant === 'MAIN') || p.images[0]) : null;
+  if(im && (im.l || im.m)) return im.l || im.m;
+  return p.imagesCSV ? String(p.imagesCSV).split(',')[0] || null : null;
+}
 async function build(list){
   const cats = readJSON(CATS, {}), today = ptDay(Date.now());
   const PCOLS = ['asin', 'product_lines', 'role', 'our_skus', 'list_brand', 'title', 'brand', 'manufacturer', 'parent_asin', 'variations', 'color', 'size', 'model',
     'root_category', 'bsr', 'main_sub_category_id', 'main_sub_category', 'main_sub_rank', 'buybox', 'buybox_seller', 'buybox_is_amazon', 'buybox_is_fba', 'amazon', 'new', 'new_fba', 'list_price',
     'offers_new', 'rating', 'reviews', 'monthly_sold', 'buybox_avg30', 'buybox_avg90', 'buybox_avg180', 'buybox_avg365', 'buybox_low365', 'buybox_high365', 'new_avg30', 'new_avg90',
-    'amazon_oos_pct30', 'amazon_oos_pct90', 'coupon_pct_now', 'coupon_usd_now', 'lightning_deal_now', 'listed_since', 'tracking_since', 'keepa_last_update', 'last_price_change', 'fetched_at', 'url'];
+    'amazon_oos_pct30', 'amazon_oos_pct90', 'coupon_pct_now', 'coupon_usd_now', 'lightning_deal_now', 'listed_since', 'tracking_since', 'keepa_last_update', 'last_price_change', 'fetched_at', 'url', 'image'];
   const P = writer(path.join(OUT, 'products.csv'), PCOLS);
   const dashProducts = [], dashDeals = [];
   if(DASH){ fs.rmSync(path.join(DASH, 'keepa_daily'), {recursive: true, force: true}); fs.mkdirSync(path.join(DASH, 'keepa_daily'), {recursive: true}); }
@@ -313,7 +319,7 @@ async function build(list){
       buybox_low365: usd(statAt(st, 'minInInterval', 18)), buybox_high365: usd(statAt(st, 'maxInInterval', 18)), new_avg30: usd(statAt(st, 'avg30', 1)), new_avg90: usd(statAt(st, 'avg90', 1)),
       amazon_oos_pct30: statAt(st, 'outOfStockPercentage30', 0), amazon_oos_pct90: statAt(st, 'outOfStockPercentage90', 0),
       coupon_pct_now: last(S.get('coupon_pct')) || null, coupon_usd_now: last(S.get('coupon_usd')) || null, lightning_deal_now: last(S.get('lightning_deal')),
-      listed_since: ktIso(p.listedSince), tracking_since: ktIso(p.trackingSince), keepa_last_update: ktIso(p.lastUpdate), last_price_change: ktIso(p.lastPriceChange), fetched_at: p._fetched_at, url: `https://www.amazon.com/dp/${a}`};
+      listed_since: ktIso(p.listedSince), tracking_since: ktIso(p.trackingSince), keepa_last_update: ktIso(p.lastUpdate), last_price_change: ktIso(p.lastPriceChange), fetched_at: p._fetched_at, url: `https://www.amazon.com/dp/${a}`, image: mainImage(p)};
     await P.row(PCOLS.map(k => pr[k]));
     dashProducts.push(pr);
     nP++;
