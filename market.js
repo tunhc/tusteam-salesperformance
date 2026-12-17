@@ -1191,7 +1191,7 @@ function buildDaily(){
         <div class="mk-ctl"><label for="mkDealF">Status</label><select id="mkDealF"><option value="active">Đang giảm</option><option value="new">Mới giảm</option><option value="ended">Đã về giá cũ</option><option value="all">Tất cả</option></select>
           <label for="mkDealS">Sort</label><select id="mkDealS"><option value="disc">Mức giảm</option><option value="upd">Keepa mới cập nhật</option></select><span id="mkDealHidden"></span></div></div>
       <div class="mk-strip" id="mkDealStrip"></div>
-      <div class="tablewrap" style="max-height:330px"><table id="mkDeals"><thead><tr><th>Competitor / ASIN</th><th>Specs</th><th>Loại deal</th><th class="num">Giá tham chiếu (TB 90D)</th><th class="num">TB 30D</th><th class="num">Giá hiện tại</th><th class="num">Mức giảm</th><th>Keepa cập nhật</th><th>Status</th></tr></thead><tbody></tbody></table></div>
+      <div class="tablewrap" style="max-height:330px"><table id="mkDeals"><thead></thead><tbody></tbody></table></div>
     </div>`;
 }
 // What the Daily blocks read: the visible ASINs, the buckets of the period and one observation per entity × bucket.
@@ -1629,6 +1629,13 @@ function bsrMove(asin){
 }
 
 // ---- competitor price-drop alerts (Keepa)
+const dealAmsHeading = '<th scope="col" class="num" title="Lượt mua trong tháng qua do Amazon hiển thị, theo bản Keepa mới nhất. Dấu + là ngưỡng tối thiểu.">AMS</th>';
+function dealAmsCell(asin){
+  const sold = D.kx.prod.get(asin)?.monthly_sold;
+  return isNum(sold) && sold > 0
+    ? `<td class="num">${fN(sold)}+</td>`
+    : '<td class="num mk-mut" title="Keepa chưa có số lượt mua trong tháng qua">—</td>';
+}
 function drawDeals(l, c){
   if(D.kx.ok) return drawDealsApi(l, c);
   el('mkDealHidden').innerHTML = '';
@@ -1639,10 +1646,12 @@ function drawDeals(l, c){
   el('mkDealStrip').innerHTML = [['Đang giảm giá', act.length, `/${inK} ASIN đối thủ có giá Keepa`], ['Mới giảm', act.filter(s => s.status === 'new').length, 'dưới cả TB 30 ngày'], ['Giảm sâu nhất', act.length ? pc(Math.min(...act.map(s => s.d))) : '—', 'so với TB 90 ngày'], ['Đã về giá cũ', all.filter(s => s.status === 'ended').length, 'TB 30D thấp, giá nay đã lên lại']]
     .map(([k, v, s]) => `<div><small>${k}</small><b>${v}</b><span>${s}</span></div>`).join('');
   const st = {new:['new', 'MỚI GIẢM'], active:['act', 'ĐANG GIẢM'], ended:['end', 'ĐÃ VỀ GIÁ CŨ']};
-  el('mkDeals').tBodies[0].innerHTML = list.map(s => `<tr><td><b style="color:${colorOf(l, s.it.brand) === C.other ? C.ink : colorOf(l, s.it.brand)}">${esc(s.it.brand)}</b> <small style="color:var(--muted)">${amz(s.it.asin)}</small></td><td>${esc(specSummary(l, s.it)) || '<span class="mk-mut">—</span>'}</td>
+  const table = el('mkDeals');
+  table.tHead.innerHTML = `<tr><th>Competitor / ASIN</th>${dealAmsHeading}<th>Specs</th><th>Loại deal</th><th class="num">Giá tham chiếu (TB 90D)</th><th class="num">TB 30D</th><th class="num">Giá hiện tại</th><th class="num">Mức giảm</th><th>Keepa cập nhật</th><th>Status</th></tr>`;
+  table.tBodies[0].innerHTML = list.map(s => `<tr><td><b style="color:${colorOf(l, s.it.brand) === C.other ? C.ink : colorOf(l, s.it.brand)}">${esc(s.it.brand)}</b> <small style="color:var(--muted)">${amz(s.it.asin)}</small></td>${dealAmsCell(s.it.asin)}<td>${esc(specSummary(l, s.it)) || '<span class="mk-mut">—</span>'}</td>
       <td><span class="mk-pill pend">Pending</span></td><td class="num">${f$2(s.ref)}</td><td class="num">${isNum(s.a30) ? f$2(s.a30) : '—'}</td><td class="num"><b>${f$2(s.cur)}</b></td>
       <td class="num" style="font-weight:800;color:${s.d <= -DROP ? '#B84E00' : 'var(--muted)'}">${pc(s.d)}</td><td>${s.upd ? dmy(String(s.upd).slice(0, 10)) + ' ' + String(s.upd).slice(11, 16) : '—'}</td><td><span class="mk-pill ${st[s.status][0]}">${st[s.status][1]}</span></td></tr>`).join('')
-    || `<tr><td colspan="9" class="v2-note" style="text-align:center;padding:18px">${!comp.length ? 'File nghiên cứu của line này chưa liệt kê ASIN đối thủ.' : !inK ? 'Chưa có ASIN đối thủ nào của line này trong file Keepa.' : 'Không có ASIN đối thủ nào khớp trạng thái này.'}</td></tr>`;
+    || `<tr><td colspan="10" class="v2-note" style="text-align:center;padding:18px">${!comp.length ? 'File nghiên cứu của line này chưa liệt kê ASIN đối thủ.' : !inK ? 'Chưa có ASIN đối thủ nào của line này trong file Keepa.' : 'Không có ASIN đối thủ nào khớp trạng thái này.'}</td></tr>`;
 }
 
 // deals from keepa_deals: what kind, from when to when, how deep
@@ -1684,14 +1693,14 @@ function drawDealsApi(l, c){
     ['Giảm sâu nhất', act.some(s => isNum(s.d)) ? pc(Math.min(...act.map(s => s.d).filter(isNum))) : '—', 'trong các deal đang chạy'], ['Đã kết thúc', ended.length, `trong 30 ngày${ended.length ? ' · TB ' + fDur(sum(ended, s => s.hours || 0) / ended.length) : ''}`]]
     .map(([k, v, s]) => `<div><small>${k}</small><b>${v}</b><span>${s}</span></div>`).join('');
   const st = {new:['new', 'MỚI'], active:['act', 'ĐANG CHẠY'], ended:['end', 'ĐÃ KẾT THÚC']};
-  el('mkDeals').tHead.innerHTML = '<tr><th>Competitor / ASIN</th><th>Specs</th><th>Loại deal</th><th class="num">Giá thường</th><th class="num">Giá deal</th><th class="num">Mức giảm</th><th>Bắt đầu</th><th>Kết thúc</th><th>Status</th>' + (canEdit ? '<th>Thao tác</th>' : '') + '</tr>';
+  el('mkDeals').tHead.innerHTML = `<tr><th>Competitor / ASIN</th>${dealAmsHeading}<th>Specs</th><th>Loại deal</th><th class="num">Giá thường</th><th class="num">Giá deal</th><th class="num">Mức giảm</th><th>Bắt đầu</th><th>Kết thúc</th><th>Status</th>${canEdit ? '<th>Thao tác</th>' : ''}</tr>`;
   el('mkDeals').tBodies[0].innerHTML = list.slice(0, 300).map(s => { const bc = colorOf(l, s.it.brand) === C.other ? C.ink : colorOf(l, s.it.brand);
-    return `<tr><td><b style="color:${bc}">${esc(s.it.brand)}</b> <small style="color:var(--muted)">${amz(s.it.asin)}</small></td><td>${esc(specSummary(l, s.it)) || '<span class="mk-mut">—</span>'}</td>
+    return `<tr><td><b style="color:${bc}">${esc(s.it.brand)}</b> <small style="color:var(--muted)">${amz(s.it.asin)}</small></td>${dealAmsCell(s.it.asin)}<td>${esc(specSummary(l, s.it)) || '<span class="mk-mut">—</span>'}</td>
       <td>${esc(DEAL_T[s.type] || s.type)}${s.coupon ? ' <b>' + esc(s.coupon) + '</b>' : ''}</td><td class="num">${isNum(s.ref) && s.ref > 0 ? f$2(s.ref) : '—'}</td><td class="num"><b>${isNum(s.cur) && s.cur > 0 ? f$2(s.cur) : '—'}</b></td>
       <td class="num" style="font-weight:800;color:${isNum(s.d) && s.d <= -.1 ? '#B84E00' : 'var(--muted)'}">${isNum(s.d) ? pc(s.d) : '—'}</td><td>${fTime(s.t0)}</td>
       <td>${s.status === 'ended' ? fTime(s.t1) + ` <small class="mk-mut">${fDur(s.hours)}</small>` : `<small class="mk-mut">đã ${fDur((now - s.t0) / 36e5)}</small>`}</td><td><span class="mk-pill ${st[s.status][0]}">${st[s.status][1]}</span></td>
       ${canEdit ? `<td><button type="button" class="mk-link" data-act="toggle-deal" data-deal-at="${D.kx.deals.indexOf(s.deal)}"${dealWrites.has(s.deal) ? ' disabled' : ''}>${s.deal.hidden ? 'Hiện lại' : 'Ẩn deal'}</button></td>` : ''}</tr>`; }).join('')
-    || `<tr><td colspan="${canEdit ? 10 : 9}" class="v2-note" style="text-align:center;padding:18px">${F.hidden ? 'Không có deal đã ẩn trong phạm vi này.' : !comp.length ? 'File nghiên cứu của line này chưa liệt kê ASIN đối thủ.' : !inK ? 'Chưa có ASIN đối thủ nào của line này trong Keepa API.' : 'Không có deal nào khớp trạng thái này.'}</td></tr>`;
+    || `<tr><td colspan="${canEdit ? 11 : 10}" class="v2-note" style="text-align:center;padding:18px">${F.hidden ? 'Không có deal đã ẩn trong phạm vi này.' : !comp.length ? 'File nghiên cứu của line này chưa liệt kê ASIN đối thủ.' : !inK ? 'Chưa có ASIN đối thủ nào của line này trong Keepa API.' : 'Không có deal nào khớp trạng thái này.'}</td></tr>`;
 }
 
 // ---- action center: rule-based signals, each with the number behind it
