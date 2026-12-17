@@ -264,7 +264,10 @@ css.textContent = `
 .mk-tbl{max-height:372px}
 .mk-tbl tr.y4a td{background:#FFF8F2}
 .mk-tbl td small{color:var(--muted)}
-.mk-tbl .mk-remove-asin{color:var(--red);min-height:24px;white-space:nowrap}
+.mk-tbl .mk-remove-col{width:1%;padding-inline:7px;text-align:center}
+.mk-tbl .mk-remove-asin{display:inline-grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:4px;background:transparent;color:var(--red);cursor:pointer;vertical-align:middle}
+.mk-tbl .mk-remove-asin:hover:not(:disabled),.mk-tbl .mk-remove-asin:focus-visible{background:#FDECEC}
+.mk-tbl .mk-remove-asin:focus-visible{outline:2px solid var(--red);outline-offset:1px}
 .mk-tbl .mk-remove-asin:disabled{color:var(--muted);cursor:wait}
 .mk-mixbar{display:flex;align-items:center;gap:8px}
 .mk-mixbar span{display:block;height:9px;background:#C9D3E0;border-radius:5px;overflow:hidden;min-width:2px;flex:none}
@@ -1652,6 +1655,7 @@ const kp = (it, f) => (it.keepa && it.keepa[f] != null && isNum(+it.keepa[f]) ? 
 function unitsIn(it, c){ if(!it.wk || !c.grain) return NaN; let u = 0; if(c.grain === 'week') c.cur.forEach(w => { const o = it.wk.get(w); if(o) u += o.u; }); else { const set = new Set(c.cur); it.wk.forEach((o, w) => wkM(w, o).forEach(([m, f]) => { if(set.has(m)) u += o.u * f; })); } return u; }
 const canEditMarket = () => ['pic', 'leader', 'manager'].includes(root.TT_AUTH?.profile?.role);
 const canRemoveCompetitor = l => !!(l.cat && D.marketAsinRemovals && canEditMarket() && (!MARKET_REMOTE || D.marketLines.has(l.cat)));
+const REMOVE_ASIN_ICON = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M5 6l1 14h12l1-14M10 10v6m4-6v6"/></svg>';
 const pendingAsinRemovals = new Set();
 async function removeCompetitor(l, button){
   const asin = button.dataset.removeCompetitor;
@@ -1698,7 +1702,7 @@ function drawTable(l, c){
   if(!isNum(rows[0] && rows[0].units) && T.k === 'units') rows.sort((a, b) => (msOK ? (isNum(b.msold) ? b.msold : -1) - (isNum(a.msold) ? a.msold : -1) : 0) || (b.it.y4a - a.it.y4a) || natCmp(a.brand, b.brand));
   const dchg = (v, alertDown) => !isNum(v) ? '<span class="mk-mut">—</span>' : Math.abs(v) < .005 ? '<span class="mk-mut">0%</span>' : `<span class="${v < 0 ? (alertDown ? 'mk-warn' : 'mk-mut') : 'mk-mut'}" style="font-weight:${Math.abs(v) >= DROP ? 800 : 400}">${v < 0 ? '▼' : '▲'} ${Math.abs(v * 100).toFixed(1)}%</span>`;
   const t = el('mkTbl');
-  t.tHead.innerHTML = '<tr><th>#</th>' + cols.map(([k, n, num]) => `<th data-sort="${esc(k)}"${num ? ' class="num"' : ''}>${esc(n)}${T.k === k ? (T.d === 1 ? ' ↑' : ' ↓') : ''}</th>`).join('') + (canRemove ? '<th scope="col">Thao tác</th>' : '') + '</tr>';
+  t.tHead.innerHTML = '<tr><th>#</th>' + cols.map(([k, n, num]) => `<th data-sort="${esc(k)}"${num ? ' class="num"' : ''}>${esc(n)}${T.k === k ? (T.d === 1 ? ' ↑' : ' ↓') : ''}</th>`).join('') + (canRemove ? '<th scope="col" class="mk-remove-col">Xóa</th>' : '') + '</tr>';
   t.tBodies[0].innerHTML = rows.map((r, i) => { const it = r.it, col = colorOf(l, it.brand);
     const specs = dims.map(d => { const v = d.get(it); const gap = `<td><button type="button" class="mk-link warn" data-map="${esc(it.asin)}" title="Gắn spec cho ASIN này">${UNM}</button></td>`; return Array.isArray(v) ? (v.length ? `<td title="${esc(v.join(', '))}">${v.length} mục</td>` : gap) : v === UNM ? gap : `<td>${esc(v)}</td>`; }).join('');
     const ttl = (it.title || (r.kx && r.kx.title) || '').slice(0, 140), sub = r.kx && isNum(r.kx.main_sub_rank) ? `#${fN(r.kx.main_sub_rank)} trong ${r.kx.main_sub_category || 'sub-category'}` : '';
@@ -1708,7 +1712,7 @@ function drawTable(l, c){
       <td class="num">${isNum(r.price) ? f$2(r.price) + (r.useNew ? ' <small class="mk-mut">New</small>' : '') : '<span class="mk-mut">—</span>'}</td>${bbCell(it)}<td class="num">${dchg(r.d30, !it.y4a)}</td><td class="num">${dchg(r.d90, !it.y4a)}</td>
       ${pinOK ? `<td class="num">${isNum(r.units) ? fN(r.units) : '<span class="mk-mut">—</span>'}</td>` : ''}${msOK ? `<td class="num" title="Amazon &quot;bought in past month&quot; (Keepa API): ngưỡng dưới, không phải số chính xác">${isNum(r.msold) ? fN(r.msold) + '+' : '<span class="mk-mut" title="Dưới 50 hoặc Amazon không hiện">—</span>'}</td>` : ''}<td class="num"${sub ? ` title="${esc(sub)}"` : ''}>${isNum(r.bsr) ? '#' + Math.round(r.bsr).toLocaleString('en-US') : '<span class="mk-mut">—</span>'}${isNum(r.bsrD.d) && Math.abs(r.bsrD.d) >= .005 ? ` <small class="${r.bsrD.d < 0 ? 'mk-up' : 'mk-dn'}" title="BSR ${esc(r.bsrD.txt)} (Keepa; BSR nhỏ hơn = bán tốt hơn)">${r.bsrD.d < 0 ? '▲' : '▼'}${Math.abs(r.bsrD.d * 100).toFixed(0)}%</small>` : ''}</td>
       <td class="num">${isNum(r.rating) ? r.rating.toFixed(1) + '★' + (isNum(kp(it, 'rating_count')) ? ` <small>(${fN(kp(it, 'rating_count'))})</small>` : '') : '<span class="mk-mut">—</span>'}</td>
-      ${canRemove ? `<td>${it.y4a ? '' : `<button type="button" class="mk-link mk-remove-asin" data-remove-competitor="${esc(it.asin)}" aria-label="Không phải đối thủ: ${esc(it.asin)}"${pendingAsinRemovals.has(l.cat + '|' + it.asin) ? ' disabled' : ''}>Không phải đối thủ</button>`}</td>` : ''}</tr>`; }).join('')
+      ${canRemove ? `<td class="mk-remove-col">${it.y4a ? '' : `<button type="button" class="mk-remove-asin" data-remove-competitor="${esc(it.asin)}" title="Không phải đối thủ — xóa khỏi PL" aria-label="Xóa ASIN ${esc(it.asin)} khỏi product line (không phải đối thủ)"${pendingAsinRemovals.has(l.cat + '|' + it.asin) ? ' disabled' : ''}>${REMOVE_ASIN_ICON}</button>`}</td>` : ''}</tr>`; }).join('')
     || `<tr><td colspan="${cols.length + 1 + Number(canRemove)}" class="v2-note" style="text-align:center;padding:18px">${(l.items || []).length ? 'Không có ASIN nào khớp bộ lọc. Bỏ bớt lọc trong product line.' : 'File nghiên cứu của line này chưa liệt kê ASIN nào.'}</td></tr>`;
 }
 // Buy Box of an ASIN from Keepa: who holds it (Amazon or not) or none; Amazon's own offer and the lowest New price in the tooltip
