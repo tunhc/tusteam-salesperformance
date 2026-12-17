@@ -676,6 +676,7 @@ function mergeKeepaProducts(){
     if(p.no_listing || (k && (!at || utcMs(k.keepa_updated_at) >= utcMs(at)))) return;
     D.keepa.set(p.asin, {asin:p.asin, sku:k ? k.sku : null, buybox_current:p.buybox ?? null, buybox_30d:p.buybox_avg30 ?? null, buybox_90d:p.buybox_avg90 ?? null,
       buybox_seller: p.buybox == null ? null : p.buybox_is_amazon ? 'Amazon' : 'No Amazon', amazon_current:p.amazon ?? null, new_current:p.new ?? null,
+      new_avg30:p.new_avg30 ?? null, new_avg90:p.new_avg90 ?? null,
       sales_rank:p.bsr ?? null, rating:p.rating ?? null, rating_count:p.reviews ?? null, keepa_updated_at:at || null, src:'api'});
   });
 }
@@ -1584,8 +1585,11 @@ function drawTable(l, c){
   const cols = [['brand', 'Brand'], ['asin', 'ASIN'], ...dims.map(d => [d.key, d.label]), ['price', 'Giá hiện tại', 1], ['bb', 'Buy Box'], ['d30', 'vs TB 30D', 1], ['d90', 'vs TB 90D', 1], ...(pinOK ? [['units', 'Units ' + periodL('daily'), 1]] : []),
     ...(msOK ? [['msold', 'Bán/tháng', 1]] : []), ['bsr', 'BSR', 1], ['rating', 'Rating', 1]];
   const off = l._barOff, tv = off ? c.vis.filter(it => !off.names.has(off.d.get(it))) : c.vis;
-  const rows = tv.map(it => { const cur = kp(it, 'buybox_current'), a30 = kp(it, 'buybox_30d'), a90 = kp(it, 'buybox_90d'), kx = D.kx.prod.get(it.asin);
-    return {it, kx, brand:it.brand, asin:it.asin, price:cur, d30: cur > 0 && a30 > 0 ? cur / a30 - 1 : NaN, d90: cur > 0 && a90 > 0 ? cur / a90 - 1 : NaN, units:unitsIn(it, c),
+  const rows = tv.map(it => {
+    const buybox = kp(it, 'buybox_current'), lowestNew = kp(it, 'new_current'), kx = D.kx.prod.get(it.asin);
+    const useNew = !it.y4a && !(buybox > 0) && lowestNew > 0;
+    const cur = useNew ? lowestNew : buybox, a30 = kp(it, useNew ? 'new_avg30' : 'buybox_30d'), a90 = kp(it, useNew ? 'new_avg90' : 'buybox_90d');
+    return {it, kx, brand:it.brand, asin:it.asin, price:cur, useNew, d30: cur > 0 && a30 > 0 ? cur / a30 - 1 : NaN, d90: cur > 0 && a90 > 0 ? cur / a90 - 1 : NaN, units:unitsIn(it, c),
       msold: kx && isNum(kx.monthly_sold) ? kx.monthly_sold : NaN, bsr:kp(it, 'sales_rank'), bb:bbRank(it), bsrD:bsrMove(it.asin), rating: isNum(it.rating) ? it.rating : NaN}; });
   const val = (r, k) => { if(k.startsWith('spec:')){ const v = dimBy(l, k).get(r.it); return Array.isArray(v) ? v.length : v; } return r[k]; };
   if(!cols.some(x => x[0] === T.k)){ T.k = pinOK ? 'units' : 'brand'; T.d = pinOK ? -1 : 1; }
@@ -1600,7 +1604,7 @@ function drawTable(l, c){
     return `<tr class="${it.y4a ? 'y4a' : ''}" title="${esc(ttl)}">
       <td class="mk-mut">${i + 1}</td><td style="color:${it.y4a ? '#C2540A' : col === C.other ? C.ink : col};font-weight:800">${esc(it.brand)}</td>
       <td>${amz(it.asin)}${it.sku ? ` <small>${esc(it.sku)}</small>` : ''}</td>${specs}
-      <td class="num">${isNum(r.price) ? f$2(r.price) : '<span class="mk-mut">—</span>'}</td>${bbCell(it)}<td class="num">${dchg(r.d30, !it.y4a)}</td><td class="num">${dchg(r.d90, !it.y4a)}</td>
+      <td class="num">${isNum(r.price) ? f$2(r.price) + (r.useNew ? ' <small class="mk-mut">New</small>' : '') : '<span class="mk-mut">—</span>'}</td>${bbCell(it)}<td class="num">${dchg(r.d30, !it.y4a)}</td><td class="num">${dchg(r.d90, !it.y4a)}</td>
       ${pinOK ? `<td class="num">${isNum(r.units) ? fN(r.units) : '<span class="mk-mut">—</span>'}</td>` : ''}${msOK ? `<td class="num" title="Amazon &quot;bought in past month&quot; (Keepa API): ngưỡng dưới, không phải số chính xác">${isNum(r.msold) ? fN(r.msold) + '+' : '<span class="mk-mut" title="Dưới 50 hoặc Amazon không hiện">—</span>'}</td>` : ''}<td class="num"${sub ? ` title="${esc(sub)}"` : ''}>${isNum(r.bsr) ? '#' + Math.round(r.bsr).toLocaleString('en-US') : '<span class="mk-mut">—</span>'}${isNum(r.bsrD.d) && Math.abs(r.bsrD.d) >= .005 ? ` <small class="${r.bsrD.d < 0 ? 'mk-up' : 'mk-dn'}" title="BSR ${esc(r.bsrD.txt)} (Keepa; BSR nhỏ hơn = bán tốt hơn)">${r.bsrD.d < 0 ? '▲' : '▼'}${Math.abs(r.bsrD.d * 100).toFixed(0)}%</small>` : ''}</td>
       <td class="num">${isNum(r.rating) ? r.rating.toFixed(1) + '★' + (isNum(kp(it, 'rating_count')) ? ` <small>(${fN(kp(it, 'rating_count'))})</small>` : '') : '<span class="mk-mut">—</span>'}</td></tr>`; }).join('')
     || `<tr><td colspan="${cols.length + 1}" class="v2-note" style="text-align:center;padding:18px">${(l.items || []).length ? 'Không có ASIN nào khớp bộ lọc. Bỏ bớt lọc trong product line.' : 'File nghiên cứu của line này chưa liệt kê ASIN nào.'}</td></tr>`;
@@ -1611,6 +1615,7 @@ function bbCell(it){
   const k = it.keepa; if(!k) return '<td class="mk-mut" title="ASIN chưa có trong file Keepa">—</td>';
   const tip = [k.amazon_current != null ? 'Amazon bán ' + f$2(+k.amazon_current) : 'Amazon không bán', k.new_current != null ? 'giá New thấp nhất ' + f$2(+k.new_current) : ''].filter(Boolean).join(' · ');
   const row = it.row, di = !!row && row.channel === 'DI';
+  if(k.buybox_current == null && k.src === 'api' && !it.y4a) return `<td class="mk-mut" title="${esc('Keepa chưa trả dữ liệu Buy Box · ' + tip)}">—</td>`;
   if(k.buybox_current == null) return `<td title="${esc('Không có Buy Box · ' + tip)}"><span class="mk-pill" style="${it.y4a ? 'background:var(--red-bg);color:var(--red)' : 'background:#EEF1F5;color:var(--muted)'}">Không có</span></td>`;
   if(k.buybox_seller === 'Amazon') return `<td title="${esc(tip)}">Amazon</td>`;
   return `<td title="${esc(tip)}"${di ? ' class="mk-dn" style="font-weight:800"' : ''}>${di ? 'Không phải Amazon' : 'Seller'}</td>`;
