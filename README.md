@@ -185,7 +185,7 @@ Code: `market.js`, loaded by `market.html` (menu Sales Performance → Market; s
 
 | Block | Source |
 |---|---|
-| Market size, share, growth, sales mix, price / units by week | `market_asin_weekly` (ASIN × week), else `market_brand_monthly` (brand × month), else `market_variation` (one period only: size and share, no growth) |
+| Market size, share, growth, sales mix, price / units by week | `market_asin_weekly` (ASIN × week), else Helium 10 weeks (`h10_asin_weekly`, see below), else `market_brand_monthly` (brand × month), else `market_variation` (one period only: size and share, no growth) |
 | ASIN list and specs (Size, Color, Material, Type…) | competitor tables in `market_tables` + Yes4All SKUs of the line |
 | Current price, 30 / 90-day average, Buy Box holder (Amazon or not), Amazon price, lowest New price, BSR, rating | `keepa_prices` (snapshot) |
 | BSR by day of Yes4All ASINs (Daily view trend chart "BSR", BSR change in the ASIN table) | `keepa_rank_daily` (kept from 14/12/2026, one row per ASIN per day; competitors have no daily history) |
@@ -206,7 +206,15 @@ Code: `market.js`, loaded by `market.html` (menu Sales Performance → Market; s
 - Specs of an ASIN and the spec configuration of a line ("Classify ASINs") are saved in the browser (`localStorage`), not in Supabase.
 - In the calculator the demand curve is anchored on the last 4 complete weeks of the SKU; an implausible SKU elasticity (outside −8…−0.3, or almost no price change) falls back to the elasticity between the ASINs of the line, and if there is none the units estimate shows "Data unavailable".
 
-**Shown as "Pending data integration" / "Data unavailable" (needs a source in the next phase):** BSR history by day, deal type (coupon / lightning deal / best deal) and first-detected date, measured market data for product lines without a research file (locally a Keepa estimate stands in, see below), a live market feed (the files end Jul–Sep 2026), shared storage for the ASIN classification.
+**Shown as "Pending data integration" / "Data unavailable" (needs a source in the next phase):** BSR history by day, deal type (coupon / lightning deal / best deal) and first-detected date, measured market data for product lines with neither a research file nor a Helium 10 export (locally a Keepa estimate stands in, see below), a live market feed (the files end Jul–Sep 2026), shared storage for the ASIN classification.
+
+**Helium 10 import (local).** `python tools/h10_import.py EXPORT.zip [...]` reads Helium 10 Market Tracker exports (one with revenue, one with units, the same ASINs and weeks; the kind of each file is read from its numbers), copies them to `<keepa-data>/helium10/exports/` and rebuilds `local-data/h10_asin_weekly.json` (ASIN × week: units, revenue, days, brand, title, `dup_of`) and `local-data/market_asins.json` (the ASIN list with product lines) — gitignored business data, shaped like the Supabase tables they will become. `--build-only` rebuilds from the saved exports; a newer export wins for the same ASIN and week.
+
+- Which lines: every line the ASIN list puts an ASIN in, unless the line has a research file (that file stays its source). The weeks become research-style weekly rows of the line, so the line gets the full weekly treatment (sales mix by spec, price / units by week, units per ASIN). Source chip "Market Helium 10", scorecard pill "Helium 10".
+- Weeks and months: Helium 10 weeks start on Sunday and the export clips the first and last week to its period. Every weekly source (research files too) is now spread over the days of each week, so a week across two months counts in both, and only months whose every day is covered are kept. Weekly charts use whole weeks only. When a 3-month window has no full comparison period in whole weeks, the daily view compares complete months.
+- Variation families: Helium 10 gives every child of some families the family's estimate (the same units in the same week; 18.7% of all units in the first export). In such a week the child with the most revenue keeps the units and the others carry `dup_of` and are not counted.
+- Lines that share their competitor set (Combo Cable Attachment / Attachments, Balance Pads / Massage Balance Pads) are one market: the line with fewer SKUs stays out of the portfolio totals (pill "Helium 10 · trùng").
+- The Yes4All SKUs of a line are those whose ASIN the list puts in the line as Yes4All, also in weeks without sales.
 
 **Keepa API puller (local).** `tools/keepa_pull.mjs` fetches the full Keepa history of a list of ASINs and saves it on your machine; it writes nothing to Supabase and needs no npm package (Node 18+).
 
