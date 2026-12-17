@@ -291,8 +291,10 @@ and its research specs, `keepa_products` (+ `sub_ranks` from `raw/*.json.gz`), `
 ## 7. Dashboard changes (`market.js`)
 
 - Hosted pages read Supabase. Localhost reads local exports by default and supports `?market-source=supabase`.
-- **Helium 10 weeks**: `loadH10()` expands `market_h10_series()` into weekly rows and reads the export period
-  from its metadata. The loaded series is reused while navigating the dashboard.
+- **Helium 10 weeks**: after the base schema, apply `supabase_market_h10_batches.sql`. The dashboard reads
+  `market_h10_catalog()` for tracked ASINs with sales history, then calls `market_h10_batch()` with up to
+  80 ASINs per request and four requests in flight. Each batch supplies the date coverage for its ASINs.
+  The loaded series is reused while navigating the dashboard.
 - **Daily history**: `KX.daily()` calls `market_keepa_daily()` in batches for ASINs shown in a line.
 - **Tracked ASINs and specs**: `market_asins` supplies the ASIN-to-line mapping, the research-folder attributes
   and stored specs. `market_lines` provides stored configuration. Classify ASINs edits still save locally in the

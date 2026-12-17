@@ -16,7 +16,7 @@
 //   market_asin_weekly        giá + units theo tuần của từng ASIN (file nghiên cứu)
 //   h10_asin_weekly + market_asins   units + doanh thu theo tuần của từng ASIN từ Helium 10 Market Tracker
 //                             (tools/h10_import.py) cho các line chưa có file nghiên cứu, cùng cách đọc như bảng trên;
-//                             Supabase RPC market_h10_series() trên bản hosted; file export trên localhost
+//                             tải theo nhóm ASIN qua Supabase trên bản hosted; file export trên localhost
 //   market_brand_monthly      doanh thu / units / giá theo brand theo tháng
 //   market_variation          market size / giá theo variation × brand (1 kỳ)
 //   market_variation_monthly  market size theo variation theo tháng
@@ -684,9 +684,26 @@ function mergeKeepaProducts(){
 // weekly rows (market_asin_weekly shape) of each product line the ASIN list puts the ASIN in; a line that has a research
 // file keeps it. Rows with dup_of (a variation family's estimate repeated on a sibling) are counted once, on the sibling kept.
 const H10_SRC = 'Số bán theo tuần của từng ASIN từ Helium 10 Market Tracker (ước tính của Helium 10). Tuần cắt ngang 2 tháng được chia theo số ngày; ASIN con lặp lại số của cả variation family chỉ tính một lần.';
+const H10_BATCH_SIZE = 80, H10_PARALLEL = 4;
 async function readH10(){
   try {
-    if(MARKET_REMOTE) return await marketRpc('market_h10_series');
+    if(MARKET_REMOTE){
+      const {asins} = await marketRpc('market_h10_catalog');
+      const calls = [];
+      for(let i = 0; i < asins.length; i += H10_BATCH_SIZE){
+        const batch = asins.slice(i, i + H10_BATCH_SIZE);
+        calls.push(() => marketRpc('market_h10_batch', {p_asins:batch}));
+      }
+      const parts = await pooled(calls, H10_PARALLEL, 2);
+      const series = parts.flat();
+      const meta = {period_from:null, period_to:null, imported_at:null, asins:series.length};
+      for(const item of series){
+        if(item.period_from && (!meta.period_from || item.period_from < meta.period_from)) meta.period_from = item.period_from;
+        if(item.period_to && (!meta.period_to || item.period_to > meta.period_to)) meta.period_to = item.period_to;
+        if(item.imported_at && (!meta.imported_at || item.imported_at > meta.imported_at)) meta.imported_at = item.imported_at;
+      }
+      return {meta, asins:series};
+    }
     const [rows, meta] = await Promise.all([KX.rows('h10_asin_weekly'), KX.rows('h10_meta').catch(() => null)]);
     return {rows, meta};
   } catch(e){ marketLoadError('Helium 10', e); return null; }
