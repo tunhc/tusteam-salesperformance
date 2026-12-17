@@ -264,6 +264,8 @@ css.textContent = `
 .mk-tbl{max-height:372px}
 .mk-tbl tr.y4a td{background:#FFF8F2}
 .mk-tbl td small{color:var(--muted)}
+.mk-tbl .mk-remove-asin{color:var(--red);min-height:24px;white-space:nowrap}
+.mk-tbl .mk-remove-asin:disabled{color:var(--muted);cursor:wait}
 .mk-mixbar{display:flex;align-items:center;gap:8px}
 .mk-mixbar span{display:block;height:9px;background:#C9D3E0;border-radius:5px;overflow:hidden;min-width:2px;flex:none}
 .mk-mixbar i{display:block;height:100%;background:${C.y4a}}
@@ -631,7 +633,9 @@ async function loadCore(){
   const failed = results.find(r => r.status === 'rejected');
   if(failed) throw failed.reason;
   const [[vr, bm, aw, vm, rp, kp], list, helium] = results.map(r => r.value);
-  D.vr = vr.filter(r => !isTotal(r.brand)); D.bm = bm.filter(r => !isTotal(r.brand)); D.aw = aw; D.vm = vm; D.reports = rp;
+  D.vr = vr.filter(r => !isTotal(r.brand)); D.bm = bm.filter(r => !isTotal(r.brand));
+  D.aw = aw.filter(r => !isRemovedMarketAsin(r.category, r.asin));
+  D.vm = vm; D.reports = rp;
   D.keepa = new Map(kp.map(r => [r.asin, r]));
   mergeKeepaProducts();
   if(MARKET_REMOTE) D.kx.attrs = D.marketAsins;
@@ -642,10 +646,20 @@ async function loadCore(){
 async function loadMarketCatalog(){
   D.marketLines = new Map();
   D.marketAsins = new Map();
+  D.marketAsinRemovals = null;
   try {
-    const [asins, lines] = await Promise.all([KX.rows('market_asins', ['product_line', 'asin']), MARKET_REMOTE ? KX.rows('market_lines', ['product_line']) : []]);
+    const [asins, lines, removals] = await Promise.all([
+      KX.rows('market_asins', ['product_line', 'asin']),
+      MARKET_REMOTE ? KX.rows('market_lines', ['product_line']) : [],
+      H().selectPar('market_asin_removals', null, ['product_line', 'asin']).catch(e => { marketLoadError('ASIN đã loại', e); return null; }),
+    ]);
     D.marketLines = new Map(lines.map(r => [r.product_line, r]));
-    const list = asins.filter(r => r.product_line && r.asin && r.active !== false && D.marketLines.get(r.product_line)?.active !== false);
+    if(removals){
+      D.marketAsinRemovals = new Map();
+      removals.forEach(r => rememberRemovedMarketAsin(r.product_line, r.asin));
+    }
+    const list = asins.filter(r => r.product_line && r.asin && r.active !== false && D.marketLines.get(r.product_line)?.active !== false
+      && !isRemovedMarketAsin(r.product_line, r.asin));
     list.forEach(r => {
       if(!D.marketAsins.has(r.product_line)) D.marketAsins.set(r.product_line, new Map());
       D.marketAsins.get(r.product_line).set(r.asin, r);
@@ -653,6 +667,11 @@ async function loadMarketCatalog(){
     return list;
   } catch(e){ marketLoadError('Danh sách ASIN', e); return []; }
 }
+function rememberRemovedMarketAsin(line, asin){
+  if(!D.marketAsinRemovals.has(line)) D.marketAsinRemovals.set(line, new Set());
+  D.marketAsinRemovals.get(line).add(asin);
+}
+const isRemovedMarketAsin = (line, asin) => !!D.marketAsinRemovals?.get(line)?.has(asin);
 function marketLoadError(source, error){
   D.marketErrors.push(source);
   console.warn('Market: ' + source, error);
@@ -922,7 +941,7 @@ const KEEPA_SRC = 'Ước tính từ Keepa: bán/tháng Amazon hiển thị (ng�
 function keepaMarket(l){
   if(!D.kx.ok || !D.kx.monthly || !D.kx.monthly.size) return;
   const own = new Set(l.skus.map(r => r.asin).filter(Boolean)), asins = new Map();
-  D.kx.prod.forEach(p => { if(String(p.product_lines || '').split('; ').includes(l.name)) asins.set(p.asin, p); });
+  D.kx.prod.forEach(p => { if(!isRemovedMarketAsin(l.name, p.asin) && String(p.product_lines || '').split('; ').includes(l.name)) asins.set(p.asin, p); });
   own.forEach(a => asins.set(a, D.kx.prod.get(a) || {asin:a}));
   // children of one parent with the same monthly series: Amazon showed the parent's count on each of them, keep one
   const seen = new Set(), drop = new Set();
@@ -1044,7 +1063,7 @@ function buildItems(l){
     const attrIdx = ATTR_COLS.map(([rx, k]) => [find(rx), k]).filter(x => x[0] >= 0);
     const y4tbl = si >= 0 && bi < 0;   // "Giá Yes4All vs đối thủ": sku + asin, no brand column
     (t.rows || []).forEach(r => {
-      const asin = String(r[ai] || '').trim(); if(!/^B0[A-Z0-9]{8}$/.test(asin)) return;
+      const asin = String(r[ai] || '').trim(); if(!/^B0[A-Z0-9]{8}$/.test(asin) || isRemovedMarketAsin(l.cat, asin)) return;
       const it = get(asin);
       if(bi >= 0 && r[bi] && !it.brand) it.brand = brandName(r[bi]);
       if(y4tbl){ it.brand = 'Yes4All'; it.skuHint = String(r[si] || ''); }
@@ -1234,7 +1253,7 @@ function buildDaily(){
         <div class="mk-sub"><div class="mk-tt"><h4 id="mkSubTitle">ASP theo nhóm</h4><span class="mk-ib" id="mkSubHint"></span></div><span id="mkSubMW"></span></div>
         <div id="mkSub" class="plot" style="min-height:230px"></div>
       </div>
-      <div class="mk-sub" id="mkTblHead"><h4>ASIN matching the filter</h4></div>
+      <div class="mk-sub" id="mkTblHead"><h4 id="mkTblLabel" tabindex="-1">ASIN matching the filter</h4></div>
       <div class="tablewrap mk-tbl" style="margin-top:8px"><table id="mkTbl"><thead></thead><tbody></tbody></table></div>
     </div>
     <div class="mk-ch"><h2>Deals alert</h2><p>Đối thủ đang giảm giá, có coupon hoặc lightning deal theo lịch sử giá Keepa, trong product line và bộ lọc đang chọn.</p></div>
@@ -1631,8 +1650,38 @@ function ladderPlot(l, host, focus){
 // ---- ASIN table
 const kp = (it, f) => (it.keepa && it.keepa[f] != null && isNum(+it.keepa[f]) ? +it.keepa[f] : NaN);
 function unitsIn(it, c){ if(!it.wk || !c.grain) return NaN; let u = 0; if(c.grain === 'week') c.cur.forEach(w => { const o = it.wk.get(w); if(o) u += o.u; }); else { const set = new Set(c.cur); it.wk.forEach((o, w) => wkM(w, o).forEach(([m, f]) => { if(set.has(m)) u += o.u * f; })); } return u; }
+const canEditMarket = () => ['pic', 'leader', 'manager'].includes(root.TT_AUTH?.profile?.role);
+const canRemoveCompetitor = l => !!(l.cat && D.marketAsinRemovals && canEditMarket() && (!MARKET_REMOTE || D.marketLines.has(l.cat)));
+const pendingAsinRemovals = new Set();
+async function removeCompetitor(l, button){
+  const asin = button.dataset.removeCompetitor;
+  const item = l.items?.find(it => it.asin === asin);
+  const key = l.cat + '|' + asin;
+  if(!item || item.y4a || !canRemoveCompetitor(l) || pendingAsinRemovals.has(key)) return;
+  const focused = document.activeElement === button;
+  if(!window.confirm(`Xóa ASIN ${asin} khỏi product line “${l.name}” trong Supabase?\n\nASIN ở product line khác và lịch sử giá, số bán vẫn được giữ.`)) return;
+  pendingAsinRemovals.add(key);
+  button.disabled = true;
+  try {
+    await marketRpc('market_remove_competitor', {p_line:l.cat, p_asin:asin});
+  } catch(e){ H().toast('Không xóa được ASIN: ' + (e.message || e)); return; }
+  finally { pendingAsinRemovals.delete(key); button.disabled = false; }
+  try {
+    rememberRemovedMarketAsin(l.cat, asin);
+    D.marketAsins.get(l.cat)?.delete(asin);
+    // Helium 10 and research both reach the dashboard through the weekly ASIN list.
+    D.aw = D.aw.filter(r => r.category !== l.cat || r.asin !== asin);
+    buildLines();
+    H().toast(`Đã xóa ASIN ${asin} khỏi ${l.name}.`);
+    if(root.V2.activeTab === 'mk'){
+      await refresh();
+      if(focused && S.line === l.key && S.view === 'daily') el('mkTblLabel')?.focus({preventScroll:true});
+    }
+  } catch(e){ console.warn('Market: refresh after ASIN removal', e); H().toast('Đã xóa ASIN. Tải lại trang để cập nhật giao diện.'); }
+}
 function drawTable(l, c){
   const T = S.tbl, dims = specDims(l), pinOK = l.kind === 'asin';
+  const canRemove = canRemoveCompetitor(l);
   const msOK = D.kx.ok && c.vis.some(it => D.kx.prod.has(it.asin));
   const cols = [['brand', 'Brand'], ['asin', 'ASIN'], ...dims.map(d => [d.key, d.label]), ['price', 'Giá hiện tại', 1], ['bb', 'Buy Box'], ['d30', 'vs TB 30D', 1], ['d90', 'vs TB 90D', 1], ...(pinOK ? [['units', 'Units ' + periodL('daily'), 1]] : []),
     ...(msOK ? [['msold', 'Bán/tháng', 1]] : []), ['bsr', 'BSR', 1], ['rating', 'Rating', 1]];
@@ -1649,7 +1698,7 @@ function drawTable(l, c){
   if(!isNum(rows[0] && rows[0].units) && T.k === 'units') rows.sort((a, b) => (msOK ? (isNum(b.msold) ? b.msold : -1) - (isNum(a.msold) ? a.msold : -1) : 0) || (b.it.y4a - a.it.y4a) || natCmp(a.brand, b.brand));
   const dchg = (v, alertDown) => !isNum(v) ? '<span class="mk-mut">—</span>' : Math.abs(v) < .005 ? '<span class="mk-mut">0%</span>' : `<span class="${v < 0 ? (alertDown ? 'mk-warn' : 'mk-mut') : 'mk-mut'}" style="font-weight:${Math.abs(v) >= DROP ? 800 : 400}">${v < 0 ? '▼' : '▲'} ${Math.abs(v * 100).toFixed(1)}%</span>`;
   const t = el('mkTbl');
-  t.tHead.innerHTML = '<tr><th>#</th>' + cols.map(([k, n, num]) => `<th data-sort="${esc(k)}"${num ? ' class="num"' : ''}>${esc(n)}${T.k === k ? (T.d === 1 ? ' ↑' : ' ↓') : ''}</th>`).join('') + '</tr>';
+  t.tHead.innerHTML = '<tr><th>#</th>' + cols.map(([k, n, num]) => `<th data-sort="${esc(k)}"${num ? ' class="num"' : ''}>${esc(n)}${T.k === k ? (T.d === 1 ? ' ↑' : ' ↓') : ''}</th>`).join('') + (canRemove ? '<th scope="col">Thao tác</th>' : '') + '</tr>';
   t.tBodies[0].innerHTML = rows.map((r, i) => { const it = r.it, col = colorOf(l, it.brand);
     const specs = dims.map(d => { const v = d.get(it); const gap = `<td><button type="button" class="mk-link warn" data-map="${esc(it.asin)}" title="Gắn spec cho ASIN này">${UNM}</button></td>`; return Array.isArray(v) ? (v.length ? `<td title="${esc(v.join(', '))}">${v.length} mục</td>` : gap) : v === UNM ? gap : `<td>${esc(v)}</td>`; }).join('');
     const ttl = (it.title || (r.kx && r.kx.title) || '').slice(0, 140), sub = r.kx && isNum(r.kx.main_sub_rank) ? `#${fN(r.kx.main_sub_rank)} trong ${r.kx.main_sub_category || 'sub-category'}` : '';
@@ -1658,8 +1707,9 @@ function drawTable(l, c){
       <td>${amz(it.asin)}${it.sku ? ` <small>${esc(it.sku)}</small>` : ''}</td>${specs}
       <td class="num">${isNum(r.price) ? f$2(r.price) + (r.useNew ? ' <small class="mk-mut">New</small>' : '') : '<span class="mk-mut">—</span>'}</td>${bbCell(it)}<td class="num">${dchg(r.d30, !it.y4a)}</td><td class="num">${dchg(r.d90, !it.y4a)}</td>
       ${pinOK ? `<td class="num">${isNum(r.units) ? fN(r.units) : '<span class="mk-mut">—</span>'}</td>` : ''}${msOK ? `<td class="num" title="Amazon &quot;bought in past month&quot; (Keepa API): ngưỡng dưới, không phải số chính xác">${isNum(r.msold) ? fN(r.msold) + '+' : '<span class="mk-mut" title="Dưới 50 hoặc Amazon không hiện">—</span>'}</td>` : ''}<td class="num"${sub ? ` title="${esc(sub)}"` : ''}>${isNum(r.bsr) ? '#' + Math.round(r.bsr).toLocaleString('en-US') : '<span class="mk-mut">—</span>'}${isNum(r.bsrD.d) && Math.abs(r.bsrD.d) >= .005 ? ` <small class="${r.bsrD.d < 0 ? 'mk-up' : 'mk-dn'}" title="BSR ${esc(r.bsrD.txt)} (Keepa; BSR nhỏ hơn = bán tốt hơn)">${r.bsrD.d < 0 ? '▲' : '▼'}${Math.abs(r.bsrD.d * 100).toFixed(0)}%</small>` : ''}</td>
-      <td class="num">${isNum(r.rating) ? r.rating.toFixed(1) + '★' + (isNum(kp(it, 'rating_count')) ? ` <small>(${fN(kp(it, 'rating_count'))})</small>` : '') : '<span class="mk-mut">—</span>'}</td></tr>`; }).join('')
-    || `<tr><td colspan="${cols.length + 1}" class="v2-note" style="text-align:center;padding:18px">${(l.items || []).length ? 'Không có ASIN nào khớp bộ lọc. Bỏ bớt lọc trong product line.' : 'File nghiên cứu của line này chưa liệt kê ASIN nào.'}</td></tr>`;
+      <td class="num">${isNum(r.rating) ? r.rating.toFixed(1) + '★' + (isNum(kp(it, 'rating_count')) ? ` <small>(${fN(kp(it, 'rating_count'))})</small>` : '') : '<span class="mk-mut">—</span>'}</td>
+      ${canRemove ? `<td>${it.y4a ? '' : `<button type="button" class="mk-link mk-remove-asin" data-remove-competitor="${esc(it.asin)}" aria-label="Không phải đối thủ: ${esc(it.asin)}"${pendingAsinRemovals.has(l.cat + '|' + it.asin) ? ' disabled' : ''}>Không phải đối thủ</button>`}</td>` : ''}</tr>`; }).join('')
+    || `<tr><td colspan="${cols.length + 1 + Number(canRemove)}" class="v2-note" style="text-align:center;padding:18px">${(l.items || []).length ? 'Không có ASIN nào khớp bộ lọc. Bỏ bớt lọc trong product line.' : 'File nghiên cứu của line này chưa liệt kê ASIN nào.'}</td></tr>`;
 }
 // Buy Box of an ASIN from Keepa: who holds it (Amazon or not) or none; Amazon's own offer and the lowest New price in the tooltip
 const bbRank = it => (!it.keepa ? NaN : it.keepa.buybox_current == null ? 0 : it.keepa.buybox_seller === 'Amazon' ? 2 : 1);
@@ -1763,7 +1813,7 @@ function drawDeals(l, c){
 // deals from keepa_deals: what kind, from when to when, how deep
 const fTime = ms => { if(!isNum(ms)) return '—'; const d = new Date(ms); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const fDur = h => !isNum(h) ? '' : h < 48 ? Math.round(h) + ' giờ' : Math.round(h / 24) + ' ngày';
-const canManageDeals = () => MARKET_REMOTE && ['pic', 'leader', 'manager'].includes(root.TT_AUTH?.profile?.role);
+const canManageDeals = () => MARKET_REMOTE && canEditMarket();
 const dealWrites = new WeakSet();
 async function toggleDeal(button){
   if(!canManageDeals()) return;
@@ -1991,7 +2041,7 @@ async function renderDaily(){
   if(!host.dataset.built){ buildDaily(); host.dataset.built = '1'; }
   if(!l.items) el('mkDKpis').innerHTML = '<div class="v2-note">Đang tải bảng ASIN của ' + esc(l.name) + '…</div>';
   await ensureItems(l);
-  if(S.line !== l.key || S.view !== 'daily') return;
+  if(S.line !== l.key || S.view !== 'daily' || lineBy(l.key) !== l) return;
   updateDailyRanks(l);
   const c = dailyCtx(l);
   const noMkt = !c.grain && !l.vr.length;   // nothing from a research file: keep the frame, say what is missing
@@ -2805,6 +2855,7 @@ function onClick(e){
   if((b = q('#mkSubM [data-v]'))){ S.bar.sub = b.dataset.v; return void renderDaily(); }
   if((b = q('[data-dd]'))){ S.openDD = S.openDD === b.dataset.dd ? null : b.dataset.dd; v.querySelectorAll('.mk-dd').forEach(x => x.classList.toggle('open', x.firstElementChild.dataset.dd === S.openDD)); return; }
   if(!l) return;
+  if((b = q('#mkTbl [data-remove-competitor]'))) return void removeCompetitor(l, b);
   if((b = q('#mkDeals [data-deal-sort]'))){
     const key = b.dataset.dealSort, focused = document.activeElement === b;
     S.deal.dir = S.deal.sort === key ? -S.deal.dir : dealDefaultDir(key);

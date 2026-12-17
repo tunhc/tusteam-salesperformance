@@ -274,8 +274,12 @@ and its research specs, `keepa_products` (+ `sub_ranks` from `raw/*.json.gz`), `
   The loaded series is reused while navigating the dashboard.
 - **Daily history**: `KX.daily()` calls `market_keepa_daily()` in batches for ASINs shown in a line.
 - **Tracked ASINs and specs**: `market_asins` supplies the ASIN-to-line mapping, the research-folder attributes
-  and stored specs. `market_lines` provides stored configuration. Classify ASINs edits still save locally in the
-  browser. A later change will save through `market_set_specs` / `market_set_line` and offer to import local edits.
+  and stored specs. `market_lines` provides stored configuration. Apply `supabase_market_asin_removal.sql`
+  to enable **Không phải đối thủ**.
+  A PIC, leader or manager can permanently delete a competitor assignment from the current product line.
+  A line-scoped exclusion prevents old imports and research tables from bringing it back. Other product
+  lines and ASIN-level Keepa and Helium 10 history are preserved.
+  Classify ASINs edits still save locally in the browser.
 - `keepa_deals`: read only deals running or ended in the last 30 days (filter on `end_utc`), as the UI shows;
   hidden ones out of the list and the counts, with a "Đã ẩn (n)" toggle to see them; a hide button per row
   (`market_hide_deal`, optional note).
