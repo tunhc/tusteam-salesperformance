@@ -152,6 +152,31 @@ css.textContent = `
 .mk-tagx span{margin-left:6px;opacity:.6}
 .mk-link{border:0;background:none;padding:0;color:var(--navy);font:700 11.5px inherit;font-family:inherit;text-decoration:underline;cursor:pointer}
 .mk-link.warn{color:var(--amber)}
+/* Daily: filter panel of the product line, grouped like the research reports (period, specs, market, Y4A SKU) */
+.mk-fpanel{margin-bottom:12px;padding:12px 14px}
+.mk-fpanel .ftop{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap;margin-bottom:10px}
+.mk-fpanel .ftop h3{margin:0;font-size:14px}
+.mk-fpanel .ftop .hint{margin:0}
+.mk-fgrid{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch}
+.mk-fgrp{border:1px solid var(--line);border-radius:10px;padding:8px 12px 10px;background:#FAFBFC;min-width:0}
+.mk-fgrp .gt{display:flex;align-items:center;gap:10px;font-size:10.5px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:var(--navy);margin-bottom:6px}
+.mk-fgrp .gt .mk-link{text-transform:none;letter-spacing:0;font-size:11px;margin-left:auto}
+.mk-fgrp .gc{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:flex-end}
+.mk-fi{display:flex;flex-direction:column;gap:3px;min-width:0}
+.mk-fi>small{font-size:10.5px;color:var(--muted);font-weight:700;white-space:nowrap}
+.mk-fi .mk-dd>button{min-width:118px;max-width:190px;display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;font-weight:600}
+.mk-fi .mk-dd>button .v{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mk-fi .mk-dd>button .c{color:var(--muted);font-size:10px}
+.mk-fpanel .pr{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.mk-fpanel .pr .lb{font-size:10.5px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:var(--navy)}
+.mk-fpanel .pr .hint{margin:0;font-size:11.5px}
+.mk-ffoot{display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap;margin-top:10px;font-size:12px;color:var(--muted)}
+.mk-ffoot b{color:var(--ink)}
+.mk-ffoot .mk-tags{flex-basis:auto;padding:0;border:0}
+.mk-sub{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin:14px 0 2px;padding-top:10px;border-top:1px solid var(--line)}
+.mk-sub h4{margin:0;font-size:13px;color:var(--navy)}
+.mk-sub .cv-btn:disabled{opacity:.5;cursor:not-allowed;border-style:dashed}
+.mk-sub .hint{margin:0 0 0 auto;font-size:11.5px}
 .mk-i{position:relative;display:inline-grid;place-items:center;width:13px;height:13px;border-radius:50%;border:1px solid #A3ACB8;color:var(--muted);font:italic 700 9px/1 Georgia,serif;margin-left:5px;cursor:help;text-transform:none;vertical-align:1px}
 .mk-i:hover,.mk-i:focus{border-color:var(--orange);color:var(--orange);outline:none}
 .mk-pop{display:none;position:absolute;z-index:70;top:18px;left:-10px;width:290px;padding:9px 11px;border-radius:9px;background:var(--navy);color:#E8EEF7;font:400 12px/1.5 Calibri,Segoe UI,Roboto,Arial,sans-serif;font-style:normal;letter-spacing:0;text-transform:none;text-align:left;white-space:normal;box-shadow:var(--shadow-lg)}
@@ -178,6 +203,7 @@ css.textContent = `
 .mk-pill.pend{background:#EEF1F5;color:var(--muted);border:1px dashed #B9C2CE}
 .mk-pill.new{background:var(--green-bg);color:var(--green)} .mk-pill.act{background:#FFF0E2;color:#B84E00} .mk-pill.end{background:#EEF1F5;color:var(--muted)}
 .mk-legend{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;margin-top:4px}
+#mkBarLegend{justify-content:flex-start;margin:2px 0 0}
 .mk-lg{border:1px solid var(--line);border-left:5px solid;border-radius:5px;background:#fff;font:600 11.5px inherit;font-family:inherit;padding:2px 8px;cursor:pointer;color:var(--ink)}
 .mk-lg em{font-style:normal;color:var(--muted);margin-left:4px;font-weight:400}
 .mk-lg.off{opacity:.4;text-decoration:line-through}
@@ -403,7 +429,7 @@ const S = {
   view:'daily', pic:'', main:'', line:'', mline:'', period:{daily:'3M', managerial:'3M'}, cmp:'prev', nospt:true,
   sel:{},                       // local filters per line: {lineKey: {dimKey: Set}}
   openDD:null,
-  bar:{stack:null, metric:'units', view:'size', asp:true, hidden:new Set()},
+  bar:{stack:null, metric:'units', view:'size', asp:true, hidden:new Set(), sub:'asp'},
   trend:{metric:'price', grain:'asin', range:'period', pins:new Set()},
   tbl:{k:'units', d:-1}, deal:{f:'active', sort:'disc'},
   map:'quality', score:{k:'size', d:-1}, mix:{dim:null, metric:'rev'}, land:'scatter', focusBrand:null,
@@ -843,17 +869,20 @@ function filteredMonthly(l){
 const specFilterIgnored = l => l.kind !== 'asin' && !(l.src === 'keepa' && l.items) && Object.entries(selOf(l)).some(([k, s]) => s.size && k !== 'mkt:Brand');
 
 // ---------------------------------------------------------------- local filter bar
-function ddHTML(l, d){
+function ddHTML(l, d, boxed){
   const set = selOf(l)[d.key] || new Set(), base = (l.items || []).filter(it => matches(l, it, d.key) && (!d.y4a || it.y4a));
   const vals = d.values().slice(); if(d.type !== 'multi' && d.key.startsWith('spec:') && base.some(it => d.get(it) === UNM)) vals.push(UNM);
   const cnt = v => base.filter(it => { const x = d.get(it); return d.type === 'multi' ? x.includes(v) : x === v; }).length;
   const hint = [d.note, d.type === 'multi' ? 'ASIN phải có đủ các mục đã chọn' : '', d.y4a ? 'Chỉ lọc ASIN Yes4All, đối thủ giữ nguyên' : ''].filter(Boolean).join(' · ');
-  return `<div class="mk-dd${set.size ? ' on' : ''}${S.openDD === d.key ? ' open' : ''}"><button type="button" data-dd="${esc(d.key)}" aria-expanded="${S.openDD === d.key}">${esc(d.label)}${set.size ? `<span class="n">${set.size}</span>` : ''} ▾</button>
+  const btn = boxed ? `<span class="v">${set.size === 0 ? 'Tất cả' : set.size === 1 ? esc([...set][0]) : set.size + ' mục'}</span><span class="c">▾</span>` : `${esc(d.label)}${set.size ? `<span class="n">${set.size}</span>` : ''} ▾`;
+  const dd = `<div class="mk-dd${set.size ? ' on' : ''}${S.openDD === d.key ? ' open' : ''}"><button type="button" data-dd="${esc(d.key)}" aria-expanded="${S.openDD === d.key}"${boxed ? ` aria-label="${esc(d.label)}"` : ''}>${btn}</button>
     <div class="mk-menu">${hint ? `<div class="hint">${esc(hint)}</div>` : ''}${vals.map(v => { const n = cnt(v); return `<label class="${n ? '' : 'zero'}"><input type="checkbox" data-k="${esc(d.key)}" data-val="${esc(v)}"${set.has(v) ? ' checked' : ''}><span>${esc(v)}</span><em>${n}</em></label>`; }).join('') || '<div class="hint" style="border:0;margin:0">Chưa có giá trị</div>'}
     ${set.size ? `<button type="button" class="btn small clr" data-clear="${esc(d.key)}">Bỏ chọn</button>` : ''}</div></div>`;
+  return boxed ? `<div class="mk-fi"><small title="${esc(hint)}">${esc(d.label)}</small>${dd}</div>` : dd;
 }
-function drawLocal(host, l){
+function drawLocal(host, l, c){
   if(!host) return;
+  if(c) return drawFilterPanel(host, l, c);
   const specs = specDims(l), items = l.items || [], vis = visible(l), miss = items.filter(it => missingOf(l, it).length).length;
   const tags = Object.entries(selOf(l)).flatMap(([k, s]) => [...s].map(v => `<button type="button" class="mk-tagx" data-untag="${esc(JSON.stringify([k, v]))}" title="Bỏ lọc">${esc(k.slice(k.indexOf(':') + 1))}: <b>${esc(v)}</b><span>✕</span></button>`));
   host.innerHTML = `<div class="mk-local">
@@ -867,10 +896,32 @@ function drawLocal(host, l){
   </div>`;
 }
 
+// Daily: the same filters as one panel right above the charts, in groups (period, specs, market, Y4A SKU).
+// Period mirrors "Kỳ" of the scope bar; the other groups are the local filters of the line.
+function drawFilterPanel(host, l, c){
+  const specs = specDims(l), items = l.items || [], vis = visible(l), miss = items.filter(it => missingOf(l, it).length).length;
+  const tags = Object.entries(selOf(l)).flatMap(([k, s]) => [...s].map(v => `<button type="button" class="mk-tagx" data-untag="${esc(JSON.stringify([k, v]))}" title="Bỏ lọc">${esc(k.slice(k.indexOf(':') + 1))}: <b>${esc(v)}</b><span>✕</span></button>`));
+  const grp = (t, body, extra, tip) => `<div class="mk-fgrp"><div class="gt"${tip ? ` title="${esc(tip)}"` : ''}>${t}${extra || ''}</div><div class="gc">${body}</div></div>`;
+  const y4 = l.skus.length ? y4Dims(l).filter(d => d.values().length) : [];
+  const win = c.grain && c.cur.length ? (c.grain === 'week' ? dmy(c.cur[0]).slice(0, 5) + ' – ' + dmy(addDaysIso(c.cur[c.cur.length - 1], 6)) : mLab(c.cur[0]) + ' – ' + mLab(c.cur[c.cur.length - 1])) : '';
+  host.innerHTML = `<section class="card mk-fpanel" aria-label="Bộ lọc của ${esc(l.name)}">
+    <div class="ftop"><h3>Bộ lọc · ${esc(l.name)}</h3>
+      <div class="pr" title="Cùng một lựa chọn với &quot;Kỳ&quot; ở thanh Phạm vi"><span class="lb">Kỳ</span>${seg('mkPeriodF', PERIODS.map(p => [p[0], p[0], false, p[1] + ' gần nhất mà nguồn có dữ liệu']), S.period.daily)}${win ? `<span class="hint">${esc(win)}${c.grain ? ' · theo ' + (c.grain === 'week' ? 'tuần' : 'tháng') : ''}</span>` : ''}</div>
+      <p class="hint" style="margin-left:auto">Áp dụng cho KPI phía trên, Sales mix, ASP / BSR, bảng ASIN và price-drop alerts của line này</p></div>
+    <div class="mk-fgrid">
+      ${grp('Specs', specs.map(d => ddHTML(l, d, true)).join('') || '<span class="hint" style="margin:0">Chưa có spec</span>',
+        `<button type="button" class="mk-link${miss ? ' warn' : ''}" data-act="classify" title="Gắn / sửa spec cho từng ASIN, cấu hình spec của product line">✎ Classify ASINs${miss ? ` (${miss} chưa đủ)` : ''}</button>`)}
+      ${grp('Market', mktDims(l).map(d => ddHTML(l, d, true)).join(''))}
+      ${y4.length ? grp('Y4A SKU', y4.map(d => ddHTML(l, d, true)).join(''), '', 'Chỉ lọc ASIN Yes4All, đối thủ giữ nguyên') : ''}
+    </div>
+    <div class="mk-ffoot"><span><b>${vis.length}</b> / ${items.length} ASIN khớp bộ lọc</span>${tags.length ? `<div class="mk-tags">${tags.join('')}</div><button type="button" class="btn small" data-act="clearsel">Bỏ hết lọc</button>` : '<span>· chưa lọc</span>'}
+      ${specFilterIgnored(l) ? '<span class="v2-note" style="margin-left:auto">Nguồn của line này chỉ có số bán theo brand: lọc Specs / Y4A SKU áp dụng cho bảng ASIN và price-drop alerts, chart và KPI thị trường giữ theo brand</span>' : ''}</div>
+  </section>`;
+}
+
 // ---------------------------------------------------------------- Daily / PIC view
 function buildDaily(){
   el('mkDaily').innerHTML = `
-    <div id="mkLocalD"></div>
     <section class="card mk-hero" id="mkDHero" aria-live="polite">
       <div class="mk-path" id="mkDPath"></div>
       <h2 class="mk-verdict" id="mkDVerdict"></h2>
@@ -882,22 +933,23 @@ function buildDaily(){
     <div class="mk-acts" id="mkActions" style="margin-bottom:14px"></div>
     <div class="mk-ch"><h2>Thị trường vận động thế nào</h2><p>Cơ cấu số bán theo spec và giá, số bán theo thời gian của brand / ASIN trong product line.</p></div>
     <div id="mkNoMkt" hidden></div>
-    <div class="mk-g2 even" id="mkChartsD">
-      <div class="card" id="mkMixCard">
-        <div class="mk-head"><div><h3>Sales mix theo spec</h3><div class="hint" id="mkBarSub"></div></div>
-          <div class="mk-ctl"><label for="mkBarStack">Stack theo</label><select id="mkBarStack"></select><span id="mkBarMetricW"></span><span id="mkBarViewW"></span><label class="mk-chk" style="padding:0"><input type="checkbox" id="mkBarAsp" checked> Đường ASP</label></div></div>
-        <div class="mk-strip" id="mkBarStrip"></div>
-        <div id="mkBar" class="plot" style="min-height:330px"></div>
-        <div class="mk-legend" id="mkBarLegend"></div>
-      </div>
+    <div id="mkLocalD"></div>
+    <div class="card" id="mkMixCard">
+      <div class="mk-head"><div><h3 id="mkBarTitle">Sales mix</h3><div class="hint" id="mkBarSub"></div></div>
+        <div class="mk-ctl"><label for="mkBarStack">Stack theo</label><select id="mkBarStack"></select><span id="mkBarMetricW"></span><span id="mkBarViewW"></span><label class="mk-chk" style="padding:0"><input type="checkbox" id="mkBarAsp" checked> Đường ASP</label></div></div>
+      <div class="mk-strip" id="mkBarStrip"></div>
+      <div class="mk-legend" id="mkBarLegend"></div>
+      <div id="mkBar" class="plot" style="min-height:360px"></div>
+      <div class="mk-sub"><h4 id="mkSubTitle">ASP theo nhóm</h4><span id="mkSubMW"></span><span class="hint" id="mkSubHint"></span></div>
+      <div id="mkSub" class="plot" style="min-height:230px"></div>
+    </div>
+    <div class="mk-ch"><h2>Từng ASIN và đối thủ đang giảm giá</h2><p>Giá Buy Box, BSR và rating hiện tại từ Keepa, units trong kỳ từ nguồn thị trường của line (file nghiên cứu hoặc Helium 10). Bấm một dòng trong Bảng ASIN để đưa ASIN đó vào chart theo dõi.</p></div>
       <div class="card" id="mkTrendCard">
         <div class="mk-head"><div><h3 id="mkTrendTitle">Giá theo thời gian</h3><div class="hint" id="mkTrendSub"></div></div>
           <div class="mk-ctl"><span id="mkTrendMetricW"></span><span id="mkTrendGrainW"></span><label for="mkTrendRange">Khoảng xem</label><select id="mkTrendRange"><option value="period">Theo Kỳ</option><option value="6">6 tháng</option><option value="12">12 tháng</option><option value="all">Tất cả</option></select></div></div>
         <div class="mk-legend" id="mkTrendLegend" style="justify-content:flex-start;margin:0 0 4px"></div>
-        <div id="mkTrend" class="plot" style="min-height:370px"></div>
+        <div id="mkTrend" class="plot" style="min-height:340px"></div>
       </div>
-    </div>
-    <div class="mk-ch"><h2>Từng ASIN và đối thủ đang giảm giá</h2><p>Giá Buy Box, BSR và rating hiện tại từ Keepa, units trong kỳ từ nguồn thị trường của line (file nghiên cứu hoặc Helium 10).</p></div>
     <div class="card">
       <div class="mk-head"><div><h3>Bảng ASIN</h3><div class="hint" id="mkTblSub"></div></div><div class="mk-ctl" id="mkTblCtl"></div></div>
       <div class="tablewrap mk-tbl"><table id="mkTbl"><thead></thead><tbody></tbody></table></div>
@@ -1024,7 +1076,7 @@ function drawBar(l, c){
   if(!dims.some(d => d.key === B.stack)) B.stack = dims[0].key;
   const d = dims.find(x => x.key === B.stack);
   el('mkBarStack').innerHTML = dims.map(x => `<option value="${esc(x.key)}"${x.key === B.stack ? ' selected' : ''}>${esc(x.label)}</option>`).join('');
-  let labels = [], tips = [], segs = [], asp = null, unit = '', metricL = '', money = false, sub = '';
+  let labels = [], tips = [], segs = [], asp = null, unit = '', metricL = '', money = false, sub = '', keys = null;
   const fixedMetric = !!d.vm || !c.grain || !c.hasUnits || !!l.unitOnly, unitSrc = !!l.unitOnly && !d.vm && !!c.grain;
   if(d.vm){
     const all = l.vm.filter(r => r.attribute === d.vm), mode = all.some(r => r.mode === 'size') ? 'size' : (all[0] || {}).mode, rows = all.filter(r => r.mode === mode);
@@ -1034,7 +1086,7 @@ function drawBar(l, c){
     sub = `Market size theo ${d.vm} của toàn thị trường, lấy từ chart trong file nghiên cứu (không tách được Yes4All, không theo bộ lọc)`;
   } else if(!c.grain){
     const rev = l.vr.filter(r => r.metric === 'revenue' && !isPlan(r.brand)), bs = selOf(l)['mkt:Brand'];
-    if(!rev.length){ h.draw(host, [], h.lay({annotations:[{text:'Data unavailable · product line này chưa có số bán theo brand hay variation', showarrow:false, font:{size:13, color:C.muted}}], xaxis:{visible:false}, yaxis:{visible:false}})); el('mkBarLegend').innerHTML = ''; el('mkBarStrip').innerHTML = ''; el('mkBarSub').textContent = ''; el('mkBarMetricW').innerHTML = ''; el('mkBarViewW').innerHTML = ''; return; }
+    if(!rev.length){ h.draw(host, [], h.lay({annotations:[{text:'Data unavailable · product line này chưa có số bán theo brand hay variation', showarrow:false, font:{size:13, color:C.muted}}], xaxis:{visible:false}, yaxis:{visible:false}})); el('mkBarLegend').innerHTML = ''; el('mkBarStrip').innerHTML = ''; el('mkBarSub').textContent = ''; el('mkBarMetricW').innerHTML = ''; el('mkBarViewW').innerHTML = ''; el('mkBarTitle').textContent = 'Sales mix'; drawBarSub(l, c, d, null, [], [], [], {l:54, r:12}); return; }
     labels = [...new Set(rev.map(r => r.variation))]; tips = labels; unit = 'variation'; metricL = 'market size (theo file)';
     const brands = brandsOf(l).filter(b => rev.some(r => brandName(r.brand) === b) && (!bs || !bs.size || bs.has(b)));
     segs = brands.map(b => ({name:b, color:colorOf(l, b), vals: labels.map(v => sum(rev.filter(r => brandName(r.brand) === b && r.variation === v), r => +r.value || 0))}));
@@ -1042,7 +1094,7 @@ function drawBar(l, c){
   } else {
     const m = c.hasUnits && (B.metric === 'units' || l.unitOnly) ? 'u' : 'rev'; money = m === 'rev'; metricL = money ? 'Revenue' : 'Units'; unit = c.grain === 'week' ? 'tuần' : 'tháng';
     const idx = new Map(c.cur.map((k, i) => [k, i])); labels = c.cur.map(k => bucketLabel(c, k)); tips = c.cur.map(k => (c.grain === 'week' ? 'Tuần ' + dmy(k).slice(0, 5) + ' – ' + dmy(addDaysIso(k, 6)) : mLab(k)));
-    const by = new Map(), z = () => c.cur.map(() => 0);
+    const by = new Map(), z = () => c.cur.map(() => 0); keys = c.cur;
     c.obs.forEach(o => { const i = idx.get(o.key); if(i == null) return; const v = d.get(o.ent); if(!by.has(v)) by.set(v, {v:z(), u:z(), r:z()}); const g = by.get(v); g.v[i] += isNum(o[m]) ? o[m] : 0; if(isNum(o.u)) g.u[i] += o.u; g.r[i] += o.rev; });
     const order = d.values().filter(v => by.has(v)); [...by.keys()].forEach(v => { if(!order.includes(v)) order.push(v); });
     const col = valueColors(l, d, order);
@@ -1056,7 +1108,7 @@ function drawBar(l, c){
     const y = segs.filter(s => isY4A(s.name)), top = segs.filter(s => !isY4A(s.name)).sort((a, b) => sum(b.vals) - sum(a.vals)), rest = top.slice(5);
     if(rest.length > 1){
       const add = f => labels.map((_, i) => sum(rest, s => (s[f] ? s[f][i] : 0)));
-      segs = [...y, ...top.slice(0, 5), {name:rest.length + ' brand khác', key:OTHER_LG, color:C.other, vals:add('vals'), u:add('u'), r:add('r'), tip:rest.map(s => s.name).join(', ')}];
+      segs = [...y, ...top.slice(0, 5), {name:rest.length + ' brand khác', names:rest.map(s => s.name), key:OTHER_LG, color:C.other, vals:add('vals'), u:add('u'), r:add('r'), tip:rest.map(s => s.name).join(', ')}];
     }
   }
   const segKey = s => s.key || s.name, vis = segs.filter(s => !B.hidden.has(segKey(s)));
@@ -1076,12 +1128,67 @@ function drawBar(l, c){
   el('mkBarViewW').innerHTML = seg('mkBarView', [['size', 'Market size'], ['share', 'Market share']], B.view);
   el('mkBarAsp').disabled = !(c.grain && c.hasUnits && !d.vm && !l.unitOnly); el('mkBarAsp').checked = B.asp;
   el('mkBarSub').textContent = sub;
+  el('mkBarTitle').textContent = `${d.vm ? 'Market size' : metricL} theo ${d.vm ? d.vm : d.label} · theo ${unit}`;
+  drawBarSub(l, c, d, keys, labels, tips, vis, {l:54, r: asp ? 46 : 12});
   // supporting metrics of the chart
   const tot = sum(totals), n = labels.length || 1, y = vis.find(s => s.name === 'Yes4All');
   const strip = [[`Tổng ${metricL.toLowerCase()}`, money ? f$(tot) : fN(tot), unit === 'variation' ? esc(l.snapPeriod) : periodL('daily')], [`TB / ${unit}`, money ? f$(tot / n) : fN(tot / n), n + ' ' + unit]];
   if(d.key === 'mkt:Brand') strip.push(['Yes4All', y && tot ? fP(sum(y.vals) / tot) : '—', 'trong tổng đang hiện']);
   strip.push(['Nhóm lớn nhất', allSegs.length ? esc(allSegs.slice().sort((a, b) => sum(b.vals) - sum(a.vals))[0].name) : '—', `${allSegs.length} nhóm`]);
   el('mkBarStrip').innerHTML = strip.map(([k, v, s]) => `<div><small>${k}</small><b>${v}</b><span>${s || ''}</span></div>`).join('');
+}
+
+// Under the Sales mix: ASP or BSR of each group of the stack, same colours and same buckets as the bars.
+//   ASP = revenue ÷ units of the visible ASINs of the group in the bucket; dashed = all visible ASINs.
+//   BSR = best (lowest) Keepa BSR among the group's visible ASINs on each day, median of the days of the bucket.
+function drawBarSub(l, c, d, keys, labels, tips, vis, mg){
+  const h = H(), B = S.bar, host = el('mkSub');
+  const aspOK = !!keys && c.hasUnits && !l.unitOnly;
+  const names = s => s.names || [s.name];
+  const memOf = s => { const ns = new Set(names(s)); return c.vis.filter(it => it.asin && ns.has(d.get(it))); };
+  const rk = it => D.rank.get(it.asin), bsrOK = !!keys && vis.some(s => memOf(s).some(it => rk(it) && rk(it).size));
+  let m = B.sub === 'bsr' ? (bsrOK ? 'bsr' : aspOK ? 'asp' : null) : (aspOK ? 'asp' : bsrOK ? 'bsr' : null);
+  const why = !keys ? (d.vm ? 'Chart này lấy market size từ file nghiên cứu, không có giá hay BSR theo nhóm' : 'Nguồn của line này chỉ có 1 kỳ, chưa có chuỗi theo thời gian') : '';
+  el('mkSubMW').innerHTML = seg('mkSubM', [['asp', 'ASP', !aspOK, aspOK ? 'Giá bán bình quân = doanh thu ÷ units' : why || (l.unitOnly ? 'Nguồn của line này chỉ có units theo brand' : 'Nguồn của line này chưa có units')],
+    ['bsr', 'BSR', !bsrOK, bsrOK ? 'BSR theo ngày từ Keepa' : why || (D.kx.ok ? 'Chưa có lịch sử BSR (Keepa) của ASIN nào trong nhóm, trong kỳ này' : 'Pending data integration: lịch sử BSR theo ngày (Keepa)')]], m);
+  const unitL = c.grain === 'week' ? 'tuần' : 'tháng';
+  el('mkSubTitle').textContent = (m === 'bsr' ? 'BSR' : 'ASP') + ' theo ' + (d.vm ? d.vm : d.label.toLowerCase()) + ' · theo ' + unitL;
+  if(!m){
+    el('mkSubHint').textContent = '';
+    try { Plotly.purge(host); } catch(e){}
+    host.style.minHeight = ''; host.innerHTML = pending('Data unavailable', esc(why || 'Nguồn của line này chưa có units hay lịch sử BSR theo thời gian'));
+    return;
+  }
+  host.style.minHeight = '230px'; if(host.querySelector('.mk-pending')) host.innerHTML = '';
+  let data = [];
+  if(m === 'asp'){
+    vis.forEach(s => data.push({type:'scatter', mode:'lines+markers', name:s.name, x:labels, y:keys.map((_, i) => (s.u && s.u[i] > 0 ? s.r[i] / s.u[i] : null)), connectgaps:false,
+      line:{color:s.color, width: isY4A(s.name) ? 2.6 : 1.6}, marker:{size:4, color:s.color}, customdata:tips, texttemplate:'', hovertemplate:`<b style="color:${s.color}">${esc(s.name)}</b> %{y:$.2f}<extra></extra>`}));
+    const U = keys.map((_, i) => sum(vis, s => (s.u ? s.u[i] : 0))), R = keys.map((_, i) => sum(vis, s => (s.r ? s.r[i] : 0)));
+    data.push({type:'scatter', mode:'lines', name:'Tất cả', x:labels, y:U.map((u, i) => (u > 0 ? R[i] / u : null)), line:{color:C.ink, width:1.6, dash:'dash'}, texttemplate:'', hovertemplate:'<b>Tất cả đang hiện</b> %{y:$.2f}<extra></extra>'});
+    el('mkSubHint').textContent = 'ASP = doanh thu ÷ units của các ASIN đang lọc trong mỗi nhóm · cùng màu với cột phía trên · nét đứt = tất cả đang hiện';
+  } else {
+    // bucket of a day: the week that holds it, or its month
+    const wk = c.grain === 'week', idx = new Map(keys.map((k, i) => [k, i]));
+    const bucket = day => { if(!wk){ const i = idx.get(day.slice(0, 7) + '-01'); return i == null ? -1 : i; }
+      for(let i = keys.length - 1; i >= 0; i--){ if(day >= keys[i]) return day < addDaysIso(keys[i], 7) ? i : -1; } return -1; };
+    let first = '', last = '';
+    vis.forEach(s => {
+      const best = new Map();
+      memOf(s).forEach(it => { const r = rk(it); if(r) r.forEach((v, day) => { if(!isNum(v) || v <= 0) return; const b = best.get(day); if(b == null || v < b) best.set(day, v); }); });
+      const per = keys.map(() => []);
+      best.forEach((v, day) => { const i = bucket(day); if(i < 0) return; per[i].push(v); if(!first || day < first) first = day; if(day > last) last = day; });
+      if(per.some(a => a.length)) data.push({type:'scatter', mode:'lines+markers', name:s.name, x:labels, y:per.map(a => (a.length ? median(a) : null)), connectgaps:false,
+        line:{color:s.color, width: isY4A(s.name) ? 2.6 : 1.6}, marker:{size:4, color:s.color}, texttemplate:'', hovertemplate:`<b style="color:${s.color}">${esc(s.name)}</b> #%{y:,.0f}<extra></extra>`});
+    });
+    el('mkSubHint').textContent = `BSR tốt nhất trong nhóm mỗi ngày (ASIN xếp hạng cao nhất), lấy trung vị theo ${unitL} · trục đảo: lên trên = bán tốt hơn · Keepa${first ? ' có từ ' + dmy(first) + ' tới ' + dmy(last) : ''}`;
+  }
+  // BSR within one decade reads better on a linear axis
+  const ys = data.flatMap(t => t.y).filter(v => isNum(v) && v > 0), wide = ys.length && Math.max(...ys) / Math.min(...ys) >= 10;
+  h.draw(host, data, h.lay({showlegend:false, hovermode:'x unified', margin:{l:mg.l, r:mg.r, t:8, b:30},
+    xaxis:h.ax({type:'category', tickangle: labels.length > 14 ? -45 : 0}),
+    yaxis:h.ax(m === 'bsr' ? (wide ? {type:'log', autorange:'reversed', dtick:'D2', tickformat:'~s'} : {autorange:'reversed', tickformat:'~s'}) : {tickprefix:'$'}),
+    annotations: data.length ? [] : [{text:'Không nhóm nào có số liệu trong kỳ này', showarrow:false, font:{size:13, color:C.muted}}]}));
 }
 
 // Price ladder of the research file: one row per variation, a dot per brand at its price (market_variation, 1 period)
@@ -1471,9 +1578,9 @@ async function renderDaily(){
   const c = dailyCtx(l);
   const noMkt = !c.grain && !l.vr.length;   // nothing from a research file: keep the frame, say what is missing
   const kHist = noMkt && Object.keys(KM).some(m => c.vis.some(it => kHas(it, m)));   // ... but Keepa has a history of its ASINs
-  el('mkChartsD').hidden = noMkt && !kHist; el('mkMixCard').hidden = noMkt; el('mkChartsD').style.gridTemplateColumns = noMkt ? 'minmax(0,1fr)' : ''; el('mkNoMkt').hidden = !noMkt;
+  el('mkTrendCard').hidden = noMkt && !kHist; el('mkMixCard').hidden = noMkt; el('mkNoMkt').hidden = !noMkt;
   el('mkNoMkt').innerHTML = noMkt ? `<div class="card">${pending('Pending data integration', `${esc(l.name)} chưa có số bán và giá của đối thủ theo thời gian (${l.kind === 'tables' ? 'file nghiên cứu chỉ có bảng đối thủ' : 'chưa có file nghiên cứu thị trường'}). Sales mix và share sẽ hiện ở đây khi có nguồn. ${kHist ? 'Bên dưới là lịch sử giá, BSR và bán/tháng của các ASIN từ Keepa' : 'Bên dưới là các ASIN của line với giá, BSR, rating hiện tại từ Keepa'}; GMV và CM3 của line xem ở Managerial view.`)}</div>` : '';
-  drawLocal(el('mkLocalD'), l); drawDailyHero(l, c); drawDailyKpis(l, c); drawActions(l, c);
+  drawLocal(el('mkLocalD'), l, c); drawDailyHero(l, c); drawDailyKpis(l, c); drawActions(l, c);
   if(!noMkt){ drawBar(l, c); drawTrend(l, c); } else if(kHist) drawTrend(l, c); else l._lineColors = new Map();
   drawTable(l, c); drawDeals(l, c);
 }
@@ -2194,6 +2301,8 @@ function onClick(e){
   const t = e.target, q = s => t.closest(s), l = lineBy(S.line), v = el('view-mk'); let b;
   if((b = q('#mkViews [data-v]'))){ if(S.view !== b.dataset.v){ S.view = b.dataset.v; S.openDD = null; saveState(); refresh(); } return; }
   if((b = q('#mkPeriod [data-v]'))){ S.period[S.view] = b.dataset.v; saveState(); return void refresh(); }
+  if((b = q('#mkPeriodF [data-v]'))){ S.period.daily = b.dataset.v; saveState(); return void refresh(); }
+  if((b = q('#mkSubM [data-v]'))){ S.bar.sub = b.dataset.v; return void renderDaily(); }
   if((b = q('[data-dd]'))){ S.openDD = S.openDD === b.dataset.dd ? null : b.dataset.dd; v.querySelectorAll('.mk-dd').forEach(x => x.classList.toggle('open', x.firstElementChild.dataset.dd === S.openDD)); return; }
   if(!l) return;
   if((b = q('[data-clear]'))){ delete selOf(l)[b.dataset.clear]; S.openDD = null; return void refreshLine(); }
