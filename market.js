@@ -108,8 +108,7 @@ const KDEF = {
 // ---------------------------------------------------------------- CSS (design tokens of index.html)
 const css = document.createElement('style');
 css.textContent = `
-#view-mk{--mk-top:50px}
-.mk-scope{position:sticky;top:var(--mk-top);z-index:40;border-left:4px solid var(--navy);padding:9px 14px;margin-bottom:6px;gap:8px 10px}
+.mk-scope{border-left:4px solid var(--navy);padding:9px 14px;margin-bottom:6px;gap:8px 10px}
 /* selects share the row: each field starts from a small basis and grows, so the bar stays on one line
    down to about 1050 px of content and wraps tidily below that */
 .mk-scope .fld{min-width:0}
@@ -2082,7 +2081,6 @@ function buildShell(v){
     <div id="mkMsg"></div><div id="mkDaily"></div><div id="mkMgr" hidden></div>
     <div id="mkDrawer"></div>`;
 }
-function setTop(){ const v = el('view-mk'), nav = document.querySelector('nav.tabs'); if(v) v.style.setProperty('--mk-top', (nav ? nav.offsetHeight : 0) + 'px'); }
 function drawScope(){
   const pics = [...new Set(ROWS.map(r => r.pic).filter(Boolean))].sort(); if(S.pic && !pics.includes(S.pic)) S.pic = '';
   const mains = [...new Set(ROWS.filter(r => !S.pic || r.pic === S.pic).map(r => r.mainPL).filter(Boolean))].sort(); if(S.main && !mains.includes(S.main)) S.main = '';
@@ -2152,7 +2150,6 @@ MKT.render = async function(){
   // pages load Plotly without holding up the data (ttPlotlyP in the page head); the charts need it
   if(typeof Plotly === 'undefined' && root.ttPlotlyP) await root.ttPlotlyP.catch(() => {});
   if(!v.dataset.mk){ buildShell(v); bind(v); v.dataset.mk = '1'; }
-  setTop();
   if(!D.ready){
     el('mkMsg').innerHTML = '<div class="v2-note" style="padding:14px 4px">Đang tải dữ liệu thị trường…</div>';
     try { await (D.loading || (D.loading = loadCore())); }
@@ -2293,7 +2290,6 @@ function bind(v){
   v.addEventListener('toggle', e => { const d = e.target; if(d.dataset && d.dataset.multi && !d.open && S.dr.openMulti === d.dataset.multi) S.dr.openMulti = null; }, true);
   document.addEventListener('click', e => { if(S.openDD && !e.target.closest('.mk-dd')){ S.openDD = null; v.querySelectorAll('.mk-dd.open').forEach(x => x.classList.remove('open')); } });
   document.addEventListener('keydown', e => { if(e.key !== 'Escape') return; if(S.dr.open) closeDrawer(); else if(S.openDD){ S.openDD = null; v.querySelectorAll('.mk-dd.open').forEach(x => x.classList.remove('open')); } });
-  window.addEventListener('resize', setTop);
 }
 // for tests and the console
 MKT._ = {S, D, CALC, lineStats, mktStats, windowOf, dailyCtx, priceSignals, lineBy, scopeLines, visible, selOf, filteredMonthly, refresh, pickLine, openDrawer};
