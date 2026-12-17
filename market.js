@@ -517,7 +517,7 @@ const S = {
   calc:null, bep:null,
   dr:{open:false, tab:'map', q:'', only:false, picked:new Set(), openMulti:null, draft:null, msg:''},
 };
-const D = {ready:false, loading:null, err:null, vr:[], bm:[], aw:[], vm:[], reports:[], keepa:new Map(), keepaAt:null, rank:new Map(), rankDays:[], kx:{ok:false, meta:null, prod:new Map(), deals:[]}, int:null, intLoading:null, intLast:null, intFirst:null, lines:[], rowsRef:null};
+const D = {ready:false, loading:null, err:null, vr:[], bm:[], aw:[], vm:[], reports:[], keepa:new Map(), keepaAt:null, rank:new Map(), rankDays:[], kp:new Map(), kx:{ok:false, meta:null, prod:new Map(), deals:[]}, int:null, intLoading:null, intLast:null, intFirst:null, lines:[], rowsRef:null};
 let SCHEMA = {}, OVR = {};
 try { SCHEMA = JSON.parse(localStorage.getItem(LS.schema) || '{}') || {}; OVR = JSON.parse(localStorage.getItem(LS.map) || '{}') || {}; } catch(e){ SCHEMA = {}; OVR = {}; }
 try { const st = JSON.parse(localStorage.getItem(LS.state) || 'null'); if(st){ ['view', 'line', 'mline', 'cmp'].forEach(k => { if(typeof st[k] === 'string') S[k] = st[k]; }); if(st.period) Object.assign(S.period, st.period); if(st.range) ['daily', 'managerial'].forEach(v => { const r = st.range[v]; if(r && /^\d{4}-\d{2}-\d{2}$/.test(r.from) && /^\d{4}-\d{2}-\d{2}$/.test(r.to) && r.from <= r.to) S.range[v] = r; }); } } catch(e){}
@@ -682,23 +682,26 @@ const KX = {
     if(!r.ok) throw new Error(table + ': ' + r.status);
     return r.json();
   },
-  async daily(asins){
+  // from = first day needed ('' = the whole history); the local files always hold the whole history
+  async daily(asins, from){
     if(MARKET_REMOTE){
       const calls = [];
-      for(let i = 0; i < asins.length; i += 16){
-        const batch = asins.slice(i, i + 16);
-        calls.push(() => marketRpc('market_keepa_daily', {p_asins:batch}));
+      for(let i = 0; i < asins.length; i += 40){
+        const batch = asins.slice(i, i + 40);
+        calls.push(() => marketRpc('market_keepa_daily_v2', {p_asins:batch, p_from:from || null}));
       }
       const parts = await pooled(calls, 3, 2);
-      return parts.flat().flatMap(r => r.day.map((day, i) => ({asin:r.asin, day, bsr:r.bsr[i]})));
+      // v2: a = ASIN, d0 = first day, o = day offsets, b = BSR, p = price (lowest New, else Buy Box)
+      return parts.flat().flatMap(r => { const t0 = Date.parse(r.d0 + 'T00:00:00Z');
+        return r.o.map((o, i) => ({asin:r.a, day:new Date(t0 + o * 864e5).toISOString().slice(0, 10), bsr:r.b[i], price:r.p[i]})); });
     }
-    const per = await pooled(asins.map(a => () => fetch(MARKET_LOCAL_DIR + 'keepa_daily/' + a + '.json', {cache:'no-store'}).then(r => (r.ok ? r.json() : [])).then(rows => rows.map(o => ({asin:a, ...o}))).catch(() => [])), 8, 1);
+    const per = await pooled(asins.map(a => () => fetch(MARKET_LOCAL_DIR + 'keepa_daily/' + a + '.json', {cache:'no-store'}).then(r => (r.ok ? r.json() : [])).then(rows => rows.map(o => ({asin:a, ...o, price:o.new ?? o.buybox ?? null}))).catch(() => [])), 8, 1);
     return per.flat();
   },
 };
 async function loadKeepaApi(){
   const recent = new Date(Date.now() - 30 * 864e5).toISOString();
-  D.kx = {ok:false, meta:null, prod:new Map(), deals:[], asked:new Set(), pending:new Map(), monthly:new Map(), attrs:new Map()};
+  D.kx = {ok:false, meta:null, prod:new Map(), deals:[], asked:new Map(), pending:new Map(), monthly:new Map(), attrs:new Map()};
   try {
     const [meta, prod, deals] = await Promise.all([
       MARKET_REMOTE ? null : KX.rows('keepa_meta'),
@@ -818,23 +821,27 @@ function loadLegacyRanks(){
   }).catch(e => { D.legacyRanks = null; console.warn('keepa_rank_daily', e); });
   return D.legacyRanks;
 }
-// daily history of the ASINs of a line, once per ASIN; adds their BSR to D.rank
-async function loadKeepaDaily(asins){
+// daily history of the ASINs of a line from the day `from` on ('' = all of it); adds their BSR to D.rank and their
+// Keepa price to D.kp. D.kx.asked keeps, per ASIN, the first day already loaded: a longer period loads the rest.
+const kxCovers = (a, from) => D.kx.asked.has(a) && (D.kx.asked.get(a) === '' || (from !== '' && D.kx.asked.get(a) <= from));
+async function loadKeepaDaily(asins, from = ''){
   if(!D.kx.ok) return;
-  const todo = asins.filter(a => D.kx.prod.has(a) && !D.kx.asked.has(a) && !D.kx.pending.has(a));
+  await Promise.all(new Set(asins.map(a => D.kx.pending.get(a)).filter(Boolean)));
+  const todo = asins.filter(a => D.kx.prod.has(a) && !kxCovers(a, from) && !D.kx.pending.has(a));
   if(todo.length){
-    const p = KX.daily(todo).then(rows => {
+    const p = KX.daily(todo, MARKET_REMOTE ? from : '').then(rows => {
       const days = new Set(D.rankDays);
       rows.forEach(r => {
+        const day = r.day, price = r.price == null ? NaN : +r.price;
+        if(isNum(price) && price > 0){ if(!D.kp.has(r.asin)) D.kp.set(r.asin, new Map()); D.kp.get(r.asin).set(day, price); }
         if(!isNum(r.bsr)) return;
-        const day = r.day;
         if(!D.rank.has(r.asin)) D.rank.set(r.asin, new Map());
         const ranks = D.rank.get(r.asin);
         if(!ranks.has(day)) ranks.set(day, r.bsr);
         days.add(day);
       });
       D.rankDays = [...days].sort();
-      todo.forEach(a => D.kx.asked.add(a));
+      todo.forEach(a => D.kx.asked.set(a, MARKET_REMOTE ? from : ''));
     }).catch(e => console.warn('keepa_daily', e))
       .finally(() => todo.forEach(a => D.kx.pending.delete(a)));
     todo.forEach(a => D.kx.pending.set(a, p));
@@ -1559,9 +1566,11 @@ function drawBar(l, c){
   el('mkBarStrip').innerHTML = strip.map(([k, v, s, dl]) => `<div${cmpTip}><small>${k}</small><b>${v}</b><span>${s || ''}</span>${dl ? `<div class="dl">${dl}</div>` : ''}</div>`).join('');
 }
 
-// Under the Sales mix: ASP or BSR of each group of the stack, same colours and same buckets as the bars.
+// Under the Sales mix: ASP, BSR or Keepa price of each group of the stack, same colours and same buckets as the bars.
 //   ASP = revenue ÷ units of the visible ASINs of the group in the bucket; dashed = all visible ASINs.
 //   BSR = best (lowest) Keepa BSR among the group's visible ASINs on each day, median of the days of the bucket.
+//   Giá Keepa = median of the group's visible ASINs' Keepa price (lowest New, else Buy Box) on each day, median of
+//   the days of the bucket; dashed = all visible ASINs. A listed price, where ASP is what Helium 10 says sold.
 function drawBarSub(l, c, d, buckets, labels, vis, mg, grain){
   const h = H(), B = S.bar, host = el('mkSub');
   const keys = buckets?.keys;
@@ -1569,12 +1578,15 @@ function drawBarSub(l, c, d, buckets, labels, vis, mg, grain){
   const names = s => s.names || [s.name];
   const memOf = s => { const ns = new Set(names(s)); return c.vis.filter(it => it.asin && ns.has(d.get(it))); };
   const rk = it => D.rank.get(it.asin), bsrOK = !!keys && vis.some(s => memOf(s).some(it => rk(it) && rk(it).size));
-  let m = B.sub === 'bsr' ? (bsrOK ? 'bsr' : aspOK ? 'asp' : null) : (aspOK ? 'asp' : bsrOK ? 'bsr' : null);
+  const kpOf = it => D.kp.get(it.asin), kpOK = !!keys && vis.some(s => memOf(s).some(it => kpOf(it) && kpOf(it).size));
+  const ok = {asp:aspOK, bsr:bsrOK, kp:kpOK};
+  let m = ok[B.sub] ? B.sub : ['asp', 'bsr', 'kp'].find(k => ok[k]) || null;
   const why = !keys ? (d.vm ? 'Chart này lấy market size từ file nghiên cứu, không có giá hay BSR theo nhóm' : 'Nguồn của line này chỉ có 1 kỳ, chưa có chuỗi theo thời gian') : '';
   el('mkSubMW').innerHTML = seg('mkSubM', [['asp', 'ASP', !aspOK, aspOK ? 'Giá bán bình quân = doanh thu ÷ units' : why || (l.unitOnly ? 'Nguồn của line này chỉ có units theo brand' : 'Nguồn của line này chưa có units')],
-    ['bsr', 'BSR', !bsrOK, bsrOK ? 'BSR theo ngày từ Keepa' : why || (l.ranksLoading ? 'Đang tải lịch sử BSR…' : 'Chưa có lịch sử BSR của ASIN nào trong nhóm')]], m);
+    ['bsr', 'BSR', !bsrOK, bsrOK ? 'BSR theo ngày từ Keepa' : why || (l.ranksLoading ? 'Đang tải lịch sử BSR…' : 'Chưa có lịch sử BSR của ASIN nào trong nhóm')],
+    ['kp', 'Giá Keepa', !kpOK, kpOK ? 'Giá niêm yết theo ngày từ Keepa: giá New thấp nhất (≈ Buy Box), thiếu thì lấy Buy Box' : why || (l.ranksLoading ? 'Đang tải lịch sử giá Keepa…' : 'Chưa có lịch sử giá Keepa của ASIN nào trong nhóm')]], m);
   const unitL = grain ? CHART_GRAINS[grain].toLowerCase() : 'thời gian';
-  el('mkSubTitle').textContent = (m === 'bsr' ? 'BSR' : 'ASP') + ' theo ' + (d.vm ? d.vm : d.key === 'asin' ? 'ASIN' : d.label.toLowerCase()) + ' · theo ' + unitL;
+  el('mkSubTitle').textContent = (m === 'bsr' ? 'BSR' : m === 'kp' ? 'Giá Keepa' : 'ASP') + ' theo ' + (d.vm ? d.vm : d.key === 'asin' ? 'ASIN' : d.label.toLowerCase()) + ' · theo ' + unitL;
   if(!m){
     el('mkSubHint').innerHTML = '';
     try { Plotly.purge(host); } catch(e){}
@@ -1589,7 +1601,23 @@ function drawBarSub(l, c, d, buckets, labels, vis, mg, grain){
       line:{color:s.color, width: isY4A(s.name) ? 2.6 : 1.6}, marker:{size:4, color:s.color}, customdata:keys.map((_, i) => (s.u ? s.u[i] : 0)), texttemplate:'', hovertemplate:`<b style="color:${s.color}">${esc(s.name)}</b> %{y:$.2f} (%{customdata:${decimals}} units)<extra></extra>`}));
     const U = keys.map((_, i) => sum(vis, s => (s.u ? s.u[i] : 0))), R = keys.map((_, i) => sum(vis, s => (s.r ? s.r[i] : 0)));
     data.push({type:'scatter', mode:'lines', name:'Tất cả', x:labels, y:U.map((u, i) => (u > 0 ? R[i] / u : null)), customdata:U, line:{color:C.ink, width:1.6, dash:'dash'}, texttemplate:'', hovertemplate:`<b>Tất cả đang hiện</b> %{y:$.2f} (%{customdata:${decimals}} units)<extra></extra>`});
-    setInfo('mkSubHint', 'ASP = doanh thu ÷ units của các ASIN đang lọc trong mỗi nhóm · cùng màu với cột phía trên · nét đứt = tất cả đang hiện');
+    setInfo('mkSubHint', 'ASP = doanh thu ÷ units (Helium 10) của các ASIN đang lọc trong mỗi nhóm: giá bán bình quân thực tế · cùng màu với cột phía trên · nét đứt = tất cả đang hiện');
+  } else if(m === 'kp'){
+    const idx = new Map(keys.map((k, i) => [k, i]));
+    let first = '', last = '';
+    // daily median over the ASINs, then the median of the days of each bucket
+    const series = members => {
+      const byDay = new Map();
+      members.forEach(it => { const p = kpOf(it); if(p) p.forEach((v, day) => { if(!byDay.has(day)) byDay.set(day, []); byDay.get(day).push(v); }); });
+      const per = keys.map(() => []);
+      byDay.forEach((vs, day) => { const i = idx.get(buckets.days.get(day)); if(i == null) return; per[i].push(median(vs)); if(!first || day < first) first = day; if(day > last) last = day; });
+      return {y:per.map(a => (a.length ? median(a) : null)), n:per.map(a => a.length)};
+    };
+    vis.forEach(s => { const r = series(memOf(s)); if(r.y.some(v => v != null)) data.push({type:'scatter', mode:'lines+markers', name:s.name, x:labels, y:r.y, connectgaps:false,
+      line:{color:s.color, width: isY4A(s.name) ? 2.6 : 1.6}, marker:{size:4, color:s.color}, customdata:r.n, texttemplate:'', hovertemplate:`<b style="color:${s.color}">${esc(s.name)}</b> %{y:$.2f} (%{customdata} ngày)<extra></extra>`}); });
+    const all = series(vis.flatMap(memOf));
+    if(data.length) data.push({type:'scatter', mode:'lines', name:'Tất cả', x:labels, y:all.y, line:{color:C.ink, width:1.6, dash:'dash'}, texttemplate:'', hovertemplate:'<b>Tất cả đang hiện</b> %{y:$.2f}<extra></extra>'});
+    setInfo('mkSubHint', `Giá Keepa = giá New thấp nhất mỗi ngày (≈ Buy Box, thiếu thì lấy Buy Box), trung vị các ASIN đang lọc trong nhóm rồi trung vị theo ${unitL} · giá niêm yết, khác ASP là giá bán bình quân theo Helium 10 · nét đứt = tất cả đang hiện${first ? ' · Keepa có từ ' + dmy(first) + ' tới ' + dmy(last) : ''}`);
   } else {
     const idx = new Map(keys.map((k, i) => [k, i]));
     let first = '', last = '';
@@ -2010,13 +2038,22 @@ function drawHero(stats){
   el('mkMosaic').innerHTML = ser.length ? mosaicHTML(ser) + `<div class="mk-key"><span><i style="background:var(--y4a)"></i>Share Yes4All</span><span><i style="background:var(--comp)"></i>Đối thủ</span><span><u></u>Share ${esc(cmpL())}</span><span>Độ rộng cột = market size. Bấm một cột để mở deep dive.</span>${left || none ? `<span>Không lên mosaic: ${[left ? left + ' line chỉ 1 kỳ hoặc tính theo units' : '', none ? none + ' line chưa có market data' : ''].filter(Boolean).join(', ')} (xem scorecard).</span>` : ''}</div>` : '';
   animateOnce(el('mkHero'), 'mgr');
 }
+// Keepa daily history from the start of the chart period (a week of margin), and at least the last 40 days for the
+// 7-day rank change of the ASIN table: a 3-month view loads about 4 months instead of the whole history since 2023.
+function dailyFrom(l){
+  const c = dailyCtx(l), recent = addDaysIso(todayISO(), -40), start = c.cur.length ? addDaysIso(String(c.cur[0]).slice(0, 10), -7) : recent;
+  return start < recent ? start : recent;
+}
 function updateDailyRanks(l){
-  if(l.ranksReady || l.ranksLoading) return;
+  if(l.ranksLoading) return;
+  const from = dailyFrom(l);
+  if(l.ranksReady && l.ranksFrom <= from) return;
   l.ranksLoading = true;
   const asins = l.items.map(it => it.asin);
-  Promise.all([loadLegacyRanks(), loadKeepaDaily(asins)]).then(() => {
+  Promise.all([loadLegacyRanks(), loadKeepaDaily(asins, from)]).then(() => {
     l.ranksLoading = false;
-    l.ranksReady = !!D.legacyRanks && (!D.kx.ok || asins.every(a => !D.kx.prod.has(a) || D.kx.asked.has(a)));
+    l.ranksReady = !!D.legacyRanks && (!D.kx.ok || asins.every(a => !D.kx.prod.has(a) || kxCovers(a, from)));
+    l.ranksFrom = from;
     if(root.V2.activeTab !== 'mk' || S.view !== 'daily' || S.line !== l.key || lineBy(l.key) !== l) return;
     const c = dailyCtx(l);
     if(c.grain || l.vr.length) drawBar(l, c);
