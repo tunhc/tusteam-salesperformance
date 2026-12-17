@@ -4,9 +4,9 @@ Architecture and build plan for moving the Market tab's competitor data from loc
 Written for the engineer or agent who implements it. Read it whole before writing code; section 10 lists the
 decisions still open, with the default to use if nobody answers.
 
-Status (2026-12-17): tables and backfill written and tested locally, **not run in production yet** (phase 0 needs
-the owner's approval). `supabase_market_ingest.sql` creates the 6 tables, their read access and the RPCs;
-`tools/market_backfill.mjs` loads them from the local files. Edge Functions and the upload UI are not built.
+Status (2026-12-17): all six tables have been created and backfilled in production. The Market frontend reads
+them in hosted mode and uses the existing role-checked RPC to hide and restore deals. Shared editing for
+classification and ASIN lists, the ingest Edge Functions, and the upload UI are still pending.
 Local prototypes are the reference implementations:
 
 | Prototype | What it does today | Becomes |
@@ -15,7 +15,7 @@ Local prototypes are the reference implementations:
 | `tools/keepa_pull.mjs` | Pulls the full Keepa history of every listed ASIN into `<keepa-data>/raw`, builds `keepa_products`, `keepa_daily`, `keepa_deals`, `keepa_monthly` | Edge Function `pull-keepa` (every hour, writes daily rows and deals itself); the script stays for local work |
 | `tools/market_backfill.mjs` | Dry run by default; `--apply` upserts the local files into the 6 tables with the service-role key | one-time load (phase 5), re-runnable |
 | `tools/keepa_find.mjs` | Keepa Product Finder: proposes competitors per line | stays local for now (section 9, phase 7) |
-| `market.js` → `KEEPA_API`, `KX`, `loadH10()` | Reads the tables above from `local-data/` on localhost, `off` elsewhere | reads the same table names from Supabase |
+| `market.js` → `KX`, `loadH10()` | Reads local exports on localhost and Supabase on hosted pages | Use `?market-source=supabase` to preview the hosted source on localhost |
 
 The local JSON files already have the column names of the future tables, so the dashboard code changes little.
 
@@ -290,19 +290,13 @@ and its research specs, `keepa_products` (+ `sub_ranks` from `raw/*.json.gz`), `
 
 ## 7. Dashboard changes (`market.js`)
 
-- `KEEPA_API.source`: `local` on localhost (unchanged), `supabase` once the tables exist (a constant flipped in
-  the release, or detected by a cheap `select … limit 1`). `KX.rows()` / `KX.daily()` already read Supabase
-  tables with the same names.
-- **Helium 10 weeks**: ~94k rows, too many to page at 1000: `market_h10_series()` (section 4). `loadH10()` expands
-  it into the rows it builds today and takes `h10_meta` from its `meta`. Cache in `sessionStorage` keyed by
-  `meta.imported_at`.
-- **Daily history**: `KX.daily()` calls `market_keepa_daily(asins, from)` instead of paging the table.
-- `keepa_products` no longer carries `product_lines`, `role`, `our_skus`, `list_brand`: in Supabase mode `KX` fills
-  them from `market_asins` (same values the local build writes).
-- `market_asins`: plain table read. `attrs` replaces `market_asin_attrs`; `specs` replaces the browser's
-  `mk-asin-map-v1`, and `market_lines.spec_schema` replaces `mk-spec-schema-v1`: Classify ASINs saves through
-  `market_set_specs` / `market_set_line`. On first load in Supabase mode, offer once to push what the browser still
-  holds in localStorage.
+- Hosted pages read Supabase. Localhost reads local exports by default and supports `?market-source=supabase`.
+- **Helium 10 weeks**: `loadH10()` expands `market_h10_series()` into weekly rows and reads the export period
+  from its metadata. The loaded series is reused while navigating the dashboard.
+- **Daily history**: `KX.daily()` calls `market_keepa_daily()` in batches for ASINs shown in a line.
+- **Tracked ASINs and specs**: `market_asins` supplies the ASIN-to-line mapping, the research-folder attributes
+  and stored specs. `market_lines` provides stored configuration. Classify ASINs edits still save locally in the
+  browser. A later change will save through `market_set_specs` / `market_set_line` and offer to import local edits.
 - `keepa_deals`: read only deals running or ended in the last 30 days (filter on `end_utc`), as the UI shows;
   hidden ones out of the list and the counts, with a "Đã ẩn (n)" toggle to see them; a hide button per row
   (`market_hide_deal`, optional note).
@@ -332,8 +326,8 @@ and its research specs, `keepa_products` (+ `sub_ranks` from `raw/*.json.gz`), `
 
 | Phase | Work | Done when |
 |---|---|---|
-| 0 | `supabase_market_ingest.sql` (tables, policies, RPCs) — **written, tested locally** | **Approved by the owner before running in production.** Tables exist, RLS on, a member can read, anon cannot |
-| 0b | Backfill: `tools/market_backfill.mjs --apply` — **written, tested locally**; can run right after phase 0, before the functions exist | Row counts as the dry run (section 11); `keepa_daily` covers 2023-01-01 → the day of the local pull |
+| 0 | `supabase_market_ingest.sql` (tables, policies, RPCs) — applied in production on 2026-12-17 | Tables exist, RLS on, a member can read, anon cannot |
+| 0b | Backfill: `tools/market_backfill.mjs --apply` — completed in production on 2026-12-17 | Row counts as the dry run (section 11); `keepa_daily` covers 2023-01-01 → the day of the local pull |
 | 1 | Shared parsers (`_shared/keepa_parse.js`, `ingest-h10/h10.ts`) + Deno tests on synthetic files | Tests pass; clipped weeks, kind detection, family repeats and Keepa time / price conversions covered |
 | 2 | `ingest-h10` + Storage bucket + upload dialog | The two current exports loaded through the dialog give the same row count, unit sum, revenue sum and repeat share as `python tools/h10_import.py --build-only` |
 | 3 | `pull-keepa` + `keepa_apply()` + cron every hour (needs the Edge secrets) | Over 24 h: every active ASIN fetched 11–13 times, each run uses ≤ ~half the budget, no error in `ingest_runs`, tokens never run out, Yes4All ASINs have a Buy Box from today; `keepa_daily` of a past day matches the local build from the same raw data on a sample of ASINs; deals match |

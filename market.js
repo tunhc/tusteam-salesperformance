@@ -12,11 +12,11 @@
 //   Report rules: orange is Yes4All only, competitors are slate / brand colours, green / red mark change only;
 //               every section title states its finding, computed from the same numbers as the charts.
 //
-// Data (phase 1: only what the dashboard already loads, nothing new):
+// Data:
 //   market_asin_weekly        giá + units theo tuần của từng ASIN (file nghiên cứu)
 //   h10_asin_weekly + market_asins   units + doanh thu theo tuần của từng ASIN từ Helium 10 Market Tracker
 //                             (tools/h10_import.py) cho các line chưa có file nghiên cứu, cùng cách đọc như bảng trên;
-//                             phase 1 đọc file local như các bảng Keepa API (xem KEEPA_API)
+//                             Supabase RPC market_h10_series() trên bản hosted; file export trên localhost
 //   market_brand_monthly      doanh thu / units / giá theo brand theo tháng
 //   market_variation          market size / giá theo variation × brand (1 kỳ)
 //   market_variation_monthly  market size theo variation theo tháng
@@ -26,8 +26,7 @@
 //   keepa_rank_daily          BSR theo ngày của ASIN Yes4All (lưu từ 14/12/2026, thêm 1 ngày mỗi ngày)
 //   keepa_products / keepa_daily / keepa_deals   Keepa API (tools/keepa_pull.mjs), mọi ASIN của danh sách:
 //                             snapshot mới hơn của file export, giá / BSR / "bought in past month" theo ngày từ 2023,
-//                             deal (giảm giá, lightning deal, coupon) có bắt đầu – kết thúc. Phase 1 đọc file local
-//                             (local-data/, chỉ khi chạy trên localhost); xem KEEPA_API.
+//                             deal (giảm giá, lightning deal, coupon) có bắt đầu – kết thúc và trạng thái ẩn.
 //   sales_daily (RPC) + skus  GMV, Ads, Promo, CM3 ước tính của SKU Yes4All
 //   cm3_inputs() (RPC)        cost stack V9.8 cho máy tính Giá → CM3
 // Whatever these sources cannot answer is shown as "Pending data integration" /
@@ -71,12 +70,9 @@ const SRC_UNITS = new Set(['Soft Kettlebells']);
 const PERIODS = [['1M', '1 tháng', 1, '1M'], ['3M', '3 tháng', 3, '3M'], ['6M', '6 tháng', 6, '6M'], ['YTD', 'YTD', 'ytd', 'YTD'], ['12M', '1 năm', 12, '1 Year'], ['24M', '2 năm', 24, '2 Years'], ['36M', '3 năm', 36, '3 Years']];
 const UNM = 'Chưa gắn';
 const DROP = 0.05;          // Buy Box thấp hơn giá tham chiếu từ 5% mới tính là giảm giá
-// Keepa API tables written by tools/keepa_pull.mjs: keepa_products (1 row / ASIN), keepa_daily (1 row / ASIN / US day),
-// keepa_deals (price drops, lightning deals, coupons with start and end). Phase 1: 'local' reads the files the script
-// writes into local-data/ (gitignored, only on the machine that ran it, only when the page is served from localhost).
-// The Supabase tables will carry the same names and columns: set source to 'supabase' then. 'off' = not used; every
-// block then keeps its keepa_prices / keepa_rank_daily behaviour.
-const KEEPA_API = {source: /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'local' : 'off', dir:'local-data/'};
+// Compare against the local exports on localhost, or add ?market-source=supabase to preview hosted data there.
+const MARKET_REMOTE = !/^(localhost|127\.0\.0\.1)$/.test(location.hostname) || new URLSearchParams(location.search).get('market-source') === 'supabase';
+const MARKET_LOCAL_DIR = 'local-data/';
 const LS = {state:'mk-state-v1', schema:'mk-spec-schema-v1', map:'mk-asin-map-v1'};
 // Colours: Yes4All luôn là cam; 2 đối thủ lớn nhất xanh dương / xanh lá; còn lại thang xám-xanh.
 const C = {y4a:'#E86A10', c1:'#2a78d6', c2:'#1baf7a', rest:['#7A8AA0', '#9A86C9', '#C9A227', '#4FA3A5', '#C77B93', '#93A1B4', '#B4BDCB', '#CBD2DC'], other:'#A3ACB8',
@@ -482,7 +478,7 @@ const S = {
   calc:null, bep:null,
   dr:{open:false, tab:'map', q:'', only:false, picked:new Set(), openMulti:null, draft:null, msg:''},
 };
-const D = {ready:false, loading:null, err:null, vr:[], bm:[], aw:[], vm:[], reports:[], keepa:new Map(), keepaAt:null, rank:new Map(), rankDays:[], kx:{ok:false, meta:null, prod:new Map(), deals:[], daily:new Map()}, int:null, intLoading:null, intLast:null, intFirst:null, lines:[], rowsRef:null};
+const D = {ready:false, loading:null, err:null, vr:[], bm:[], aw:[], vm:[], reports:[], keepa:new Map(), keepaAt:null, rank:new Map(), rankDays:[], kx:{ok:false, meta:null, prod:new Map(), deals:[]}, int:null, intLoading:null, intLast:null, intFirst:null, lines:[], rowsRef:null};
 let SCHEMA = {}, OVR = {};
 try { SCHEMA = JSON.parse(localStorage.getItem(LS.schema) || '{}') || {}; OVR = JSON.parse(localStorage.getItem(LS.map) || '{}') || {}; } catch(e){ SCHEMA = {}; OVR = {}; }
 try { const st = JSON.parse(localStorage.getItem(LS.state) || 'null'); if(st){ ['view', 'line', 'mline', 'cmp'].forEach(k => { if(typeof st[k] === 'string') S[k] = st[k]; }); if(st.period) Object.assign(S.period, st.period); if(st.range) ['daily', 'managerial'].forEach(v => { const r = st.range[v]; if(r && /^\d{4}-\d{2}-\d{2}$/.test(r.from) && /^\d{4}-\d{2}-\d{2}$/.test(r.to) && r.from <= r.to) S.range[v] = r; }); } } catch(e){}
@@ -582,95 +578,180 @@ const isSpt = r => /SPT/i.test((r && r.channel) || '');
 // ---------------------------------------------------------------- data
 async function loadCore(){
   const h = H();
-  const [vr, bm, aw, vm, rp, kp, rk] = await Promise.all([
+  D.marketErrors = [];
+  const base = Promise.all([
     h.selectAll('market_variation'),
     h.selectPar('market_brand_monthly', null, ['category', 'month', 'brand']),
     h.selectPar('market_asin_weekly', null, ['asin', 'week_start']),
     h.selectAll('market_variation_monthly'),
     h.selectAll('market_reports').catch(() => []),
     h.selectPar('keepa_prices', null, ['asin']).catch(e => { console.warn('keepa_prices', e); return []; }),
-    h.selectPar('keepa_rank_daily', null, ['asin', 'day']).catch(e => { console.warn('keepa_rank_daily', e); return []; }),
   ]);
-  // BSR per day of our own ASINs (Keepa, the day's last load); grows by one day per day
-  D.rank = new Map(); rk.forEach(r => { if(r.sales_rank == null || !isNum(+r.sales_rank)) return; let m = D.rank.get(r.asin); if(!m) D.rank.set(r.asin, m = new Map()); m.set(String(r.day).slice(0, 10), +r.sales_rank); });
-  D.rankDays = [...new Set(rk.map(r => String(r.day).slice(0, 10)))].sort();
+  const results = await Promise.allSettled([
+    base, loadMarketCatalog(), readH10(), loadKeepaApi(),
+  ]);
+  const failed = results.find(r => r.status === 'rejected');
+  if(failed) throw failed.reason;
+  const [[vr, bm, aw, vm, rp, kp], list, helium] = results.map(r => r.value);
   D.vr = vr.filter(r => !isTotal(r.brand)); D.bm = bm.filter(r => !isTotal(r.brand)); D.aw = aw; D.vm = vm; D.reports = rp;
   D.keepa = new Map(kp.map(r => [r.asin, r]));
-  await loadKeepaApi();
-  await loadH10();
+  mergeKeepaProducts();
+  if(MARKET_REMOTE) D.kx.attrs = D.marketAsins;
+  loadH10(list, helium);
   D.keepaAt = [...D.keepa.values()].reduce((m, r) => (r.keepa_updated_at && String(r.keepa_updated_at) > m ? String(r.keepa_updated_at) : m), '') || null;
   D.ready = true;
 }
-// ---- Keepa API tables (see KEEPA_API): read as if they came from Supabase
+async function loadMarketCatalog(){
+  D.marketLines = new Map();
+  D.marketAsins = new Map();
+  try {
+    const [asins, lines] = await Promise.all([KX.rows('market_asins', ['product_line', 'asin']), MARKET_REMOTE ? KX.rows('market_lines', ['product_line']) : []]);
+    D.marketLines = new Map(lines.map(r => [r.product_line, r]));
+    const list = asins.filter(r => r.product_line && r.asin && r.active !== false && D.marketLines.get(r.product_line)?.active !== false);
+    list.forEach(r => {
+      if(!D.marketAsins.has(r.product_line)) D.marketAsins.set(r.product_line, new Map());
+      D.marketAsins.get(r.product_line).set(r.asin, r);
+    });
+    return list;
+  } catch(e){ marketLoadError('Danh sách ASIN', e); return []; }
+}
+function marketLoadError(source, error){
+  D.marketErrors.push(source);
+  console.warn('Market: ' + source, error);
+}
+async function marketRpc(name, args){
+  const {data, error} = await sb.rpc(name, args);
+  if(error) throw error;
+  if(data == null) throw new Error('Không có dữ liệu hoặc tài khoản chưa có quyền Market.');
+  return data;
+}
 const KX = {
-  async rows(table){
-    if(KEEPA_API.source === 'supabase') return H().selectAll(table);
-    const r = await fetch(KEEPA_API.dir + table + '.json', {cache:'no-store'}); if(!r.ok) throw new Error(table + ': ' + r.status); return r.json();
+  async rows(table, keys, build){
+    if(MARKET_REMOTE) return H().selectPar(table, build, keys);
+    const r = await fetch(MARKET_LOCAL_DIR + table + '.json', {cache:'no-store'});
+    if(!r.ok) throw new Error(table + ': ' + r.status);
+    return r.json();
   },
-  // keepa_daily of some ASINs (the local files hold one ASIN each, the file name is the ASIN)
   async daily(asins){
-    if(KEEPA_API.source === 'supabase'){ const out = []; for(let i = 0; i < asins.length; i += 50) out.push(...await H().selectAll('keepa_daily', q => q.in('asin', asins.slice(i, i + 50)))); return out; }
-    const per = await pooled(asins.map(a => () => fetch(KEEPA_API.dir + 'keepa_daily/' + a + '.json', {cache:'no-store'}).then(r => (r.ok ? r.json() : [])).then(rows => rows.map(o => ({asin:a, ...o}))).catch(() => [])), 8, 1);
+    if(MARKET_REMOTE){
+      const calls = [];
+      for(let i = 0; i < asins.length; i += 16){
+        const batch = asins.slice(i, i + 16);
+        calls.push(() => marketRpc('market_keepa_daily', {p_asins:batch}));
+      }
+      const parts = await pooled(calls, 3, 2);
+      return parts.flat().flatMap(r => r.day.map((day, i) => ({asin:r.asin, day, bsr:r.bsr[i]})));
+    }
+    const per = await pooled(asins.map(a => () => fetch(MARKET_LOCAL_DIR + 'keepa_daily/' + a + '.json', {cache:'no-store'}).then(r => (r.ok ? r.json() : [])).then(rows => rows.map(o => ({asin:a, ...o}))).catch(() => [])), 8, 1);
     return per.flat();
   },
 };
 async function loadKeepaApi(){
-  if(KEEPA_API.source === 'off') return;
+  const recent = new Date(Date.now() - 30 * 864e5).toISOString();
+  D.kx = {ok:false, meta:null, prod:new Map(), deals:[], asked:new Set(), pending:new Map(), monthly:new Map(), attrs:new Map()};
   try {
-    const [meta, prod, deals] = await Promise.all([KEEPA_API.source === 'local' ? KX.rows('keepa_meta') : Promise.resolve(null), KX.rows('keepa_products'), KX.rows('keepa_deals')]);
-    D.kx = {ok:true, meta, prod:new Map(prod.map(p => [p.asin, p])), deals, daily:new Map(), asked:new Set()};
-    // the snapshot of an ASIN: the more recent of the Keepa export (keepa_prices) and the API, in the keepa_prices shape
-    prod.forEach(p => {
-      const k = D.keepa.get(p.asin), at = String(p.keepa_last_update || '').replace(' ', 'T');
-      if(k && k.keepa_updated_at && String(k.keepa_updated_at) >= at) return;
-      D.keepa.set(p.asin, {asin:p.asin, sku:k ? k.sku : null, buybox_current:p.buybox ?? null, buybox_30d:p.buybox_avg30 ?? null, buybox_90d:p.buybox_avg90 ?? null,
-        buybox_seller: p.buybox == null ? null : p.buybox_is_amazon ? 'Amazon' : 'No Amazon', amazon_current:p.amazon ?? null, new_current:p.new ?? null,
-        sales_rank:p.bsr ?? null, rating:p.rating ?? null, rating_count:p.reviews ?? null, keepa_updated_at:at || null, src:'api'});
-    });
-  } catch(e){ console.info('Keepa API tables not available:', e.message); D.kx = {ok:false, meta:null, prod:new Map(), deals:[], daily:new Map(), asked:new Set()}; }
-  // monthly market estimate per ASIN (see keepaMarket): asin → [{month, units, price, rev}]
-  D.kx.monthly = new Map();
+    const [meta, prod, deals] = await Promise.all([
+      MARKET_REMOTE ? null : KX.rows('keepa_meta'),
+      KX.rows('keepa_products', ['asin']),
+      KX.rows('keepa_deals', ['asin', 'type', 'start_utc'], q => q.or('end_utc.is.null,end_utc.gte.' + recent)),
+    ]);
+    const lastFetch = prod.map(p => p.fetched_at).filter(Boolean).sort().pop();
+    Object.assign(D.kx, {ok:true, meta:meta || (lastFetch ? {built_at:lastFetch, deal_pct:10, deal_hours:2} : null), prod:new Map(prod.map(p => [p.asin, p])), deals});
+  } catch(e){ marketLoadError('Keepa', e); }
+  if(MARKET_REMOTE) return;
+  // Monthly estimate and research-folder specs in the local exports.
   if(D.kx.ok) try { (await KX.rows('keepa_monthly')).forEach(r => { if(!D.kx.monthly.has(r.asin)) D.kx.monthly.set(r.asin, []); D.kx.monthly.get(r.asin).push(r); }); }
   catch(e){ console.info('keepa_monthly not available:', e.message); }
   // specs of the ASINs noted from the research folder (lines without a research table in Supabase): product line → asin → row
-  D.kx.attrs = new Map();
   try { (await KX.rows('market_asin_attrs')).forEach(r => { if(!D.kx.attrs.has(r.product_line)) D.kx.attrs.set(r.product_line, new Map()); D.kx.attrs.get(r.product_line).set(r.asin, r); }); }
   catch(e){ console.info('market_asin_attrs not available:', e.message); }
+}
+// Keep the newer snapshot of each ASIN, in the keepa_prices shape.
+function mergeKeepaProducts(){
+  D.kx.prod.forEach(p => {
+    const k = D.keepa.get(p.asin), at = p.keepa_last_update;
+    if(p.no_listing || (k && (!at || utcMs(k.keepa_updated_at) >= utcMs(at)))) return;
+    D.keepa.set(p.asin, {asin:p.asin, sku:k ? k.sku : null, buybox_current:p.buybox ?? null, buybox_30d:p.buybox_avg30 ?? null, buybox_90d:p.buybox_avg90 ?? null,
+      buybox_seller: p.buybox == null ? null : p.buybox_is_amazon ? 'Amazon' : 'No Amazon', amazon_current:p.amazon ?? null, new_current:p.new ?? null,
+      sales_rank:p.bsr ?? null, rating:p.rating ?? null, rating_count:p.reviews ?? null, keepa_updated_at:at || null, src:'api'});
+  });
 }
 // Helium 10 weekly sales per ASIN (tools/h10_import.py), read like the Keepa API tables. They become research-style
 // weekly rows (market_asin_weekly shape) of each product line the ASIN list puts the ASIN in; a line that has a research
 // file keeps it. Rows with dup_of (a variation family's estimate repeated on a sibling) are counted once, on the sibling kept.
 const H10_SRC = 'Số bán theo tuần của từng ASIN từ Helium 10 Market Tracker (ước tính của Helium 10). Tuần cắt ngang 2 tháng được chia theo số ngày; ASIN con lặp lại số của cả variation family chỉ tính một lần.';
-async function loadH10(){
-  D.h10n = 0; if(KEEPA_API.source === 'off') return;
+async function readH10(){
   try {
-    const [wk, list, meta] = await Promise.all([KX.rows('h10_asin_weekly'), KX.rows('market_asins'), KX.rows('h10_meta').catch(() => null)]);
+    if(MARKET_REMOTE) return await marketRpc('market_h10_series');
+    const [rows, meta] = await Promise.all([KX.rows('h10_asin_weekly'), KX.rows('h10_meta').catch(() => null)]);
+    return {rows, meta};
+  } catch(e){ marketLoadError('Helium 10', e); return null; }
+}
+function loadH10(list, helium){
+  D.h10n = 0;
+  D.h10meta = null;
+  D.y4List = new Map();
+  list.forEach(r => {
+    if(r.role !== 'Yes4All') return;
+    if(!D.y4List.has(r.product_line)) D.y4List.set(r.product_line, new Set());
+    D.y4List.get(r.product_line).add(r.asin);
+  });
+  if(!list.length || !helium) return;
+  try {
+    const {meta} = helium;
     D.h10meta = meta && meta.period_to ? meta : null;
     const lines = new Map(), y4 = new Set();
     list.forEach(r => { if(!r.product_line || !r.asin) return; if(!lines.has(r.asin)) lines.set(r.asin, new Set()); lines.get(r.asin).add(r.product_line); if(r.role === 'Yes4All') y4.add(r.asin); });
-    // Yes4All ASINs of each line of the list: their SKUs belong to the line even in weeks without sales
-    D.y4List = new Map(); list.forEach(r => { if(r.role !== 'Yes4All' || !r.product_line) return; if(!D.y4List.has(r.product_line)) D.y4List.set(r.product_line, new Set()); D.y4List.get(r.product_line).add(r.asin); });
-    const research = new Set(D.aw.map(r => r.category)), add = [];
-    wk.forEach(r => { if(r.dup_of || !(+r.units > 0) || !(+r.revenue > 0)) return;
-      (lines.get(r.asin) || []).forEach(cat => { if(research.has(cat)) return;
-        add.push({category:cat, asin:r.asin, brand: y4.has(r.asin) ? 'Yes4All' : r.brand, title:r.title, week_start:String(r.week_start).slice(0, 10),
-          price:+r.revenue / +r.units, units:+r.units, days:+r.days || 7, source:'Helium 10'}); }); });
+    const research = new Set([...D.aw, ...D.bm].map(r => r.category)), add = [];
+    const addWeek = (item, week, units, revenue, days, duplicate) => {
+      if(duplicate || !(+units > 0) || !(+revenue > 0)) return;
+      for(const cat of lines.get(item.asin) || []){
+        if(research.has(cat)) continue;
+        add.push({category:cat, asin:item.asin, brand:y4.has(item.asin) ? 'Yes4All' : item.brand, title:item.title, week_start:String(week).slice(0, 10),
+          price:+revenue / +units, units:+units, days:+days || 7, source:'Helium 10'});
+      }
+    };
+    if(MARKET_REMOTE) helium.asins.forEach(r => r.week.forEach((week, i) => addWeek(r, week, r.units[i], r.revenue[i], r.days[i], r.dup_of[i])));
+    else helium.rows.forEach(r => addWeek(r, r.week_start, r.units, r.revenue, r.days, r.dup_of));
     D.aw = D.aw.concat(add); D.h10n = add.length;
-  } catch(e){ console.info('Helium 10 tables not available:', e.message); }
+  } catch(e){ marketLoadError('Helium 10', e); }
+}
+function loadLegacyRanks(){
+  if(!D.legacyRanks) D.legacyRanks = H().selectPar('keepa_rank_daily', null, ['asin', 'day']).then(rows => {
+    const days = new Set(D.rankDays);
+    rows.forEach(r => {
+      const day = String(r.day).slice(0, 10);
+      days.add(day);
+      if(r.sales_rank == null || !isNum(+r.sales_rank)) return;
+      if(!D.rank.has(r.asin)) D.rank.set(r.asin, new Map());
+      D.rank.get(r.asin).set(day, +r.sales_rank);
+    });
+    D.rankDays = [...days].sort();
+  }).catch(e => { D.legacyRanks = null; console.warn('keepa_rank_daily', e); });
+  return D.legacyRanks;
 }
 // daily history of the ASINs of a line, once per ASIN; adds their BSR to D.rank
 async function loadKeepaDaily(asins){
   if(!D.kx.ok) return;
-  // an ASIN Keepa returned without a listing (no title) has no daily history
-  const todo = asins.filter(a => D.kx.prod.has(a) && D.kx.prod.get(a).title && !D.kx.asked.has(a)); if(!todo.length) return;
-  todo.forEach(a => D.kx.asked.add(a));
-  let rows = []; try { rows = await KX.daily(todo); } catch(e){ console.warn('keepa_daily', e); return; }
-  const days = new Set(D.rankDays);
-  rows.forEach(r => {
-    const day = String(r.day).slice(0, 10); let m = D.kx.daily.get(r.asin); if(!m) D.kx.daily.set(r.asin, m = new Map()); m.set(day, r);
-    if(isNum(r.bsr)){ let rk = D.rank.get(r.asin); if(!rk) D.rank.set(r.asin, rk = new Map()); if(!rk.has(day)) rk.set(day, r.bsr); days.add(day); }
-  });
-  D.rankDays = [...days].sort();
+  const todo = asins.filter(a => D.kx.prod.has(a) && !D.kx.asked.has(a) && !D.kx.pending.has(a));
+  if(todo.length){
+    const p = KX.daily(todo).then(rows => {
+      const days = new Set(D.rankDays);
+      rows.forEach(r => {
+        if(!isNum(r.bsr)) return;
+        const day = r.day;
+        if(!D.rank.has(r.asin)) D.rank.set(r.asin, new Map());
+        const ranks = D.rank.get(r.asin);
+        if(!ranks.has(day)) ranks.set(day, r.bsr);
+        days.add(day);
+      });
+      D.rankDays = [...days].sort();
+      todo.forEach(a => D.kx.asked.add(a));
+    }).catch(e => console.warn('keepa_daily', e))
+      .finally(() => todo.forEach(a => D.kx.pending.delete(a)));
+    todo.forEach(a => D.kx.pending.set(a, p));
+  }
+  await Promise.all(new Set(asins.map(a => D.kx.pending.get(a)).filter(Boolean)));
 }
 // Monthly sales of every SKU for the CM3 side of the portfolio. Loaded in the background.
 // 27 months back from the current month: enough for a 12-month window compared with the same months a year
@@ -731,7 +812,7 @@ function monthlyOf(aw, bm){
   return [...g.values()];
 }
 function buildLines(){
-  const cats = [...new Set([...D.vr, ...D.bm, ...D.aw, ...D.vm].map(r => r.category).concat(D.reports.map(r => r.category)))].filter(Boolean).sort();
+  const cats = [...new Set([...D.vr, ...D.bm, ...D.aw, ...D.vm, ...D.reports].map(r => r.category).concat([...D.marketAsins.keys()]))].filter(Boolean).sort();
   const claimed = new Set();
   // claim SKUs in the order of LINE_SKUS first, then the remaining categories by the Yes4All ASINs they track
   const order = [...Object.keys(LINE_SKUS).filter(c => cats.includes(c)), ...cats.filter(c => !LINE_SKUS[c])];
@@ -888,9 +969,11 @@ const ATTR_COLS = [[/^size$/i, 'Size'], [/^colou?r$/i, 'Color'], [/^material_gro
 const fulOf = v => { const s = String(v || '').trim(); return !s ? '' : /fba|ships from amazon/i.test(s) ? 'FBA' : /fbm|ships from/i.test(s) ? 'FBM' : s.length <= 12 ? s : ''; };
 function ensureItems(l){
   if(l.items) return Promise.resolve();
-  if(l.itemsP) return l.itemsP;
-  l.itemsP = (l.cat && root.V3 && root.V3.rsLoad ? root.V3.rsLoad(l.cat).then(d => d.tbl || [], e => { console.warn('market_tables', e); return []; }) : Promise.resolve([]))
-    .then(tbl => { l.tables = tbl; buildItems(l); return loadKeepaDaily(l.items.map(it => it.asin)); }).then(() => { l.itemsP = null; });
+  if(!l.itemsP){
+    const tables = l.cat && root.V3?.rsLoad
+      ? root.V3.rsLoad(l.cat).then(d => d.tbl || [], e => { console.warn('market_tables', e); return []; }) : Promise.resolve([]);
+    l.itemsP = tables.then(tbl => { l.tables = tbl; buildItems(l); }).finally(() => { l.itemsP = null; });
+  }
   return l.itemsP;
 }
 function buildItems(l){
@@ -918,8 +1001,13 @@ function buildItems(l){
   });
   // ASINs the Keepa API list puts in this line (the competitors of lines whose research is not in Supabase),
   // then the specs noted for them from the research folder; the research table wins where both have a value
-  D.kx.prod.forEach(p => { if(!String(p.product_lines || '').split('; ').includes(l.name)) return;
-    const it = get(p.asin); if(!it.brand && (p.list_brand || p.brand)) it.brand = brandName(String(p.list_brand || p.brand).split('; ')[0]); if(!it.title && p.title) it.title = p.title; });
+  (D.marketAsins.get(l.name) || new Map()).forEach(r => {
+    const it = get(r.asin), p = D.kx.prod.get(r.asin);
+    if(r.role === 'Yes4All'){ it.brand = 'Yes4All'; it.skuHint = r.sku || it.skuHint; }
+    else if(!it.brand && (r.brand || p?.brand)) it.brand = brandName(r.brand || p.brand);
+    if(!it.title && p?.title) it.title = p.title;
+    if(!it.parent && p?.parent_asin) it.parent = p.parent_asin;
+  });
   // the team's own SKUs of the line always appear, also when the research file does not list them
   l.skus.forEach(r => { if(!r.asin) return; const it = get(r.asin); it.brand = 'Yes4All'; if(!it.title) it.title = r.productName || ''; });
   ((D.kx.attrs && D.kx.attrs.get(l.name)) || new Map()).forEach((r, a) => { const it = by.get(a); if(!it) return;
@@ -943,10 +1031,19 @@ function defaultSchema(l){
   (l.items || []).forEach(it => Object.entries(it.attrs).forEach(([k, v]) => { if(!keys.has(k)) keys.set(k, new Set()); keys.get(k).add(v); }));
   return {specs:[...keys].map(([key, vals]) => ({key, src:key, type:'single', values:[...vals].sort(natCmp), note:'Lấy từ bảng đối thủ của file nghiên cứu'})), main:'', sub:''};
 }
-const schemaOf = l => { const s = SCHEMA[l.key]; return s && Array.isArray(s.specs) ? s : (l.schema0 || (l.schema0 = defaultSchema(l))); };
-const ovOf = (l, it) => (OVR[l.key] || {})[it.asin] || null;
-// value of a spec for an ASIN: what the user set in the drawer (null = cleared), else the column of the research file
-function rawSpec(l, it, s){ const o = ovOf(l, it); return o && s.key in o ? o[s.key] : it.attrs[s.src || s.key]; }
+function schemaOf(l){
+  const line = D.marketLines.get(l.name), s = SCHEMA[l.key] || line?.spec_schema;
+  if(s && Array.isArray(s.specs)) return s;
+  if(!l.schema0) l.schema0 = {...defaultSchema(l), sub:line?.main_sub_category || ''};
+  return l.schema0;
+}
+// Manual values take precedence over source attributes. A manual null clears the displayed value.
+function rawSpec(l, it, s){
+  const local = OVR[l.key]?.[it.asin], shared = D.marketAsins.get(l.name)?.get(it.asin)?.specs;
+  if(local && Object.hasOwn(local, s.key)) return local[s.key];
+  if(shared && Object.hasOwn(shared, s.key)) return shared[s.key];
+  return it.attrs[s.src || s.key];
+}
 function setAttr(l, it, k, v){ const p = OVR[l.key] = OVR[l.key] || {}; (p[it.asin] = p[it.asin] || {})[k] = v; saveMap(); }
 function saveMap(){ try { localStorage.setItem(LS.map, JSON.stringify(OVR)); } catch(e){} }
 function specDims(l){
@@ -1083,7 +1180,7 @@ function buildDaily(){
     <div class="card">
       <div class="mk-head"><div class="mk-tt"><h3 id="mkDealTitle">Competitor price-drop alerts</h3><span class="mk-ib" id="mkDealHint"></span></div>
         <div class="mk-ctl"><label for="mkDealF">Status</label><select id="mkDealF"><option value="active">Đang giảm</option><option value="new">Mới giảm</option><option value="ended">Đã về giá cũ</option><option value="all">Tất cả</option></select>
-          <label for="mkDealS">Sort</label><select id="mkDealS"><option value="disc">Mức giảm</option><option value="upd">Keepa mới cập nhật</option></select></div></div>
+          <label for="mkDealS">Sort</label><select id="mkDealS"><option value="disc">Mức giảm</option><option value="upd">Keepa mới cập nhật</option></select><span id="mkDealHidden"></span></div></div>
       <div class="mk-strip" id="mkDealStrip"></div>
       <div class="tablewrap" style="max-height:330px"><table id="mkDeals"><thead><tr><th>Competitor / ASIN</th><th>Specs</th><th>Loại deal</th><th class="num">Giá tham chiếu (TB 90D)</th><th class="num">TB 30D</th><th class="num">Giá hiện tại</th><th class="num">Mức giảm</th><th>Keepa cập nhật</th><th>Status</th></tr></thead><tbody></tbody></table></div>
     </div>`;
@@ -1120,17 +1217,23 @@ function dailyCtx(l){
   c.label = !c.cur.length ? '' : c.grain === 'week' ? dmy(c.cur[0]).slice(0, 5) + ' – ' + dmy(addDaysIso(c.cur[c.cur.length - 1], 6)) : winLabel(c.cur);
   c.range = !c.cur.length ? null : c.grain === 'week' ? {from:c.cur[0], to:addDaysIso(c.cur[c.cur.length - 1], 6)} : {from:c.cur[0], to:addDaysIso(mAdd(c.cur[c.cur.length - 1], 1), -1)};
   c.prevLabel = !c.prevOK ? '' : c.grain === 'week' ? dmy(c.prev[0]).slice(0, 5) + ' – ' + dmy(addDaysIso(c.prev[c.prev.length - 1], 6)) : winLabel(c.prev);
-  c.signals = D.kx.ok ? dealSignals(c.vis) : priceSignals(c.vis);
+  c.deals = D.kx.ok ? dealSignals(c.vis) : [];
+  c.signals = D.kx.ok ? c.deals.filter(s => !s.deal.hidden) : priceSignals(c.vis);
   return c;
 }
 // keepa_deals → deal signals of competitor ASINs: running now, or ended in the last 30 days.
 // status: new = started in the last 3 days and still on · active = still on · ended = over
 const DEAL_T = {price_drop:'Giảm giá', lightning_deal:'Lightning deal', coupon:'Coupon'};
-const utcMs = s => (s ? Date.parse(String(s).replace(' ', 'T') + 'Z') : NaN);
+function utcMs(s){
+  if(!s) return NaN;
+  const iso = String(s).replace(' ', 'T');
+  return Date.parse(/(?:Z|[+-]\d\d:?\d\d)$/i.test(iso) ? iso : iso + 'Z');
+}
 function dealSignals(items){
   const by = new Map(items.filter(it => !it.y4a).map(it => [it.asin, it])), now = Date.now();
   return D.kx.deals.filter(x => by.has(x.asin)).map(x => {
-    const t0 = utcMs(x.start_utc), t1 = utcMs(x.end_utc), on = !isNum(t1);
+    const t0 = utcMs(x.start_utc), t1 = utcMs(x.end_utc), on = x.end_utc == null || x.end_utc === '';
+    if(!isNum(t0) || (!on && !isNum(t1))) return null;
     if(!on && now - t1 > 30 * 864e5) return null;
     const pct = x.coupon && /%$/.test(x.coupon) ? -parseFloat(x.coupon) / 100 : NaN;
     return {it:by.get(x.asin), deal:x, type:x.type, cur:+x.deal_price, ref:+x.ref_price, a30:NaN, d: isNum(x.drop_pct) ? -x.drop_pct / 100 : pct,
@@ -1305,7 +1408,7 @@ function drawBarSub(l, c, d, keys, labels, tips, vis, mg){
   let m = B.sub === 'bsr' ? (bsrOK ? 'bsr' : aspOK ? 'asp' : null) : (aspOK ? 'asp' : bsrOK ? 'bsr' : null);
   const why = !keys ? (d.vm ? 'Chart này lấy market size từ file nghiên cứu, không có giá hay BSR theo nhóm' : 'Nguồn của line này chỉ có 1 kỳ, chưa có chuỗi theo thời gian') : '';
   el('mkSubMW').innerHTML = seg('mkSubM', [['asp', 'ASP', !aspOK, aspOK ? 'Giá bán bình quân = doanh thu ÷ units' : why || (l.unitOnly ? 'Nguồn của line này chỉ có units theo brand' : 'Nguồn của line này chưa có units')],
-    ['bsr', 'BSR', !bsrOK, bsrOK ? 'BSR theo ngày từ Keepa' : why || (D.kx.ok ? 'Chưa có lịch sử BSR (Keepa) của ASIN nào trong nhóm, trong kỳ này' : 'Pending data integration: lịch sử BSR theo ngày (Keepa)')]], m);
+    ['bsr', 'BSR', !bsrOK, bsrOK ? 'BSR theo ngày từ Keepa' : why || (l.ranksLoading ? 'Đang tải lịch sử BSR…' : 'Chưa có lịch sử BSR của ASIN nào trong nhóm')]], m);
   const unitL = c.grain === 'week' ? 'tuần' : 'tháng';
   el('mkSubTitle').textContent = (m === 'bsr' ? 'BSR' : 'ASP') + ' theo ' + (d.vm ? d.vm : d.key === 'asin' ? 'ASIN' : d.label.toLowerCase()) + ' · theo ' + unitL;
   if(!m){
@@ -1416,6 +1519,7 @@ function bsrMove(asin){
 // ---- competitor price-drop alerts (Keepa)
 function drawDeals(l, c){
   if(D.kx.ok) return drawDealsApi(l, c);
+  el('mkDealHidden').innerHTML = '';
   const F = S.deal, all = c.signals, act = all.filter(s => s.status !== 'ended');
   const list = all.filter(s => F.f === 'all' || (F.f === 'active' ? s.status !== 'ended' : s.status === F.f)).sort((a, b) => (F.sort === 'upd' ? String(b.upd).localeCompare(String(a.upd)) : a.d - b.d));
   el('mkDealF').value = F.f; el('mkDealS').value = F.sort;
@@ -1432,13 +1536,33 @@ function drawDeals(l, c){
 // deals from keepa_deals: what kind, from when to when, how deep
 const fTime = ms => { if(!isNum(ms)) return '—'; const d = new Date(ms); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const fDur = h => !isNum(h) ? '' : h < 48 ? Math.round(h) + ' giờ' : Math.round(h / 24) + ' ngày';
+const canManageDeals = () => MARKET_REMOTE && ['pic', 'leader', 'manager'].includes(root.TT_AUTH?.profile?.role);
+const dealWrites = new WeakSet();
+async function toggleDeal(button){
+  if(!canManageDeals()) return;
+  const deal = D.kx.deals[+button.dataset.dealAt];
+  if(!deal || dealWrites.has(deal)) return;
+  dealWrites.add(deal);
+  button.disabled = true;
+  const hidden = !deal.hidden;
+  try {
+    const data = await marketRpc('market_hide_deal', {p_asin:deal.asin, p_type:deal.type, p_start:deal.start_utc, p_hidden:hidden});
+    Object.assign(deal, Array.isArray(data) ? data[0] : data, {hidden});
+    H().toast(hidden ? 'Đã ẩn deal.' : 'Đã hiện lại deal.');
+  } catch(e){ H().toast('Không cập nhật được deal: ' + (e.message || e)); return; }
+  finally { dealWrites.delete(deal); button.disabled = false; }
+  if(S.view === 'daily') await renderDaily();
+}
 function drawDealsApi(l, c){
   const F = S.deal, all = c.signals, act = all.filter(s => s.status !== 'ended'), now = Date.now();
-  const list = all.filter(s => F.f === 'all' || (F.f === 'active' ? s.status !== 'ended' : s.status === F.f))
+  const hidden = c.deals.filter(s => s.deal.hidden), canEdit = canManageDeals();
+  const list = (F.hidden ? hidden : all.filter(s => F.f === 'all' || (F.f === 'active' ? s.status !== 'ended' : s.status === F.f)))
+    .slice()
     .sort((a, b) => (F.sort === 'upd' ? b.t0 - a.t0 : (isNum(a.d) ? a.d : 0) - (isNum(b.d) ? b.d : 0) || b.t0 - a.t0));
   [['active', 'Đang chạy'], ['new', 'Mới bắt đầu'], ['ended', 'Đã kết thúc']].forEach(([v, t]) => { const o = el('mkDealF').querySelector(`option[value="${v}"]`); if(o) o.textContent = t; });
   const so = el('mkDealS').querySelector('option[value="upd"]'); if(so) so.textContent = 'Mới bắt đầu nhất';
-  el('mkDealF').value = F.f; el('mkDealS').value = F.sort;
+  el('mkDealF').value = F.f; el('mkDealF').disabled = !!F.hidden; el('mkDealS').value = F.sort;
+  el('mkDealHidden').innerHTML = hidden.length || F.hidden ? `<button type="button" class="btn small" data-act="show-hidden-deals" aria-pressed="${!!F.hidden}">${F.hidden ? 'Quay lại danh sách deal' : 'Đã ẩn (' + hidden.length + ')'}</button>` : '';
   const comp = c.vis.filter(it => !it.y4a), inK = comp.filter(it => D.kx.prod.has(it.asin)).length, actA = new Set(act.map(s => s.it.asin)).size;
   const types = Object.keys(DEAL_T).map(t => [t, act.filter(s => s.type === t).length]).filter(x => x[1]).map(([t, n]) => `${n} ${DEAL_T[t].toLowerCase()}`).join(' · ');
   el('mkDealTitle').innerHTML = act.length ? `${actA} ASIN đối thủ đang có deal` : 'Không ASIN đối thủ nào đang có deal';
@@ -1448,13 +1572,14 @@ function drawDealsApi(l, c){
     ['Giảm sâu nhất', act.some(s => isNum(s.d)) ? pc(Math.min(...act.map(s => s.d).filter(isNum))) : '—', 'trong các deal đang chạy'], ['Đã kết thúc', ended.length, `trong 30 ngày${ended.length ? ' · TB ' + fDur(sum(ended, s => s.hours || 0) / ended.length) : ''}`]]
     .map(([k, v, s]) => `<div><small>${k}</small><b>${v}</b><span>${s}</span></div>`).join('');
   const st = {new:['new', 'MỚI'], active:['act', 'ĐANG CHẠY'], ended:['end', 'ĐÃ KẾT THÚC']};
-  el('mkDeals').tHead.innerHTML = '<tr><th>Competitor / ASIN</th><th>Specs</th><th>Loại deal</th><th class="num">Giá thường</th><th class="num">Giá deal</th><th class="num">Mức giảm</th><th>Bắt đầu</th><th>Kết thúc</th><th>Status</th></tr>';
+  el('mkDeals').tHead.innerHTML = '<tr><th>Competitor / ASIN</th><th>Specs</th><th>Loại deal</th><th class="num">Giá thường</th><th class="num">Giá deal</th><th class="num">Mức giảm</th><th>Bắt đầu</th><th>Kết thúc</th><th>Status</th>' + (canEdit ? '<th>Thao tác</th>' : '') + '</tr>';
   el('mkDeals').tBodies[0].innerHTML = list.slice(0, 300).map(s => { const bc = colorOf(l, s.it.brand) === C.other ? C.ink : colorOf(l, s.it.brand);
     return `<tr><td><b style="color:${bc}">${esc(s.it.brand)}</b> <small style="color:var(--muted)">${amz(s.it.asin)}</small></td><td>${esc(specSummary(l, s.it)) || '<span class="mk-mut">—</span>'}</td>
       <td>${esc(DEAL_T[s.type] || s.type)}${s.coupon ? ' <b>' + esc(s.coupon) + '</b>' : ''}</td><td class="num">${isNum(s.ref) && s.ref > 0 ? f$2(s.ref) : '—'}</td><td class="num"><b>${isNum(s.cur) && s.cur > 0 ? f$2(s.cur) : '—'}</b></td>
       <td class="num" style="font-weight:800;color:${isNum(s.d) && s.d <= -.1 ? '#B84E00' : 'var(--muted)'}">${isNum(s.d) ? pc(s.d) : '—'}</td><td>${fTime(s.t0)}</td>
-      <td>${s.status === 'ended' ? fTime(s.t1) + ` <small class="mk-mut">${fDur(s.hours)}</small>` : `<small class="mk-mut">đã ${fDur((now - s.t0) / 36e5)}</small>`}</td><td><span class="mk-pill ${st[s.status][0]}">${st[s.status][1]}</span></td></tr>`; }).join('')
-    || `<tr><td colspan="9" class="v2-note" style="text-align:center;padding:18px">${!comp.length ? 'File nghiên cứu của line này chưa liệt kê ASIN đối thủ.' : !inK ? 'Chưa có ASIN đối thủ nào của line này trong Keepa API (thêm vào danh sách của tools/keepa_pull.mjs).' : 'Không có deal nào khớp trạng thái này.'}</td></tr>`;
+      <td>${s.status === 'ended' ? fTime(s.t1) + ` <small class="mk-mut">${fDur(s.hours)}</small>` : `<small class="mk-mut">đã ${fDur((now - s.t0) / 36e5)}</small>`}</td><td><span class="mk-pill ${st[s.status][0]}">${st[s.status][1]}</span></td>
+      ${canEdit ? `<td><button type="button" class="mk-link" data-act="toggle-deal" data-deal-at="${D.kx.deals.indexOf(s.deal)}"${dealWrites.has(s.deal) ? ' disabled' : ''}>${s.deal.hidden ? 'Hiện lại' : 'Ẩn deal'}</button></td>` : ''}</tr>`; }).join('')
+    || `<tr><td colspan="${canEdit ? 10 : 9}" class="v2-note" style="text-align:center;padding:18px">${F.hidden ? 'Không có deal đã ẩn trong phạm vi này.' : !comp.length ? 'File nghiên cứu của line này chưa liệt kê ASIN đối thủ.' : !inK ? 'Chưa có ASIN đối thủ nào của line này trong Keepa API.' : 'Không có deal nào khớp trạng thái này.'}</td></tr>`;
 }
 
 // ---- action center: rule-based signals, each with the number behind it
@@ -1590,12 +1715,28 @@ function drawHero(stats){
   el('mkMosaic').innerHTML = ser.length ? mosaicHTML(ser) + `<div class="mk-key"><span><i style="background:var(--y4a)"></i>Share Yes4All</span><span><i style="background:var(--comp)"></i>Đối thủ</span><span><u></u>Share ${esc(cmpL())}</span><span>Độ rộng cột = market size. Bấm một cột để mở deep dive.</span>${left || none ? `<span>Không lên mosaic: ${[left ? left + ' line chỉ 1 kỳ hoặc tính theo units' : '', none ? none + ' line chưa có market data' : ''].filter(Boolean).join(', ')} (xem scorecard).</span>` : ''}</div>` : '';
   animateOnce(el('mkHero'), 'mgr');
 }
+function updateDailyRanks(l){
+  if(l.ranksReady || l.ranksLoading) return;
+  l.ranksLoading = true;
+  const asins = l.items.map(it => it.asin);
+  Promise.all([loadLegacyRanks(), loadKeepaDaily(asins)]).then(() => {
+    l.ranksLoading = false;
+    l.ranksReady = !!D.legacyRanks && (!D.kx.ok || asins.every(a => !D.kx.prod.has(a) || D.kx.asked.has(a)));
+    if(root.V2.activeTab !== 'mk' || S.view !== 'daily' || S.line !== l.key || lineBy(l.key) !== l) return;
+    const c = dailyCtx(l);
+    if(c.grain || l.vr.length) drawBar(l, c);
+    drawTable(l, c);
+  }).catch(e => { l.ranksLoading = false; console.warn('Market: BSR', e); });
+}
 async function renderDaily(){
   const host = el('mkDaily');
   const l = lineBy(S.line);
   if(!l){ host.innerHTML = '<div class="empty">Không có product line nào có dữ liệu thị trường trong phạm vi PIC / Main PL này. Đổi phạm vi, hoặc mở Managerial view để xem số nội bộ.</div>'; host.dataset.built = ''; return; }
   if(!host.dataset.built){ buildDaily(); host.dataset.built = '1'; }
-  if(!l.items){ el('mkDKpis').innerHTML = '<div class="v2-note">Đang tải bảng ASIN của ' + esc(l.name) + '…</div>'; await ensureItems(l); if(S.line !== l.key || S.view !== 'daily') return; }
+  if(!l.items) el('mkDKpis').innerHTML = '<div class="v2-note">Đang tải bảng ASIN của ' + esc(l.name) + '…</div>';
+  await ensureItems(l);
+  if(S.line !== l.key || S.view !== 'daily') return;
+  updateDailyRanks(l);
   const c = dailyCtx(l);
   const noMkt = !c.grain && !l.vr.length;   // nothing from a research file: keep the frame, say what is missing
   el('mkMixBody').hidden = noMkt; el('mkTblHead').classList.toggle('first', noMkt); el('mkNoMkt').hidden = !noMkt;
@@ -2208,7 +2349,7 @@ function drawDrSchema(l){
   const R = S.dr;
   if(!R.draft){ const s = schemaOf(l); R.draft = {specs:s.specs.map(x => ({key:x.key, orig:x.key, src:x.src || '', type:x.type, values:x.values.slice(), note:x.note || ''})), main:s.main || '', sub:s.sub || ''}; }
   const dr = R.draft;
-  el('mkDrBody').innerHTML = `<div class="v2-note" style="margin-bottom:10px">Mỗi product line có bộ spec riêng (ví dụ Tricep Ropes: Size, Color, Type). Spec dùng cho bộ lọc, chart Sales mix và bảng Market mix. ${SCHEMA[l.key] ? 'Đang dùng cấu hình đã chỉnh trên trình duyệt này.' : 'Đang dùng cấu hình mặc định, lấy từ cột của bảng đối thủ trong file nghiên cứu.'}</div>
+  el('mkDrBody').innerHTML = `<div class="v2-note" style="margin-bottom:10px">Mỗi product line có bộ spec riêng (ví dụ Tricep Ropes: Size, Color, Type). Spec dùng cho bộ lọc, chart Sales mix và bảng Market mix. ${SCHEMA[l.key] ? 'Đang dùng cấu hình đã chỉnh trên trình duyệt này.' : D.marketLines.get(l.name)?.spec_schema ? 'Đang dùng cấu hình từ Supabase. Thay đổi lưu trên trình duyệt này.' : 'Đang dùng cấu hình mặc định, lấy từ bảng đối thủ của file nghiên cứu.'}</div>
     ${dr.specs.map((s, i) => `<div class="mk-scard"><div class="top"><input type="text" class="nm" data-sf="key" data-i="${i}" value="${esc(s.key)}" placeholder="Tên spec, ví dụ Size" aria-label="Tên spec"><select data-sf="type" data-i="${i}" aria-label="Kiểu spec"><option value="single"${s.type === 'single' ? ' selected' : ''}>Một giá trị cho mỗi ASIN</option><option value="multi"${s.type === 'multi' ? ' selected' : ''}>Nhiều giá trị cho mỗi ASIN</option></select><button type="button" class="mk-link" data-sdel="${i}">Xóa spec</button></div>
       <div class="mk-chips">${s.values.map((v, j) => `<span>${esc(v)}<button type="button" data-vdel="${i}|${j}" aria-label="Xóa ${esc(v)}">✕</button></span>`).join('')}<input type="text" data-vadd="${i}" placeholder="Thêm giá trị rồi Enter" aria-label="Thêm giá trị cho ${esc(s.key)}"></div>
       <input type="text" class="note" data-sf="note" data-i="${i}" value="${esc(s.note)}" placeholder="Ghi chú cách phân loại (tuỳ chọn)" aria-label="Ghi chú"></div>`).join('') || pending('Chưa có spec', 'Bấm "Thêm spec" để tạo spec đầu tiên cho product line này.')}
@@ -2293,6 +2434,9 @@ async function renderDeep(){
   drawLocal(el('mkLocalM'), l); drawLKpis(l); drawMix(l); drawLand(l); drawCalc(l);
 }
 async function renderMgr(){
+  if(!D.int && !D.intErr && !D.intLoading){
+    loadInternal().then(() => { if(root.V2.activeTab === 'mk' && S.view === 'managerial') refresh(); });
+  }
   const host = el('mkMgr'); if(!host.dataset.built){ buildMgr(); host.dataset.built = '1'; }
   const stats = scopeLines().map(l => lineStats(l));
   const qn = k => stats.filter(s => s.q === k).length, qs = Object.keys(QUAD).filter(qn);
@@ -2315,24 +2459,30 @@ async function refresh(){
 const refreshLine = () => (S.view === 'daily' ? renderDaily() : renderDeep());
 function pickLine(key, scroll){
   if(!lineBy(key)) return;
-  if(key !== S.line){ S.line = key; S.focusBrand = null; S.openDD = null; S.bar.hidden = new Set(); }
+  if(key !== S.line){ S.line = key; S.focusBrand = null; S.openDD = null; S.bar.hidden = new Set(); S.deal.hidden = false; }
   saveState();
   const p = refresh();
   if(scroll && S.view === 'managerial') p.then(() => { const d = el('mkDeep'); if(d) d.scrollIntoView({behavior:'smooth', block:'start'}); });
 }
+MKT.prefetch = function(){
+  if(!D.loading){
+    D.loading = loadCore();
+    D.loading.catch(() => { D.loading = null; });
+  }
+  return D.loading;
+};
 MKT.render = async function(){
   const v = el('view-mk'); if(!v || !root.V2 || !root.V2.h) return;
-  // pages load Plotly without holding up the data (ttPlotlyP in the page head); the charts need it
-  if(typeof Plotly === 'undefined' && root.ttPlotlyP) await root.ttPlotlyP.catch(() => {});
   if(!v.dataset.mk){ buildShell(v); bind(v); v.dataset.mk = '1'; }
   if(!D.ready){
     el('mkMsg').innerHTML = '<div class="v2-note" style="padding:14px 4px">Đang tải dữ liệu thị trường…</div>';
-    try { await (D.loading || (D.loading = loadCore())); }
-    catch(e){ D.loading = null; console.error('market', e); el('mkMsg').innerHTML = H().missingSchema(e) ? '<div class="notice">Chưa có các bảng market trong Supabase. Chạy <b>05_market.sql</b> và <b>09_market_research.sql</b>.</div>' : '<div class="notice">Không tải được dữ liệu thị trường: ' + esc(e.message || e) + '</div>'; return; }
-    el('mkMsg').innerHTML = '';
+    try { await MKT.prefetch(); }
+    catch(e){ console.error('market', e); el('mkMsg').innerHTML = H().missingSchema(e) ? '<div class="notice">Chưa có các bảng market trong Supabase. Chạy <b>05_market.sql</b> và <b>09_market_research.sql</b>.</div>' : '<div class="notice">Không tải được dữ liệu thị trường: ' + esc(e.message || e) + '</div>'; return; }
   }
+  el('mkMsg').innerHTML = MARKET_REMOTE && D.marketErrors.length
+    ? `<div class="notice">Chưa tải được ${esc(D.marketErrors.join(', '))} từ Supabase. Tải lại trang để thử lại.</div>` : '';
+  if(typeof Plotly === 'undefined' && root.ttPlotlyP) await root.ttPlotlyP.catch(() => {});
   if(D.rowsRef !== ROWS || !D.lines.length) buildLines();
-  if(!D.int && !D.intErr) loadInternal().then(() => { if(root.V2.activeTab === 'mk') refresh(); });
   await refresh();
 };
 
@@ -2375,6 +2525,8 @@ function act(name, b){
     case 'classify-missing': return openDrawer('map', {only:true});
     case 'clearsel': if(l) S.sel[l.key] = {}; S.openDD = null; return refreshLine();
     case 'todaily': return setView('daily');
+    case 'show-hidden-deals': S.deal.hidden = !S.deal.hidden; return renderDaily();
+    case 'toggle-deal': return toggleDeal(b);
     case 'optprice': if(isNum(CALC.opt)){ el('mkcPrice').value = CALC.opt.toFixed(2); el('mkcSlide').value = CALC.opt; if(el('mkcScale').value === '1') calcSetRev(); calcCompute(); } return;
     case 'calcreset': return calcReset();
     case 'dr-close': return closeDrawer();
