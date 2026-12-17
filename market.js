@@ -878,7 +878,7 @@ function ddHTML(l, d, boxed){
   const dd = `<div class="mk-dd${set.size ? ' on' : ''}${S.openDD === d.key ? ' open' : ''}"><button type="button" data-dd="${esc(d.key)}" aria-expanded="${S.openDD === d.key}"${boxed ? ` aria-label="${esc(d.label)}"` : ''}>${btn}</button>
     <div class="mk-menu">${hint ? `<div class="hint">${esc(hint)}</div>` : ''}${vals.map(v => { const n = cnt(v); return `<label class="${n ? '' : 'zero'}"><input type="checkbox" data-k="${esc(d.key)}" data-val="${esc(v)}"${set.has(v) ? ' checked' : ''}><span>${esc(v)}</span><em>${n}</em></label>`; }).join('') || '<div class="hint" style="border:0;margin:0">Chưa có giá trị</div>'}
     ${set.size ? `<button type="button" class="btn small clr" data-clear="${esc(d.key)}">Bỏ chọn</button>` : ''}</div></div>`;
-  return boxed ? `<div class="mk-fi"><small title="${esc(hint)}">${esc(d.label)}</small>${dd}</div>` : dd;
+  return boxed ? `<div class="mk-fi"><small title="${esc(hint)}">${esc(d.label)}${d.y4a ? ' · Y4A' : ''}</small>${dd}</div>` : dd;
 }
 function drawLocal(host, l, c){
   if(!host) return;
@@ -911,8 +911,7 @@ function drawFilterPanel(host, l, c){
     <div class="mk-fgrid">
       ${grp('Specs', specs.map(d => ddHTML(l, d, true)).join('') || '<span class="hint" style="margin:0">Chưa có spec</span>',
         `<button type="button" class="mk-link${miss ? ' warn' : ''}" data-act="classify" title="Gắn / sửa spec cho từng ASIN, cấu hình spec của product line">✎ Classify ASINs${miss ? ` (${miss} chưa đủ)` : ''}</button>`)}
-      ${grp('Market', mktDims(l).map(d => ddHTML(l, d, true)).join(''))}
-      ${y4.length ? grp('Y4A SKU', y4.map(d => ddHTML(l, d, true)).join(''), '', 'Chỉ lọc ASIN Yes4All, đối thủ giữ nguyên') : ''}
+      ${grp('Market', mktDims(l).concat(y4).map(d => ddHTML(l, d, true)).join(''))}
     </div>
     <div class="mk-ffoot"><span><b>${vis.length}</b> / ${items.length} ASIN khớp bộ lọc</span>${tags.length ? `<div class="mk-tags">${tags.join('')}</div><button type="button" class="btn small" data-act="clearsel">Bỏ hết lọc</button>` : '<span>· chưa lọc</span>'}
       ${specFilterIgnored(l) ? '<span class="v2-note" style="margin-left:auto">Nguồn của line này chỉ có số bán theo brand: lọc Specs / Y4A SKU áp dụng cho bảng ASIN và price-drop alerts, chart và KPI thị trường giữ theo brand</span>' : ''}</div>
