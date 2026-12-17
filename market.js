@@ -342,9 +342,10 @@ css.textContent = `
 .mk-ribbon .tile.off .v{color:#A3ACB8;font-size:13px;font-weight:700;padding:6px 0 3px}
 .mk-ribbon.n4{grid-template-columns:repeat(4,minmax(0,1fr))}
 /* chapter header: drill path + the finding as the title */
-.mk-ch{margin:30px 2px 12px}
-.mk-ch h2{margin:0;font-size:20px;line-height:1.25;font-weight:700;color:var(--navy);letter-spacing:-.15px;text-wrap:balance}
-.mk-ch p{margin:4px 0 0;font-size:12px;color:var(--muted);max-width:120ch}
+/* section dividers: same look as the Inventory tab (navy bar on the left, bold title, one line of context) */
+.mk-ch{margin:28px 0 12px;padding:2px 0 2px 12px;border-left:4px solid var(--navy)}
+.mk-ch h2{margin:0;font-size:15px;line-height:1.3;font-weight:900;color:var(--navy);letter-spacing:.2px;text-wrap:balance}
+.mk-ch p{margin:2px 0 0;font-size:11.5px;color:var(--muted);max-width:120ch}
 /* market mosaic: column width = market size, orange = Yes4All share, dashed tick = share of the comparison period */
 .mk-mosaic{display:grid;grid-template-columns:34px minmax(0,1fr);gap:0 8px;margin-top:20px}
 .mk-mos-y{position:relative;height:240px;font-size:10.5px;color:var(--muted);text-align:right}
@@ -414,7 +415,7 @@ css.textContent = `
 .mk-sb u{position:absolute;top:-3px;bottom:-3px;width:0;border-left:2px solid var(--navy)}
 #mkScore td,#mkScore th{padding-top:8px;padding-bottom:8px}
 @media (max-width:1100px){.mk-ribbon .tile .v{font-size:20px}.mk-mos,.mk-mos-y{height:200px}}
-@media (max-width:760px){.mk-ribbon,.mk-ribbon.n4{grid-template-columns:repeat(2,minmax(0,1fr))}.mk-ribbon .tile:nth-child(odd){border-left:0;padding-left:24px}.mk-ribbon .tile:nth-child(n+3){border-top:1px solid var(--line)}.mk-ch h2{font-size:17px}}
+@media (max-width:760px){.mk-ribbon,.mk-ribbon.n4{grid-template-columns:repeat(2,minmax(0,1fr))}.mk-ribbon .tile:nth-child(odd){border-left:0;padding-left:24px}.mk-ribbon .tile:nth-child(n+3){border-top:1px solid var(--line)}}
 `;
 document.head.appendChild(css);
 
@@ -971,6 +972,7 @@ function buildDaily(){
       <div class="mk-sub" id="mkTblHead"><h4>ASIN matching the filter</h4></div>
       <div class="tablewrap mk-tbl" style="margin-top:8px"><table id="mkTbl"><thead></thead><tbody></tbody></table></div>
     </div>
+    <div class="mk-ch"><h2>Deals alert</h2><p>Đối thủ đang giảm giá, có coupon hoặc lightning deal theo lịch sử giá Keepa, trong product line và bộ lọc đang chọn.</p></div>
     <div class="card">
       <div class="mk-head"><div><h3 id="mkDealTitle">Competitor price-drop alerts <span class="mk-pill pend" title="Cần feed promotion / offer của Amazon để biết coupon, lightning deal, best deal">Loại deal: pending data integration</span></h3>
         <div class="hint" id="mkDealHint">ASIN đối thủ có Buy Box hiện tại (Keepa) thấp hơn trung bình 90 ngày từ ${Math.round(DROP * 100)}%, theo product line và bộ lọc đang chọn. Đây là tín hiệu từ giá, chưa xác nhận là deal.</div></div>
