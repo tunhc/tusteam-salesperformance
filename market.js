@@ -20,7 +20,7 @@
 //   market_brand_monthly      doanh thu / units / giá theo brand theo tháng
 //   market_variation          market size / giá theo variation × brand (1 kỳ)
 //   market_variation_monthly  market size theo variation theo tháng
-//   market_tables / reports   bảng đối thủ: ASIN, spec, rating… (thư viện nghiên cứu, v3.js)
+//   market_tables / reports   bảng đối thủ: ASIN, spec, rating… (đọc qua V3.rsLoad, v3.js)
 //   keepa_prices              Buy Box hiện tại / TB 30 ngày / TB 90 ngày, ai giữ Buy Box (Amazon / không phải Amazon),
 //                             giá Amazon, giá New thấp nhất, BSR, rating
 //   keepa_rank_daily          BSR theo ngày của ASIN Yes4All (lưu từ 14/12/2026, thêm 1 ngày mỗi ngày)
@@ -298,10 +298,6 @@ css.textContent = `
 .mk-chips input{border:1px dashed #B9C2CE !important;border-radius:14px !important;padding:3px 10px !important;min-width:190px}
 .mk-dr-foot{position:sticky;bottom:0;background:#fff;display:flex;gap:8px;justify-content:flex-end;align-items:center;padding:10px 0 14px;border-top:1px solid var(--line);margin-top:6px}
 .mk-dr-foot span{margin-right:auto;font-size:12px}
-.mk-lib{margin-top:16px}
-.mk-lib>summary{cursor:pointer;font-size:12.5px;font-weight:800;color:var(--navy);text-transform:uppercase;letter-spacing:.5px;padding:6px 0;list-style:none}
-.mk-lib>summary::before{content:'▸ ';color:var(--muted)}
-.mk-lib[open]>summary::before{content:'▾ '}
 .mk-g2{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:14px;align-items:stretch}
 .mk-g2>.card{margin-bottom:14px}
 .mk-g2.even{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
@@ -2066,9 +2062,7 @@ function buildShell(v){
     </div>
     <div class="mk-under"><span><b>Phạm vi</b> · <span id="mkCap"></span></span><div class="mk-fresh" id="mkFresh"></div></div>
     <div id="mkMsg"></div><div id="mkDaily"></div><div id="mkMgr" hidden></div>
-    <details class="mk-lib" id="mkLib" hidden><summary>Thư viện nghiên cứu: bảng gốc trong file của product line này</summary><div id="mkLibHost"></div></details>
     <div id="mkDrawer"></div>`;
-  el('mkLib').addEventListener('toggle', () => drawLib(lineBy(S.line)));
 }
 function setTop(){ const v = el('view-mk'), nav = document.querySelector('nav.tabs'); if(v) v.style.setProperty('--mk-top', (nav ? nav.offsetHeight : 0) + 'px'); }
 function drawScope(){
@@ -2101,12 +2095,6 @@ function drawScope(){
   if(mgr) chips.push(D.intLast ? `<span class="mk-src" title="Tháng đủ ngày gần nhất của sales nội bộ, dùng cho GMV và CM3">Sales nội bộ tới <b>${mLab(D.intLast)}</b></span>` : `<span class="mk-src">${D.intErr ? 'Sales nội bộ: không tải được' : 'Đang tải sales nội bộ…'}</span>`);
   el('mkFresh').innerHTML = chips.join('');
 }
-function drawLib(l){
-  const lib = el('mkLib'); if(!lib) return;
-  lib.hidden = !(l && l.cat);
-  if(lib.dataset.cat !== ((l && l.cat) || '')){ lib.dataset.cat = (l && l.cat) || ''; lib.dataset.loaded = ''; el('mkLibHost').innerHTML = ''; }
-  if(lib.open && !lib.dataset.loaded && l && l.cat && root.V3 && root.V3.renderResearch){ lib.dataset.loaded = '1'; root.V3.renderResearch(el('mkLibHost'), l.cat); }
-}
 async function renderDeep(){
   const l = lineBy(S.line);
   el('mkDeepName').textContent = l ? l.name : 'Chưa chọn product line';
@@ -2130,7 +2118,6 @@ const resizePlots = () => setTimeout(() => document.querySelectorAll('#view-mk .
 async function refresh(){
   drawScope();
   el('mkDaily').hidden = S.view !== 'daily'; el('mkMgr').hidden = S.view !== 'managerial';
-  drawLib(lineBy(S.line));
   if(S.view === 'daily') await renderDaily(); else await renderMgr();
   resizePlots();
 }
