@@ -181,6 +181,10 @@ css.textContent = `
 .mk-ffoot{display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap;margin-top:10px;font-size:12px;color:var(--muted)}
 .mk-ffoot b{color:var(--ink)}
 .mk-ffoot .mk-tags{flex-basis:auto;padding:0;border:0}
+#mkDeals th:has(.mk-deal-sort){padding:0}
+.mk-deal-sort{width:100%;padding:8px 10px;border:0;background:transparent;color:inherit;font:inherit;text-align:inherit;cursor:pointer;white-space:nowrap}
+.mk-deal-sort:hover{background:#ffffff1c}
+.mk-deal-sort:focus-visible{outline:2px solid #fff;outline-offset:-3px}
 .mk-sub{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin:14px 0 2px;padding-top:10px;border-top:1px solid var(--line)}
 .mk-sub h4{margin:0;font-size:13px;color:var(--navy)}
 .mk-sub.first{margin-top:0;padding-top:0;border-top:0}
@@ -475,7 +479,7 @@ const S = {
   sel:{},                       // local filters per line: {lineKey: {dimKey: Set}}
   openDD:null,
   bar:{stack:null, metric:'units', view:'size', asp:true, hidden:new Set(), sub:'asp', grain:'auto'},
-  tbl:{k:'units', d:-1}, deal:{f:'active', sort:'disc'},
+  tbl:{k:'units', d:-1}, deal:{f:'active', sort:'disc', dir:1},
   map:'quality', score:{k:'size', d:-1}, mix:{dim:null, metric:'rev'}, land:'scatter', focusBrand:null,
   calc:null, bep:null,
   dr:{open:false, tab:'map', q:'', only:false, picked:new Set(), openMulti:null, draft:null, msg:''},
@@ -1206,7 +1210,7 @@ function buildDaily(){
     <div class="card">
       <div class="mk-head"><div class="mk-tt"><h3 id="mkDealTitle">Competitor price-drop alerts</h3><span class="mk-ib" id="mkDealHint"></span></div>
         <div class="mk-ctl"><label for="mkDealF">Status</label><select id="mkDealF"><option value="active">Đang giảm</option><option value="new">Mới giảm</option><option value="ended">Đã về giá cũ</option><option value="all">Tất cả</option></select>
-          <label for="mkDealS">Sort</label><select id="mkDealS"><option value="disc">Mức giảm</option><option value="upd">Keepa mới cập nhật</option><option value="ams">AMS cao nhất</option></select><span id="mkDealHidden"></span></div></div>
+          <label for="mkDealS">Sort</label><select id="mkDealS"><option value="disc">Mức giảm</option><option value="upd">Keepa mới cập nhật</option><option value="ams">AMS cao nhất</option><option value="column" disabled hidden>Theo cột</option></select><span id="mkDealHidden"></span></div></div>
       <div class="mk-strip" id="mkDealStrip"></div>
       <div class="tablewrap" style="max-height:330px"><table id="mkDeals"><thead></thead><tbody></tbody></table></div>
     </div>`;
@@ -1646,7 +1650,7 @@ function bsrMove(asin){
 }
 
 // ---- competitor price-drop alerts (Keepa)
-const dealAmsHeading = '<th scope="col" class="num" title="Lượt mua trong tháng qua do Amazon hiển thị, theo bản Keepa mới nhất. Dấu + là ngưỡng tối thiểu.">AMS</th>';
+const DEAL_AMS_HELP = 'Lượt mua trong tháng qua do Amazon hiển thị, theo bản Keepa mới nhất. Dấu + là ngưỡng tối thiểu.';
 function dealAms(asin){
   const sold = D.kx.prod.get(asin)?.monthly_sold;
   return isNum(sold) && sold > 0 ? sold : 0;
@@ -1657,29 +1661,72 @@ function dealAmsCell(asin){
     ? `<td class="num">${fN(sold)}+</td>`
     : '<td class="num mk-mut" title="Keepa chưa có số lượt mua trong tháng qua">—</td>';
 }
-function compareDeals(a, b, order, api){
-  const recent = api ? b.t0 - a.t0 : String(b.upd).localeCompare(String(a.upd));
-  if(order === 'ams') return dealAms(b.it.asin) - dealAms(a.it.asin) || recent;
-  if(order === 'upd') return recent;
-  return api ? (isNum(a.d) ? a.d : 0) - (isNum(b.d) ? b.d : 0) || recent : a.d - b.d;
+const dealDefaultDir = key => ['brand', 'spec', 'type', 'disc', 'status'].includes(key) ? 1 : -1;
+const dealRecent = (a, b, api) => api ? b.t0 - a.t0 : String(b.upd).localeCompare(String(a.upd));
+function sortedDeals(l, rows, api){
+  const {sort, dir} = S.deal;
+  const by = {
+    brand: s => s.it.brand + ' ' + s.it.asin,
+    ams: s => dealAms(s.it.asin) || null,
+    spec: s => specSummary(l, s.it),
+    type: s => DEAL_T[s.type] || s.type,
+    ref: s => s.ref > 0 ? s.ref : null,
+    avg: s => s.a30 > 0 ? s.a30 : null,
+    price: s => s.cur > 0 ? s.cur : null,
+    disc: s => s.d,
+    upd: s => api ? s.t0 : s.upd,
+    end: s => s.t1,
+    status: s => ({new:0, active:1, ended:2})[s.status],
+  };
+  const valueOf = by[sort] || by.disc;
+  const missing = value => value == null || value === '' || (typeof value === 'number' && !isNum(value));
+  return rows.map(row => ({row, value:valueOf(row)})).sort((a, b) => {
+    const aMissing = missing(a.value), bMissing = missing(b.value);
+    if(aMissing !== bMissing) return aMissing ? 1 : -1;
+    if(!aMissing){
+      const diff = typeof a.value === 'number' ? a.value - b.value : natCmp(a.value, b.value);
+      if(diff) return dir * diff;
+    }
+    return sort === 'disc' && !api ? 0 : dealRecent(a.row, b.row, api);
+  }).map(x => x.row);
+}
+function dealTableHead(table, api, canEdit){
+  const cols = [
+    ['brand', 'Competitor / ASIN'], ['ams', 'AMS', true, DEAL_AMS_HELP], ['spec', 'Specs'],
+    [api ? 'type' : null, 'Loại deal'], ['ref', api ? 'Giá thường' : 'Giá tham chiếu (TB 90D)', true],
+    ...(api ? [] : [['avg', 'TB 30D', true]]),
+    ['price', api ? 'Giá deal' : 'Giá hiện tại', true], ['disc', 'Mức giảm', true],
+    ['upd', api ? 'Bắt đầu' : 'Keepa cập nhật'], ...(api ? [['end', 'Kết thúc']] : []),
+    ['status', 'Status'], ...(canEdit ? [[null, 'Thao tác']] : []),
+  ];
+  table.tHead.innerHTML = '<tr>' + cols.map(([key, label, numeric, tip]) => {
+    const active = key === S.deal.sort, asc = S.deal.dir === 1;
+    const direction = active ? ` aria-sort="${asc ? 'ascending' : 'descending'}"` : '';
+    const button = key
+      ? `<button class="mk-deal-sort" type="button" data-deal-sort="${key}" aria-label="Sắp xếp theo ${esc(label)}"${tip ? ` title="${esc(tip)}"` : ''}>${esc(label)}${active ? ` <span aria-hidden="true">${asc ? '↑' : '↓'}</span>` : ''}</button>`
+      : esc(label);
+    return `<th scope="col"${numeric ? ' class="num"' : ''}${direction}>${button}</th>`;
+  }).join('') + '</tr>';
+  const {sort, dir} = S.deal;
+  el('mkDealS').value = ['disc', 'upd', 'ams'].includes(sort) && dir === dealDefaultDir(sort) ? sort : 'column';
+  return cols.length;
 }
 function drawDeals(l, c){
   if(D.kx.ok) return drawDealsApi(l, c);
   el('mkDealHidden').innerHTML = '';
   const F = S.deal, all = c.signals, act = all.filter(s => s.status !== 'ended');
-  const list = all.filter(s => F.f === 'all' || (F.f === 'active' ? s.status !== 'ended' : s.status === F.f))
-    .sort((a, b) => compareDeals(a, b, F.sort, false));
-  el('mkDealF').value = F.f; el('mkDealS').value = F.sort;
+  const list = sortedDeals(l, all.filter(s => F.f === 'all' || (F.f === 'active' ? s.status !== 'ended' : s.status === F.f)), false);
+  el('mkDealF').value = F.f;
   const comp = c.vis.filter(it => !it.y4a), inK = comp.filter(it => it.keepa && it.keepa.buybox_current != null).length;
   el('mkDealStrip').innerHTML = [['Đang giảm giá', act.length, `/${inK} ASIN đối thủ có giá Keepa`], ['Mới giảm', act.filter(s => s.status === 'new').length, 'dưới cả TB 30 ngày'], ['Giảm sâu nhất', act.length ? pc(Math.min(...act.map(s => s.d))) : '—', 'so với TB 90 ngày'], ['Đã về giá cũ', all.filter(s => s.status === 'ended').length, 'TB 30D thấp, giá nay đã lên lại']]
     .map(([k, v, s]) => `<div><small>${k}</small><b>${v}</b><span>${s}</span></div>`).join('');
   const st = {new:['new', 'MỚI GIẢM'], active:['act', 'ĐANG GIẢM'], ended:['end', 'ĐÃ VỀ GIÁ CŨ']};
   const table = el('mkDeals');
-  table.tHead.innerHTML = `<tr><th>Competitor / ASIN</th>${dealAmsHeading}<th>Specs</th><th>Loại deal</th><th class="num">Giá tham chiếu (TB 90D)</th><th class="num">TB 30D</th><th class="num">Giá hiện tại</th><th class="num">Mức giảm</th><th>Keepa cập nhật</th><th>Status</th></tr>`;
+  const colCount = dealTableHead(table, false, false);
   table.tBodies[0].innerHTML = list.map(s => `<tr><td><b style="color:${colorOf(l, s.it.brand) === C.other ? C.ink : colorOf(l, s.it.brand)}">${esc(s.it.brand)}</b> <small style="color:var(--muted)">${amz(s.it.asin)}</small></td>${dealAmsCell(s.it.asin)}<td>${esc(specSummary(l, s.it)) || '<span class="mk-mut">—</span>'}</td>
       <td><span class="mk-pill pend">Pending</span></td><td class="num">${f$2(s.ref)}</td><td class="num">${isNum(s.a30) ? f$2(s.a30) : '—'}</td><td class="num"><b>${f$2(s.cur)}</b></td>
       <td class="num" style="font-weight:800;color:${s.d <= -DROP ? '#B84E00' : 'var(--muted)'}">${pc(s.d)}</td><td>${s.upd ? dmy(String(s.upd).slice(0, 10)) + ' ' + String(s.upd).slice(11, 16) : '—'}</td><td><span class="mk-pill ${st[s.status][0]}">${st[s.status][1]}</span></td></tr>`).join('')
-    || `<tr><td colspan="10" class="v2-note" style="text-align:center;padding:18px">${!comp.length ? 'File nghiên cứu của line này chưa liệt kê ASIN đối thủ.' : !inK ? 'Chưa có ASIN đối thủ nào của line này trong file Keepa.' : 'Không có ASIN đối thủ nào khớp trạng thái này.'}</td></tr>`;
+    || `<tr><td colspan="${colCount}" class="v2-note" style="text-align:center;padding:18px">${!comp.length ? 'File nghiên cứu của line này chưa liệt kê ASIN đối thủ.' : !inK ? 'Chưa có ASIN đối thủ nào của line này trong file Keepa.' : 'Không có ASIN đối thủ nào khớp trạng thái này.'}</td></tr>`;
 }
 
 // deals from keepa_deals: what kind, from when to when, how deep
@@ -1705,12 +1752,10 @@ async function toggleDeal(button){
 function drawDealsApi(l, c){
   const F = S.deal, all = c.signals, act = all.filter(s => s.status !== 'ended'), now = Date.now();
   const hidden = c.deals.filter(s => s.deal.hidden), canEdit = canManageDeals();
-  const list = (F.hidden ? hidden : all.filter(s => F.f === 'all' || (F.f === 'active' ? s.status !== 'ended' : s.status === F.f)))
-    .slice()
-    .sort((a, b) => compareDeals(a, b, F.sort, true));
+  const list = sortedDeals(l, F.hidden ? hidden : all.filter(s => F.f === 'all' || (F.f === 'active' ? s.status !== 'ended' : s.status === F.f)), true);
   [['active', 'Đang chạy'], ['new', 'Mới bắt đầu'], ['ended', 'Đã kết thúc']].forEach(([v, t]) => { const o = el('mkDealF').querySelector(`option[value="${v}"]`); if(o) o.textContent = t; });
   const so = el('mkDealS').querySelector('option[value="upd"]'); if(so) so.textContent = 'Mới bắt đầu nhất';
-  el('mkDealF').value = F.f; el('mkDealF').disabled = !!F.hidden; el('mkDealS').value = F.sort;
+  el('mkDealF').value = F.f; el('mkDealF').disabled = !!F.hidden;
   el('mkDealHidden').innerHTML = hidden.length || F.hidden ? `<button type="button" class="btn small" data-act="show-hidden-deals" aria-pressed="${!!F.hidden}">${F.hidden ? 'Quay lại danh sách deal' : 'Đã ẩn (' + hidden.length + ')'}</button>` : '';
   const comp = c.vis.filter(it => !it.y4a), inK = comp.filter(it => D.kx.prod.has(it.asin)).length, actA = new Set(act.map(s => s.it.asin)).size;
   const types = Object.keys(DEAL_T).map(t => [t, act.filter(s => s.type === t).length]).filter(x => x[1]).map(([t, n]) => `${n} ${DEAL_T[t].toLowerCase()}`).join(' · ');
@@ -1721,14 +1766,14 @@ function drawDealsApi(l, c){
     ['Giảm sâu nhất', act.some(s => isNum(s.d)) ? pc(Math.min(...act.map(s => s.d).filter(isNum))) : '—', 'trong các deal đang chạy'], ['Đã kết thúc', ended.length, `trong 30 ngày${ended.length ? ' · TB ' + fDur(sum(ended, s => s.hours || 0) / ended.length) : ''}`]]
     .map(([k, v, s]) => `<div><small>${k}</small><b>${v}</b><span>${s}</span></div>`).join('');
   const st = {new:['new', 'MỚI'], active:['act', 'ĐANG CHẠY'], ended:['end', 'ĐÃ KẾT THÚC']};
-  el('mkDeals').tHead.innerHTML = `<tr><th>Competitor / ASIN</th>${dealAmsHeading}<th>Specs</th><th>Loại deal</th><th class="num">Giá thường</th><th class="num">Giá deal</th><th class="num">Mức giảm</th><th>Bắt đầu</th><th>Kết thúc</th><th>Status</th>${canEdit ? '<th>Thao tác</th>' : ''}</tr>`;
-  el('mkDeals').tBodies[0].innerHTML = list.slice(0, 300).map(s => { const bc = colorOf(l, s.it.brand) === C.other ? C.ink : colorOf(l, s.it.brand);
+  const table = el('mkDeals'), colCount = dealTableHead(table, true, canEdit);
+  table.tBodies[0].innerHTML = list.slice(0, 300).map(s => { const bc = colorOf(l, s.it.brand) === C.other ? C.ink : colorOf(l, s.it.brand);
     return `<tr><td><b style="color:${bc}">${esc(s.it.brand)}</b> <small style="color:var(--muted)">${amz(s.it.asin)}</small></td>${dealAmsCell(s.it.asin)}<td>${esc(specSummary(l, s.it)) || '<span class="mk-mut">—</span>'}</td>
       <td>${esc(DEAL_T[s.type] || s.type)}${s.coupon ? ' <b>' + esc(s.coupon) + '</b>' : ''}</td><td class="num">${isNum(s.ref) && s.ref > 0 ? f$2(s.ref) : '—'}</td><td class="num"><b>${isNum(s.cur) && s.cur > 0 ? f$2(s.cur) : '—'}</b></td>
       <td class="num" style="font-weight:800;color:${isNum(s.d) && s.d <= -.1 ? '#B84E00' : 'var(--muted)'}">${isNum(s.d) ? pc(s.d) : '—'}</td><td>${fTime(s.t0)}</td>
       <td>${s.status === 'ended' ? fTime(s.t1) + ` <small class="mk-mut">${fDur(s.hours)}</small>` : `<small class="mk-mut">đã ${fDur((now - s.t0) / 36e5)}</small>`}</td><td><span class="mk-pill ${st[s.status][0]}">${st[s.status][1]}</span></td>
       ${canEdit ? `<td><button type="button" class="mk-link" data-act="toggle-deal" data-deal-at="${D.kx.deals.indexOf(s.deal)}"${dealWrites.has(s.deal) ? ' disabled' : ''}>${s.deal.hidden ? 'Hiện lại' : 'Ẩn deal'}</button></td>` : ''}</tr>`; }).join('')
-    || `<tr><td colspan="${canEdit ? 11 : 10}" class="v2-note" style="text-align:center;padding:18px">${F.hidden ? 'Không có deal đã ẩn trong phạm vi này.' : !comp.length ? 'File nghiên cứu của line này chưa liệt kê ASIN đối thủ.' : !inK ? 'Chưa có ASIN đối thủ nào của line này trong Keepa API.' : 'Không có deal nào khớp trạng thái này.'}</td></tr>`;
+    || `<tr><td colspan="${colCount}" class="v2-note" style="text-align:center;padding:18px">${F.hidden ? 'Không có deal đã ẩn trong phạm vi này.' : !comp.length ? 'File nghiên cứu của line này chưa liệt kê ASIN đối thủ.' : !inK ? 'Chưa có ASIN đối thủ nào của line này trong Keepa API.' : 'Không có deal nào khớp trạng thái này.'}</td></tr>`;
 }
 
 // ---- action center: rule-based signals, each with the number behind it
@@ -2698,6 +2743,14 @@ function onClick(e){
   if((b = q('#mkSubM [data-v]'))){ S.bar.sub = b.dataset.v; return void renderDaily(); }
   if((b = q('[data-dd]'))){ S.openDD = S.openDD === b.dataset.dd ? null : b.dataset.dd; v.querySelectorAll('.mk-dd').forEach(x => x.classList.toggle('open', x.firstElementChild.dataset.dd === S.openDD)); return; }
   if(!l) return;
+  if((b = q('#mkDeals [data-deal-sort]'))){
+    const key = b.dataset.dealSort, focused = document.activeElement === b;
+    S.deal.dir = S.deal.sort === key ? -S.deal.dir : dealDefaultDir(key);
+    S.deal.sort = key;
+    drawDeals(l, dailyCtx(l));
+    if(focused) el('mkDeals').querySelector(`[data-deal-sort="${key}"]`)?.focus({preventScroll:true});
+    return;
+  }
   if((b = q('[data-clear]'))){ delete selOf(l)[b.dataset.clear]; S.openDD = null; return void refreshLine(); }
   if((b = q('[data-untag]'))){ const [k, val] = JSON.parse(b.dataset.untag), s = selOf(l)[k]; if(s) s.delete(val); return void refreshLine(); }
   if((b = q('[data-act]'))) return void act(b.dataset.act, b);
@@ -2738,7 +2791,7 @@ function onChange(e){
   if(id === 'mkBarStack'){ S.bar.stack = t.value; S.bar.hidden = new Set(); return void renderDaily(); }
   if(id === 'mkBarAsp'){ S.bar.asp = t.checked; return void renderDaily(); }
   if(id === 'mkDealF'){ S.deal.f = t.value; return void renderDaily(); }
-  if(id === 'mkDealS'){ S.deal.sort = t.value; return void renderDaily(); }
+  if(id === 'mkDealS'){ S.deal.sort = t.value; S.deal.dir = dealDefaultDir(t.value); return drawDeals(l, dailyCtx(l)); }
   if(id === 'mkMixDim'){ S.mix.dim = t.value; return drawMix(l); }
   if(id === 'mkcSku') return void calcLoad(t.value);
   if(id === 'mkcLane'){ (S.bep || (S.bep = new Set())).add(t.value); calcSetRev(); return calcCompute(); }
