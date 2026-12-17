@@ -1099,6 +1099,7 @@ function stackDims(l){
   return a;
 }
 const OTHER_LG = '__other_brands__';
+const LAND_TOP = 5;   // competitor brands with their own colour and chip in the price vs units scatter
 const bucketLabel = (c, k) => c.grain === 'week' ? k.slice(8, 10) + '/' + k.slice(5, 7) : mLab(k);
 function drawBar(l, c){
   const h = H(), B = S.bar, dims = stackDims(l), host = el('mkBar');
@@ -1859,11 +1860,16 @@ function drawLand(l){
   const rr = fit ? h.pearson(lx, ly) : NaN, r2 = isNum(rr) ? rr * rr : NaN, sound = !!fit && isNum(fit.b) && fit.b < 0 && r2 >= .1;
   if(sound){ l._elast = fit.b; l._elastN = pts.length; }
   const brands = brandsOf(l).filter(b => pts.some(p => p.brand === b)), moved = pts.filter(p => p.moved), data = [];
+  // ASIN view: Yes4All + the LAND_TOP best-selling competitor brands keep their colour and chip; the rest share one grey chip
+  const nA = b => pts.filter(p => p.brand === b).length, uB = b => sum(pts.filter(p => p.brand === b), p => p.units);
+  const keep = new Set(byBrand ? brands : [...brands.filter(b => b === 'Yes4All'), ...brands.filter(b => b !== 'Yes4All').sort((x, y) => uB(y) - uB(x)).slice(0, LAND_TOP)]);
+  let restB = brands.filter(b => !keep.has(b)); if(restB.length === 1){ keep.add(restB[0]); restB = []; }   // folding one brand saves nothing
+  const grp = b => (keep.has(b) ? b : OTHER_LG), colB = b => (keep.has(b) ? colorOf(l, b) : C.other), dimB = b => (focus && focus !== grp(b) ? .15 : b === 'Yes4All' ? .95 : .78);
   if(moved.length) data.push({type:'scatter', mode:'markers', x:moved.map(p => p.prev.price), y:moved.map(p => p.prev.units), cliponaxis:false, hoverinfo:'skip',
-    marker:{size:7, color:'#fff', opacity:moved.map(p => (focus && focus !== p.brand ? .2 : 1)), line:{width:1.5, color:moved.map(p => colorOf(l, p.brand))}}});
+    marker:{size:7, color:'#fff', opacity:moved.map(p => (focus && focus !== grp(p.brand) ? .2 : 1)), line:{width:1.5, color:moved.map(p => colB(p.brand))}}});
   brands.forEach(b => { const ps = pts.filter(p => p.brand === b);
-    data.push({type:'scatter', mode:'markers+text', name:b, x:ps.map(p => p.price), y:ps.map(p => p.units), opacity:dim(b), cliponaxis:false,
-      marker:{size:ps.map(p => 2 * p.r), color:colorOf(l, b), line:{width:1.4, color:'#fff'}},
+    data.push({type:'scatter', mode:'markers+text', name:b, x:ps.map(p => p.price), y:ps.map(p => p.units), opacity:dimB(b), cliponaxis:false,
+      marker:{size:ps.map(p => 2 * p.r), color:colB(b), line:{width:1.4, color:'#fff'}},
       text:ps.map(p => (p.label ? (p.y4a ? `<b>${esc(p.label)}</b>` : esc(p.label)) : '')), textposition:ps.map(p => p.pos || 'top center'), textfont:{size:11, color: b === 'Yes4All' ? C.y4a : C.ink},
       customdata:ps.map(p => (byBrand ? [p.rev, p.share, p.prev ? `<br>${w.prevOK ? winLabel(w.prev) : 'Kỳ trước'}: ${f$2(p.prev.price)} · ${fN(p.prev.units)} units / tháng` : ''] : [p.id + (p.tag ? ' · ' + p.tag : ''), esc(p.title.slice(0, 60))])),
       hovertemplate: byBrand ? `<b>${esc(b)}</b><br>Giá %{x:$.2f} · %{y:,.0f} units / tháng<br>Doanh thu %{customdata[0]:$,.0f} / tháng · share %{customdata[1]:.1%}%{customdata[2]}<extra></extra>`
@@ -1871,13 +1877,14 @@ function drawLand(l){
   if(fit && pts.length){ const lo = Math.min(...pts.map(p => p.price)), hi = Math.max(...pts.map(p => p.price)), xs = Array.from({length:24}, (_, i) => lo * Math.pow(hi / lo, i / 23));
     data.push({type:'scatter', mode:'lines', name:'Xu hướng', x:xs, y:xs.map(x => Math.exp(fit.a + fit.b * Math.log(x))), line:{color:C.ink, width:1.3, dash:'dash'}, opacity: sound ? .9 : .35, hoverinfo:'skip'}); }
   const ann = moved.map(p => ({x:p.price, y:yv(p.units), ax:p.prev.price, ay:yv(p.prev.units), xref:'x', yref:'y', axref:'x', ayref:'y', text:'', showarrow:true, arrowhead:2, arrowsize:1.1, arrowwidth:1.5,
-    arrowcolor:colorOf(l, p.brand), opacity: focus && focus !== p.brand ? .12 : .65, standoff:p.r + 1, startstandoff:4}));
+    arrowcolor:colB(p.brand), opacity: focus && focus !== grp(p.brand) ? .12 : .65, standoff:p.r + 1, startstandoff:4}));
   if(isNum(avgP) && pts.length > 1) ann.push({x:avgP, xref:'x', y:1, yref:'paper', yanchor:'bottom', text:`Giá TB thị trường ${f$2(avgP)}`, showarrow:false, font:{size:10.5, color:C.muted}});
   if(!pts.length) ann.push({text:'Không có ' + who + ' nào có số bán trong kỳ và bộ lọc này', showarrow:false, xref:'paper', yref:'paper', x:.5, y:.5, font:{size:13, color:C.muted}});
   h.draw(host, data, h.lay({height:HT, showlegend:false, hovermode:'closest', margin:M, xaxis:X.ax, yaxis:Y.ax, annotations:ann,
     shapes: isNum(avgP) && pts.length > 1 ? [{type:'line', xref:'x', yref:'paper', x0:avgP, x1:avgP, y0:0, y1:1, line:{color:'#98A2B3', width:1, dash:'dot'}, layer:'below'}] : []}));
   // legend chips only where marks are not labelled one by one
-  el('mkLandLg').innerHTML = byBrand ? '' : brands.map(b => `<button type="button" class="mk-lg${focus && focus !== b ? ' off' : ''}" data-brand="${esc(b)}" style="border-left-color:${colorOf(l, b)};text-decoration:none" title="Bấm để làm nổi brand này">${esc(b)}<em>${pts.filter(p => p.brand === b).length} ASIN</em></button>`).join('');
+  const chip = (k, col, name, n, tip) => `<button type="button" class="mk-lg${focus && focus !== k ? ' off' : ''}" data-brand="${esc(k)}" style="border-left-color:${col};text-decoration:none" title="${esc(tip ? tip + ' · ' : '')}Bấm để làm nổi${k === OTHER_LG ? ' nhóm này' : ' brand này'}">${esc(name)}<em>${n} ASIN</em></button>`;
+  el('mkLandLg').innerHTML = byBrand ? '' : brands.filter(b => keep.has(b)).map(b => chip(b, colorOf(l, b), b, nA(b))).join('') + (restB.length ? chip(OTHER_LG, C.other, `${restB.length} brand khác`, sum(restB, nA), restB.join(', ')) : '');
   setInfo('mkLandSub', byBrand
     ? `Mỗi bong bóng là một brand trong ${perL}: ngang = giá bình quân (doanh thu ÷ units), dọc = units / tháng, kích thước và % = share doanh thu.${moved.length ? ` Mũi tên = dịch chuyển từ ${winLabel(w.prev)} (vòng rỗng).` : ''} Theo bộ lọc Brand của product line.`
     : `Mỗi chấm là một ASIN: giá Buy Box bình quân và units / tuần trong ${perL}, sau bộ lọc trong product line.${fit ? ' Đường gạch = xu hướng giá–số bán giữa các ASIN.' : ''} Bấm chú giải để làm nổi một brand.`);
