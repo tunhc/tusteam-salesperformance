@@ -853,6 +853,8 @@ function mktDims(l){
 }
 const y4Dims = l => [['Channel', 'channel'], ['Portfolio', 'portfolio'], ['Lifecycle', 'lifecycle']].map(([label, f]) => ({key:'y4a:' + label, label, y4a:true,
   values:() => [...new Set(l.skus.map(r => r[f]).filter(v => v && v !== 'N/A'))].sort(), get: it => (it.row ? it.row[f] : undefined)}));
+// one group per ASIN, named "brand · ASIN" so the legend reads without a lookup (Yes4All ones stay orange-ish)
+const asinDim = l => ({key:'asin', label:'ASIN', values:() => l.items.map(it => it.brand + ' · ' + it.asin), get: it => (it.asin ? it.brand + ' · ' + it.asin : UNM)});
 const listingDim = l => ({key:'lst:Listing', label:'Listing (Parent ASIN)', values:() => [...new Set(l.items.filter(it => it.parent).map(it => it.brand + ' · ' + it.parent))].sort((a, b) => (b.startsWith('Yes4All') - a.startsWith('Yes4All')) || a.localeCompare(b)), get: it => (it.parent ? it.brand + ' · ' + it.parent : UNM)});
 const dimBy = (l, k) => [...specDims(l), ...mktDims(l), ...y4Dims(l), listingDim(l)].find(d => d.key === k);
 const selOf = l => S.sel[l.key] || (S.sel[l.key] = {});
@@ -929,14 +931,15 @@ function drawFilterPanel(host, l, c){
   host.innerHTML = `<section class="card mk-fpanel" aria-label="Bộ lọc của ${esc(l.name)}">
     <div class="ftop"><h3>Bộ lọc · ${esc(l.name)}</h3>
       <div class="pr" title="Cùng một lựa chọn với &quot;Kỳ&quot; ở thanh Phạm vi"><span class="lb">Kỳ</span>${seg('mkPeriodF', PERIODS.map(p => [p[0], p[0], false, p[1] + ' gần nhất mà nguồn có dữ liệu']), S.period.daily)}${win ? `<span class="hint">${esc(win)}${c.grain ? ' · theo ' + (c.grain === 'week' ? 'tuần' : 'tháng') : ''}</span>` : ''}</div>
-      <p class="hint" style="margin-left:auto">Áp dụng cho KPI phía trên, Sales mix, ASP / BSR, bảng ASIN và price-drop alerts của line này</p></div>
+      ${!c.grain && !l.vr.length ? '' : `<div class="mk-ctl" style="margin-left:auto" title="Cách hiển thị Sales mix và ASP / BSR bên dưới"><label for="mkBarStack">Stack theo</label><select id="mkBarStack"></select><span id="mkBarMetricW"></span><span id="mkBarViewW"></span><label class="mk-chk" style="padding:0"><input type="checkbox" id="mkBarAsp"${S.bar.asp ? ' checked' : ''}> Đường ASP</label></div>`}</div>
     <div class="mk-fgrid">
       ${grp('Specs', specs.map(d => ddHTML(l, d, true)).join('') || '<span class="hint" style="margin:0">Chưa có spec</span>',
         `<button type="button" class="mk-link${miss ? ' warn' : ''}" data-act="classify" title="Gắn / sửa spec cho từng ASIN, cấu hình spec của product line">✎ Classify ASINs${miss ? ` (${miss} chưa đủ)` : ''}</button>`)}
       ${grp('Market', mktDims(l).concat(y4).map(d => ddHTML(l, d, true)).join(''))}
     </div>
     <div class="mk-ffoot"><span><b>${vis.length}</b> / ${items.length} ASIN khớp bộ lọc</span>${tags.length ? `<div class="mk-tags">${tags.join('')}</div><button type="button" class="btn small" data-act="clearsel">Bỏ hết lọc</button>` : '<span>· chưa lọc</span>'}
-      ${specFilterIgnored(l) ? '<span class="v2-note" style="margin-left:auto">Nguồn của line này chỉ có số bán theo brand: lọc Specs / Y4A SKU áp dụng cho bảng ASIN và price-drop alerts, chart và KPI thị trường giữ theo brand</span>' : ''}</div>
+      <span class="hint" style="margin:0 0 0 auto">Áp dụng cho KPI phía trên, Sales mix, ASP / BSR, bảng ASIN và price-drop alerts của line này</span>
+      ${specFilterIgnored(l) ? '<span class="v2-note" style="flex-basis:100%">Nguồn của line này chỉ có số bán theo brand: lọc Specs / Y4A SKU áp dụng cho bảng ASIN và price-drop alerts, chart và KPI thị trường giữ theo brand</span>' : ''}</div>
   </section>`;
 }
 
@@ -956,8 +959,7 @@ function buildDaily(){
     <div id="mkNoMkt" hidden></div>
     <div id="mkLocalD"></div>
     <div class="card" id="mkMixCard">
-      <div class="mk-head"><div><h3 id="mkBarTitle">Sales mix</h3><div class="hint" id="mkBarSub"></div></div>
-        <div class="mk-ctl"><label for="mkBarStack">Stack theo</label><select id="mkBarStack"></select><span id="mkBarMetricW"></span><span id="mkBarViewW"></span><label class="mk-chk" style="padding:0"><input type="checkbox" id="mkBarAsp" checked> Đường ASP</label></div></div>
+      <div class="mk-head"><div><h3 id="mkBarTitle">Sales mix</h3><div class="hint" id="mkBarSub"></div></div></div>
       <div class="mk-strip" id="mkBarStrip"></div>
       <div class="mk-legend" id="mkBarLegend"></div>
       <div id="mkBar" class="plot" style="min-height:360px"></div>
@@ -1079,7 +1081,7 @@ function valueColors(l, d, vals){
 }
 function stackDims(l){
   const a = [mktDims(l)[0]];
-  if((l.kind === 'asin' || l.src === 'keepa') && l.items){ if(l.items.some(it => it.parent)) a.push(listingDim(l)); specDims(l).filter(d => d.type !== 'multi').forEach(d => a.push(d)); mktDims(l).slice(1).forEach(d => a.push(d)); }
+  if((l.kind === 'asin' || l.src === 'keepa') && l.items){ a.push(asinDim(l)); if(l.items.some(it => it.parent)) a.push(listingDim(l)); specDims(l).filter(d => d.type !== 'multi').forEach(d => a.push(d)); mktDims(l).slice(1).forEach(d => a.push(d)); }
   [...new Set(l.vm.map(r => r.attribute))].forEach(at => a.push({key:'vm:' + at, label: at.charAt(0).toUpperCase() + at.slice(1) + ' · toàn thị trường (research)', vm:at}));
   return a;
 }
@@ -1118,13 +1120,18 @@ function drawBar(l, c){
   }
   // Brand stack: Yes4All + the 5 biggest brands of the window, the rest folded into one group (one chip, one colour)
   const allSegs = segs;
-  if(d.key === 'mkt:Brand'){
-    const y = segs.filter(s => isY4A(s.name)), top = segs.filter(s => !isY4A(s.name)).sort((a, b) => sum(b.vals) - sum(a.vals)), rest = top.slice(5);
+  if(d.key === 'mkt:Brand' || d.key === 'asin'){
+    const big = (a, b) => sum(b.vals) - sum(a.vals), ya = segs.filter(s => isY4A(s.name)).sort(big), y = d.key === 'asin' ? ya.slice(0, 5) : ya;
+    const top = segs.filter(s => !isY4A(s.name)).sort(big), rest = top.slice(5).concat(ya.slice(y.length)).sort(big);
     if(rest.length > 1){
       const add = f => labels.map((_, i) => sum(rest, s => (s[f] ? s[f][i] : 0)));
-      segs = [...y, ...top.slice(0, 5), {name:rest.length + ' brand khác', names:rest.map(s => s.name), key:OTHER_LG, color:C.other, vals:add('vals'), u:add('u'), r:add('r'), tip:rest.map(s => s.name).join(', ')}];
+      segs = [...y, ...top.slice(0, 5), {name:rest.length + (d.key === 'asin' ? ' ASIN khác' : ' brand khác'), names:rest.map(s => s.name), key:OTHER_LG, color:C.other, vals:add('vals'), u:add('u'), r:add('r'), tip:rest.map(s => s.name).join(', ')}];
     }
   }
+  // ASIN stack: colours by rank among the groups shown, Yes4All in shades of orange, competitors in the
+  // categorical palette (grey stays for the merged group)
+  if(d.key === 'asin'){ const Y = ['#E86A10', '#FF9A4D', '#B84E00', '#F5B57E', '#8A3A00'], P = ['#2a78d6', '#1baf7a', '#eda100', '#7C3AED', '#e87ba4', '#0891b2', '#8FA65B', '#C0392B']; let yi = 0, ci = 0;
+    segs.forEach(s => { if(s.key === OTHER_LG) return; s.color = isY4A(s.name) ? Y[yi++ % Y.length] : P[ci++ % P.length]; }); }
   const segKey = s => s.key || s.name, vis = segs.filter(s => !B.hidden.has(segKey(s)));
   // the ASIN table follows the legend too: groups switched off here drop out of it
   const offNames = new Set(segs.filter(s => B.hidden.has(segKey(s))).flatMap(s => s.names || [s.name]));
@@ -1170,7 +1177,7 @@ function drawBarSub(l, c, d, keys, labels, tips, vis, mg){
   el('mkSubMW').innerHTML = seg('mkSubM', [['asp', 'ASP', !aspOK, aspOK ? 'Giá bán bình quân = doanh thu ÷ units' : why || (l.unitOnly ? 'Nguồn của line này chỉ có units theo brand' : 'Nguồn của line này chưa có units')],
     ['bsr', 'BSR', !bsrOK, bsrOK ? 'BSR theo ngày từ Keepa' : why || (D.kx.ok ? 'Chưa có lịch sử BSR (Keepa) của ASIN nào trong nhóm, trong kỳ này' : 'Pending data integration: lịch sử BSR theo ngày (Keepa)')]], m);
   const unitL = c.grain === 'week' ? 'tuần' : 'tháng';
-  el('mkSubTitle').textContent = (m === 'bsr' ? 'BSR' : 'ASP') + ' theo ' + (d.vm ? d.vm : d.label.toLowerCase()) + ' · theo ' + unitL;
+  el('mkSubTitle').textContent = (m === 'bsr' ? 'BSR' : 'ASP') + ' theo ' + (d.vm ? d.vm : d.key === 'asin' ? 'ASIN' : d.label.toLowerCase()) + ' · theo ' + unitL;
   if(!m){
     el('mkSubHint').textContent = '';
     try { Plotly.purge(host); } catch(e){}
