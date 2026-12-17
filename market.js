@@ -1123,13 +1123,14 @@ function drawBar(l, c){
     }
   }
   const segKey = s => s.key || s.name, vis = segs.filter(s => !B.hidden.has(segKey(s)));
-  if(asp === true){ const U = labels.map((_, i) => sum(vis, s => s.u[i])), R = labels.map((_, i) => sum(vis, s => s.r[i])); asp = U.map((u, i) => (u ? R[i] / u : null)); }
+  let aspU = null;
+  if(asp === true){ const U = labels.map((_, i) => sum(vis, s => s.u[i])), R = labels.map((_, i) => sum(vis, s => s.r[i])); asp = U.map((u, i) => (u ? R[i] / u : null)); aspU = U; }
   const share = B.view === 'share', totals = labels.map((_, i) => sum(vis, s => s.vals[i]));
   const fmt = money ? '$,.0f' : ',.0f';
   const data = vis.map(s => ({type:'bar', name:s.name, x:labels, y:s.vals.map((v, i) => (share ? (totals[i] ? v / totals[i] : 0) : v)), marker:{color:s.color, line:{color:'#fff', width:.6}}, texttemplate:'',
     customdata:s.vals.map((v, i) => [tips[i], v, totals[i] ? v / totals[i] : 0]), hovertemplate:`<b>${esc(s.name)}</b>${s.tip ? '<br><span style="font-size:10.5px">' + esc(s.tip.length > 90 ? s.tip.slice(0, 88) + '…' : s.tip) + '</span>' : ''} · %{customdata[0]}<br>%{customdata[1]:${fmt}} (%{customdata[2]:.1%})<extra></extra>`}));
   if(!share && labels.length <= 20) data.push({type:'scatter', mode:'text', x:labels, y:totals, text:totals.map(v => (money ? f$(v) : fN(v))), textposition:'top center', textfont:{size:10, color:C.muted}, hoverinfo:'skip', showlegend:false, cliponaxis:false});
-  if(asp) data.push({type:'scatter', mode:'lines+markers', name:'ASP', x:labels, y:asp, yaxis:'y2', line:{color:C.ink, width:1.6, dash:'dot'}, marker:{size:4, color:C.ink}, texttemplate:'', hovertemplate:'ASP %{y:$.2f}<extra></extra>'});
+  if(asp) data.push({type:'scatter', mode:'lines+markers', name:'ASP', x:labels, y:asp, yaxis:'y2', line:{color:C.ink, width:1.6, dash:'dot'}, marker:{size:4, color:C.ink}, customdata:aspU, texttemplate:'', hovertemplate:'ASP %{y:$.2f} (%{customdata:,.0f} units)<extra></extra>'});
   h.draw(host, data, h.lay({barmode:'stack', bargap:.28, showlegend:false, hovermode:'closest', margin:{l:54, r: asp ? 46 : 12, t:16, b:34},
     xaxis:h.ax({type:'category', tickangle: labels.length > 14 ? -45 : 0}), yaxis:h.ax(share ? {tickformat:'.0%', range:[0, 1]} : {tickformat:'~s', tickprefix: money ? '$' : '', rangemode:'tozero'}),
     ...(asp ? {yaxis2: h.ax({overlaying:'y', side:'right', tickprefix:'$', showgrid:false, title:{text:'ASP', font:{size:10.5, color:C.muted}}})} : {})}));
@@ -1174,9 +1175,9 @@ function drawBarSub(l, c, d, keys, labels, tips, vis, mg){
   let data = [];
   if(m === 'asp'){
     vis.forEach(s => data.push({type:'scatter', mode:'lines+markers', name:s.name, x:labels, y:keys.map((_, i) => (s.u && s.u[i] > 0 ? s.r[i] / s.u[i] : null)), connectgaps:false,
-      line:{color:s.color, width: isY4A(s.name) ? 2.6 : 1.6}, marker:{size:4, color:s.color}, customdata:tips, texttemplate:'', hovertemplate:`<b style="color:${s.color}">${esc(s.name)}</b> %{y:$.2f}<extra></extra>`}));
+      line:{color:s.color, width: isY4A(s.name) ? 2.6 : 1.6}, marker:{size:4, color:s.color}, customdata:keys.map((_, i) => (s.u ? s.u[i] : 0)), texttemplate:'', hovertemplate:`<b style="color:${s.color}">${esc(s.name)}</b> %{y:$.2f} (%{customdata:,.0f} units)<extra></extra>`}));
     const U = keys.map((_, i) => sum(vis, s => (s.u ? s.u[i] : 0))), R = keys.map((_, i) => sum(vis, s => (s.r ? s.r[i] : 0)));
-    data.push({type:'scatter', mode:'lines', name:'Tất cả', x:labels, y:U.map((u, i) => (u > 0 ? R[i] / u : null)), line:{color:C.ink, width:1.6, dash:'dash'}, texttemplate:'', hovertemplate:'<b>Tất cả đang hiện</b> %{y:$.2f}<extra></extra>'});
+    data.push({type:'scatter', mode:'lines', name:'Tất cả', x:labels, y:U.map((u, i) => (u > 0 ? R[i] / u : null)), customdata:U, line:{color:C.ink, width:1.6, dash:'dash'}, texttemplate:'', hovertemplate:'<b>Tất cả đang hiện</b> %{y:$.2f} (%{customdata:,.0f} units)<extra></extra>'});
     el('mkSubHint').textContent = 'ASP = doanh thu ÷ units của các ASIN đang lọc trong mỗi nhóm · cùng màu với cột phía trên · nét đứt = tất cả đang hiện';
   } else {
     // bucket of a day: the week that holds it, or its month
@@ -1339,8 +1340,8 @@ function drawTrend(l, c){
   }
   if(host.querySelector('.mk-pending')) host.innerHTML = '';
   const {keys, weekly, series} = trendSeries(l, c), m = tm;
-  const x = keys, data = series.map(s => ({type:'scatter', mode:'lines', name:s.key, x, y:s[m], connectgaps:false, line:{color:s.color, width: s.y4a ? 2.6 : 1.7, shape:'linear'}, texttemplate:'',
-    hovertemplate:`<b style="color:${s.color}">${esc(s.label)}</b> ${m === 'price' ? '%{y:$.2f}' : '%{y:,.0f} units'}<extra></extra>`}));
+  const x = keys, data = series.map(s => ({type:'scatter', mode:'lines', name:s.key, x, y:s[m], connectgaps:false, line:{color:s.color, width: s.y4a ? 2.6 : 1.7, shape:'linear'}, texttemplate:'', customdata:s.units,
+    hovertemplate:`<b style="color:${s.color}">${esc(s.label)}</b> ${m === 'price' ? '%{y:$.2f} (%{customdata:,.0f} units)' : '%{y:,.0f} units'}<extra></extra>`}));
   h.draw(host, data, h.lay({showlegend:false, hovermode:'x unified', margin:{l:52, r:14, t:8, b:30}, xaxis:h.ax({type:'date', tickformat: weekly ? '%d/%m' : '%b-%y', hoverformat: weekly ? 'Tuần %d/%m/%Y' : '%b-%Y', ...(weekly ? {} : {dtick:'M1'})}),
     yaxis:h.ax(m === 'price' ? {tickprefix:'$'} : {tickformat:'~s', rangemode:'tozero'}),
     annotations: series.length ? [] : [{text: asinOK ? 'Bấm một dòng trong Bảng ASIN để thêm vào chart' : 'Không có brand nào trong phạm vi lọc', showarrow:false, font:{size:13, color:C.muted}}]}));
