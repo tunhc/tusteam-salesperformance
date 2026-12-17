@@ -13,14 +13,12 @@
 //               every section title states its finding, computed from the same numbers as the charts.
 //
 // Data:
-//   market_asin_weekly        giá + units theo tuần của từng ASIN (file nghiên cứu)
 //   h10_asin_weekly + market_asins   units + doanh thu theo tuần của từng ASIN từ Helium 10 Market Tracker
-//                             (tools/h10_import.py) cho các line chưa có file nghiên cứu, cùng cách đọc như bảng trên;
-//                             tải theo nhóm ASIN qua Supabase trên bản hosted; file export trên localhost
-//   market_brand_monthly      doanh thu / units / giá theo brand theo tháng
-//   market_variation          market size / giá theo variation × brand (1 kỳ)
-//   market_variation_monthly  market size theo variation theo tháng
-//   market_tables / reports   bảng đối thủ: ASIN, spec, rating… (đọc qua V3.rsLoad, v3.js)
+//                             (tools/h10_import.py): nguồn số bán thị trường duy nhất của mọi line. Hosted: RPC
+//                             market_h10_catalog_v2 / market_h10_batch_v2, lưu IndexedDB tới lần import sau;
+//                             localhost: file export. Spec + fulfillment của ASIN: market_asins.attrs / ful.
+//                             (Các bảng file nghiên cứu market_variation*, market_brand_monthly, market_asin_weekly,
+//                             market_tables / reports không còn được đọc.)
 //   keepa_prices              Buy Box hiện tại / TB 30 ngày / TB 90 ngày, ai giữ Buy Box (Amazon / không phải Amazon),
 //                             giá Amazon, giá New thấp nhất, BSR, rating
 //   keepa_rank_daily          BSR theo ngày của ASIN Yes4All (lưu từ 14/12/2026, thêm 1 ngày mỗi ngày)
@@ -30,8 +28,8 @@
 //   sales_daily (RPC) + skus  GMV, Ads, Promo, CM3 ước tính của SKU Yes4All
 //   cm3_inputs() (RPC)        cost stack V9.8 cho máy tính Giá → CM3
 // Whatever these sources cannot answer is shown as "Pending data integration" /
-// "Data unavailable", never as an estimated number: lịch sử Keepa API khi bảng chưa có, số bán chính xác của
-// ASIN đối thủ ngoài file nghiên cứu (Helium), market data của product line chưa có file nghiên cứu.
+// "Data unavailable", never as an estimated number: lịch sử Keepa API khi bảng chưa có, market data của
+// product line chưa có số bán Helium 10.
 //
 // Scope:  thanh "Phạm vi" (PIC, Main PL, Product line, Kỳ, So với, Exclude SPT) áp dụng cho
 //         cả tab. Thanh "Lọc trong product line" (Specs, Market, Y4A SKU) chỉ áp dụng cho
@@ -50,8 +48,8 @@ const median = a => { const v = a.filter(isNum).sort((x, y) => x - y); return v.
 const natCmp = (a, b) => String(a).localeCompare(String(b), undefined, {numeric:true});
 
 // ---------------------------------------------------------------- config
-// Research category → the team's SKUs (rows of ROWS). The first rule that matches a SKU keeps it,
-// so the narrower rule goes first. Add a line here when a new research file is loaded.
+// Market product line → the team's SKUs (rows of ROWS), for lines whose SKUs the Yes4All ASINs of the list do not
+// all cover. The first rule that matches a SKU keeps it, so the narrower rule goes first.
 const LINE_SKUS = {
   'Tricep Ropes':           r => r.mainPL === 'Tricep Ropes',
   'Soft Kettlebells':       r => r.subPL === 'Kettlebell Soft',
@@ -65,7 +63,6 @@ const LINE_SKUS = {
 };
 // Research files whose brand × month "revenue" figure is really units (checked against internal sales:
 // it matches Yes4All units, not GMV). These lines are shown in units and kept out of the $ totals.
-const SRC_UNITS = new Set(['Soft Kettlebells']);
 // key, wording, months ('ytd' = January to the last month of the source), button text
 const PERIODS = [['1M', '1 tháng', 1, '1M'], ['3M', '3 tháng', 3, '3M'], ['6M', '6 tháng', 6, '6M'], ['YTD', 'YTD', 'ytd', 'YTD'], ['12M', '1 năm', 12, '1 Year'], ['24M', '2 năm', 24, '2 Years'], ['36M', '3 năm', 36, '3 Years']];
 const CHART_GRAINS = {auto:'Tự động', day:'Ngày', week:'Tuần', month:'Tháng', quarter:'Quý', year:'Năm'};
@@ -91,12 +88,12 @@ const QUAD = {
   fix:    {label:'Có vấn đề',             desc:'Share ↓ · CM3 % giảm → chẩn đoán trước khi đầu tư', col:'#D64545', bg:'#FBEAEA'},
 };
 const KDEF = {
-  'Total market size': '<b>Tổng market size</b> = Σ doanh thu của mọi brand trong file nghiên cứu, cộng các product line trong phạm vi. Mỗi line tính trên N tháng gần nhất mà nguồn của line đó có dữ liệu.',
+  'Total market size': '<b>Tổng market size</b> = Σ doanh thu của mọi brand theo Helium 10 (hoặc ước tính Keepa ở line gắn nhãn Keepa), cộng các product line trong phạm vi. Mỗi line tính trên N tháng gần nhất mà nguồn của line đó có dữ liệu.',
   'Market growth': '<b>Tăng trưởng thị trường</b> = market size kỳ này ÷ kỳ so sánh − 1 (kỳ liền trước cùng độ dài, hoặc cùng kỳ năm trước).',
-  'Y4A market share': '<b>Share theo doanh thu</b> = doanh thu Yes4All ÷ tổng doanh thu các brand trong file nghiên cứu, cùng phạm vi và kỳ.',
+  'Y4A market share': '<b>Share theo doanh thu</b> = doanh thu Yes4All ÷ tổng doanh thu các brand theo cùng nguồn thị trường (Helium 10), cùng phạm vi và kỳ.',
   'Market share': '<b>Share theo doanh thu</b> = doanh thu Yes4All ÷ doanh thu thị trường của product line, sau khi áp bộ lọc trong product line. Hạng = thứ tự doanh thu giữa các brand.',
   'Share change': '<b>Thay đổi share</b> = share kỳ này − share kỳ so sánh, đơn vị điểm % (pp). Âm = Yes4All tăng chậm hơn thị trường.',
-  'Y4A growth': '<b>Tăng trưởng Yes4All</b> = doanh thu Yes4All kỳ này ÷ kỳ so sánh − 1, lấy từ cùng file nghiên cứu để so được với Market growth.',
+  'Y4A growth': '<b>Tăng trưởng Yes4All</b> = doanh thu Yes4All kỳ này ÷ kỳ so sánh − 1, lấy từ cùng nguồn thị trường (Helium 10) để so được với Market growth.',
   'CM3 % (Y4A)': '<b>CM3 %</b> = CM3 $ ÷ GMV của các SKU Yes4All thuộc product line (sales nội bộ, cùng các tháng với market data). CM3 ước tính = units × CM3/unit (cost stack V9.8, chưa marketing) − Ads × 0.985 − Promo. Chỉ tính SKU có cost stack.',
   'Revenue opportunity': '<b>Doanh thu hụt so với đà thị trường</b> = Σ (share kỳ so sánh − share kỳ này) × market size kỳ này, chỉ cộng các product line đang mất share. Tính ở giá thị trường, chưa phải doanh thu ghi nhận hay lợi nhuận.',
   'Price index': '<b>Chỉ số giá</b> = ASP Yes4All ÷ ASP thị trường × 100 (ASP = doanh thu ÷ units). Trên 100 = Yes4All bán đắt hơn mặt bằng.',
@@ -614,7 +611,6 @@ const periodBtn = (v, id) => { const p = PERIODS.find(x => x[0] === S.period[v])
 const cmpL = () => S.cmp === 'yoy' ? 'cùng kỳ năm trước' : 'kỳ liền trước';
 
 // ---------------------------------------------------------------- brands
-const isTotal = b => /^(tổng|total|grand|all brands)/i.test(String(b || '').trim());
 const isPlan = b => /npd|\(rrp\)/i.test(String(b || ''));
 const isY4A = b => /yes4all|y4a/i.test(String(b || '')) && !isPlan(b);
 const brandName = b => isY4A(b) ? 'Yes4All' : String(b || '').trim();
@@ -624,23 +620,15 @@ const isSpt = r => /SPT/i.test((r && r.channel) || '');
 async function loadCore(){
   const h = H();
   D.marketErrors = [];
-  const base = Promise.all([
-    h.selectAll('market_variation'),
-    h.selectPar('market_brand_monthly', null, ['category', 'month', 'brand']),
-    h.selectPar('market_asin_weekly', null, ['asin', 'week_start']),
-    h.selectAll('market_variation_monthly'),
-    h.selectAll('market_reports').catch(() => []),
-    h.selectPar('keepa_prices', null, ['asin']).catch(e => { console.warn('keepa_prices', e); return []; }),
-  ]);
+  // Market sales come from Helium 10 only (readH10); the research-file tables are no longer read.
   const results = await Promise.allSettled([
-    base, loadMarketCatalog(), readH10(), loadKeepaApi(),
+    h.selectPar('keepa_prices', null, ['asin']).catch(e => { console.warn('keepa_prices', e); return []; }),
+    loadMarketCatalog(), readH10(), loadKeepaApi(),
   ]);
   const failed = results.find(r => r.status === 'rejected');
   if(failed) throw failed.reason;
-  const [[vr, bm, aw, vm, rp, kp], list, helium] = results.map(r => r.value);
-  D.vr = vr.filter(r => !isTotal(r.brand)); D.bm = bm.filter(r => !isTotal(r.brand));
-  D.aw = aw.filter(r => !isRemovedMarketAsin(r.category, r.asin));
-  D.vm = vm; D.reports = rp;
+  const [kp, list, helium] = results.map(r => r.value);
+  D.vr = []; D.bm = []; D.aw = []; D.vm = []; D.reports = [];
   D.keepa = new Map(kp.map(r => [r.asin, r]));
   mergeKeepaProducts();
   if(MARKET_REMOTE) D.kx.attrs = D.marketAsins;
@@ -740,26 +728,42 @@ function mergeKeepaProducts(){
   });
 }
 // Helium 10 weekly sales per ASIN (tools/h10_import.py), read like the Keepa API tables. They become research-style
-// weekly rows (market_asin_weekly shape) of each product line the ASIN list puts the ASIN in; a line that has a research
-// file keeps it. Rows with dup_of (a variation family's estimate repeated on a sibling) are counted once, on the sibling kept.
+// weekly rows (market_asin_weekly shape) of each product line the ASIN list puts the ASIN in (the ASIN list already leaves
+// out removed ASINs). Rows with dup_of (a variation family's estimate repeated on a sibling) are counted once, on the sibling kept.
 const H10_SRC = 'Số bán theo tuần của từng ASIN từ Helium 10 Market Tracker (ước tính của Helium 10). Tuần cắt ngang 2 tháng được chia theo số ngày; ASIN con lặp lại số của cả variation family chỉ tính một lần.';
-const H10_BATCH_SIZE = 80, H10_PARALLEL = 4;
+const H10_BATCH_SIZE = 160, H10_PARALLEL = 4;
+// The series stay in IndexedDB under the catalog's version: a repeat visit downloads only the catalog until a
+// new Helium 10 import (or a change of the ASIN list) changes the version. The catalog call itself checks
+// membership, so a cached copy is only used for someone allowed to read it.
+const H10_IDB = {db:'mk-cache', store:'kv', key:'h10-v2'};
+function idbReq(mode, fn){
+  return new Promise((ok, fail) => {
+    if(!root.indexedDB) return fail(new Error('IndexedDB unavailable'));
+    const open = indexedDB.open(H10_IDB.db, 1);
+    open.onupgradeneeded = () => open.result.createObjectStore(H10_IDB.store);
+    open.onerror = () => fail(open.error);
+    open.onsuccess = () => {
+      const db = open.result, tx = db.transaction(H10_IDB.store, mode), req = fn(tx.objectStore(H10_IDB.store));
+      tx.oncomplete = () => { db.close(); ok(req.result); };
+      tx.onerror = tx.onabort = () => { db.close(); fail(tx.error); };
+    };
+  });
+}
 async function readH10(){
   try {
     if(MARKET_REMOTE){
-      const {asins} = await marketRpc('market_h10_catalog');
-      const calls = [];
-      for(let i = 0; i < asins.length; i += H10_BATCH_SIZE){
-        const batch = asins.slice(i, i + H10_BATCH_SIZE);
-        calls.push(() => marketRpc('market_h10_batch', {p_asins:batch}));
-      }
-      const parts = await pooled(calls, H10_PARALLEL, 2);
-      const series = parts.flat();
-      const meta = {period_from:null, period_to:null, imported_at:null, asins:series.length};
-      for(const item of series){
-        if(item.period_from && (!meta.period_from || item.period_from < meta.period_from)) meta.period_from = item.period_from;
-        if(item.period_to && (!meta.period_to || item.period_to > meta.period_to)) meta.period_to = item.period_to;
-        if(item.imported_at && (!meta.imported_at || item.imported_at > meta.imported_at)) meta.imported_at = item.imported_at;
+      const {asins, version, meta} = await marketRpc('market_h10_catalog_v2');
+      let series = null;
+      try { const c = await idbReq('readonly', s => s.get(H10_IDB.key)); if(c && c.version === version) series = c.series; }
+      catch(e){ console.info('Market: Helium 10 cache not read:', e.message); }
+      if(!series){
+        const calls = [];
+        for(let i = 0; i < asins.length; i += H10_BATCH_SIZE){
+          const batch = asins.slice(i, i + H10_BATCH_SIZE);
+          calls.push(() => marketRpc('market_h10_batch_v2', {p_asins:batch}));
+        }
+        series = (await pooled(calls, H10_PARALLEL, 2)).flat();
+        idbReq('readwrite', s => s.put({version, series}, H10_IDB.key)).catch(e => console.info('Market: Helium 10 cache not saved:', e.message));
       }
       return {meta, asins:series};
     }
@@ -782,16 +786,20 @@ function loadH10(list, helium){
     D.h10meta = meta && meta.period_to ? meta : null;
     const lines = new Map(), y4 = new Set();
     list.forEach(r => { if(!r.product_line || !r.asin) return; if(!lines.has(r.asin)) lines.set(r.asin, new Set()); lines.get(r.asin).add(r.product_line); if(r.role === 'Yes4All') y4.add(r.asin); });
-    const research = new Set([...D.aw, ...D.bm].map(r => r.category)), add = [];
+    const add = [];
     const addWeek = (item, week, units, revenue, days, duplicate) => {
       if(duplicate || !(+units > 0) || !(+revenue > 0)) return;
       for(const cat of lines.get(item.asin) || []){
-        if(research.has(cat)) continue;
         add.push({category:cat, asin:item.asin, brand:y4.has(item.asin) ? 'Yes4All' : item.brand, title:item.title, week_start:String(week).slice(0, 10),
           price:+revenue / +units, units:+units, days:+days || 7, source:'Helium 10'});
       }
     };
-    if(MARKET_REMOTE) helium.asins.forEach(r => r.week.forEach((week, i) => addWeek(r, week, r.units[i], r.revenue[i], r.days[i], r.dup_of[i])));
+    // v2 rows: a = ASIN, w0 = first week, o = day offsets from w0, d = days (null = all 7), u = units, r = revenue;
+    // the server already left out empty weeks and variation duplicates
+    if(MARKET_REMOTE) helium.asins.forEach(s => {
+      const t0 = Date.parse(s.w0 + 'T00:00:00Z'), item = {asin:s.a, brand:s.b, title:s.t};
+      s.o.forEach((o, i) => addWeek(item, new Date(t0 + o * 864e5).toISOString().slice(0, 10), s.u[i], s.r[i], s.d ? s.d[i] : 7, null));
+    });
     else helium.rows.forEach(r => addWeek(r, r.week_start, r.units, r.revenue, r.days, r.dup_of));
     D.aw = D.aw.concat(add); D.h10n = add.length;
   } catch(e){ marketLoadError('Helium 10', e); }
@@ -906,11 +914,11 @@ function buildLines(){
     const skus = o.skus || [];
     const pics = new Map(); skus.forEach(r => pics.set(r.pic, (pics.get(r.pic) || 0) + 1));
     return Object.assign({key, name, cat:null, covered:false, kind:'internal', aw:[], bm:[], vr:[], vm:[], monthly:[], months:[], weeks:[], rep:[], skus,
-      pics:new Set(pics.keys()), pic:[...pics].sort((a, b) => b[1] - a[1]).map(x => x[0])[0] || '', mains:new Set(skus.map(r => r.mainPL)), tables:null, items:null}, o);
+      pics:new Set(pics.keys()), pic:[...pics].sort((a, b) => b[1] - a[1]).map(x => x[0])[0] || '', mains:new Set(skus.map(r => r.mainPL)), items:null}, o);
   };
   const lines = cats.map(cat => {
     const aw = D.aw.filter(r => r.category === cat), bm = D.bm.filter(r => r.category === cat), vr = D.vr.filter(r => r.category === cat), vm = D.vm.filter(r => r.category === cat);
-    const monthly = monthlyOf(aw, bm), unitOnly = SRC_UNITS.has(cat) && !aw.length; monthly.forEach(r => { r.y4a = r.brand === 'Yes4All'; if(unitOnly) r.units = r.rev; });
+    const monthly = monthlyOf(aw, bm), unitOnly = false; monthly.forEach(r => { r.y4a = r.brand === 'Yes4All'; if(unitOnly) r.units = r.rev; });
     // weekly charts use whole weeks only (a week the source clips at the start or the end of its period is left out there)
     const months = [...new Set(monthly.map(r => r.month))].sort(), weeks = [...new Set(aw.filter(r => !(+r.days < 7)).map(r => r.week_start))].sort();
     const lastM = months[months.length - 1], lastDay = aw.reduce((m, r) => { const e = addDaysIso(String(r.week_start).slice(0, 10), (+r.days || 7) - 1); return e > m ? e : m; }, '');
@@ -922,7 +930,7 @@ function buildLines(){
   });
   // team product lines with no research file yet: internal numbers only
   const rest = new Map(); ROWS.filter(r => !claimed.has(r.sku)).forEach(r => { const a = rest.get(r.mainPL) || []; a.push(r); rest.set(r.mainPL, a); });
-  [...rest].sort((a, b) => a[0].localeCompare(b[0])).forEach(([pl, skus]) => lines.push(mk('pl:' + pl, cats.includes(pl) ? pl + ' · SKU ngoài file nghiên cứu' : pl, {skus})));
+  [...rest].sort((a, b) => a[0].localeCompare(b[0])).forEach(([pl, skus]) => lines.push(mk('pl:' + pl, cats.includes(pl) ? pl + ' · SKU ngoài danh sách ASIN Market' : pl, {skus})));
   lines.forEach(l => { if(!l.months.length) keepaMarket(l); l.colors = brandColors(l); });
   // Keepa lines with the very same competitors (e.g. a second team line of one product) are one market: the line with fewer
   // SKUs is left out of the portfolio totals so the market is not counted twice (its own deep dive stays)
@@ -1044,43 +1052,18 @@ function lineStats(l, rows, skus){
 }
 
 // ---------------------------------------------------------------- ASIN items + specs (dynamic per product line)
-// Columns of the research tables that become a spec of the ASIN
-const ATTR_COLS = [[/^size$/i, 'Size'], [/^colou?r$/i, 'Color'], [/^material_group$/i, 'Material'], [/^set_short$/i, 'Set'], [/^category$/i, 'Type']];
 const fulOf = v => { const s = String(v || '').trim(); return !s ? '' : /fba|ships from amazon/i.test(s) ? 'FBA' : /fbm|ships from/i.test(s) ? 'FBM' : s.length <= 12 ? s : ''; };
+// The ASINs of a line and their specs come from market_asins (the research tables are no longer read). Kept as a
+// promise so the callers that wait for it stay as they are.
 function ensureItems(l){
-  if(l.items) return Promise.resolve();
-  if(!l.itemsP){
-    const tables = l.cat && root.V3?.rsLoad
-      ? root.V3.rsLoad(l.cat).then(d => d.tbl || [], e => { console.warn('market_tables', e); return []; }) : Promise.resolve([]);
-    l.itemsP = tables.then(tbl => { l.tables = tbl; buildItems(l); }).finally(() => { l.itemsP = null; });
-  }
-  return l.itemsP;
+  if(!l.items) buildItems(l);
+  return Promise.resolve();
 }
 function buildItems(l){
   const by = new Map();
   const get = asin => { let it = by.get(asin); if(!it) by.set(asin, it = {asin, brand:'', title:'', attrs:{}, wk:null}); return it; };
   l.aw.forEach(r => { const it = get(r.asin); it.brand = brandName(r.brand); if(r.title) it.title = r.title; (it.wk = it.wk || new Map()).set(r.week_start, {p:+r.price, u:+r.units || 0, d:+r.days || 7}); });
-  (l.tables || []).forEach(t => {
-    const cols = (t.columns || []).map(c => String(c).trim()), find = rx => cols.findIndex(c => rx.test(c));
-    let ai = find(/^child asin$/i); if(ai < 0) ai = find(/^asin(\s*\(.*\))?$/i); if(ai < 0) return;
-    const bi = find(/^brand( name)?$/i), ti = find(/^(child title|title|product name)$/i), si = find(/^sku$/i), pi = find(/^parent asin$/i);
-    const ri = find(/^ratings?$/i), fi = find(/^(fulfillment|channel|sale channel)$/i);
-    const attrIdx = ATTR_COLS.map(([rx, k]) => [find(rx), k]).filter(x => x[0] >= 0);
-    const y4tbl = si >= 0 && bi < 0;   // "Giá Yes4All vs đối thủ": sku + asin, no brand column
-    (t.rows || []).forEach(r => {
-      const asin = String(r[ai] || '').trim(); if(!/^B0[A-Z0-9]{8}$/.test(asin) || isRemovedMarketAsin(l.cat, asin)) return;
-      const it = get(asin);
-      if(bi >= 0 && r[bi] && !it.brand) it.brand = brandName(r[bi]);
-      if(y4tbl){ it.brand = 'Yes4All'; it.skuHint = String(r[si] || ''); }
-      if(ti >= 0 && r[ti] && !it.title) it.title = String(r[ti]);
-      if(pi >= 0 && r[pi]) it.parent = String(r[pi]);
-      attrIdx.forEach(([i, k]) => { if(r[i] != null && r[i] !== '' && it.attrs[k] == null) it.attrs[k] = String(r[i]).trim(); });
-      if(ri >= 0 && r[ri] != null && r[ri] !== '' && isNum(+r[ri])) it.rating0 = +r[ri];
-      if(fi >= 0 && r[fi] && !it.ful) it.ful = fulOf(r[fi]);
-    });
-  });
-  // ASINs the Keepa API list puts in this line (the competitors of lines whose research is not in Supabase),
-  // then the specs noted for them from the research folder; the research table wins where both have a value
+  // ASINs of the line in the Market ASIN list (market_asins), then the specs noted for them there
   (D.marketAsins.get(l.name) || new Map()).forEach(r => {
     const it = get(r.asin), p = D.kx.prod.get(r.asin);
     if(r.role === 'Yes4All'){ it.brand = 'Yes4All'; it.skuHint = r.sku || it.skuHint; }
@@ -1088,7 +1071,7 @@ function buildItems(l){
     if(!it.title && p?.title) it.title = p.title;
     if(!it.parent && p?.parent_asin) it.parent = p.parent_asin;
   });
-  // the team's own SKUs of the line always appear, also when the research file does not list them
+  // the team's own SKUs of the line always appear, also when the ASIN list does not have them
   l.skus.forEach(r => { if(!r.asin) return; const it = get(r.asin); it.brand = 'Yes4All'; if(!it.title) it.title = r.productName || ''; });
   ((D.kx.attrs && D.kx.attrs.get(l.name)) || new Map()).forEach((r, a) => { const it = by.get(a); if(!it) return;
     Object.entries(r.attrs || {}).forEach(([k, v]) => { if(it.attrs[k] == null && v != null && v !== '') it.attrs[k] = String(v); });
@@ -1102,14 +1085,14 @@ function buildItems(l){
     else if(it.skuHint) it.sku = it.skuHint;
     if(!it.brand) it.brand = 'Chưa rõ brand';
     it.y4a = it.brand === 'Yes4All';
-    it.rating = it.keepa && isNum(+it.keepa.rating) && it.keepa.rating != null ? +it.keepa.rating : it.rating0;
+    it.rating = it.keepa && isNum(+it.keepa.rating) && it.keepa.rating != null ? +it.keepa.rating : undefined;
   });
   l.items = [...by.values()]; l.schema0 = null;
 }
 function defaultSchema(l){
   const keys = new Map();
   (l.items || []).forEach(it => Object.entries(it.attrs).forEach(([k, v]) => { if(!keys.has(k)) keys.set(k, new Set()); keys.get(k).add(v); }));
-  return {specs:[...keys].map(([key, vals]) => ({key, src:key, type:'single', values:[...vals].sort(natCmp), note:'Lấy từ bảng đối thủ của file nghiên cứu'})), main:'', sub:''};
+  return {specs:[...keys].map(([key, vals]) => ({key, src:key, type:'single', values:[...vals].sort(natCmp), note:'Lấy từ spec ghi trong danh sách ASIN của Market'})), main:'', sub:''};
 }
 function schemaOf(l){
   const line = D.marketLines.get(l.name), s = SCHEMA[l.key] || line?.spec_schema;
@@ -1715,7 +1698,7 @@ function drawTable(l, c){
       ${pinOK ? `<td class="num">${isNum(r.units) ? fN(r.units) : '<span class="mk-mut">—</span>'}</td>` : ''}${msOK ? `<td class="num" title="Amazon &quot;bought in past month&quot; (Keepa API): ngưỡng dưới, không phải số chính xác">${isNum(r.msold) ? fN(r.msold) + '+' : '<span class="mk-mut" title="Dưới 50 hoặc Amazon không hiện">—</span>'}</td>` : ''}<td class="num"${sub ? ` title="${esc(sub)}"` : ''}>${isNum(r.bsr) ? '#' + Math.round(r.bsr).toLocaleString('en-US') : '<span class="mk-mut">—</span>'}${isNum(r.bsrD.d) && Math.abs(r.bsrD.d) >= .005 ? ` <small class="${r.bsrD.d < 0 ? 'mk-up' : 'mk-dn'}" title="BSR ${esc(r.bsrD.txt)} (Keepa; BSR nhỏ hơn = bán tốt hơn)">${r.bsrD.d < 0 ? '▲' : '▼'}${Math.abs(r.bsrD.d * 100).toFixed(0)}%</small>` : ''}</td>
       <td class="num">${isNum(r.rating) ? r.rating.toFixed(1) + '★' + (isNum(kp(it, 'rating_count')) ? ` <small>(${fN(kp(it, 'rating_count'))})</small>` : '') : '<span class="mk-mut">—</span>'}</td>
       ${canRemove ? `<td class="mk-remove-col">${it.y4a ? '' : `<button type="button" class="mk-remove-asin" data-remove-competitor="${esc(it.asin)}" title="Không phải đối thủ — xóa khỏi PL" aria-label="Xóa ASIN ${esc(it.asin)} khỏi product line (không phải đối thủ)"${pendingAsinRemovals.has(l.cat + '|' + it.asin) ? ' disabled' : ''}>${REMOVE_ASIN_ICON}</button>`}</td>` : ''}</tr>`; }).join('')
-    || `<tr><td colspan="${cols.length + 1 + Number(canRemove)}" class="v2-note" style="text-align:center;padding:18px">${(l.items || []).length ? 'Không có ASIN nào khớp bộ lọc. Bỏ bớt lọc trong product line.' : 'File nghiên cứu của line này chưa liệt kê ASIN nào.'}</td></tr>`;
+    || `<tr><td colspan="${cols.length + 1 + Number(canRemove)}" class="v2-note" style="text-align:center;padding:18px">${(l.items || []).length ? 'Không có ASIN nào khớp bộ lọc. Bỏ bớt lọc trong product line.' : 'Danh sách ASIN của Market chưa có ASIN nào cho line này.'}</td></tr>`;
 }
 // Buy Box of an ASIN from Keepa: who holds it (Amazon or not) or none; Amazon's own offer and the lowest New price in the tooltip
 const bbRank = it => (!it.keepa ? NaN : it.keepa.buybox_current == null ? 0 : it.keepa.buybox_seller === 'Amazon' ? 2 : 1);
@@ -1813,7 +1796,7 @@ function drawDeals(l, c){
   table.tBodies[0].innerHTML = list.map(s => `<tr><td><b style="color:${colorOf(l, s.it.brand) === C.other ? C.ink : colorOf(l, s.it.brand)}">${esc(s.it.brand)}</b> <small style="color:var(--muted)">${amz(s.it.asin)}</small></td>${dealAmsCell(s.it.asin)}<td>${esc(specSummary(l, s.it)) || '<span class="mk-mut">—</span>'}</td>
       <td><span class="mk-pill pend">Pending</span></td><td class="num">${f$2(s.ref)}</td><td class="num">${isNum(s.a30) ? f$2(s.a30) : '—'}</td><td class="num"><b>${f$2(s.cur)}</b></td>
       <td class="num" style="font-weight:800;color:${s.d <= -DROP ? '#B84E00' : 'var(--muted)'}">${pc(s.d)}</td><td>${s.upd ? dmy(String(s.upd).slice(0, 10)) + ' ' + String(s.upd).slice(11, 16) : '—'}</td><td><span class="mk-pill ${st[s.status][0]}">${st[s.status][1]}</span></td></tr>`).join('')
-    || `<tr><td colspan="${colCount}" class="v2-note" style="text-align:center;padding:18px">${!comp.length ? 'File nghiên cứu của line này chưa liệt kê ASIN đối thủ.' : !inK ? 'Chưa có ASIN đối thủ nào của line này trong file Keepa.' : 'Không có ASIN đối thủ nào khớp trạng thái này.'}</td></tr>`;
+    || `<tr><td colspan="${colCount}" class="v2-note" style="text-align:center;padding:18px">${!comp.length ? 'Danh sách ASIN của Market chưa có ASIN đối thủ cho line này.' : !inK ? 'Chưa có ASIN đối thủ nào của line này trong file Keepa.' : 'Không có ASIN đối thủ nào khớp trạng thái này.'}</td></tr>`;
 }
 
 // deals from keepa_deals: what kind, from when to when, how deep
@@ -1860,7 +1843,7 @@ function drawDealsApi(l, c){
       <td class="num" style="font-weight:800;color:${isNum(s.d) && s.d <= -.1 ? '#B84E00' : 'var(--muted)'}">${isNum(s.d) ? pc(s.d) : '—'}</td><td>${fTime(s.t0)}</td>
       <td>${s.status === 'ended' ? fTime(s.t1) + ` <small class="mk-mut">${fDur(s.hours)}</small>` : `<small class="mk-mut">đã ${fDur((now - s.t0) / 36e5)}</small>`}</td><td><span class="mk-pill ${st[s.status][0]}">${st[s.status][1]}</span></td>
       ${canEdit ? `<td><button type="button" class="mk-link" data-act="toggle-deal" data-deal-at="${D.kx.deals.indexOf(s.deal)}"${dealWrites.has(s.deal) ? ' disabled' : ''}>${s.deal.hidden ? 'Hiện lại' : 'Ẩn deal'}</button></td>` : ''}</tr>`; }).join('')
-    || `<tr><td colspan="${colCount}" class="v2-note" style="text-align:center;padding:18px">${F.hidden ? 'Không có deal đã ẩn trong phạm vi này.' : !comp.length ? 'File nghiên cứu của line này chưa liệt kê ASIN đối thủ.' : !inK ? 'Chưa có ASIN đối thủ nào của line này trong Keepa API.' : 'Không có deal nào khớp trạng thái này.'}</td></tr>`;
+    || `<tr><td colspan="${colCount}" class="v2-note" style="text-align:center;padding:18px">${F.hidden ? 'Không có deal đã ẩn trong phạm vi này.' : !comp.length ? 'Danh sách ASIN của Market chưa có ASIN đối thủ cho line này.' : !inK ? 'Chưa có ASIN đối thủ nào của line này trong Keepa API.' : 'Không có deal nào khớp trạng thái này.'}</td></tr>`;
 }
 
 // ---- action center: rule-based signals, each with the number behind it
@@ -1955,7 +1938,7 @@ function drawDailyHero(l, c){
     : Y > 0 ? `Yes4All chiếm <span class="y">${fP(share)}</span> thị trường <span class="nm">${esc(l.name)}</span>${isNum(prevY) ? `, share ${moveTxt(share - prevY, true)}` : ''}`
     : `Yes4All chưa có số bán trong thị trường <span class="nm">${esc(l.name)}</span> ở kỳ này`;
   if(T && rank.length) lede.push(Y > 0 ? `Yes4All đứng #${rank.indexOf('Yes4All') + 1}/${rank.length} brand${top ? `, lớn nhất là <b>${esc(top)}</b> với ${fP(by.get(top) / T)}` : ''}.` : top ? `Lớn nhất là <b>${esc(top)}</b> với ${fP(by.get(top) / T)}.` : '');
-  if(!T) lede.push(l.kind === 'tables' ? 'File nghiên cứu của line này chỉ có bảng đối thủ, chưa có số bán.' : 'Chưa có file nghiên cứu thị trường cho line này. Bên dưới là giá, BSR, rating hiện tại của ASIN từ Keepa.');
+  if(!T) lede.push(l.kind === 'tables' ? 'Chưa có số bán Helium 10 cho các ASIN của line này.' : 'Line này chưa có danh sách ASIN thị trường. Bên dưới là giá, BSR, rating hiện tại của ASIN từ Keepa.');
   if(D.kx.ok){ const n = new Set(act.map(s => s.it.asin)).size; if(c.vis.some(it => !it.y4a && D.kx.prod.has(it.asin))) lede.push(n ? `<b>${n}</b> ASIN đối thủ đang có deal (giảm giá, lightning deal hoặc coupon).` : 'Không ASIN đối thủ nào đang có deal.'); }
   else if(c.vis.some(it => !it.y4a && it.keepa)) lede.push(act.length ? `<b>${act.length}</b> ASIN đối thủ đang bán dưới giá TB 90 ngày từ ${Math.round(DROP * 100)}%.` : 'Không ASIN đối thủ nào đang giảm giá sâu.');
   el('mkDLede').innerHTML = lede.filter(Boolean).join(' ');
@@ -2020,7 +2003,7 @@ function drawHero(stats){
     if(up && up.shareD > .001) R.push(heroShareChange('Tăng share nhiều nhất', up, false));
     if(dn && dn.shareD < -.001) R.push(heroShareChange('Mất share nhiều nhất', dn, true));
   } else R.push(`<p class="mk-lede">${stats.some(s => s.l.months.length) ? `Chưa line nào có đủ số thị trường theo tháng cho ${esc(isCustom('managerial') ? 'kỳ ' + periodL('managerial') : periodL('managerial'))}. Scorecard bên dưới vẫn có GMV và CM3 nội bộ của những tháng có số.`
-    : 'Market size, share và tăng trưởng cần file nghiên cứu có số bán theo tháng. Scorecard bên dưới vẫn có GMV và CM3 nội bộ.'}</p>`);
+    : 'Market size, share và tăng trưởng cần số bán Helium 10 theo tháng. Scorecard bên dưới vẫn có GMV và CM3 nội bộ.'}</p>`);
   el('mkHeroScope').innerHTML = info(esc(scope), 'Phạm vi và kỳ so sánh');
   el('mkHLede').innerHTML = R.join('');
   const left = stats.filter(s => (s.series && s.unitOnly) || s.snap).length, none = stats.filter(s => !s.series && !s.snap).length;
@@ -2052,7 +2035,7 @@ async function renderDaily(){
   const c = dailyCtx(l);
   const noMkt = !c.grain && !l.vr.length;   // nothing from a research file: keep the frame, say what is missing
   el('mkMixBody').hidden = noMkt; el('mkTblHead').classList.toggle('first', noMkt); el('mkNoMkt').hidden = !noMkt;
-  el('mkNoMkt').innerHTML = noMkt ? `<div class="card">${pending('Pending data integration', `${esc(l.name)} chưa có số bán và giá của đối thủ theo thời gian (${l.kind === 'tables' ? 'file nghiên cứu chỉ có bảng đối thủ' : 'chưa có file nghiên cứu thị trường'}). Sales mix và share sẽ hiện ở đây khi có nguồn. Bên dưới là các ASIN của line với giá, BSR, rating hiện tại từ Keepa; GMV và CM3 của line xem ở Managerial view.`)}</div>` : '';
+  el('mkNoMkt').innerHTML = noMkt ? `<div class="card">${pending('Pending data integration', `${esc(l.name)} chưa có số bán và giá của đối thủ theo thời gian (${l.kind === 'tables' ? 'chưa có số bán Helium 10 cho các ASIN của line' : 'chưa có danh sách ASIN thị trường'}). Sales mix và share sẽ hiện ở đây khi có nguồn. Bên dưới là các ASIN của line với giá, BSR, rating hiện tại từ Keepa; GMV và CM3 của line xem ở Managerial view.`)}</div>` : '';
   (S.lastRange || (S.lastRange = {})).daily = c.range;
   if(el('mkPeriodRng')) el('mkPeriodRng').innerHTML = c.range ? `<b>${esc(c.label)}</b> · ${c.cur.length} ${c.grain === 'week' ? 'tuần' : 'tháng'}` : c.grain ? '<span class="mk-warn">không có dữ liệu trong kỳ này</span>' : '';
   drawLocal(el('mkLocalD'), l, c); drawDailyHero(l, c); drawDailyKpis(l, c); drawActions(l, c);
@@ -2191,7 +2174,7 @@ function drawMap(stats){
       xaxis:h.ax({type:'log', range:xrA, tickprefix:'$', tickformat:'~s', title:{text:'Market size (log)', font:{size:11, color:C.muted}}}),
       yaxis:h.ax({range:yrA, ticksuffix:'%', zeroline:true, zerolinecolor:'#A3ACB8', title:{text:'Market growth so với ' + cmpL(), font:{size:11, color:C.muted}}}),
       annotations: pts.length ? [] : [note('Chưa có product line nào đủ kỳ so sánh để tính tăng trưởng')]});
-    setInfo('mkMapSub', 'Thị trường nào lớn và đang tăng. Ngang = market size, dọc = tăng trưởng thị trường, bong bóng = doanh thu Yes4All theo nguồn thị trường (file nghiên cứu, hoặc ước tính Keepa với line gắn nhãn Keepa). Nhãn chỉ hiện ở chỗ không bị chồng, rê chuột để xem line khác; bấm bong bóng để mở deep dive.<br><br>' + mapDot(C.good) + '<b>Yes4All tăng share</b><br>' + mapDot(C.bad) + '<b>Yes4All mất share</b><br>' + mapDot(C.other) + '<b>Chưa có kỳ so sánh share</b>', true);
+    setInfo('mkMapSub', 'Thị trường nào lớn và đang tăng. Ngang = market size, dọc = tăng trưởng thị trường, bong bóng = doanh thu Yes4All theo nguồn thị trường (Helium 10, hoặc ước tính Keepa với line gắn nhãn Keepa). Nhãn chỉ hiện ở chỗ không bị chồng, rê chuột để xem line khác; bấm bong bóng để mở deep dive.<br><br>' + mapDot(C.good) + '<b>Yes4All tăng share</b><br>' + mapDot(C.bad) + '<b>Yes4All mất share</b><br>' + mapDot(C.other) + '<b>Chưa có kỳ so sánh share</b>', true);
   }
   // Plotly.react keeps stale text points when the point set changes (labels went missing): draw the map from scratch
   if(host._fullLayout && root.Plotly) { try { Plotly.purge(host); } catch(e){} }
@@ -2244,7 +2227,7 @@ function drawScore(stats){
   const st = el('mkScore'), five = [...st.tBodies[0].rows].slice(0, SCORE_ROWS).reduce((a, r) => a + r.offsetHeight, 0);
   if(five) el('mkScoreWrap').style.maxHeight = (st.tHead.offsetHeight + five + 1) + 'px';
   el('mkScoreTitle').textContent = `Portfolio scorecard: ${stats.length} product line, ${cov} có market data`;
-  setInfo('mkScoreSub', `Market size, growth, share lấy từ file nghiên cứu, hoặc ước tính từ Keepa ở các line gắn nhãn Keepa (market size là ngưỡng dưới); GMV và CM3 từ sales nội bộ của SKU Yes4All trên cùng các tháng. Strategy = Share Δ × Δ CM3 %.${stats.some(s => s.cm3Cov < .8) ? ' <b>*</b> CM3 chỉ tính trên SKU có cost stack.' : ''}`, true);
+  setInfo('mkScoreSub', `Market size, growth, share lấy từ Helium 10, hoặc ước tính từ Keepa ở các line gắn nhãn Keepa (market size là ngưỡng dưới); GMV và CM3 từ sales nội bộ của SKU Yes4All trên cùng các tháng. Strategy = Share Δ × Δ CM3 %.${stats.some(s => s.cm3Cov < .8) ? ' <b>*</b> CM3 chỉ tính trên SKU có cost stack.' : ''}`, true);
 }
 
 // ---- deep dive of one product line
@@ -2275,7 +2258,7 @@ function drawLKpis(l){
   } else if(s.snap){
     R.push(`Market size ${fN(s.size)} theo file nghiên cứu (${esc(l.snapPeriod || '1 kỳ')}), Yes4All chiếm <b>${fP(s.share)}</b>. Nguồn chỉ có 1 kỳ nên chưa có tăng trưởng.`);
     by = new Map(); l.vr.filter(r => r.metric === 'revenue' && !isPlan(r.brand)).forEach(r => { const b = brandName(r.brand); by.set(b, (by.get(b) || 0) + (+r.value || 0)); });
-  } else R.push(l.kind === 'tables' ? 'File nghiên cứu của line này chỉ có bảng đối thủ, chưa có số bán: market size, share và tăng trưởng chờ nguồn.' : 'Line này chưa có file nghiên cứu thị trường: market size, share và tăng trưởng chờ nguồn. GMV và CM3 nội bộ vẫn tính được.');
+  } else R.push(l.kind === 'tables' ? 'Chưa có số bán Helium 10 cho các ASIN của line này: market size, share và tăng trưởng chờ nguồn.' : 'Line này chưa có danh sách ASIN thị trường: market size, share và tăng trưởng chờ nguồn. GMV và CM3 nội bộ vẫn tính được.');
   if(isNum(s.cm3) && !why) R.push(`CM3 của SKU Yes4All ${fP(s.cm3)}${isNum(s.cm3D) ? `, ${moveTxt(s.cm3D, true)}` : ''}${s.q ? ` · <span class="mk-q" style="background:${QUAD[s.q].bg};color:${QUAD[s.q].col}" title="${esc(QUAD[s.q].desc)}">${QUAD[s.q].label}</span>` : ''}.`);
   el('mkDeepRead').innerHTML = R.join(' ');
   el('mkLShare').innerHTML = by ? shareBar(l, by, prevY, s.snap ? fN : fv) : '';
@@ -2300,7 +2283,7 @@ function drawMix(l){
   el('mkMixDim').innerHTML = dims.map(d => `<option value="${esc(d.key)}"${d.key === M.dim ? ' selected' : ''}>${esc(d.label)}</option>`).join('');
   el('mkMixDim').disabled = dims.length < 2;
   const d = dims.find(x => x.key === M.dim);
-  if(!d){ el('mkMixTitle').textContent = 'Market mix'; el('mkMixMetricW').innerHTML = ''; el('mkMixSub').innerHTML = ''; t.tHead.innerHTML = ''; t.tBodies[0].innerHTML = `<tr><td style="white-space:normal;padding:10px">${pending('Pending data integration', 'Product line này chưa có số bán theo spec hay brand. Khi có file nghiên cứu (ASIN × tuần) hoặc feed thị trường, bảng này tự hiện.')}</td></tr>`; return; }
+  if(!d){ el('mkMixTitle').textContent = 'Market mix'; el('mkMixMetricW').innerHTML = ''; el('mkMixSub').innerHTML = ''; t.tHead.innerHTML = ''; t.tBodies[0].innerHTML = `<tr><td style="white-space:normal;padding:10px">${pending('Pending data integration', 'Product line này chưa có số bán theo spec hay brand. Khi có số bán Helium 10 của các ASIN, bảng này tự hiện.')}</td></tr>`; return; }
   const w = windowOf(l.months, n, S.cmp, fx), units = !d.vr && l.hasUnits && (M.metric === 'units' || !!l.unitOnly);
   el('mkMixMetricW').innerHTML = seg('mkMixMetric', [['rev', 'Revenue', !!l.unitOnly && !d.vr, 'Nguồn của line này chỉ có units theo brand'], ['units', 'Units', d.vr || !l.hasUnits, 'Nguồn không có units']], units ? 'units' : 'rev');
   let rows = [], T = 0, Y = 0, TP = 0, click = false, sub = '';
@@ -2409,7 +2392,7 @@ function drawLand(l){
   l._elast = NaN; l._elastN = 0;
   if(!mode){
     try { Plotly.purge(host); } catch(e){}
-    host.innerHTML = pending('Pending data integration', l.kind === 'internal' ? 'Product line này chưa có file nghiên cứu thị trường. Cần giá và số bán của ASIN đối thủ để vẽ tương quan giá × số bán.' : l.unitOnly ? 'File của line này chỉ có units theo brand, không có giá, nên chưa vẽ được giá × số bán.' : 'Nguồn của line này không có giá kèm units theo ASIN hay brand, cũng không có bảng giá theo variation.');
+    host.innerHTML = pending('Pending data integration', l.kind === 'internal' ? 'Product line này chưa có danh sách ASIN thị trường. Cần giá và số bán của ASIN đối thủ để vẽ tương quan giá × số bán.' : l.unitOnly ? 'File của line này chỉ có units theo brand, không có giá, nên chưa vẽ được giá × số bán.' : 'Nguồn của line này không có giá kèm units theo ASIN hay brand, cũng không có bảng giá theo variation.');
     el('mkLandLg').innerHTML = ''; el('mkLandRead').innerHTML = ''; el('mkLandRead').hidden = true; el('mkLandSub').innerHTML = ''; return;
   }
   if(host.querySelector('.mk-pending')) host.innerHTML = '';
@@ -2716,7 +2699,7 @@ function drawScope(){
   el('mkMain').innerHTML = opt('', 'Tất cả Main PL', S.main) + mains.map(p => opt(p, p, S.main)).join('');
   const lab = l => l.name + (l.skus.length ? ` (${l.skus.length} SKU)` : ''), kxL = lines.filter(l => l.src === 'keepa'), cov = lines.filter(l => l.kind !== 'internal' && l.src !== 'keepa'), int = lines.filter(l => l.kind === 'internal');
   const grp = (t, ls) => (ls.length ? `<optgroup label="${t}">${ls.map(l => opt(l.key, lab(l), S.line)).join('')}</optgroup>` : '');
-  el('mkLine').innerHTML = grp('Có số bán thị trường (file nghiên cứu / Helium 10)', cov) + grp('Thị trường ước tính từ Keepa', kxL) + grp('Chỉ có số nội bộ (chưa có market data)', int) || '<option value="">Không có product line</option>';
+  el('mkLine').innerHTML = grp('Có số bán thị trường (Helium 10)', cov) + grp('Thị trường ước tính từ Keepa', kxL) + grp('Chỉ có số nội bộ (chưa có market data)', int) || '<option value="">Không có product line</option>';
   el('mkLineLbl').textContent = mgr ? 'Product line (deep dive)' : 'Product line';
   el('mkPeriodW').innerHTML = periodBtn(S.view, 'mkPeriod') + '<span class="mk-prng" id="mkPeriodRng"></span>';
   el('mkCmp').value = S.cmp; el('mkNoSpt').checked = S.nospt;
@@ -2727,7 +2710,7 @@ function drawScope(){
   const hm = D.h10meta, hTip = hm ? ` Export Helium 10: ${dmy(hm.period_from)} – ${dmy(hm.period_to)}, ${hm.asins} ASIN, nhập lúc ${dmy(String(hm.imported_at).slice(0, 10))}.` : '';
   if(l && l.src === 'h10') chips.push(`<span class="mk-src${old(l.asOf) ? ' old' : ''}" title="${esc(H10_SRC + hTip + (l.months.length ? ` Số theo tháng tính tới tháng đủ ngày cuối cùng: ${mLab(l.months[l.months.length - 1])}.` : ''))}">Market <b>Helium 10</b> tới <b>${dmy(l.asOf)}</b>${l.months.length ? ` · tháng đủ: ${mLab(l.months[l.months.length - 1])}` : ''}</span>`);
   else if(l && l.src === 'keepa') chips.push(`<span class="mk-src" title="${esc(KEEPA_SRC)} ${l.kx.comp} ASIN đối thủ có số bán.">Market <b>ước tính Keepa</b> tới <b>${dmy(l.asOf)}</b></span>`);
-  else if(l) chips.push(l.asOf ? `<span class="mk-src${old(l.asOf) ? ' old' : ''}" title="File nghiên cứu là dữ liệu tĩnh. Kỳ được tính lùi từ tháng cuối mà nguồn của product line có dữ liệu, không phải từ hôm nay.">Market data tới <b>${dmy(l.asOf)}</b></span>`
+  else if(l) chips.push(l.asOf ? `<span class="mk-src${old(l.asOf) ? ' old' : ''}" title="Kỳ được tính lùi từ tháng cuối mà nguồn của product line có dữ liệu, không phải từ hôm nay.">Market data tới <b>${dmy(l.asOf)}</b></span>`
     : l.vr.length ? `<span class="mk-src old" title="Nguồn chỉ có 1 kỳ">Market data <b>${esc(l.snapPeriod || '1 kỳ')}</b></span>` : `<span class="mk-src old">Market data <b>chưa có</b></span>`);
   if(hm && mgr && !(l && l.src === 'h10')) chips.push(`<span class="mk-src${old(hm.period_to) ? ' old' : ''}" title="${esc(H10_SRC + hTip)}">Helium 10 tới <b>${dmy(hm.period_to)}</b></span>`);
   if(l && l.unitOnly) chips.push('<span class="mk-src old" title="Số theo brand trong file nghiên cứu của line này là units, không phải doanh thu (đã đối chiếu với units nội bộ của Yes4All). Share và tăng trưởng tính theo units; line không cộng vào tổng market size $.">Nguồn tính theo <b>units</b></span>');
@@ -2789,7 +2772,7 @@ MKT.render = async function(){
   if(!D.ready){
     el('mkMsg').innerHTML = '<div class="v2-note" style="padding:14px 4px">Đang tải dữ liệu thị trường…</div>';
     try { await MKT.prefetch(); }
-    catch(e){ console.error('market', e); el('mkMsg').innerHTML = H().missingSchema(e) ? '<div class="notice">Chưa có các bảng market trong Supabase. Chạy <b>05_market.sql</b> và <b>09_market_research.sql</b>.</div>' : '<div class="notice">Không tải được dữ liệu thị trường: ' + esc(e.message || e) + '</div>'; return; }
+    catch(e){ console.error('market', e); el('mkMsg').innerHTML = H().missingSchema(e) ? '<div class="notice">Chưa có các bảng market trong Supabase. Chạy <b>supabase_market_ingest.sql</b> và <b>supabase_market_h10_v2.sql</b>.</div>' : '<div class="notice">Không tải được dữ liệu thị trường: ' + esc(e.message || e) + '</div>'; return; }
   }
   el('mkMsg').innerHTML = MARKET_REMOTE && D.marketErrors.length
     ? `<div class="notice">Chưa tải được ${esc(D.marketErrors.join(', '))} từ Supabase. Tải lại trang để thử lại.</div>` : '';
