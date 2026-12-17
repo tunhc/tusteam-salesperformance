@@ -253,16 +253,20 @@ select k.sku, k.asin, k.product_name, k.pic, k.main_pl, k.sub_pl, k.category, k.
 from skus_live k join ams a using (sku)
 where a.ams_3m > 0 and (coalesce(k.salable_y4a, 0) + coalesce(k.salable_amz, 0)) / a.ams_3m < 1;
 
+-- product info by ASIN (follow-up), else by the SKU the crawl file gives (ASIN not in the follow-up: asin_not_in_follow_up)
 create or replace view v_alert_ads with (security_invoker = on) as
 with last as (select max(day) d from ads_ineligible_daily)
-select a.day, a.asin, coalesce(pm.sku, a.sku) sku, pm.product_name, pm.pic, pm.main_pl, pm.sub_pl, pm.category,
-       coalesce(pm.lifecycle, a.lifecycle_file) lifecycle, a.delivery_status, a.delivery_reasons, a.accounts, a.ad_groups,
+select a.day, a.asin, coalesce(pm.sku, a.sku) sku, coalesce(pm.product_name, s.product_name) product_name, coalesce(pm.pic, s.pic) pic,
+       coalesce(pm.main_pl, s.main_pl) main_pl, coalesce(pm.sub_pl, s.sub_pl) sub_pl, coalesce(pm.category, s.category) category,
+       coalesce(pm.lifecycle, s.lifecycle, a.lifecycle_file) lifecycle, a.delivery_status, a.delivery_reasons, a.accounts, a.ad_groups,
        (a.delivery_status ilike '%INELIGIBLE%' or a.delivery_reasons ilike '%INELIGIBLE%' or a.delivery_reasons ilike '%QUARANTINED%') as ineligible,
        (select min(x.day) from ads_ineligible_daily x where x.asin = a.asin and x.day > coalesce(
           (select max(y.day) from (select distinct day from ads_ineligible_daily) y where y.day < a.day
-             and not exists (select 1 from ads_ineligible_daily z where z.asin = a.asin and z.day = y.day)), '1900-01-01')) as since
+             and not exists (select 1 from ads_ineligible_daily z where z.asin = a.asin and z.day = y.day)), '1900-01-01')) as since,
+       (pm.asin is null) as asin_not_in_follow_up
 from ads_ineligible_daily a join last on a.day = last.d
-left join v_product_master pm on pm.asin = a.asin;
+left join v_product_master pm on pm.asin = a.asin
+left join skus s on s.sku = a.sku;
 
 create or replace view v_alert_price with (security_invoker = on) as
 select pm.sku, pm.asin, pm.product_name, pm.pic, pm.main_pl, pm.sub_pl, pm.category, pm.lifecycle,
