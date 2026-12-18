@@ -80,7 +80,12 @@ begin
 end
 $$;
 
-create or replace function public.market_keepa_apply(p_run uuid, p_products jsonb, p_daily jsonb, p_deals jsonb)
+-- p_deal_scope (one object per competitor whose deals were recomputed): {asin, from, carry: [{type, end_utc, low,
+-- coupon}]}. The deals from `from` on are what this fetch computed; carry = the deals that began earlier and were
+-- still running at `from`. Without it (an older pull-keepa) the deals are only upserted, as before.
+drop function if exists public.market_keepa_apply(uuid, jsonb, jsonb, jsonb);
+create or replace function public.market_keepa_apply(p_run uuid, p_products jsonb, p_daily jsonb, p_deals jsonb,
+  p_deal_scope jsonb default null)
 returns void language plpgsql security definer set search_path = public set timezone = 'UTC' as $$
 begin
   perform 1 from market_keepa_run_state
@@ -135,6 +140,56 @@ begin
     (excluded.metric, excluded.end_utc, excluded.hours, excluded.ref_price, excluded.deal_price, excluded.drop_pct, excluded.coupon, now())
   where (current.metric, current.end_utc, current.hours, current.ref_price, current.deal_price, current.drop_pct, current.coupon)
     is distinct from (excluded.metric, excluded.end_utc, excluded.hours, excluded.ref_price, excluded.deal_price, excluded.drop_pct, excluded.coupon);
+
+  if p_deal_scope is null or jsonb_array_length(p_deal_scope) = 0 then
+    return;
+  end if;
+
+  -- 1. The window was recomputed: a row there that this fetch did not produce is left from an older calculation
+  --    (another price series, merged or split drops). Drop it; a hidden one is only closed, to keep the flag.
+  with s as (
+    select x.asin, x."from"::timestamptz as w from jsonb_to_recordset(p_deal_scope) x(asin text, "from" text)
+  ), k as (
+    select d.asin, d.type, d.start_utc from jsonb_populate_recordset(null::keepa_deals, p_deals) d
+  ), gone as (
+    select d.asin, d.type, d.start_utc, d.hidden
+    from keepa_deals d join s on s.asin = d.asin
+    where d.start_utc >= s.w
+      and not exists (select 1 from k where k.asin = d.asin and k.type = d.type and k.start_utc = d.start_utc)
+  ), del as (
+    delete from keepa_deals d using gone g
+    where d.asin = g.asin and d.type = g.type and d.start_utc = g.start_utc and not g.hidden
+  )
+  update keepa_deals d set end_utc = d.start_utc, hours = 0, updated_at = now()
+  from gone g
+  where d.asin = g.asin and d.type = g.type and d.start_utc = g.start_utc and g.hidden and d.end_utc is null;
+
+  -- 2. Deals that began before the window and are still open: the latest of each type goes on as the carried deal
+  --    of that type (a coupon only with the same label) and ends when it ends; any other had ended by the window
+  --    start, which is the end recorded (the exact time is no longer in the fetched history).
+  update keepa_deals d set
+    end_utc = q.new_end, deal_price = q.new_low,
+    hours = case when q.new_end is null then null else round((extract(epoch from q.new_end - d.start_utc) / 3600)::numeric, 1) end,
+    drop_pct = case when d.ref_price > 0 and q.new_low is not null then round((1 - q.new_low / d.ref_price) * 100, 1) else d.drop_pct end,
+    updated_at = now()
+  from (
+    select o.asin, o.type, o.start_utc,
+      case when c.type is not null then c.end_utc else o.w end as new_end,
+      case when c.low is not null then least(coalesce(o.deal_price, c.low), c.low) else o.deal_price end as new_low
+    from (
+      select d.asin, d.type, d.start_utc, d.deal_price, d.coupon, s.w,
+             row_number() over (partition by d.asin, d.type order by d.start_utc desc) as rn
+      from keepa_deals d
+      join (select x.asin, x."from"::timestamptz as w from jsonb_to_recordset(p_deal_scope) x(asin text, "from" text)) s on s.asin = d.asin
+      where d.end_utc is null and d.start_utc < s.w
+    ) o
+    left join (
+      select x.asin, y.type, y.end_utc, y.low, y.coupon
+      from jsonb_to_recordset(p_deal_scope) x(asin text, carry jsonb),
+           jsonb_to_recordset(coalesce(x.carry, '[]'::jsonb)) y(type text, end_utc timestamptz, low numeric, coupon text)
+    ) c on c.asin = o.asin and c.type = o.type and o.rn = 1 and (o.type <> 'coupon' or c.coupon is not distinct from o.coupon)
+  ) q
+  where d.asin = q.asin and d.type = q.type and d.start_utc = q.start_utc;
 end
 $$;
 
@@ -151,10 +206,10 @@ end
 $$;
 
 revoke all on function public.market_keepa_config(), public.market_keepa_claim(uuid,bigint,text[],int),
-  public.market_keepa_apply(uuid,jsonb,jsonb,jsonb), public.market_keepa_finish(uuid,text,int,int,text)
+  public.market_keepa_apply(uuid,jsonb,jsonb,jsonb,jsonb), public.market_keepa_finish(uuid,text,int,int,text)
   from public, anon, authenticated;
 grant execute on function public.market_keepa_config(), public.market_keepa_claim(uuid,bigint,text[],int),
-  public.market_keepa_apply(uuid,jsonb,jsonb,jsonb), public.market_keepa_finish(uuid,text,int,int,text)
+  public.market_keepa_apply(uuid,jsonb,jsonb,jsonb,jsonb), public.market_keepa_finish(uuid,text,int,int,text)
   to service_role;
 
 notify pgrst, 'reload schema';

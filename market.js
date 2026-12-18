@@ -709,7 +709,7 @@ async function loadKeepaApi(){
       KX.rows('keepa_deals', ['asin', 'type', 'start_utc'], q => q.or('end_utc.is.null,end_utc.gte.' + recent)),
     ]);
     const lastFetch = prod.map(p => p.fetched_at).filter(Boolean).sort().pop();
-    Object.assign(D.kx, {ok:true, meta:meta || (lastFetch ? {built_at:lastFetch, deal_pct:10, deal_hours:2} : null), prod:new Map(prod.map(p => [p.asin, p])), deals});
+    Object.assign(D.kx, {ok:true, meta:meta || (lastFetch ? {built_at:lastFetch, deal_pct:10} : null), prod:new Map(prod.map(p => [p.asin, p])), deals});
   } catch(e){ marketLoadError('Keepa', e); }
   if(MARKET_REMOTE) return;
   // Monthly estimate and research-folder specs in the local exports.
@@ -1892,7 +1892,7 @@ function drawDealsApi(l, c){
   const comp = c.vis.filter(it => !it.y4a), inK = comp.filter(it => D.kx.prod.has(it.asin)).length, actA = new Set(act.map(s => s.it.asin)).size;
   const types = Object.keys(DEAL_T).map(t => [t, act.filter(s => s.type === t).length]).filter(x => x[1]).map(([t, n]) => `${n} ${DEAL_T[t].toLowerCase()}`).join(' · ');
   el('mkDealTitle').innerHTML = act.length ? `${actA} ASIN đối thủ đang có deal` : 'Không ASIN đối thủ nào đang có deal';
-  setInfo('mkDealHint', `Từ lịch sử giá Keepa của ${inK}/${comp.length} ASIN đối thủ: giảm giá = giá Buy Box (hoặc New thấp nhất) dưới trung vị 30 ngày trước đó từ ${D.kx.meta ? D.kx.meta.deal_pct : 10}% và kéo dài từ ${D.kx.meta ? D.kx.meta.deal_hours : 2} giờ; lightning deal và coupon theo Keepa. Giờ theo máy bạn. Dữ liệu Keepa tải lúc ${D.kx.meta ? fTime(Date.parse(D.kx.meta.built_at)) : '—'}.`);
+  setInfo('mkDealHint', `Từ lịch sử giá Keepa của ${inK}/${comp.length} ASIN đối thủ: giảm giá = giá Buy Box (hoặc New thấp nhất) dưới trung vị 30 ngày trước đó từ ${D.kx.meta ? D.kx.meta.deal_pct : 10}%, hiện ngay từ lần tải Keepa đầu tiên thấy giá đó; mỗi lần giảm là một deal; giá giữ ở mức mới thì deal kết thúc khi trung vị 30 ngày bắt kịp (khoảng 2 tuần); lightning deal và coupon theo Keepa. Giờ theo máy bạn. Dữ liệu Keepa tải lúc ${D.kx.meta ? fTime(Date.parse(D.kx.meta.built_at)) : '—'}.`);
   const ended = all.filter(s => s.status === 'ended');
   el('mkDealStrip').innerHTML = [['Đang có deal', actA, types || `/${inK} ASIN đối thủ có lịch sử Keepa`], ['Mới bắt đầu', act.filter(s => s.status === 'new').length, 'trong 3 ngày qua'],
     ['Giảm sâu nhất', act.some(s => isNum(s.d)) ? pc(Math.min(...act.map(s => s.d).filter(isNum))) : '—', 'trong các deal đang chạy'], ['Đã kết thúc', ended.length, `trong 30 ngày${ended.length ? ' · TB ' + fDur(sum(ended, s => s.hours || 0) / ended.length) : ''}`]]
