@@ -448,3 +448,23 @@ a.it{text-decoration:none;color:inherit}
 .term.qa summary b{min-width:0;font-weight:700}
 .term.qa .rel a{margin-right:14px}
 .ph p a{color:var(--orange-ink);font-weight:600}
+
+/* ---------- Home: clearer levels (section titles, tiles, alerts) ---------- */
+/* section titles one step above the labels inside the tiles */
+#hmProgress>.card>.ch h3,#hmAlerts>.card>.ch h3{font-size:17px;font-weight:800;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#hmProgress>.card>.ch,#hmAlerts>.card>.ch{margin-bottom:14px}
+/* tiles: white with one neutral border; the state is told by the chip, the bar and, for alerts, the left edge */
+.pc{background:var(--surface);border-top:1px solid var(--line)}
+.pc.good,.pc.warn,.pc.crit{border-top-color:var(--line)}
+.pc .pv{font-size:28px}
+.pc .pf{line-height:1.45}
+.pc.al{display:flex;flex-direction:column;border-left:4px solid var(--line)}
+.pc.al.crit{border-left-color:var(--crit)}.pc.al.warn{border-left-color:var(--warn)}
+.pc.al.crit .pv{color:var(--crit)}.pc.al.warn .pv{color:var(--warn)}
+.pc.al.good{background:var(--surface-2)}.pc.al.good .pv{color:var(--faint)}
+.pc.al{padding:11px 14px}
+.pc.al .pv{display:flex;align-items:baseline;gap:4px;margin:2px 0 2px}
+.pc.al .pf{margin-top:2px;font-size:12.5px;color:var(--ink)}
+.pc.al .pn{margin-top:3px;font-size:11px;color:var(--muted)}
+.al-go{margin-left:auto;font-size:12px;font-weight:700;letter-spacing:0;color:var(--orange-ink);white-space:nowrap}
+.pc.al:hover .al-go{text-decoration:underline}
