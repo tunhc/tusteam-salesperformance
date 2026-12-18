@@ -8,7 +8,7 @@
   --s1:#257de0; --s2:#f47230; --s3:#00b894; --s4:#f2a600; --grid:#E9EDF2;
   --rail:#0A1F3D; --rail-ink:#C4D0DF; --rail-hover:#132C52;
   --r:14px; --shadow:0 1px 2px rgba(0,40,89,.05),0 6px 20px rgba(0,40,89,.06);
-  --f:"Be Vietnam Pro","Segoe UI",Roboto,Arial,sans-serif;
+  --f:Calibri,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--f-rail:"Segoe UI",Roboto,Arial,sans-serif;
 }
 :root[data-theme="dark"]{
   --bg:#0B1320; --surface:#121D2E; --surface-2:#172437; --ink:#E7EDF5; --muted:#9DAABB; --faint:#74839A; --line:#24334A;
@@ -19,14 +19,14 @@
 }
 *{box-sizing:border-box}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--f);font-size:13.5px;line-height:1.5;-webkit-font-smoothing:antialiased}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--f);font-size:13px;line-height:1.5;-webkit-font-smoothing:antialiased}
 a{color:inherit}
 button{font-family:inherit}
 .app{display:grid;grid-template-columns:248px 1fr;min-height:100vh}
 .app.collapsed{grid-template-columns:72px 1fr}
 
 /* ---------- Rail ---------- */
-.rail{background:var(--rail);color:var(--rail-ink);position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding:14px 12px;overflow-y:auto;overflow-x:hidden}
+.rail{font-family:var(--f-rail);background:var(--rail);color:var(--rail-ink);position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding:14px 12px;overflow-y:auto;overflow-x:hidden}
 .logo{display:flex;align-items:center;gap:11px;padding:6px 8px 18px;text-decoration:none;color:#fff}
 .logo .mk{width:38px;height:38px;flex:none;border-radius:11px;background:#fff;display:grid;place-items:center;box-shadow:0 0 0 3px rgba(255,112,0,.25)}
 .logo .mk img{width:28px}
