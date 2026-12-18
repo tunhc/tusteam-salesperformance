@@ -53,13 +53,19 @@ button{font-family:inherit}
 
 /* ---------- Top bar ---------- */
 .main{min-width:0;display:flex;flex-direction:column}
-.top{position:sticky;top:0;z-index:40;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:blur(10px);display:flex;align-items:center;gap:14px;padding:12px 28px;border-bottom:1px solid var(--line)}
+.top{position:sticky;top:0;z-index:40;background:var(--surface);display:flex;align-items:center;gap:10px;padding:10px 26px;border-bottom:1px solid var(--line)}
 .ib{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;cursor:pointer;color:var(--muted);flex:none}
 .ib:hover{color:var(--ink);border-color:#C9D1DC}
 .ib svg{width:18px;height:18px}
-.crumb{font-size:12.5px;color:var(--muted);white-space:nowrap}
-.crumb b{color:var(--ink);font-weight:700}
-.search{flex:1;min-width:0;max-width:520px;margin-left:auto;display:flex;align-items:center;gap:9px;border:1px solid var(--line);background:var(--surface);border-radius:11px;padding:0 12px;height:38px;color:var(--faint);cursor:text}
+.top .ib:hover{color:var(--orange-ink);border-color:var(--orange);background:var(--orange-soft)}
+.crumb{font-size:13px;color:var(--muted);white-space:nowrap;margin-left:6px;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.crumb i{font-style:normal;color:var(--line);margin:0 2px}
+.crumb b{color:var(--navy);font-weight:800}
+:root[data-theme="dark"] .crumb b{color:var(--ink)}
+.search{flex:0 1 320px;min-width:0;margin-left:auto;display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--surface-2);border-radius:20px;padding:0 10px 0 12px;height:34px;font-size:12.5px;color:var(--faint);cursor:text}
+.search:hover{border-color:#C9D1DC}
+.search:focus-visible{outline:2px solid var(--orange);outline-offset:0}
+.search svg{width:14px;height:14px;flex:none}
 .search span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 kbd{font-family:inherit;font-size:11px;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:1px 6px;color:var(--muted);background:var(--surface-2)}
 .asof{font-size:12px;color:var(--muted);white-space:nowrap;display:flex;align-items:center;gap:6px}
@@ -68,7 +74,7 @@ kbd{font-family:inherit;font-size:11px;border:1px solid var(--line);border-botto
 
 /* page fills the space next to the menu; on very wide screens (or zoomed out) it stops at 1920px and sits centred */
 .page{padding:26px clamp(16px,2.2vw,40px) 70px;max-width:1920px;width:100%;margin-inline:auto}
-.top{padding-inline:max(28px,calc((100% - 1920px)/2 + 40px))}   /* top bar lines up with the centred page */
+.top{padding-inline:max(26px,calc((100% - 1920px)/2 + 40px))}   /* top bar lines up with the centred page */
 .ph{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:20px}
 .ph h1{font-size:24px;line-height:1.25;margin:0;font-weight:800;letter-spacing:-.3px}
 .ph p{margin:4px 0 0;color:var(--muted);max-width:760px}
