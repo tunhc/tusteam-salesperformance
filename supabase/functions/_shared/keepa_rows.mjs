@@ -1,4 +1,4 @@
-import { AMAZON_SELLER, dailyOf, dayRange, dealEpisodes, last, mainSub, productSnapshot, ptDay, seriesOf } from './keepa_parse.mjs';
+import { AMAZON_SELLER, dailyOf, dayRange, dealState, last, mainSub, productSnapshot, ptDay, seriesOf } from './keepa_parse.mjs';
 
 const dayShift = (day, n) => new Date(Date.parse(day + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 const dailyFields = [
@@ -64,6 +64,10 @@ export function keepaRows(p, mode, now, trackDeals) {
     daily.push(row);
   }
   for (const price of ['new', 'buybox']) histories[price] ??= dailyOf(null, days);
-  const deals = trackDeals ? dealEpisodes(series, days, histories, from, now).map(deal => ({asin:p.asin, ...deal})) : [];
-  return { product, daily, deals };
+  if (!trackDeals) return { product, daily, deals:[] };
+  // dealScope: the deals from `from` on are recomputed here, so market_keepa_apply drops the rows of that window
+  // this fetch does not produce, and closes (or carries on) the deals that began earlier and are still open
+  const state = dealState(series, days, histories, from, now);
+  return { product, daily, deals:state.episodes.map(deal => ({asin:p.asin, ...deal})),
+    dealScope:{asin:p.asin, from:from + ' 00:00', carry:state.carry} };
 }

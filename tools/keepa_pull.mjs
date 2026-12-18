@@ -16,7 +16,7 @@
 //                        monthly sold only. ASINs the list marks fetch=lite (column fetch) are always fetched this way.
 //   --daily-from DATE    first day of daily.csv and deals.csv (default 2023-01-01)
 //   --deal-pct N         a price at least N% under its 30-day median counts as a deal (default 10)
-//   --deal-hours N       ... for at least N hours (default 2); drops less than 6 hours apart are one deal
+//                        (every drop is a deal of its own, from its first price; a price that stays ends the deal once the median catches up)
 //   --dash DIR           also write the dashboard tables there (default: <repo>/local-data, gitignored; "none" = skip)
 //
 // Keys: KEEPA_API_KEYS (comma-separated) from the environment or from .env at the repo root. .env is in
@@ -71,7 +71,7 @@ const LIST = path.resolve(opt('list', path.join(OUT, 'asins.csv')));
 const RAW = path.join(OUT, 'raw'), INDEX = path.join(RAW, '_index.json'), CATS = path.join(OUT, 'categories.json');
 const FRESH_H = +opt('fresh', 20), OFFERS = flag('offers'), BUILD_ONLY = flag('build-only'), LITE = flag('lite');
 const MONTHLY_FROM = '2023-09-01';   // first complete month of Amazon's "bought in past month" in Keepa
-const DAILY_FROM = opt('daily-from', '2023-01-01'), DEAL_PCT = +opt('deal-pct', 10), DEAL_H = +opt('deal-hours', 2), DEAL_GAP_H = 6;
+const DAILY_FROM = opt('daily-from', '2023-01-01'), DEAL_PCT = +opt('deal-pct', 10);
 const DASH = opt('dash', path.join(ROOT, 'local-data')) === 'none' ? null : path.resolve(opt('dash', path.join(ROOT, 'local-data')));
 const KEYS = (process.env.KEEPA_API_KEYS || process.env.KEEPA_API_KEY || '').split(',').map(s => s.trim()).filter(Boolean);
 
@@ -278,7 +278,7 @@ async function build(list){
         if(units > 0) dashMonthly.push(r);
       }
       for (const deal of dealEpisodes(S, days, dd, DAILY_FROM, Date.now(), {
-        dealPct: DEAL_PCT, dealHours: DEAL_H, dealGapHours: DEAL_GAP_H,
+        dealPct: DEAL_PCT,
       })) {
         const r = {asin: a, product_lines: lines, role, brand, ...deal, end_utc: deal.end_utc || ''};
         await X.row(Object.values(r));
@@ -291,7 +291,7 @@ async function build(list){
     writeJSON(path.join(DASH, 'keepa_products.json'), dashProducts);
     writeJSON(path.join(DASH, 'keepa_deals.json'), dashDeals);
     writeJSON(path.join(DASH, 'keepa_monthly.json'), dashMonthly);
-    writeJSON(path.join(DASH, 'keepa_meta.json'), {built_at: new Date().toISOString(), daily_from: DAILY_FROM, deal_pct: DEAL_PCT, deal_hours: DEAL_H, monthly_from: MONTHLY_FROM,
+    writeJSON(path.join(DASH, 'keepa_meta.json'), {built_at: new Date().toISOString(), daily_from: DAILY_FROM, deal_pct: DEAL_PCT, monthly_from: MONTHLY_FROM,
       monthly_to: dashMonthly.reduce((m, r) => (r.month > m ? r.month : m), ''), products: dashProducts.length, deals: dashDeals.length});
     log(`dashboard tables → ${DASH}`);
   }

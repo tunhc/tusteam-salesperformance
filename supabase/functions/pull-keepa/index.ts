@@ -133,8 +133,9 @@ Deno.serve(async req => {
         });
         failures += batch.length - rows.length;
         const daily = rows.flatMap(r => r.daily), episodes = rows.flatMap(r => r.deals);
+        const dealScope = rows.flatMap(r => (r.dealScope ? [r.dealScope] : []));
         if (rows.length && mode !== "dry_run") {
-          await rpc("market_keepa_apply", {p_run:run, p_products:rows.map(r => r.product), p_daily:daily, p_deals:episodes});
+          await rpc("market_keepa_apply", {p_run:run, p_products:rows.map(r => r.product), p_daily:daily, p_deals:episodes, p_deal_scope:dealScope});
         }
         written += rows.length;
         dailyRows += daily.length;

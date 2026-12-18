@@ -88,15 +88,31 @@ export function productSnapshot(p, S, cats, sub, fetchedAt) {
       listed_since: ktIso(p.listedSince), tracking_since: ktIso(p.trackingSince), keepa_last_update: ktIso(p.lastUpdate), last_price_change: ktIso(p.lastPriceChange), fetched_at: fetchedAt, image: mainImage(p)};
 }
 
-export function dealEpisodes(S, days, dd, fromDay, now, { dealPct = 10, dealHours = 2, dealGapHours = 6 } = {}) {
-  if (!days.length) return [];
+// Deals of a competitor from its Keepa history (fetched with about 65 days, so the 30-day reference exists from
+// fromDay on). price_drop = the Buy Box price (lowest New when there is none) at least dealPct % under the median
+// of the 30 days before; it starts on the first price that low, however short, and every drop is a deal of its own.
+// Keepa records a price only when it changes, so the price is also checked once a day (08:00 UTC, just after US
+// Pacific midnight) with the last price: a cut that stays is no longer a deal once the reference has caught up.
+// lightning_deal and coupon follow Keepa's own series.
+//   episodes: the deals that start on fromDay or later (the window recomputed on every fetch)
+//   carry:    per type, the deal that started earlier and was still running on fromDay, with its end (null = on)
+export function dealState(S, days, dd, fromDay, now, { dealPct = 10 } = {}) {
+  if (!days.length) return {episodes: [], carry: []};
   const pm = (S.get('buybox') || []).some(x => x.v != null) ? 'buybox' : 'new', pd = dd[pm], from = Date.parse(fromDay + 'T00:00:00Z');
   const ref = days.map((_, d) => { const w = []; for(let k = Math.max(0, d - 30); k < d; k++) if(pd[k].last != null) w.push(pd[k].last); return w.length >= 10 ? median(w) : null; });
   const dayIdx = new Map(days.map((x, i) => [x, i])), refAt = t => ref[dayIdx.get(ptDay(t))] ?? null;
   // episodes: {type, metric, t (start), end (null = still on), ref, low, coupon}
   const eps = [], ep = (type, metric, e, end) => eps.push({type, metric, ...e, end});
+  // the price changes, plus one check a day carrying the last price
+  const pts = (S.get(pm) || []).filter(x => x.t <= now), timeline = [];
+  let j = 0, cur = null;
+  for(const t of days.map(d => Date.parse(d + 'T08:00:00Z')).filter(t => t <= now)){
+    while(j < pts.length && pts[j].t <= t){ timeline.push(pts[j]); cur = pts[j].v; j++; }
+    if(j) timeline.push({t, v: cur});
+  }
+  while(j < pts.length) timeline.push(pts[j++]);
   let open = null;
-  for(const x of (S.get(pm) || []).filter(x => x.t >= from)){
+  for(const x of timeline){
     const r = refAt(x.t), isDeal = x.v != null && r != null && x.v <= r * (1 - dealPct / 100);
     if(isDeal && !open) open = {t: x.t, ref: r, low: x.v};
     else if(isDeal) open.low = Math.min(open.low, x.v);
@@ -104,7 +120,7 @@ export function dealEpisodes(S, days, dd, fromDay, now, { dealPct = 10, dealHour
   }
   if(open) ep('price_drop', pm, open, null);
   open = null;
-  for(const x of (S.get('lightning_deal') || []).filter(x => x.t >= from)){
+  for(const x of (S.get('lightning_deal') || [])){
     if(x.v != null && !open) open = {t: x.t, ref: refAt(x.t), low: x.v};
     else if(x.v != null) open.low = Math.min(open.low, x.v);
     else if(open){ ep('lightning_deal', 'lightning_deal', open, x.t); open = null; }
@@ -113,24 +129,20 @@ export function dealEpisodes(S, days, dd, fromDay, now, { dealPct = 10, dealHour
   open = null;
   const cp = S.get('coupon_pct') || [], cu = S.get('coupon_usd') || [];
   for(let k = 0; k < cp.length; k++){
-    if(cp[k].t < from) continue;
     const label = cp[k].v ? cp[k].v + '%' : cu[k] && cu[k].v ? '$' + cu[k].v.toFixed(2) : '';
     if(label && !open) open = {t: cp[k].t, ref: refAt(cp[k].t), low: null, coupon: label};
     else if(label && open && open.coupon !== label){ ep('coupon', 'coupon', open, cp[k].t); open = {t: cp[k].t, ref: refAt(cp[k].t), low: null, coupon: label}; }
     else if(!label && open){ ep('coupon', 'coupon', open, cp[k].t); open = null; }
   }
   if(open) ep('coupon', 'coupon', open, null);
-  // price drops: one deal when less than dealGapHours hours apart, and only when it lasts DEAL_H hours or more
-  const merged = [];
-  for(const e of eps){
-    const prev = merged.length ? merged[merged.length - 1] : null;
-    if(e.type === 'price_drop' && prev && prev.type === 'price_drop' && prev.end != null && e.t - prev.end < dealGapHours * 36e5){ prev.end = e.end; prev.low = Math.min(prev.low, e.low); }
-    else merged.push({...e});
-  }
-  return merged.filter(e => e.type !== 'price_drop' || (e.end ?? now) - e.t >= dealHours * 36e5).map(e => ({
+  const episodes = eps.filter(e => e.t >= from).map(e => ({
     type: e.type, metric: e.metric, start_utc: iso(e.t), end_utc: e.end ? iso(e.end) : null,
     hours: e.end ? Math.round((e.end - e.t) / 36e5 * 10) / 10 : null,
     ref_price: e.ref, deal_price: e.low,
     drop_pct: e.ref && e.low != null ? Math.round((1 - e.low / e.ref) * 1000) / 10 : null, coupon: e.coupon || null,
   }));
+  const carry = eps.filter(e => e.t < from && (e.end == null || e.end > from))
+    .map(e => ({type: e.type, end_utc: e.end ? iso(e.end) : null, low: e.low, coupon: e.coupon || null}));
+  return {episodes, carry};
 }
+export const dealEpisodes = (...args) => dealState(...args).episodes;

@@ -94,7 +94,7 @@ write only through the `market_*` RPCs below, which check the role in `team_memb
 | `market_asins` | ASIN × line (~865) | the ASIN list: role (Yes4All / competitor), SKU, `fetch_mode` (full / lite), active; `attrs` = specs noted from the research folder, `specs` = specs set in "Classify ASINs" (win over `attrs` and the research table; a key set to null = cleared), `ful` = fulfillment | backfill seeds it from `asins.csv` + `market_asin_attrs.json`; PICs add ASINs and classify in the tab |
 | `keepa_products` | ASIN | what Keepa shows now: title, brand, image, price, Buy Box, BSR, Sub Rank (main + `sub_ranks` jsonb of all), rating, reviews, 30–365-day stats; ASIN table, hover cards, landscape | `pull-keepa`: targets every 2 h while tokens are available, rating daily for full-mode competitors, Buy Box and rating daily for Yes4All |
 | `keepa_daily` | ASIN × US Pacific day | last Buy Box, Amazon and lowest New price of the day, BSR, Sub Rank (the other columns were dropped on 2026-12-17, `supabase_market_slim.sql`); BSR and Keepa price charts | `pull-keepa` rewrites the days its fetch covers; backfill from 2023-01-01 (~743k rows, ~93 MB) |
-| `keepa_deals` | deal | price drop / lightning deal / coupon with start, end, 30-day median reference, deal price, drop %; `hidden` (+ by, at, note) when a PIC hides it in Deals alert: the row stays, later fetches keep the flag | `pull-keepa` recomputes the last 35 days of each fetched ASIN (upsert, never deletes); backfill ~11.4k rows |
+| `keepa_deals` | deal | price drop / lightning deal / coupon with start, end, 30-day median reference, deal price, drop %; `hidden` (+ by, at, note) when a PIC hides it in Deals alert: the row stays, later fetches keep the flag | `pull-keepa` recomputes the last 35 days of each fetched competitor: upserts what it finds, drops the rows of that window it no longer finds (a hidden one is only closed), and closes or carries on the deals that began earlier; backfill ~11.4k rows |
 | `h10_asin_weekly` | ASIN × week | Helium 10 units and revenue: market size, share, sales mix, opportunity map, scorecard. Only weeks with units and revenue, not repeated on a variation sibling (the backfill skips the rest) | the upload dialog (`ingest-h10`); backfill ~94k rows from the two current exports |
 
 Run log: the shared `ingest_runs` (source `market: …`), not a table of its own. Upload history = its rows with
@@ -245,6 +245,12 @@ window. It writes the last 35 days in US Pacific time. Each successful product b
 transactionally. The database skips unchanged daily rows and preserves Buy Box fields omitted by
 price-only calls and the hide flags on existing deals. Helium 10 deduplication stays with the
 Helium 10 import process.
+
+Deal rules (`dealState` in `_shared/keepa_parse.mjs`): a price drop is the Buy Box price (lowest New when there is
+none) at least 10 % under the median of the 30 days before. It starts on the first price that low and shows from the
+first fetch that sees it, however short; every drop is a deal of its own (no merging). Keepa records a price only
+when it changes, so the price is also checked once a day with the last price: a cut that stays ends once the 30-day
+median has caught up (about two weeks). Lightning deals and coupons follow Keepa's own series.
 
 ### 6.5 Shared parser
 
