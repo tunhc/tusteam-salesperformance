@@ -146,7 +146,7 @@ function renderRail(){
   h += `<div class="rail-foot"><span class="dot"></span>Đã đăng nhập trên trình duyệt này<br><span id="railUser"></span></div>`;
   const rail = document.getElementById('rail'); rail.innerHTML = h;
   rail.onclick = e => { const g = e.target.closest('[data-grp]'); if (g){ g.parentElement.classList.toggle('open'); if (document.getElementById('app').classList.contains('collapsed')) document.getElementById('app').classList.remove('collapsed'); } };
-  document.getElementById('crumb').innerHTML = cur.parent ? `${cur.parent.label} / <b>${cur.label}</b>` : `<b>${cur.label}</b>`;
+  document.getElementById('crumb').innerHTML = cur.parent ? `${cur.parent.label} <i>/</i> <b>${cur.label}</b>` : `<b>${cur.label}</b>`;
 }
 function renderUser(){
   const n = (window.TT_AUTH && TT_AUTH.name) || 'Bạn', u = (window.TT_AUTH && TT_AUTH.username) || '';

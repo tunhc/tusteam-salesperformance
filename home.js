@@ -428,17 +428,18 @@ function renderAlerts(){
   const others = {}; ads.filter(r => !r.ineligible).forEach(r => { const k = r.delivery_status || 'khác'; others[k] = (others[k] || 0) + 1; });
   const adsDay = AL.ads[0] ? AL.ads[0].day : '';
   const miss = k => AL.ok[k] === false ? '<b>Chưa đọc được dữ liệu</b>' : '';
-  const tile = (k, n, tone, label, chip, foot) => `<button type="button" class="pc al ${n ? tone : 'good'}${AL.tab === k ? ' on' : ''}" data-al="${k}" aria-expanded="${AL.tab === k}">
-      <div class="pk">${label}<span class="chip ${n ? tone : 'good'}">${n ? chip : 'Ổn'}</span></div><div class="pv">${fN(n)}<small> ${k === 'ads' || k === 'listing' ? 'ASIN' : 'SKU'}</small></div><div class="pf">${miss(k) || foot}</div></button>`;
+  const tile = (k, n, tone, label, chip, foot, note) => `<button type="button" class="pc al ${n ? tone : 'good'}${AL.tab === k ? ' on' : ''}" data-al="${k}" aria-expanded="${AL.tab === k}">
+      <div class="pk">${label}<span class="chip ${n ? tone : 'good'}">${n ? chip : 'Ổn'}</span></div><div class="pv">${fN(n)}<small> ${k === 'ads' || k === 'listing' ? 'ASIN' : 'SKU'}</small>${n ? `<span class="al-go">${AL.tab === k ? 'Ẩn danh sách' : 'Xem danh sách'} ›</span>` : ''}</div><div class="pf">${miss(k) || foot}</div>${note && !miss(k) ? `<div class="pn">${note}</div>` : ''}</button>`;
   const who = S.scope ? S.scope : 'cả team';
   const keepaTxt = AL.keepaN !== null && AL.asinN ? `Keepa đã đọc ${AL.keepaN}/${AL.asinN} ASIN hôm nay` : '';
-  el.innerHTML = `<div class="card"><div class="ch"><div><h3>Cảnh báo SKU · ${esc(who)}</h3>
+  const groups = [oos.length, inel, price.length, lst.length].filter(Boolean).length;
+  el.innerHTML = `<div class="card"><div class="ch"><div><h3>Cảnh báo SKU · ${esc(who)} <span class="chip ${groups ? 'crit' : 'good'}">${groups ? groups + '/4 nhóm cần xem' : 'Không có gì cần xử lý'}</span></h3>
       <div class="hint">Bấm một ô để xem danh sách. ${keepaTxt ? keepaTxt + ' (chạy mỗi giờ).' : ''} File Ineligible do Power Automate nạp mỗi ngày.</div></div>
-</div></div>
+</div>
     <div class="pcards">
-      ${tile('oos', oos.length, 'crit', 'Sắp hết hàng', 'MOC < 1', `${zero ? `<b>${zero}</b> đã hết (tồn 0) · ` : ''}hết hàng trong 4 tuần · lifecycle Normal / Introduction / Turnkey`)}
-      ${tile('ads', inel, 'crit', 'Ineligible Ads', 'Ads không chạy', `${Object.entries(others).map(([s, n]) => `+ <b>${n}</b> ${esc(s)}`).join(' · ') || 'Không có trạng thái khác'}${adsDay ? ` · file ngày ${dmy(adsDay)}` : ' · chưa có file'}`)}
-      ${tile('price', price.length, 'warn', 'Giá lệch OPR', 'Ngoài khoảng', `<span class="up">▲ ${hi}</span> cao hơn · <span class="dn">▼ ${lo}</span> thấp hơn · Buy Box Keepa${AL.oprN !== null ? ` · ${AL.oprN} SKU có OPR` : ''}`)}
+      ${tile('oos', oos.length, 'crit', 'Sắp hết hàng', 'MOC < 1', `${zero ? `<b>${zero}</b> đã hết (tồn 0) · ` : ''}hết hàng trong 4 tuần`, 'Lifecycle Normal / Introduction / Turnkey')}
+      ${tile('ads', inel, 'crit', 'Ineligible Ads', 'Ads không chạy', Object.entries(others).map(([s, n]) => `+ <b>${n}</b> ${esc(s)}`).join(' · ') || 'Không có trạng thái khác', adsDay ? `File ngày ${dmy(adsDay)}` : 'Chưa có file')}
+      ${tile('price', price.length, 'warn', 'Giá lệch OPR', 'Ngoài khoảng', `<span class="up">▲ ${hi}</span> cao hơn · <span class="dn">▼ ${lo}</span> thấp hơn`, `So với Buy Box Keepa${AL.oprN !== null ? ` · ${AL.oprN} SKU có OPR` : ''}`)}
       ${tile('listing', lst.length, 'crit', 'Bung listing', 'Đổi parent', 'Child ASIN không còn nằm dưới parent đã chốt')}
     </div>
     ${AL.tab ? `<div class="al-list">${alTable(AL.tab)}</div>` : ''}</div>`;

@@ -281,7 +281,7 @@ tr.sub td:first-child{padding-left:28px}
 .dapp{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh}
 .dapp.collapsed{grid-template-columns:72px minmax(0,1fr)}
 .dmain{min-width:0}
-.drail{background:#0A1F3D;color:#C4D0DF;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding:14px 12px;overflow-y:auto;overflow-x:hidden;font-family:"Be Vietnam Pro","Segoe UI",Roboto,Arial,sans-serif;z-index:60}
+.drail{background:#0A1F3D;color:#C4D0DF;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding:14px 12px;overflow-y:auto;overflow-x:hidden;font-family:"Segoe UI",Roboto,Arial,sans-serif;z-index:60}
 .drail .logo{display:flex;align-items:center;gap:11px;padding:6px 8px 18px;text-decoration:none;color:#fff}
 .drail .logo .mk{width:38px;height:38px;flex:none;border-radius:11px;background:#fff;display:grid;place-items:center;box-shadow:0 0 0 3px rgba(255,112,0,.25)}
 .drail .logo .mk img{width:28px}
@@ -328,3 +328,32 @@ nav.tabs .gsearch{padding-bottom:0}
   .dapp.open .dscrim{display:block;position:fixed;inset:0;background:rgba(10,31,61,.45);z-index:55}
   nav.tabs{flex-wrap:wrap;padding:8px 12px}
 }
+
+/* account button at the right of the top bar (same as the portal pages): initials, then a small menu.
+   nav.tabs button carries the old tab-button look, so these rules reset it. */
+nav.tabs{overflow:visible}   /* no tab buttons to scroll any more; auto clipped the menus that drop from the bar */
+nav.tabs .dacct{position:relative;flex:none;align-self:center;margin-left:10px}
+nav.tabs .dme{width:36px;height:36px;padding:0;border:0;border-radius:50%;background:linear-gradient(135deg,#FF7000,#C85400);color:#fff;font-family:inherit;font-weight:700;font-size:13px;letter-spacing:.3px;display:grid;place-items:center;cursor:pointer}
+nav.tabs .dme:hover{background:linear-gradient(135deg,#FF7000,#C85400);color:#fff;box-shadow:0 0 0 3px #FFE3CC}
+nav.tabs .dme:focus-visible{outline:2px solid var(--navy);outline-offset:2px}
+.dme-menu{position:absolute;right:0;top:44px;width:240px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-lg);padding:6px;z-index:90}
+.dme-menu[hidden]{display:none}
+.dme-menu .who{padding:8px 10px 10px;border-bottom:1px solid var(--line);margin-bottom:4px;font-size:13px;color:var(--ink)}
+.dme-menu .who small{display:block;color:var(--muted);font-size:11.5px;font-weight:400}
+nav.tabs .dme-menu a,nav.tabs .dme-menu button{display:flex;align-items:center;gap:9px;width:100%;border:0;border-radius:8px;background:transparent;padding:8px 10px;font-family:inherit;font-size:13px;font-weight:400;color:var(--ink);cursor:pointer;text-decoration:none;text-align:left}
+nav.tabs .dme-menu a:hover,nav.tabs .dme-menu button:hover{background:#FFF3EA;color:var(--ink)}
+.dme-menu svg{width:16px;height:16px;color:var(--muted);flex:none}
+.dpw{position:fixed;inset:0;z-index:200;background:rgba(0,20,50,.35);display:grid;place-items:center;padding:16px}
+.dpw-box{background:#fff;border-radius:14px;box-shadow:var(--shadow-lg);padding:20px 22px;width:min(380px,100%);display:grid;gap:10px}
+.dpw-box h3{margin:0;color:var(--navy);font-size:16px}
+.dpw-box p{margin:0;color:var(--muted);font-size:12.5px}
+.dpw-box label{display:grid;gap:4px;font-weight:700;font-size:12.5px;color:var(--ink)}
+.dpw-box input{border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;font-weight:400}
+.dpw-box input:focus{outline:2px solid var(--orange);outline-offset:0}
+.dpw-msg.bad{color:var(--red);font-weight:700}
+.dpw-msg.ok{color:var(--green);font-weight:700}
+.dpw-act{display:flex;justify-content:flex-end;gap:8px}
+.dpw-act button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 14px;font:inherit;font-weight:700;cursor:pointer;color:var(--ink)}
+.dpw-act button.pri{background:var(--orange);border-color:var(--orange);color:#fff}
+/* phone: the search takes its own row, the account button stays on the first row at the right */
+@media (max-width:760px){nav.tabs .dacct{order:1;margin-left:auto}nav.tabs .gsearch{order:2}#gSearchChip{order:3}}
