@@ -431,10 +431,8 @@ function renderAlerts(){
   const tile = (k, n, tone, label, chip, foot, note) => `<button type="button" class="pc al ${n ? tone : 'good'}${AL.tab === k ? ' on' : ''}" data-al="${k}" aria-expanded="${AL.tab === k}">
       <div class="pk">${label}<span class="chip ${n ? tone : 'good'}">${n ? chip : 'Ổn'}</span></div><div class="pv">${fN(n)}<small> ${k === 'ads' || k === 'listing' ? 'ASIN' : 'SKU'}</small>${n ? `<span class="al-go">${AL.tab === k ? 'Ẩn danh sách' : 'Xem danh sách'} ›</span>` : ''}</div><div class="pf">${miss(k) || foot}</div>${note && !miss(k) ? `<div class="pn">${note}</div>` : ''}</button>`;
   const who = S.scope ? S.scope : 'cả team';
-  const keepaTxt = AL.keepaN !== null && AL.asinN ? `Keepa đã đọc ${AL.keepaN}/${AL.asinN} ASIN hôm nay` : '';
   const groups = [oos.length, inel, price.length, lst.length].filter(Boolean).length;
-  el.innerHTML = `<div class="card"><div class="ch"><div><h3>Cảnh báo SKU · ${esc(who)} <span class="chip ${groups ? 'crit' : 'good'}">${groups ? groups + '/4 nhóm cần xem' : 'Không có gì cần xử lý'}</span></h3>
-      <div class="hint">Bấm một ô để xem danh sách. ${keepaTxt ? keepaTxt + ' (chạy mỗi giờ).' : ''} File Ineligible do Power Automate nạp mỗi ngày.</div></div>
+  el.innerHTML = `<div class="card"><div class="ch"><div><h3>Cảnh báo SKU · ${esc(who)} <span class="chip ${groups ? 'crit' : 'good'}">${groups ? groups + '/4 nhóm cần xem' : 'Không có gì cần xử lý'}</span></h3></div>
 </div>
     <div class="pcards">
       ${tile('oos', oos.length, 'crit', 'Sắp hết hàng', 'MOC < 1', `${zero ? `<b>${zero}</b> đã hết (tồn 0) · ` : ''}hết hàng trong 4 tuần`, 'Lifecycle Normal / Introduction / Turnkey')}
