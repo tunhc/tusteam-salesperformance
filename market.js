@@ -508,7 +508,7 @@ const seg = (id, items, cur, attr) => `<div class="cv-toggle" id="${id}" role="g
 
 // ---------------------------------------------------------------- state
 const S = {
-  view:'daily', pic:'', main:'', line:'', mline:'', period:{daily:'3M', managerial:'3M'}, range:{daily:null, managerial:null}, cmp:'prev', nospt:true,
+  view:'daily', pic:'', main:'', line:'', mline:'', period:{daily:'3M', managerial:'3M'}, range:{daily:null, managerial:null}, cmp:'prev', nospt:true, liveOnly:true,
   sel:{},                       // local filters per line: {lineKey: {dimKey: Set}}
   openDD:null,
   bar:{stack:null, metric:'units', view:'size', asp:true, hidden:new Set(), sub:'asp', grain:'auto'},
@@ -520,7 +520,7 @@ const S = {
 const D = {ready:false, loading:null, err:null, vr:[], bm:[], aw:[], vm:[], reports:[], keepa:new Map(), keepaAt:null, rank:new Map(), rankDays:[], srank:new Map(), kp:new Map(), kx:{ok:false, meta:null, prod:new Map(), deals:[]}, int:null, intLoading:null, intLast:null, intFirst:null, lines:[], rowsRef:null};
 let SCHEMA = {}, OVR = {};
 try { SCHEMA = JSON.parse(localStorage.getItem(LS.schema) || '{}') || {}; OVR = JSON.parse(localStorage.getItem(LS.map) || '{}') || {}; } catch(e){ SCHEMA = {}; OVR = {}; }
-try { const st = JSON.parse(localStorage.getItem(LS.state) || 'null'); if(st){ ['view', 'line', 'mline', 'cmp'].forEach(k => { if(typeof st[k] === 'string') S[k] = st[k]; }); if(st.period) Object.assign(S.period, st.period); if(st.range) ['daily', 'managerial'].forEach(v => { const r = st.range[v]; if(r && /^\d{4}-\d{2}-\d{2}$/.test(r.from) && /^\d{4}-\d{2}-\d{2}$/.test(r.to) && r.from <= r.to) S.range[v] = r; }); } } catch(e){}
+try { const st = JSON.parse(localStorage.getItem(LS.state) || 'null'); if(st){ ['view', 'line', 'mline', 'cmp'].forEach(k => { if(typeof st[k] === 'string') S[k] = st[k]; }); if(typeof st.liveOnly === 'boolean') S.liveOnly = st.liveOnly; if(st.period) Object.assign(S.period, st.period); if(st.range) ['daily', 'managerial'].forEach(v => { const r = st.range[v]; if(r && /^\d{4}-\d{2}-\d{2}$/.test(r.from) && /^\d{4}-\d{2}-\d{2}$/.test(r.to) && r.from <= r.to) S.range[v] = r; }); } } catch(e){}
 try { const grain = localStorage.getItem(LS.grain); if(Object.hasOwn(CHART_GRAINS, grain)) S.bar.grain = grain; } catch(e){}
 ['daily', 'managerial'].forEach(v => { if((S.period[v] === 'custom' && !S.range[v]) || (S.period[v] !== 'custom' && !PERIODS.some(p => p[0] === S.period[v]))) S.period[v] = '3M'; });
 // the view is picked in the left menu (Market › Daily · PIC view / Managerial view): market.html?view=…
@@ -540,7 +540,7 @@ function setView(v){
   const app = document.getElementById('dApp'); if(app) app.classList.remove('open');
   return ch ? refresh().then(() => window.scrollTo({top:0, behavior:'smooth'})) : Promise.resolve();
 }
-function saveState(){ try { localStorage.setItem(LS.state, JSON.stringify({view:S.view, line:S.line, mline:S.mline, cmp:S.cmp, period:S.period, range:S.range})); } catch(e){} }
+function saveState(){ try { localStorage.setItem(LS.state, JSON.stringify({view:S.view, line:S.line, mline:S.mline, cmp:S.cmp, liveOnly:S.liveOnly, period:S.period, range:S.range})); } catch(e){} }
 // Kỳ: a preset (the last n months / weeks each source has) or a custom range picked on the calendar
 const isCustom = v => S.period[v || S.view] === 'custom' && !!S.range[v || S.view];
 const daysIn = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5) + 1;
@@ -995,7 +995,12 @@ function brandColors(l){
 }
 const colorOf = (l, b) => l.colors.get(b) || (isY4A(b) ? C.y4a : C.other);
 const lineBy = key => D.lines.find(l => l.key === key);
-const scopeLines = () => D.lines.filter(l => (!S.pic || l.pics.has(S.pic)) && (!S.main || l.mains.has(S.main)));
+// Managerial view › "Ẩn line đã withdrawal": a line counts as live while one Yes4All SKU of it is not discontinued.
+// Inactived SKUs are already off ROWS (dashboard.js), so a line whose SKUs were all killed has none left here.
+const DEAD_LC = /^(inactiv|withdraw|obsolet|kill|discontinu)/i;
+const liveLine = l => l.skus.some(r => !DEAD_LC.test(String(r.lifecycle || '').trim()));
+const inScope = l => (!S.pic || l.pics.has(S.pic)) && (!S.main || l.mains.has(S.main));
+const scopeLines = () => D.lines.filter(l => inScope(l) && !(S.view === 'managerial' && S.liveOnly && !liveLine(l)));
 const y4Skus = l => l.skus.filter(r => !S.nospt || !isSpt(r));
 
 // ---------------------------------------------------------------- windows + stats
@@ -2746,6 +2751,7 @@ function buildShell(v){
       <div class="fld"><label id="mkPeriodLbl">Kỳ</label><span id="mkPeriodW"></span></div>
       <div class="fld f-cmp"><label for="mkCmp">So với</label><select id="mkCmp"><option value="prev">Kỳ liền trước</option><option value="yoy">Cùng kỳ năm trước</option></select></div>
       <label class="mk-chk" title="Bỏ các SKU kênh SPT khỏi số nội bộ (CM3, tồn kho) và khỏi ASIN Yes4All. Lọc Channel trong product line sẽ thay cho lựa chọn này."><input type="checkbox" id="mkNoSpt"> Exclude SPT</label>
+      <label class="mk-chk" id="mkLiveW" hidden title="Managerial view: bỏ khỏi portfolio, map, scorecard và danh sách deep dive các product line không còn SKU Yes4All đang bán (mọi SKU đã Inactived / Withdrawal / Obsoleted, hoặc line chưa có SKU Yes4All)."><input type="checkbox" id="mkLive"> <span id="mkLiveT">Ẩn line đã withdrawal / không có SKU Y4A</span></label>
     </div>
     <div class="mk-under"><span><b>Phạm vi</b> · <span id="mkCap"></span></span><div class="mk-fresh" id="mkFresh"></div></div>
     <div id="mkMsg"></div><div id="mkDaily"></div><div id="mkMgr" hidden></div>
@@ -2774,6 +2780,8 @@ function drawScope(){
   el('mkLineLbl').textContent = mgr ? 'Product line (deep dive)' : 'Product line';
   el('mkPeriodW').innerHTML = periodBtn(S.view, 'mkPeriod') + '<span class="mk-prng" id="mkPeriodRng"></span>';
   el('mkCmp').value = S.cmp; el('mkNoSpt').checked = S.nospt;
+  el('mkLiveW').hidden = !mgr; el('mkLive').checked = S.liveOnly;
+  if(mgr){ const nDead = D.lines.filter(l => inScope(l) && !liveLine(l)).length; el('mkLiveT').textContent = `Ẩn line đã withdrawal / không có SKU Y4A${nDead ? ` (${nDead})` : ''}`; }
   el('mkCap').textContent = mgr ? 'bộ lọc trên áp dụng cho cả portfolio; Product line chọn line để deep dive' : 'bộ lọc trên áp dụng cho mọi khối bên dưới';
   el('mkPic').title = el('mkMain').title = 'Product line không có SKU của team chỉ hiện khi để Tất cả PIC và Tất cả Main PL';
   const l = lineBy(S.line), today = todayISO(), old = d => d && (Date.parse(today) - Date.parse(d)) / 864e5 > 45, chips = [];
@@ -2954,6 +2962,7 @@ function onChange(e){
   if(id === 'mkCmp' || id === 'mkCmpF'){ S.cmp = t.value; saveState(); return void refresh(); }
   if(id === 'mkCalFrom' || id === 'mkCalTo') return calPreview();
   if(id === 'mkNoSpt'){ S.nospt = t.checked; return void refresh(); }
+  if(id === 'mkLive'){ S.liveOnly = t.checked; saveState(); return void refresh(); }
   if(!l) return;
   if(t.matches('.mk-menu input[data-k]')){ const sel = selOf(l), s = sel[t.dataset.k] || (sel[t.dataset.k] = new Set()); if(t.checked) s.add(t.dataset.val); else s.delete(t.dataset.val); return void refreshLine(); }
   if(id === 'mkBarGrain' && Object.hasOwn(CHART_GRAINS, t.value)){
