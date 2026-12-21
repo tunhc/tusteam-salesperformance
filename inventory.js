@@ -21,9 +21,9 @@
 //   normal · delay vs expected = ETA hiện tại lùi so với ETA ban đầu ·
 //   delay vs current = đã quá ETA mà chưa thành sellable (quá hạn)
 //
-// Forecast (USA, from sales_daily): "AutoML" nhỏ chạy trên trình duyệt mỗi lần mở tab —
-// mỗi SKU chạy 7 mô hình (MA4, MA8, MA13, SES, Holt damped, Croston, Ensemble) trên lịch sử đã làm sạch
-// (tuần hết hàng / tuần sale đột biến), backtest 12 mốc × 8 tuần, chọn mô hình có điểm WAPE + |Bias| + 0.1 MAPE thấp nhất.
+// Forecast (USA): chạy 1 lần mỗi tuần (Edge Function forecast-weekly, pg_cron Chủ nhật) → bảng forecast_weekly.
+// Mỗi SKU: làm sạch tuần hết hàng / tuần sale đột biến, backtest 7 mô hình (MA4, MA8, MA13, SES, Holt damped,
+// Croston, Ensemble) 12 mốc × 8 tuần, chọn điểm WAPE + |Bias| + 0.1 MAPE thấp nhất (supabase/functions/_shared/forecast_engine.mjs).
 // Dùng cho bộ lọc Rủi ro, chart theo SKU, tổng hợp PIC và AI.
 // =====================================================================
 (function(){
@@ -44,84 +44,26 @@ const md = s => s ? s.slice(5, 7) + '/' + s.slice(8, 10) : '—';
 const mdy = s => s ? s.slice(5, 7) + '/' + s.slice(8, 10) + '/' + s.slice(0, 4) : '—';
 const maxOf = a => a.filter(Boolean).sort().pop() || null;
 
-// ---------------------------------------------------------------- forecast (AutoML lite)
-// Per SKU, on complete weekly units:
-//  1) clean: a week far below the weeks around it (< 20% of their median, the SKU selling ≥ 3/week) is capped by stock
-//     (OOS), not by demand: not scored, and refilled with that median to fit. A promo spike (> 3× the median: Prime Day,
-//     BFCM, deals) is cut to 3× to fit, so one event week does not lift the following weeks; it is still scored.
-//  2) every model is backtested rolling-origin: the last 12 origins, 8 weeks ahead each (the stock projection's horizon).
-//  3) each model gets WAPE = Σ|F−A| ÷ ΣA, Bias = Σ(F−A) ÷ ΣA (+ = forecast too high), MAPE = mean |F−A| ÷ A of the weeks
-//     with sales (each week capped at 200%).  Score = WAPE + |Bias| + 0.1 × MAPE: lowest wins. Bias weighs as much as
-//     WAPE because the stock projection adds the weeks up: a forecast steadily 20% high or low moves the OOS week.
-// Backtested on 40 SKUs × 5 origins (2025–26): 8-week total error 49% (was 63% with WAPE-only selection and no cleaning),
-// weekly WAPE 64% (was 76%), bias −3%. Last year's week shape (seasonal) is not a candidate: promo weeks move year to
-// year, and it made the 8-week error worse (62–68%).
+// ---------------------------------------------------------------- forecast
+// The weekly run (Edge Function forecast-weekly, every Sunday, supabase_forecast_weekly.sql) stores each SKU's model
+// and forecast in forecast_weekly; the tab reads the latest run, so the model and the numbers stay fixed for the week.
+// The same engine (supabase/functions/_shared/forecast_engine.mjs) is loaded here only for a SKU the run has no
+// forecast for (new SKU, or no run yet / older than 4 weeks): that one is marked "tạm".
 const mean = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : 0;
-const medOf = a => { if(!a.length) return 0; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
-const FC = {cens: 0.2, spike: 3, minLvl: 3, bt: 12, hz: 8, wMape: 0.1};
-INV.FC_RULE = 'Mỗi SKU: chạy backtest 7 mô hình (MA4, MA8, MA13, SES, Holt damped trend, Croston, Ensemble) trên 12 mốc gần nhất, mỗi mốc dự báo 8 tuần.\n' +
-  '• WAPE = Σ|forecast − thực tế| ÷ Σ thực tế · Bias = Σ(forecast − thực tế) ÷ Σ thực tế (+ = dự báo cao) · MAPE = TB |sai số| ÷ thực tế các tuần có bán.\n' +
-  '• Điểm = WAPE + |Bias| + 0.1 × MAPE, chọn mô hình điểm thấp nhất.\n' +
-  '• Tuần nghi hết hàng (< 20% mức bán các tuần xung quanh) không chấm điểm, được điền lại bằng mức bán xung quanh khi fit; tuần sale đột biến (> 3×) bị chặn ở 3× khi fit.';
-INV.cleanSeries = function(y){
-  const n = y.length, cens = Array(n).fill(false), spike = Array(n).fill(false), ref = Array(n).fill(0);
-  for(let i = 0; i < n; i++){
-    const r = medOf(y.slice(Math.max(0, i - 6), i).concat(y.slice(i + 1, i + 7))); ref[i] = r;
-    if(r >= FC.minLvl && y[i] < FC.cens * r) cens[i] = true;
-    if(r >= FC.minLvl && y[i] > FC.spike * r) spike[i] = true;
-  }
-  // stocked out now: the weeks at the end far below what the SKU sold before
-  const prev = medOf(y.slice(Math.max(0, n - 20)).filter(v => v > 0));
-  for(let k = n - 1; k >= 0 && prev >= FC.minLvl && y[k] < FC.cens * prev; k--){ cens[k] = true; ref[k] = Math.max(ref[k], prev); }
-  return {x: y.map((v, i) => cens[i] ? ref[i] : spike[i] ? FC.spike * ref[i] : v), cens, spike};
-};
-const sesFit = y => { let best = null;
-  for(const a of [0.1, 0.2, 0.3, 0.5, 0.7]){ let l = mean(y.slice(0, 4)), e = 0; for(let i = 1; i < y.length; i++){ e += (y[i] - l) ** 2; l = a * y[i] + (1 - a) * l; } if(!best || e < best.e) best = {e, l}; }
-  return best.l; };
-const holt = (y, h) => { let best = null; const p = .85;   // damped trend; alpha / beta by one-step in-sample error
-  for(const a of [0.2, 0.4]) for(const b of [0.05, 0.15]){ let l = mean(y.slice(0, 4)), t = 0, e = 0;
-    for(let i = 1; i < y.length; i++){ e += (y[i] - (l + p * t)) ** 2; const l0 = l; l = a * y[i] + (1 - a) * (l + p * t); t = b * (l - l0) + (1 - b) * p * t; }
-    if(!best || e < best.e) best = {e, l, t}; }
-  const out = []; let s = 0; for(let k = 1; k <= h; k++){ s += p ** k; out.push(best.l + s * best.t); } return out; };
-const croston = (y, h) => { let z = null, q = null, gap = 1; const a = .2;   // SBA, for SKUs that often sell 0 in a week
-  for(const v of y){ if(v > 0){ if(z === null){ z = v; q = gap; } else { z = a * v + (1 - a) * z; q = a * gap + (1 - a) * q; } gap = 1; } else gap++; }
-  return Array(h).fill(z === null ? 0 : (1 - a / 2) * z / q); };
-const MODELS = {
-  'MA4':  (y, h) => Array(h).fill(mean(y.slice(-4))),
-  'MA8':  (y, h) => Array(h).fill(mean(y.slice(-8))),
-  'MA13': (y, h) => Array(h).fill(mean(y.slice(-13))),
-  'SES':  (y, h) => Array(h).fill(sesFit(y)),
-  'Holt': holt,
-  'Croston': (y, h) => y.slice(-26).filter(v => v === 0).length >= 6 ? croston(y, h) : null,
-  'Ensemble': (y, h) => { const ps = [MODELS.SES(y, h), holt(y, h), MODELS.MA4(y, h)]; return Array.from({length: h}, (_, k) => mean(ps.map(p => p[k]))); },
-};
-// y = complete weekly units (oldest first). Returns {model, wape, mape, bias, score, fc[H], scores: {model: {wape, mape, bias, score}}, nCens, nSpike}
-INV.forecastSeries = function(y, H){
-  y = y.map(v => Math.max(0, +v || 0));   // returns can make a week negative
-  const n = y.length, {x, cens, spike} = INV.cleanSeries(y);
-  const first = y.findIndex(v => v > 0), life = first < 0 ? 0 : n - first;   // weeks since the first sale
-  const nCens = cens.filter(Boolean).length, nSpike = spike.filter(Boolean).length;
-  if(life < 8 || mean(x.slice(-12)) === 0)
-    return {model: 'Không đủ dữ liệu', wape: null, mape: null, bias: null, fc: Array(H).fill(life ? mean(x.slice(-Math.min(8, life))) : 0), scores: {}, nCens, nSpike};
-  const ys = x.slice(first), m = ys.length, scores = {};
-  for(const [name, f] of Object.entries(MODELS)){
-    let err = 0, act = 0, sgn = 0, ape = 0, nApe = 0, cnt = 0, ok = true;
-    for(let o = Math.max(6, m - FC.bt - FC.hz + 1); o < m; o++){
-      const p = f(ys.slice(0, o), FC.hz); if(!p){ ok = false; break; }
-      for(let k = 0; k < FC.hz && o + k < m; k++){
-        const i = first + o + k; if(cens[i]) continue;
-        const a = y[i], e = Math.max(0, p[k]) - a; err += Math.abs(e); sgn += e; act += a; cnt++;
-        if(a > 0){ ape += Math.min(2, Math.abs(e) / a); nApe++; }
-      }
-    }
-    if(ok && act > 0 && cnt >= 6){ const wape = err / act, bias = sgn / act, mape = nApe ? ape / nApe : wape;
-      scores[name] = {wape, bias, mape, score: wape + Math.abs(bias) + FC.wMape * mape}; }
-  }
-  const ranked = Object.entries(scores).sort((a, b) => a[1].score - b[1].score);
-  const model = ranked.length ? ranked[0][0] : 'MA8', s = scores[model] || {};
-  const fc = (MODELS[model](ys, H) || MODELS.MA8(ys, H)).map(v => Math.max(0, v));
-  return {model, wape: s.wape ?? null, mape: s.mape ?? null, bias: s.bias ?? null, score: s.score ?? null, fc, scores, nCens, nSpike};
-};
+const ENGINE = 'supabase/functions/_shared/forecast_engine.mjs';
+let engineP = null;
+const loadEngine = () => engineP || (engineP = import(new URL(ENGINE, document.baseURI).href).then(m => { INV.forecastSeries = m.forecastSeries; INV.FC_RULE = m.FC_RULE; return m; }));
+INV.FC_RULE = 'Forecast chạy mỗi tuần (Chủ nhật): mỗi SKU backtest 7 mô hình, chọn điểm WAPE + |Bias| + 0.1 × MAPE thấp nhất.';
+// latest weekly run: Map sku → row, the run week and when it ran (none: table missing or empty)
+async function loadForecasts(){
+  try {
+    const last = await sb.from('forecast_weekly').select('run_week,created_at').order('run_week', {ascending: false}).limit(1);
+    if(last.error) throw last.error;
+    const w = last.data && last.data[0]; if(!w) return {week: null, by: new Map()};
+    const rows = await H().selectAll('forecast_weekly', q => q.eq('run_week', w.run_week));
+    return {week: w.run_week, at: rows.reduce((m, r) => r.created_at > m ? r.created_at : m, ''), by: new Map(rows.map(r => [r.sku, r]))};
+  } catch(e){ console.warn('forecast_weekly', e); return {week: null, by: new Map()}; }
+}
 
 // ---------------------------------------------------------------- AMS (average monthly sales)
 // Rule, per SKU and per period:
@@ -186,6 +128,7 @@ async function load(){
       IV.salesCachedAt = null; IV.noCache = false;
       if(IV.sales && IV.daily) writeSalesCache(key, IV.sales, IV.daily);
     });
+  const fcRunP = c === 'USA' ? loadForecasts() : Promise.resolve({week: null, by: new Map()});
   const [inc, sell, asin, ups] = await Promise.all([
     selectPar('incoming_detail', q => q.eq('country', c)),
     h.selectAll('inventory_sellable', q => q.eq('country', c)),
@@ -195,6 +138,10 @@ async function load(){
   IV.data = {inc, sell, asin, up: ups[0] || null};
   IV.loadedFor = c;
   await sales;
+  IV.fcRun = await fcRunP;
+  const S = IV.sales, wk0 = S ? addD(S.lastSat, 1) : null;
+  const usable = IV.fcRun.week && wk0 && daysBetween(IV.fcRun.week, wk0) <= 28;
+  if(S && [...S.by.keys()].some(k => !usable || !IV.fcRun.by.has(k))) await loadEngine().catch(e => console.warn('forecast engine', e));
 }
 // all rows of a table: the first page brings the row count, the other pages are then fetched in parallel
 // ordered by id (fetchAllRows in dashboard.js, page size = the server's row cap); page by page if that fails
@@ -272,6 +219,15 @@ function etaOf(r, logDate, buf){
   if(base < logDate) return addD(logDate, 7);                        // quá hạn: giả định về trong 1 tuần
   return addD(base, buf.get(r.source + '|' + (r.physical_status || '')) || 0);
 }
+// the weekly run's forecast of a SKU, from week wk0 on (fc[0] = the run week); null when none or older than 4 weeks
+function storedFc(sku, wk0){
+  const R = IV.fcRun, r = R && R.by.get(sku); if(!r) return null;
+  const off = Math.round(daysBetween(r.run_week, wk0) / 7); if(off < 0 || off > 4) return null;
+  const fc = (r.fc || []).slice(off).map(Number); while(fc.length < HZN + 1) fc.push(fc.length ? fc[fc.length - 1] : 0);
+  const num = v => v == null ? null : +v;
+  return {model: r.model, wape: num(r.wape), mape: num(r.mape), bias: num(r.bias), score: num(r.score), fc, scores: r.scores || {},
+    nCens: r.n_cens, nSpike: r.n_spike, runWeek: r.run_week};
+}
 function compute(){
   const h = H(), D = IV.data; if(!D) return;
   const info = new Map(followUp().map(r => [r.sku, r]));
@@ -331,7 +287,8 @@ function compute(){
     // demand (forecast)
     let f = null, hist = null;
     if(S && S.by.has(sku)){
-      hist = S.by.get(sku); f = INV.forecastSeries(hist, HZN + 1);
+      hist = S.by.get(sku); f = storedFc(sku, wk0);
+      if(!f && INV.forecastSeries) f = {...INV.forecastSeries(hist, HZN + 1), temp: true};
       // out of stock now and the last 4 weeks fell below half of weeks 5–12: sales were capped by stock,
       // not by demand, so use the level before the stock-out
       const r4 = mean(hist.slice(-4).map(v => Math.max(0, v))), r12 = mean(hist.slice(-12, -4).map(v => Math.max(0, v)));
@@ -608,6 +565,9 @@ function paint(){
     st('Incoming as of', `AMZ ${mdy(logA)} · Y4A ${mdy(logY)}`, 'log_date của 01_AMZ_incoming_details / 02_Y4A_incoming_details') +
     st('Sales through', (IV.daily ? mdy(IV.daily.maxDate) : IV.sales ? mdy(IV.sales.maxDate) : '—') + (IV.salesCachedAt ? ' <span class="iv-cache">· lưu tạm lúc ' + new Date(IV.salesCachedAt).toTimeString().slice(0, 5) + '</span>' : ''),
       'Ngày có dữ liệu sales gần nhất (sales_daily)' + (IV.salesCachedAt ? '. Số bán đang dùng bản lưu tạm trên máy (tự làm mới khi có ngày sales mới hoặc sau ' + CACHE_H + ' giờ); bấm ↻ Tải lại để lấy lại ngay.' : '')) +
+    st('Forecast', IV.fcRun && IV.fcRun.week ? 'bản tuần ' + mdy(IV.fcRun.week) + (rows.some(r => r.f && r.f.temp) ? ` · ${rows.filter(r => r.f && r.f.temp).length} SKU tạm` : '') : 'tạm (chưa có bản tuần)',
+      'Forecast chạy 1 lần mỗi tuần (Chủ nhật 14:23 giờ Mỹ Pacific = sáng thứ Hai VN), mô hình và số giữ nguyên cả tuần.' + (IV.fcRun && IV.fcRun.at ? ' Lần chạy: ' + new Date(IV.fcRun.at).toLocaleString('vi-VN') + '.' : '') +
+      ' SKU chưa có trong bản tuần (SKU mới) được tính tạm trên trình duyệt bằng cùng mô hình.') +
     (up ? `<span>Tự động cập nhật lần cuối: <b>${(d => `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`)(new Date(up.uploaded_at))}</b> (mỗi giờ)</span>` : '<span>Chưa có lần cập nhật nào: chờ flow tự động (mỗi giờ)</span>') +
     `<span>USA · <b>${rows.length}</b>/${IV.rows.length} SKU của follow-up</span>`;
   paintWeekly(rows, lines);
@@ -1088,7 +1048,8 @@ function fcInfo(r){
   const metr = f.wape != null ? ` · WAPE <b>${pct(f.wape)}</b> · MAPE <b>${pct(f.mape)}</b> · Bias <b>${sgnPct(f.bias)}</b>` : '';
   const cl = [f.nCens ? f.nCens + ' tuần nghi hết hàng' : '', f.nSpike ? f.nSpike + ' tuần sale đột biến' : ''].filter(Boolean).join(', ');
   const cmp = alt.length > 1 ? ` (so sánh điểm: ${alt.slice(0, 5).map(([m, x]) => h.esc(m) + ' ' + x.score.toFixed(2)).join(', ')})` : '';
-  return `<span title="${h.esc(INV.FC_RULE)}">Forecast: <b>${h.esc(r.model)}</b>${metr}${cmp}${cl ? ' · đã làm sạch ' + cl : ''}</span>`;
+  const src = f.temp ? ' · <i>tạm, tính trên trình duyệt (chưa có trong bản tuần)</i>' : f.runWeek ? ' · bản tuần ' + md(f.runWeek) : '';
+  return `<span title="${h.esc(INV.FC_RULE)}">Forecast: <b>${h.esc(r.model)}</b>${metr}${cmp}${cl ? ' · đã làm sạch ' + cl : ''}${src}</span>`;
 }
 // ---------------------------------------------------------------- one SKU: weekly projection, Vendor Central metrics; its lots live in the Danh sách lô
 function detail(){
