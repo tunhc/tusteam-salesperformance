@@ -14,7 +14,7 @@
   const st = (() => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch(e){ return {}; } })();
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify({mode: st.mode, sid: st.sid, hist: st.hist})); } catch(e){} };
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const SUGGEST = ['Tháng 9 năm ngoái Dumbbell Neoprene bán được bao nhiêu units?', 'Chỉ số nào đang có vấn đề cho Standard Dumbbells tuần này?',
+  const SUGGEST = ['Tháng 9 năm ngoái Dumbbell Neoprene bán được bao nhiêu units?', 'Chỉ số nào đang có vấn đề cho Standard Dumbbells tuần này?', 'ACOS tháng này của team so với ngưỡng hòa vốn Vendor trong Advertising handbook thế nào?',
     'Top 5 SKU giảm GMV mạnh nhất 7 ngày qua so với 7 ngày trước', 'SKU nào sắp hết hàng trong 2 tuần tới?',
     'Nên chạy deal hay tăng ads cho Tricep Ropes?', 'Born to Run tính retention fee thế nào?'];
 
@@ -74,6 +74,10 @@
 .aic-m details{margin-top:6px;font-size:11px;color:var(--muted,#5F6B7C)}
 .aic-m details pre{white-space:pre-wrap;background:var(--surface-2,#F6F7F8);border-radius:6px;padding:6px;font-size:10.5px;max-height:160px;overflow:auto}
 .aic-m .tm{display:block;font-size:10px;opacity:.65;margin-top:3px}
+.aic-kb{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;margin-top:8px;font-size:11px;color:var(--muted,#5F6B7C)}
+.aic-kb span{font-weight:700}
+.aic-kb a{background:var(--surface-2,#F6F7F8);border:1px solid var(--line,#E3E6EA);border-radius:999px;padding:2px 8px;text-decoration:none;color:inherit;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.aic-kb a:hover{border-color:currentColor}
 .aic-typing{align-self:flex-start;color:var(--muted,#5F6B7C);font-size:12px;font-style:italic}
 .aic-sug{display:flex;flex-wrap:wrap;gap:6px}
 .aic-sug button{border:1px solid var(--line,#E3E7ED);background:var(--surface,#fff);color:var(--ink,#152238);border-radius:999px;padding:5px 11px;font-size:11.8px;font-family:inherit;cursor:pointer;text-align:left}
@@ -115,7 +119,12 @@
     }
     return out.join('');
   }
-  const aiHtml = (text, sql) => md(text) + (sql && sql.length ? `<details><summary>SQL đã chạy (${sql.length})</summary>${sql.map(q => `<pre>${esc(q)}</pre>`).join('')}</details>` : '');
+  // kb = Knowledge Hub sections the answer cites (ai-chat returns them, chat_messages.kb_used keeps them)
+  const kbHtml = kb => {
+    const ok = (Array.isArray(kb) ? kb : []).filter(k => k && /^[\w-]+\.html([?#][\w=&%.-]*)?$/.test(k.page_url || ''));
+    return ok.length ? `<div class="aic-kb"><span>📘 Knowledge Hub</span>${ok.map(k => `<a href="${k.page_url}">${esc(k.title || k.page_url)}</a>`).join('')}</div>` : '';
+  };
+  const aiHtml = (text, sql, kb) => md(text) + kbHtml(kb) + (sql && sql.length ? `<details><summary>SQL đã chạy (${sql.length})</summary>${sql.map(q => `<pre>${esc(q)}</pre>`).join('')}</details>` : '');
   const fdt = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('vi-VN', {hour:'2-digit', minute:'2-digit', day:'2-digit', month:'2-digit'}); };
   const dayLabel = iso => {
     const d = new Date(iso), t = new Date(); const k = x => x.toDateString();
@@ -213,7 +222,9 @@
     if(!id){ greet(); markActive(); setInput(true); return; }
     const [{data: s}, {data: msgs, error}] = await Promise.all([
       sb.from('chat_sessions').select('id, user_name, user_email, team, title, started_at').eq('id', id).maybeSingle(),
-      sb.from('chat_messages').select('role, content, sql_used, created_at').eq('session_id', id).order('id', {ascending: true}),
+      sb.from('chat_messages').select('role, content, sql_used, kb_used, created_at').eq('session_id', id).order('id', {ascending: true})
+        .then(r => r.error && /kb_used/.test(r.error.message)   // before supabase_kb.sql adds the column
+          ? sb.from('chat_messages').select('role, content, sql_used, created_at').eq('session_id', id).order('id', {ascending: true}) : r),
     ]);
     if(!s){ if(!sid){ st.sid = null; save(); } greet(); setInput(true); return; }
     viewing = s;
@@ -224,7 +235,7 @@
       ro.querySelector('button').onclick = () => { st.sid = null; save(); openChat(); };
     }
     if(error) addMsg('ai', '<b>Không tải được chat:</b> ' + esc(error.message));
-    (msgs || []).forEach(m => addMsg(m.role, m.role === 'user' ? m.content : aiHtml(m.content, m.sql_used), m.created_at));
+    (msgs || []).forEach(m => addMsg(m.role, m.role === 'user' ? m.content : aiHtml(m.content, m.sql_used, m.kb_used), m.created_at));
     if(!(msgs || []).length && isMine(s)) greet();
     setInput(isMine(s)); markActive();
   }
@@ -249,7 +260,7 @@
       const {data, error} = await sb.functions.invoke('ai-chat', {body: {session_id: st.sid, message: msg}});
       if(error){ let m2 = error.message; try { const j = await error.context.json(); m2 = j.error || (j.code === 'WORKER_RESOURCE_LIMIT' ? 'Server hết thời gian xử lý (giới hạn 150 giây), câu hỏi cần quá nhiều bước truy vấn. Thử tách nhỏ câu hỏi.' : j.message) || m2; } catch(_){} throw new Error(m2); }
       if(data && data.error) throw new Error(data.error);
-      t.remove(); addMsg('ai', aiHtml(data.answer, data.sql), new Date().toISOString());
+      t.remove(); addMsg('ai', aiHtml(data.answer, data.sql, data.kb), new Date().toISOString());
     } catch(e){
       t.remove(); addMsg('ai', `<b>Chưa trả lời được:</b> ${esc(e.message || e)}<div style="font-size:11px;color:var(--muted,#5F6B7C);margin-top:4px">Câu hỏi của bạn đã được lưu.</div>`);
     }
