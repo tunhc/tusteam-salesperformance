@@ -30,6 +30,10 @@ DOCS = [
      ["advertising", "ads", "ppc", "acos", "tacos", "roas", "cpc", "bid", "sponsored products", "sponsored brands", "sponsored display", "placement", "brand defense", "sqp", "amc"]),
     ("listing-content-framework.html", "listing", "listing", "Listing content", "Listing Content Framework v2",
      ["listing", "content", "title", "bullet", "a+", "image", "keyword", "backend", "cosmo", "rufus", "variation", "vine", "review", "black keywords"]),
+    ("product-lifecycle.html", "channels", "lifecycle", "Channels", "Product Lifecycle & Withdrawal",
+     ["lifecycle", "vòng đời", "npd", "normal", "decline", "withdrawal", "obsoleted", "inactived", "turnkey", "introduction",
+      "withdrawal workflow", "inventory matrix", "inventory scenario matrix", "permanently unavailable", "available", "vendor code",
+      "ds", "wh", "di", "int", "listing active", "ngừng kinh doanh", "xả tồn", "clear tồn"]),
     ("eta-sellable.html", "inventory", "eta", "Inventory", "Incoming Tracker & ETA Sellable",
      ["inventory", "incoming", "eta", "sellable", "pending po", "fifo", "delay", "container", "cds", "lead time"]),
 ]
@@ -210,9 +214,36 @@ def split_h3(sec):
     return parts
 
 
+def page_data_md(raw):
+    """Text that a page draws with JS from its JSON block (product-lifecycle.html: #lcData),
+    keyed by section id, so the chat reads the workflow steps and the matrix too."""
+    m = re.search(r'<script type="application/json" id="lcData">\s*(.*?)\s*</script>', raw, re.S)
+    if not m:
+        return {}
+    d = json.loads(m.group(1))
+    one = lambda t: re.sub(r"\s*\n\s*", " ", t).strip()
+    out = {}
+    order = ["s1", "s1a", "s2", "s3", "s4", "s5", "s6a", "s6", "s7", "s8", "s9", "s10"]
+    steps = [f"- **{one(d['nodes'][k]['t'])}** ({d['nodes'][k]['lane']}): {d['nodes'][k]['d']}" for k in order]
+    paths = [f"- {p['t']}: " + " → ".join(one(d['nodes'][k]['t']) for k in p["n"] if d['nodes'][k]['t']) for p in d["paths"]]
+    out["workflow"] = ("### Các bước (phòng ban phụ trách trong ngoặc)\n" + "\n".join(steps) +
+                       "\n### Các tình huống\n" + "\n".join(paths))
+    ch = d["channels"]
+    rows = ["| ID | Commercial decision | Inventory by location | Listing | " + " | ".join(ch) + " |",
+            "| --- " * (4 + len(ch)) + "|"]
+    for dec in d["matrix"]:
+        for r in dec["rows"]:
+            rows.append(f"| {r[0]} | {dec['t']} | {r[1]} | {r[2]} | " + " | ".join("Available" if v else "Permanently unavailable" for v in r[3:]) + " |")
+    out["matrix"] = "### Bảng scenario\n" + "\n".join(rows)
+    lc = [f"- **{x['t']}**: {x['d']} Tiếp theo: {x['go']} (Label CCO: {x['label']})" for x in d["lifecycle"]]
+    out["lifecycle"] = "### Chi tiết từng trạng thái\n" + "\n".join(lc)
+    return out
+
+
 def build_doc(file, hub, doc, hb_title, doc_title, tags):
     raw = (ROOT / file).read_text(encoding="utf-8")
     raw = re.sub(r"data:[^\"')\s]+", "", raw)     # embedded pictures
+    extra = page_data_md(raw)
     t = Tree(); t.feed(raw)
     rows = []
     for i, sec in enumerate(sections(t)):
@@ -222,7 +253,7 @@ def build_doc(file, hub, doc, hb_title, doc_title, tags):
         if SKIP_HEADINGS.match(title or ""):
             continue
         url = f"handbooks.html?id={hub}&doc={doc}#{anchor}"
-        body = md_of([sec])
+        body = md_of([sec]) + ("\n" + extra[anchor] if anchor in extra else "")
         if len(body) <= MAX_CHARS:
             pieces = [(anchor, title, body)]
         else:

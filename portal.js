@@ -362,7 +362,8 @@ const HANDBOOKS = [
   {id:'channels', t:'Channels', d:'Kênh bán: Vendor Central (1P), Seller Central (3P), lifecycle sản phẩm, Walmart, Spreetail — mô hình, phí, luồng hàng.', c:'#257de0', ic:'market', sec:[],
    cats:[{id:'overview', t:'Tổng quan kênh'}, {id:'vendor', t:'Vendor Central (1P)'}, {id:'seller', t:'Seller Central (3P)'},
          {id:'lifecycle', t:'Lifecycle & chọn kênh'}, {id:'walmart', t:'Walmart'}, {id:'spreetail', t:'Spreetail'}],
-   docs:[{id:'avc-asc', cat:['overview','vendor','seller'], t:'Vendor Central (1P) vs Seller Central (3P)', d:'Khái niệm, so sánh, giao vận FBA/FBM/DI/DF, đàm phán AVN, rủi ro & thuật ngữ', src:'channel-vendor-vs-seller.html', ic:'market'}]},
+   docs:[{id:'avc-asc', cat:['overview','vendor','seller'], t:'Vendor Central (1P) vs Seller Central (3P)', d:'Khái niệm, so sánh, giao vận FBA/FBM/DI/DF, đàm phán AVN, rủi ro & thuật ngữ', src:'channel-vendor-vs-seller.html', ic:'market'},
+         {id:'lifecycle', cat:['lifecycle'], t:'Product Lifecycle & Withdrawal', d:'5 trạng thái lifecycle, quy trình Withdrawal theo phòng ban, Inventory Scenario Matrix', src:'product-lifecycle.html', ic:'box', dash:'inv', dashLabel:'Inventory Tracking'}]},
   {id:'promotion', t:'Promotion', d:'Cẩm nang Promotion 1P & 3P: giá tham chiếu, funding, biểu phí 2026–2027, ma trận cộng dồn, playbook sự kiện và lịch 2027.', c:'#f47230', ic:'cal', sec:[],
    docs:[{id:'promo', t:'Amazon Promotion 1P & 3P', d:'Quy định chính thức, tài chính & điểm hòa vốn, chiến lược triển khai', src:'promotion-handbook.html', ic:'cal', dash:'sales', dashLabel:'Tracking Target'}]},
   {id:'advertising', t:'Advertising', d:'Hiểu về Amazon Advertising: cấu trúc campaign, bidding, placement, ACoS, brand defense, SQP.', c:'#6a4ce2', ic:'ads', sec:[],
@@ -478,7 +479,11 @@ PAGES.handbook.after = () => {
   fitDocFrame(); return document.querySelectorAll('.toc a').forEach(a => a.onclick = () => { document.getElementById(a.dataset.sec).scrollIntoView({behavior:'smooth', block:'start'}); document.querySelectorAll('.toc a').forEach(x => x.classList.toggle('on', x === a)); }); };
 
 /* ---------- KNOWLEDGE: GLOSSARY ---------- */
-const TERM_DOC = {BTR:'btr', 'Retention fee':'btr', 'Sell-through':'btr', ETA:'eta', Sellable:'eta', DOC:'eta', 'Lost sales':'eta'};
+// term → [handbook, doc, link label] in the Knowledge Hub
+const TERM_DOC = Object.assign(
+  Object.fromEntries(['BTR', 'Retention fee', 'Sell-through'].map(t => [t, ['inventory', 'btr', 'Inventory handbook · Born To Run']])),
+  Object.fromEntries(['ETA', 'Sellable', 'DOC', 'Lost sales'].map(t => [t, ['inventory', 'eta', 'Inventory handbook · ETA Sellable']])),
+  Object.fromEntries(['Lifecycle', 'NPD', 'Decline', 'Withdrawal', 'Obsoleted', 'Permanently unavailable'].map(t => [t, ['channels', 'lifecycle', 'Channels handbook · Product Lifecycle & Withdrawal']])));
 const TERMS = [
   ['ACOS','Advertising Cost of Sales','Chi phí quảng cáo ÷ doanh thu từ quảng cáo. Thấp hơn = hiệu quả hơn.','Spend $200, ad sales $1,000 → ACOS 20%.',['TACOS','ROAS'],'Ads'],
   ['ASIN','Amazon Standard Identification Number','Mã 10 ký tự Amazon gán cho mỗi sản phẩm/variation. Một SKU có thể gắn nhiều ASIN.','B0C1X2Y3Z4',['SKU'],'Listing'],
@@ -492,6 +497,7 @@ const TERMS = [
   ['Coupon','Coupon','Giảm giá dạng clip-coupon hiển thị dưới giá.','',['BD','LD'],'Promotion'],
   ['CR','Conversion Rate','Units ÷ Glance views (lượt xem trang).','157 units / 1,328 GV = 11.8%',['GV'],'Sales'],
   ['DI','Direct Import','Vendor: Amazon nhập trực tiếp từ nhà máy, nhận hàng tại cảng gốc.','',['DS','FBA'],'Channel'],
+  ['Decline','Lifecycle Decline','Sản phẩm Normal có hiệu quả kinh doanh đi xuống, cần review và kịp thời ra quyết định.','',['Lifecycle','Withdrawal'],'Lifecycle'],
   ['DOC','Days of Cover','Số ngày tồn kho đủ bán theo tốc độ 7 ngày gần nhất.','Tồn 700, bán 50/ngày → DOC 14.',['OOS'],'Inventory'],
   ['DS','Direct Sourcing / Domestic','Vendor: Amazon mua hàng đã nằm trong kho Mỹ của Yes4All.','',['DI'],'Channel'],
   ['ETA','Estimated Time of Arrival','Ngày hàng dự kiến sellable. Logic 4 chặng: cảng → kho → Amazon → sellable.','',['Sellable'],'Inventory'],
@@ -499,15 +505,19 @@ const TERMS = [
   ['FBM','Fulfilled by Merchant','Seller tự giao hàng từ kho riêng / 3PL.','',['FBA'],'Channel'],
   ['GMV','Gross Merchandise Value','Tổng giá trị hàng bán (giá × units), chưa trừ phí.','',['CM3'],'Sales'],
   ['GV','Glance Views','Lượt xem trang chi tiết sản phẩm.','',['CR'],'Sales'],
+  ['Lifecycle','Product Lifecycle','Trạng thái vòng đời sản phẩm, còn 5 loại: NPD, Normal, Decline, Withdrawal, Obsoleted. Quản lý theo cặp Country × Platform (VD: US _ Amazon).','',['NPD','Decline','Withdrawal','Obsoleted'],'Lifecycle'],
   ['LD','Lightning Deal','Deal ngắn (4–12 giờ), giới hạn số lượng.','',['BD'],'Promotion'],
   ['Lost sales','Doanh số mất','Units target không bán được vì tồn + hàng về không đủ.','',['OOS','ETA'],'Inventory'],
   ['AMS','Average Monthly Sales','Số units bán trung bình 1 tháng. AMS 3M: lấy 90 ngày gần nhất có số bán, bỏ các ngày nghi hết hàng (dưới 15% trung vị của SKU), trung bình × 30.','',['MOC'],'Inventory'],
   ['MOC','Months of Cover','Số tháng tồn kho đủ bán: tồn (SALABLE Y4A + AMZ) ÷ AMS 3M. MOC < 1 = hết hàng trong khoảng 4 tuần.','Tồn 62, AMS 3M 93 → MOC 0.67 (≈ 20 ngày).',['AMS','OOS'],'Inventory'],
   ['MTD','Month to Date','Lũy kế từ đầu tháng tới hôm nay.','',['WoW'],'Sales'],
+  ['NPD','New Product Development','Lifecycle của sản phẩm mới kinh doanh dưới 1 năm (thay cho Introduction và 1st year Growth).','',['Lifecycle'],'Lifecycle'],
+  ['Obsoleted','Lifecycle Obsoleted','Sản phẩm vi phạm patent hoặc chất lượng kém, không thể lưu thông trên thị trường. End status; không đi theo quy trình Withdrawal.','',['Lifecycle','Withdrawal'],'Lifecycle'],
   ['OOS','Out of Stock','Hết hàng sellable trên Amazon.','',['DOC'],'Inventory'],
   ['OPR','Optimal Price Range','Khoảng giá bán chuẩn của SKU (thấp – cao). Trang chủ báo SKU có giá Buy Box nằm ngoài khoảng này.','OPR $21.99 – $23.99, Buy Box $39.99 → cao hơn $16.00.',['Buy Box'],'Pricing'],
   ['Parent ASIN','ASIN cha (variation family)','ASIN gom các biến thể (màu, size) thành một listing. Child ASIN rời parent = listing bị bung.','',['ASIN'],'Listing'],
   ['PBDD','Prime Big Deal Days','Sự kiện deal tháng 10 dành cho Prime member; dashboard bật Live race.','',['LD'],'Promotion'],
+  ['Permanently unavailable','Khóa kênh vĩnh viễn','Trạng thái ASIN trên một vendor code (DS / WH / DI / INT): kênh không nhận PO nữa. Khác với listing: listing vẫn có thể Active để bán hết tồn.','Chỉ còn tồn ở Amazon (US1): listing Active, DS / WH / DI đều Permanently unavailable.',['Withdrawal'],'Lifecycle'],
   ['PIC','Person in Charge','Người phụ trách một group / product line.','',[],'Team'],
   ['PO','Purchase Order','Đơn đặt hàng của Amazon (Vendor) gửi Yes4All.','',['ETA'],'Vendor'],
   ['Retention fee','Phí lưu giữ BTR','Phí Yes4All trả nếu offer BTR không bán đủ trong Sell-through Period.','',['BTR'],'Vendor'],
@@ -518,6 +528,7 @@ const TERMS = [
   ['SPT','Spreetail','Kênh bán qua đối tác Spreetail; mặc định bị loại khỏi Inventory.','',[],'Channel'],
   ['Stretch target','Target mở rộng','Mục tiêu cao hơn Base để thúc đẩy team.','',['Base target'],'Sales'],
   ['TACOS','Total ACOS','Chi phí quảng cáo ÷ tổng GMV (cả organic).','',['ACOS'],'Ads'],
+  ['Withdrawal','Lifecycle Withdrawal','Sản phẩm mất khả năng kinh doanh và sinh lợi như kỳ vọng nhưng còn hàng cần xả, ngưng kinh doanh. End status: ngừng nhập bổ sung, giữ listing Active tới khi hết tồn; kênh bật / khóa theo Inventory Scenario Matrix.','',['Lifecycle','Permanently unavailable'],'Lifecycle'],
   ['WoW','Week over Week','So sánh với tuần trước.','',['MTD','YoY'],'Sales'],
   ['YoY','Year over Year','So sánh với cùng kỳ năm trước.','',['WoW'],'Sales'],
 ];
@@ -539,7 +550,7 @@ PAGES.glossary.after = () => {
     const list = TERMS.filter(t => (!tag || t[5] === tag) && (!ql || (t[0] + ' ' + t[1] + ' ' + t[2]).toLowerCase().includes(ql))).sort((a, b) => a[0].localeCompare(b[0]));
     let h = '', cur = '';
     list.forEach(t => { const L = t[0][0].toUpperCase(); if (L !== cur){ cur = L; h += `<div class="letter" id="L-${L}">${L}</div>`; }
-      h += `<details class="term" id="T-${t[0].replace(/\W/g, '')}" ${ql && list.length <= 3 ? 'open' : ''}><summary><b>${hl(t[0])}</b><span class="full">${hl(t[1])}</span><span class="chip neu">${t[5]}</span></summary><div class="bd"><p>${hl(t[2])}</p>${t[3] ? `<div class="ex"><b>Ví dụ:</b> ${esc(t[3])}</div>` : ''}${t[4].length ? `<div class="rel">Liên quan: ${t[4].map(r => `<a data-term="${r}">${r}</a>`).join('')}</div>` : ''}${TERM_DOC[t[0]] ? `<div class="rel">${svg('book', 'width="13" height="13" style="vertical-align:-2px"')} Đọc thêm: <a href="${docUrl('inventory', TERM_DOC[t[0]])}" style="cursor:pointer">Inventory handbook · ${TERM_DOC[t[0]] === 'btr' ? 'Born To Run' : 'ETA Sellable'}</a></div>` : ''}</div></details>`; });
+      h += `<details class="term" id="T-${t[0].replace(/\W/g, '')}" ${ql && list.length <= 3 ? 'open' : ''}><summary><b>${hl(t[0])}</b><span class="full">${hl(t[1])}</span><span class="chip neu">${t[5]}</span></summary><div class="bd"><p>${hl(t[2])}</p>${t[3] ? `<div class="ex"><b>Ví dụ:</b> ${esc(t[3])}</div>` : ''}${t[4].length ? `<div class="rel">Liên quan: ${t[4].map(r => `<a data-term="${r}">${r}</a>`).join('')}</div>` : ''}${TERM_DOC[t[0]] ? `<div class="rel">${svg('book', 'width="13" height="13" style="vertical-align:-2px"')} Đọc thêm: <a href="${docUrl(TERM_DOC[t[0]][0], TERM_DOC[t[0]][1])}" style="cursor:pointer">${TERM_DOC[t[0]][2]}</a></div>` : ''}</div></details>`; });
     document.getElementById('gList').innerHTML = h || `<div class="card" style="text-align:center;color:var(--muted)">Chưa có thuật ngữ “${esc(q)}”. <a href="#" style="color:var(--orange-ink);font-weight:700">Đề xuất thêm</a> hoặc hỏi AI ở góc phải.</div>`;
   };
   draw();

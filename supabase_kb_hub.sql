@@ -3,7 +3,7 @@
 -- the glossary and the Q&A: do not edit by hand, re-run the script after editing a
 -- handbook. Run after supabase_kb.sql. Safe to re-run: rows are upserts, and rows
 -- of a handbook section that no longer exists are deleted.
--- 99 rows · 250,564 characters.
+-- 106 rows · 264,981 characters.
 -- ============================================================================
 
 insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-avc-asc-tong-quan', 'Vendor Central (1P) vs Seller Central (3P) · Tóm tắt', 'Channels', 'Vendor Central (1P) vs Seller Central (3P)', 'Tóm tắt', 0, array['channels', 'vendor central', 'seller central', '1p', '3p', 'avc', 'asc', 'fba', 'fbm', 'di', 'df', 'avn', 'trade terms']::text[], 'handbooks.html?id=channels&doc=avc-asc#tong-quan', null, 'Knowledge Hub › Channels handbook › Vendor Central (1P) vs Seller Central (3P) (channel-vendor-vs-seller.html)',
@@ -1411,7 +1411,146 @@ Mọi ngôn ngữ EN JA DE ES IT FR$kb$)
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-eta-muc-tieu', 'Incoming Tracker & ETA Sellable · 1. Mục tiêu của Incoming Tracker', 'Inventory', 'Incoming Tracker & ETA Sellable', '1. Mục tiêu của Incoming Tracker', 60, array['inventory', 'incoming', 'eta', 'sellable', 'pending po', 'fifo', 'delay', 'container', 'cds', 'lead time']::text[], 'handbooks.html?id=inventory&doc=eta#muc-tieu', null, 'Knowledge Hub › Inventory handbook › Incoming Tracker & ETA Sellable (eta-sellable.html)',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-lifecycle-lifecycle', 'Product Lifecycle & Withdrawal · 1. 5 trạng thái lifecycle', 'Channels', 'Product Lifecycle & Withdrawal', '1. 5 trạng thái lifecycle', 60, array['lifecycle', 'vòng đời', 'npd', 'normal', 'decline', 'withdrawal', 'obsoleted', 'inactived', 'turnkey', 'introduction', 'withdrawal workflow', 'inventory matrix', 'inventory scenario matrix', 'permanently unavailable', 'available', 'vendor code', 'ds', 'wh', 'di', 'int', 'listing active', 'ngừng kinh doanh', 'xả tồn', 'clear tồn']::text[], 'handbooks.html?id=channels&doc=lifecycle#lifecycle', null, 'Knowledge Hub › Channels handbook › Product Lifecycle & Withdrawal (product-lifecycle.html)',
+$kb$# Product Lifecycle & Withdrawal
+## 1. 5 trạng thái lifecycle
+### 1. 5 trạng thái lifecycle
+Lifecycle tổng thể của sản phẩm rút gọn còn 5 trạng thái . Bấm vào từng trạng thái để xem định nghĩa và hướng xử lý.
+Quản lý theo cặp Country × Platform: cùng một sản phẩm có thể mang lifecycle khác nhau ở từng cặp, ví dụ US _ Amazon và US _ Spreetail .
+| ID | Lifecycle | Định nghĩa | End status | Label CCO tham chiếu |
+| --- | --- | --- | --- | --- |
+| 1 | NPD | Sản phẩm mới kinh doanh dưới 1 năm. |  | — |
+| 2 | Normal | Sản phẩm đang kinh doanh từ 1 năm trở lên. |  | Keep |
+| 3 | Decline | Sản phẩm Normal có hiệu quả kinh doanh diễn biến theo chiều hướng đi xuống, cần review và kịp thời đưa ra quyết định. |  | Freeze / Kill AVC Only |
+| 4 | Withdrawal | Sản phẩm mất khả năng kinh doanh và sinh lợi như kỳ vọng, nhưng vẫn còn hàng trong kho cần xả, ngưng kinh doanh. | Có | Kill |
+| 5 | Obsoleted | Sản phẩm vi phạm patent hoặc chất lượng kém, không thể lưu thông kinh doanh trên thị trường. | Có | Kill |
+### Chi tiết từng trạng thái
+- **NPD**: Sản phẩm mới kinh doanh dưới 1 năm. Tiếp theo: Sau 1 năm kinh doanh → Normal. (Label CCO: —)
+- **Normal**: Sản phẩm đang kinh doanh từ 1 năm trở lên. Tiếp theo: Hiệu quả đi xuống → Decline. Khi đề xuất Withdrawal không được duyệt, sản phẩm giữ quyết định hiện hành (lần đầu: Normal). (Label CCO: Keep)
+- **Decline**: Sản phẩm Normal có hiệu quả kinh doanh diễn biến theo chiều hướng đi xuống, cần review và kịp thời đưa ra quyết định. Tiếp theo: Review và ra quyết định; đề xuất Withdrawal đi theo quy trình ở mục 3. (Label CCO: Freeze / Kill AVC Only)
+- **Withdrawal**: Sản phẩm mất khả năng kinh doanh và sinh lợi như kỳ vọng, nhưng vẫn còn hàng trong kho cần xả, ngưng kinh doanh. Tiếp theo: End status. Ngừng nhập bổ sung, giữ listing Active để bán hết tồn; từng kênh bật / khóa theo Inventory Scenario Matrix. Withdrawal + tồn = 0 tương đương Inactived cũ. (Label CCO: Kill)
+- **Obsoleted**: Sản phẩm vi phạm patent hoặc chất lượng kém, không thể lưu thông kinh doanh trên thị trường. Tiếp theo: End status. Không đi theo quy trình Withdrawal (nằm ngoài phạm vi). (Label CCO: Kill)$kb$)
+on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
+  ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
+  content = excluded.content, updated_at = now();
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-lifecycle-thay-doi', 'Product Lifecycle & Withdrawal · 2. Trạng thái cũ → mới', 'Channels', 'Product Lifecycle & Withdrawal', '2. Trạng thái cũ → mới', 61, array['lifecycle', 'vòng đời', 'npd', 'normal', 'decline', 'withdrawal', 'obsoleted', 'inactived', 'turnkey', 'introduction', 'withdrawal workflow', 'inventory matrix', 'inventory scenario matrix', 'permanently unavailable', 'available', 'vendor code', 'ds', 'wh', 'di', 'int', 'listing active', 'ngừng kinh doanh', 'xả tồn', 'clear tồn']::text[], 'handbooks.html?id=channels&doc=lifecycle#thay-doi', null, 'Knowledge Hub › Channels handbook › Product Lifecycle & Withdrawal (product-lifecycle.html)',
+$kb$# Product Lifecycle & Withdrawal
+## 2. Trạng thái cũ → mới
+### 2. Trạng thái cũ → mới
+Hệ cũ có 11 trạng thái (ID 0–10). Bảng dưới cho biết mỗi trạng thái cũ đi đâu trong hệ 5 trạng thái.
+| Trạng thái cũ | Định nghĩa cũ | Hệ mới | Ghi chú |
+| --- | --- | --- | --- |
+| Unknown | Không xác định | Bỏ | Không cần thiết. |
+| Turnkey | Sản phẩm đã được Turnkey, chờ hàng về | Ngoài 5 trạng thái | Bản đề xuất giữ lại cho SFO (nhóm Core SKUs); không nằm trong danh sách 5 trạng thái chốt. |
+| Introduction | 3 tháng kể từ ngày phát sinh tồn trong kho | NPD | Đổi tên thành NPD. |
+| 1st year Growth | Trong 1 năm kể từ ngày pass Introduction | NPD | Gộp vào NPD để tinh gọn status nhóm sản phẩm mới. |
+| Normal | Sau khi pass 1st year Growth | Normal | Giữ; định nghĩa mới: kinh doanh từ 1 năm trở lên. |
+| Decline | (như hệ mới) | Decline | Giữ. |
+| Withdrawal | (như hệ mới) | Withdrawal | Giữ. |
+| Obsoleted | (như hệ mới) | Obsoleted | Giữ. |
+| Inactived | Đã ngừng kinh doanh và hết hàng trong kho | Withdrawal + tồn = 0 | Không cần status riêng: nhận biết bằng status Withdrawal kèm tồn kho bằng 0. |
+| WH Supply - Temp |  | Bỏ | Không cần thiết. |
+| Local Only - Temp | Sản phẩm chỉ bán Local | Bỏ | Không cần thiết. |
+Trên dashboard: cột lifecycle của SKU lấy từ file follow-up. Một số SKU vẫn có thể còn nhãn cũ (Inactived, Turnkey) cho tới khi file nguồn cập nhật hết sang hệ mới.$kb$)
+on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
+  ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
+  content = excluded.content, updated_at = now();
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-lifecycle-workflow', 'Product Lifecycle & Withdrawal · 3. Quy trình Withdrawal (Proposal workflow)', 'Channels', 'Product Lifecycle & Withdrawal', '3. Quy trình Withdrawal (Proposal workflow)', 62, array['lifecycle', 'vòng đời', 'npd', 'normal', 'decline', 'withdrawal', 'obsoleted', 'inactived', 'turnkey', 'introduction', 'withdrawal workflow', 'inventory matrix', 'inventory scenario matrix', 'permanently unavailable', 'available', 'vendor code', 'ds', 'wh', 'di', 'int', 'listing active', 'ngừng kinh doanh', 'xả tồn', 'clear tồn']::text[], 'handbooks.html?id=channels&doc=lifecycle#workflow', null, 'Knowledge Hub › Channels handbook › Product Lifecycle & Withdrawal (product-lifecycle.html)',
+$kb$# Product Lifecycle & Withdrawal
+## 3. Quy trình Withdrawal (Proposal workflow)
+### 3. Quy trình Withdrawal (Proposal workflow)
+#### Mục tiêu
+Ngừng nhập bổ sung cho SKU Withdrawal; đảm bảo listing Active để tiếp tục bán lượng inventory còn lại.
+#### Phạm vi
+Không bao gồm các trường hợp ngừng kinh doanh vì không còn khả năng thương mại, vi phạm bản quyền sản phẩm, chất lượng sản phẩm kém (nhóm này đi theo Obsoleted).
+Sơ đồ chia theo 5 phòng ban, mỗi cột một phòng ban, đọc từ trên xuống. Bấm một bước để xem chi tiết, hoặc chọn một tình huống để tô sáng đường đi.
+#### Các bước
+### Các bước (phòng ban phụ trách trong ngoặc)
+- **1. Yêu cầu input cho đợt review / cập nhật plan** (SGD): SGD yêu cầu input cho đợt review hoặc khi cập nhật plan.
+- **1.a Cung cấp inventory theo location cho SGD** (Planning): Planning cung cấp inventory theo nơi: Amazon, Y4A, MTS, WIP, Open PO, in-transit.
+- **2. Tổng hợp input & chuẩn bị proposal** (SGD): SGD tổng hợp và chuẩn bị proposal gồm: Sale performance & CM3 · ASIN × Vendor Code status · Inventory Scenario Matrix (mục 4).
+- **3. CCO phê duyệt FINAL PLAN?** (CCO): CCO duyệt Final Plan. YES → bước 4. NO → không duyệt đề xuất mới.
+- **4. SGD phát hành FINAL PLAN cho các đầu mối liên quan** (SGD): SGD phát hành Final Plan đã duyệt cho các đầu mối liên quan.
+- **5. Còn inventory?** (SGD): Còn inventory không? YES → triển khai song song bước 6a và 6. NO → bước 10.
+- **6a. Đảm bảo listing Active trong thời gian còn inventory** (Sale Head): Sale Head đảm bảo listing Active trong suốt thời gian còn inventory.
+- **6. Còn inventory ở Non-US (Vendor / BWH)?** (T&I): Còn inventory ở Non-US (Vendor / BWH) không? YES → bước 7. NO → bước 9.
+- **7. Lên kế hoạch ship hàng từ Vendor / BWH** (Planning): Planning lên kế hoạch ship hàng còn ở Vendor / BWH.
+- **8. Turn on kênh DS & WH theo inventory sellable (Auto)** (T&I): Kênh DS và WH tự động bật theo inventory sellable.
+- **9. Update status ASIN × Vendor Code theo Inventory Matrix** (T&I): T&I cập nhật status ASIN × Vendor Code theo Inventory Scenario Matrix (mục 4).
+- **10. Update Permanent Unavailable kênh DI theo ASIN × VC** (T&I): Hết inventory: T&I cập nhật Permanently unavailable cho kênh DI theo ASIN × Vendor Code.
+### Các tình huống
+- CCO không duyệt: START → 1. Yêu cầu input cho đợt review / cập nhật plan → 1.a Cung cấp inventory theo location cho SGD → 2. Tổng hợp input & chuẩn bị proposal → 3. CCO phê duyệt FINAL PLAN? → Không duyệt đề xuất Giữ quyết định hiện hành (lần đầu: SKU Normal) → END: ĐỢT REVIEW
+- Duyệt · hết inventory: START → 1. Yêu cầu input cho đợt review / cập nhật plan → 1.a Cung cấp inventory theo location cho SGD → 2. Tổng hợp input & chuẩn bị proposal → 3. CCO phê duyệt FINAL PLAN? → 4. SGD phát hành FINAL PLAN cho các đầu mối liên quan → 5. Còn inventory? → 10. Update Permanent Unavailable kênh DI theo ASIN × VC → END: HOÀN TẤT WITHDRAWAL
+- Duyệt · còn tồn ở Vendor / BWH: START → 1. Yêu cầu input cho đợt review / cập nhật plan → 1.a Cung cấp inventory theo location cho SGD → 2. Tổng hợp input & chuẩn bị proposal → 3. CCO phê duyệt FINAL PLAN? → 4. SGD phát hành FINAL PLAN cho các đầu mối liên quan → 5. Còn inventory? → 6. Còn inventory ở Non-US (Vendor / BWH)? → 6a. Đảm bảo listing Active trong thời gian còn inventory → 7. Lên kế hoạch ship hàng từ Vendor / BWH → 8. Turn on kênh DS & WH theo inventory sellable (Auto) → END: theo dõi actual vs plan
+- Duyệt · còn tồn, không ở Non-US: START → 1. Yêu cầu input cho đợt review / cập nhật plan → 1.a Cung cấp inventory theo location cho SGD → 2. Tổng hợp input & chuẩn bị proposal → 3. CCO phê duyệt FINAL PLAN? → 4. SGD phát hành FINAL PLAN cho các đầu mối liên quan → 5. Còn inventory? → 6. Còn inventory ở Non-US (Vendor / BWH)? → 6a. Đảm bảo listing Active trong thời gian còn inventory → 9. Update status ASIN × Vendor Code theo Inventory Matrix → END: theo dõi actual vs plan$kb$)
+on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
+  ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
+  content = excluded.content, updated_at = now();
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-lifecycle-matrix', 'Product Lifecycle & Withdrawal · 4. Inventory Scenario Matrix', 'Channels', 'Product Lifecycle & Withdrawal', '4. Inventory Scenario Matrix', 63, array['lifecycle', 'vòng đời', 'npd', 'normal', 'decline', 'withdrawal', 'obsoleted', 'inactived', 'turnkey', 'introduction', 'withdrawal workflow', 'inventory matrix', 'inventory scenario matrix', 'permanently unavailable', 'available', 'vendor code', 'ds', 'wh', 'di', 'int', 'listing active', 'ngừng kinh doanh', 'xả tồn', 'clear tồn']::text[], 'handbooks.html?id=channels&doc=lifecycle#matrix', null, 'Knowledge Hub › Channels handbook › Product Lifecycle & Withdrawal (product-lifecycle.html)',
+$kb$# Product Lifecycle & Withdrawal
+## 4. Inventory Scenario Matrix
+### 4. Inventory Scenario Matrix
+Các scenario đã chốt cho Amazon US, theo kênh DS / WH / DI, áp dụng cho nhóm SKU Withdrawal đã được phê duyệt . Bước 9 của quy trình cập nhật status ASIN × Vendor Code theo bảng này.
+Hai lớp riêng: trạng thái listing (Active / Inactive) và quyền nhận PO của từng kênh là hai chuyện khác nhau. Ví dụ chỉ còn tồn ở Amazon thì listing vẫn Active để bán tiếp, nhưng cả DS / WH / DI đều Permanently unavailable (không nhận PO mới).
+Còn inventory ở đâu?
+✓ Available kênh mở, nhận PO / bán theo tồn ✕ Permanently unavailable (trong bảng: ✓ / ✕) kênh khóa vĩnh viễn trên vendor code DS: tự động book tồn · WH: tự động bật / tắt theo tồn.
+#### Toàn bộ bảng
+### Bảng scenario
+| ID | Commercial decision | Inventory by location | Listing | DS | WH | DI | INT (DI) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| US1 | Withdrawal US | Chỉ còn inventory tại Amazon | Active | Permanently unavailable | Permanently unavailable | Permanently unavailable | Available |
+| US2 | Withdrawal US | Chỉ còn inventory tại Y4A US | Active | Available | Available | Permanently unavailable | Available |
+| US3.a | Withdrawal US | Chỉ còn inventory tại VN hoặc CN · duyệt clear tồn bằng kênh Non-DI và DI | Active | Available | Available | Available | Available |
+| US3.b | Withdrawal US | Chỉ còn inventory tại VN hoặc CN · duyệt clear tồn bằng kênh DI only | Active | Permanently unavailable | Permanently unavailable | Available | Available |
+| US3.c | Withdrawal US | Chỉ còn inventory tại VN hoặc CN · duyệt clear tồn bằng kênh DS only | Active | Available | Permanently unavailable | Permanently unavailable | Available |
+| US4 | Withdrawal US | Còn inventory tại Y4A US và VN hoặc CN (tương ứng ngành hàng của SKU) | Active | Available | Available | Available | Available |
+| US5 | Withdrawal US | Hết inventory ở mọi nơi (MTS / WIP / in-transit và hàng ở kho khác đã hết) | Inactive | Permanently unavailable | Permanently unavailable | Permanently unavailable | Available |
+| WW1 | Withdrawal Worldwide | Chỉ còn inventory tại Amazon | Active | Permanently unavailable | Permanently unavailable | Permanently unavailable | Permanently unavailable |
+| WW2 | Withdrawal Worldwide | Chỉ còn inventory tại Y4A US | Active | Available | Available | Permanently unavailable | Permanently unavailable |
+| WW3.a | Withdrawal Worldwide | Chỉ còn inventory tại VN hoặc CN · duyệt clear tồn bằng kênh Non-DI và DI | Active | Available | Available | Available | Available |
+| WW3.b | Withdrawal Worldwide | Chỉ còn inventory tại VN hoặc CN · duyệt clear tồn bằng kênh DI only | Active | Permanently unavailable | Permanently unavailable | Available | Available |
+| WW3.c | Withdrawal Worldwide | Chỉ còn inventory tại VN hoặc CN · duyệt clear tồn bằng kênh DS only | Active | Available | Permanently unavailable | Permanently unavailable | Permanently unavailable |
+| WW4 | Withdrawal Worldwide | Còn inventory tại Y4A US và VN hoặc CN (tương ứng ngành hàng của SKU) | Active | Available | Available | Available | Available |
+| WW5 | Withdrawal Worldwide | Hết inventory ở mọi nơi (MTS / WIP / in-transit và hàng ở kho khác đã hết) | Inactive | Permanently unavailable | Permanently unavailable | Permanently unavailable | Permanently unavailable |
+| INT1 | Withdrawal INT Only | Còn inventory tại Amazon | Active | Available | Available | Available | Permanently unavailable |
+| INT1 | Withdrawal INT Only | Hết inventory tại Amazon | Inactive | Available | Available | Available | Permanently unavailable |$kb$)
+on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
+  ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
+  content = excluded.content, updated_at = now();
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-lifecycle-hoi-dap', 'Product Lifecycle & Withdrawal · 5. Hỏi đáp', 'Channels', 'Product Lifecycle & Withdrawal', '5. Hỏi đáp', 64, array['lifecycle', 'vòng đời', 'npd', 'normal', 'decline', 'withdrawal', 'obsoleted', 'inactived', 'turnkey', 'introduction', 'withdrawal workflow', 'inventory matrix', 'inventory scenario matrix', 'permanently unavailable', 'available', 'vendor code', 'ds', 'wh', 'di', 'int', 'listing active', 'ngừng kinh doanh', 'xả tồn', 'clear tồn']::text[], 'handbooks.html?id=channels&doc=lifecycle#hoi-dap', null, 'Knowledge Hub › Channels handbook › Product Lifecycle & Withdrawal (product-lifecycle.html)',
+$kb$# Product Lifecycle & Withdrawal
+## 5. Hỏi đáp
+### 5. Hỏi đáp
+Các câu đã có phản hồi trong tab Open Question (phản hồi của SGD). Các đề xuất còn đang bàn (tự động hóa đổi status, thứ tự bước 10–13) chưa đưa vào đây.
+Status SKU lấy ở đâu? Product line, ASIN, SKU định nghĩa theo nguồn nào?
+SKU status lấy trên PIMS (product life cycle info). Thông tin product line, ASIN, SKU theo data table đã quy ước với DAP.
+Status có thống nhất giữa SSO, SFO, US và Inter không?
+Có, đã thống nhất (Agreed).
+Inventory của Y4A ở đâu thì ASIN available ở channel (vendor code) đó?
+Đúng như SOP đang quy định; xem bảng Inventory Scenario Matrix để biết từng trường hợp.
+Clearance, ngưng nhập hàng, ads / promo khi Withdrawal xử lý thế nào?
+Ngưng nhập hàng mới đã nằm trong SOP. Quy trình giá sell-in và sell-out đang được SGD xây dựng (phần tiếp theo). Ads / promo là một phần của kế hoạch bán hàng giải tồn mà SGD chốt với CCO trong Final Plan.$kb$)
+on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
+  ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
+  content = excluded.content, updated_at = now();
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-lifecycle-thuat-ngu', 'Product Lifecycle & Withdrawal · 6. Thuật ngữ', 'Channels', 'Product Lifecycle & Withdrawal', '6. Thuật ngữ', 65, array['lifecycle', 'vòng đời', 'npd', 'normal', 'decline', 'withdrawal', 'obsoleted', 'inactived', 'turnkey', 'introduction', 'withdrawal workflow', 'inventory matrix', 'inventory scenario matrix', 'permanently unavailable', 'available', 'vendor code', 'ds', 'wh', 'di', 'int', 'listing active', 'ngừng kinh doanh', 'xả tồn', 'clear tồn']::text[], 'handbooks.html?id=channels&doc=lifecycle#thuat-ngu', null, 'Knowledge Hub › Channels handbook › Product Lifecycle & Withdrawal (product-lifecycle.html)',
+$kb$# Product Lifecycle & Withdrawal
+## 6. Thuật ngữ
+### 6. Thuật ngữ
+| Lifecycle | Trạng thái vòng đời của sản phẩm: NPD, Normal, Decline, Withdrawal, Obsoleted; quản lý theo cặp Country × Platform. |
+| --- | --- |
+| End status | Trạng thái kết thúc: Withdrawal và Obsoleted. |
+| Final Plan | Kế hoạch Withdrawal SGD trình CCO duyệt (bước 3) và phát hành cho các đầu mối (bước 4). |
+| ASIN × Vendor Code | Trạng thái của một ASIN trên từng vendor code (kênh) DS / WH / DI / INT (DI). |
+| Available / Permanently unavailable | Kênh mở / khóa vĩnh viễn việc nhận PO cho ASIN trên vendor code đó. |
+| Listing Active / Inactive | Listing còn bán được hay đã tắt. Listing tắt (Inactive) khi hết inventory ở mọi nơi. |
+| DS · WH · DI · INT (DI) | Các kênh vendor code trên Amazon. DS: tự động book tồn; WH: tự động bật / tắt theo tồn; DI: Direct Import; INT (DI): kênh DI cho thị trường quốc tế. |
+| Inventory by location | Tồn theo nơi: Amazon, Y4A (kho US), VN / CN (Vendor, BWH), MTS, WIP, Open PO, in-transit. |
+| Withdrawal US / Worldwide / INT Only | Phạm vi quyết định Withdrawal: chỉ US, toàn cầu, hoặc chỉ thị trường quốc tế. |$kb$)
+on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
+  ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
+  content = excluded.content, updated_at = now();
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-eta-muc-tieu', 'Incoming Tracker & ETA Sellable · 1. Mục tiêu của Incoming Tracker', 'Inventory', 'Incoming Tracker & ETA Sellable', '1. Mục tiêu của Incoming Tracker', 66, array['inventory', 'incoming', 'eta', 'sellable', 'pending po', 'fifo', 'delay', 'container', 'cds', 'lead time']::text[], 'handbooks.html?id=inventory&doc=eta#muc-tieu', null, 'Knowledge Hub › Inventory handbook › Incoming Tracker & ETA Sellable (eta-sellable.html)',
 $kb$# Incoming Tracker & ETA Sellable
 ## 1. Mục tiêu của Incoming Tracker
 ### 1. Mục tiêu của Incoming Tracker
@@ -1425,7 +1564,7 @@ Container về kho Yes4All (BRE, NJ1). Mình chủ động được: có thể r
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-eta-sellable', 'Incoming Tracker & ETA Sellable · 2. Tồn kho khả dụng (Sellable) trên Amazon', 'Inventory', 'Incoming Tracker & ETA Sellable', '2. Tồn kho khả dụng (Sellable) trên Amazon', 61, array['inventory', 'incoming', 'eta', 'sellable', 'pending po', 'fifo', 'delay', 'container', 'cds', 'lead time']::text[], 'handbooks.html?id=inventory&doc=eta#sellable', null, 'Knowledge Hub › Inventory handbook › Incoming Tracker & ETA Sellable (eta-sellable.html)',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-eta-sellable', 'Incoming Tracker & ETA Sellable · 2. Tồn kho khả dụng (Sellable) trên Amazon', 'Inventory', 'Incoming Tracker & ETA Sellable', '2. Tồn kho khả dụng (Sellable) trên Amazon', 67, array['inventory', 'incoming', 'eta', 'sellable', 'pending po', 'fifo', 'delay', 'container', 'cds', 'lead time']::text[], 'handbooks.html?id=inventory&doc=eta#sellable', null, 'Knowledge Hub › Inventory handbook › Incoming Tracker & ETA Sellable (eta-sellable.html)',
 $kb$# Incoming Tracker & ETA Sellable
 ## 2. Tồn kho khả dụng (Sellable) trên Amazon
 ### 2. Tồn kho khả dụng (Sellable) trên Amazon
@@ -1439,7 +1578,7 @@ Lưu ý: phải cộng Sellable In Transit vào tồn khả dụng; bỏ sót c�
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-eta-eta', 'Incoming Tracker & ETA Sellable · 3. ETA sellable tính theo 4 chặng', 'Inventory', 'Incoming Tracker & ETA Sellable', '3. ETA sellable tính theo 4 chặng', 62, array['inventory', 'incoming', 'eta', 'sellable', 'pending po', 'fifo', 'delay', 'container', 'cds', 'lead time']::text[], 'handbooks.html?id=inventory&doc=eta#eta', null, 'Knowledge Hub › Inventory handbook › Incoming Tracker & ETA Sellable (eta-sellable.html)',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-eta-eta', 'Incoming Tracker & ETA Sellable · 3. ETA sellable tính theo 4 chặng', 'Inventory', 'Incoming Tracker & ETA Sellable', '3. ETA sellable tính theo 4 chặng', 68, array['inventory', 'incoming', 'eta', 'sellable', 'pending po', 'fifo', 'delay', 'container', 'cds', 'lead time']::text[], 'handbooks.html?id=inventory&doc=eta#eta', null, 'Knowledge Hub › Inventory handbook › Incoming Tracker & ETA Sellable (eta-sellable.html)',
 $kb$# Incoming Tracker & ETA Sellable
 ## 3. ETA sellable tính theo 4 chặng
 ### 3. ETA sellable tính theo 4 chặng
@@ -1459,7 +1598,7 @@ config_import = config_inland_truck + config_inbound . Kênh DI của Amazon dù
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-eta-nguon', 'Incoming Tracker & ETA Sellable · 4. Ưu tiên nguồn dữ liệu ở mỗi chặng (Amazon)', 'Inventory', 'Incoming Tracker & ETA Sellable', '4. Ưu tiên nguồn dữ liệu ở mỗi chặng (Amazon)', 63, array['inventory', 'incoming', 'eta', 'sellable', 'pending po', 'fifo', 'delay', 'container', 'cds', 'lead time']::text[], 'handbooks.html?id=inventory&doc=eta#nguon', null, 'Knowledge Hub › Inventory handbook › Incoming Tracker & ETA Sellable (eta-sellable.html)',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-eta-nguon', 'Incoming Tracker & ETA Sellable · 4. Ưu tiên nguồn dữ liệu ở mỗi chặng (Amazon)', 'Inventory', 'Incoming Tracker & ETA Sellable', '4. Ưu tiên nguồn dữ liệu ở mỗi chặng (Amazon)', 69, array['inventory', 'incoming', 'eta', 'sellable', 'pending po', 'fifo', 'delay', 'container', 'cds', 'lead time']::text[], 'handbooks.html?id=inventory&doc=eta#nguon', null, 'Knowledge Hub › Inventory handbook › Incoming Tracker & ETA Sellable (eta-sellable.html)',
 $kb$# Incoming Tracker & ETA Sellable
 ## 4. Ưu tiên nguồn dữ liệu ở mỗi chặng (Amazon)
 ### 4. Ưu tiên nguồn dữ liệu ở mỗi chặng (Amazon)
@@ -1472,7 +1611,7 @@ Mỗi chặng lấy mốc thực tế (Actual) trước; chưa có mới dùng m
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-eta-update', 'Incoming Tracker & ETA Sellable · 5. Hai điểm cập nhật quan trọng', 'Inventory', 'Incoming Tracker & ETA Sellable', '5. Hai điểm cập nhật quan trọng', 64, array['inventory', 'incoming', 'eta', 'sellable', 'pending po', 'fifo', 'delay', 'container', 'cds', 'lead time']::text[], 'handbooks.html?id=inventory&doc=eta#update', null, 'Knowledge Hub › Inventory handbook › Incoming Tracker & ETA Sellable (eta-sellable.html)',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-eta-update', 'Incoming Tracker & ETA Sellable · 5. Hai điểm cập nhật quan trọng', 'Inventory', 'Incoming Tracker & ETA Sellable', '5. Hai điểm cập nhật quan trọng', 70, array['inventory', 'incoming', 'eta', 'sellable', 'pending po', 'fifo', 'delay', 'container', 'cds', 'lead time']::text[], 'handbooks.html?id=inventory&doc=eta#update', null, 'Knowledge Hub › Inventory handbook › Incoming Tracker & ETA Sellable (eta-sellable.html)',
 $kb$# Incoming Tracker & ETA Sellable
 ## 5. Hai điểm cập nhật quan trọng
 ### 5. Hai điểm cập nhật quan trọng
@@ -1484,7 +1623,7 @@ Lead time từng chặng là median theo từng cụm quốc gia × cảng xuấ
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-eta-pending', 'Incoming Tracker & ETA Sellable · 6. Pending PO & phân bổ FIFO', 'Inventory', 'Incoming Tracker & ETA Sellable', '6. Pending PO & phân bổ FIFO', 65, array['inventory', 'incoming', 'eta', 'sellable', 'pending po', 'fifo', 'delay', 'container', 'cds', 'lead time']::text[], 'handbooks.html?id=inventory&doc=eta#pending', null, 'Knowledge Hub › Inventory handbook › Incoming Tracker & ETA Sellable (eta-sellable.html)',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-eta-pending', 'Incoming Tracker & ETA Sellable · 6. Pending PO & phân bổ FIFO', 'Inventory', 'Incoming Tracker & ETA Sellable', '6. Pending PO & phân bổ FIFO', 71, array['inventory', 'incoming', 'eta', 'sellable', 'pending po', 'fifo', 'delay', 'container', 'cds', 'lead time']::text[], 'handbooks.html?id=inventory&doc=eta#pending', null, 'Knowledge Hub › Inventory handbook › Incoming Tracker & ETA Sellable (eta-sellable.html)',
 $kb$# Incoming Tracker & ETA Sellable
 ## 6. Pending PO & phân bổ FIFO
 ### 6. Pending PO & phân bổ FIFO
@@ -1502,7 +1641,7 @@ Kết quả: 72 pcs còn về theo 3 mốc: 14/09 (22), 03/10 (20), 07/10 (30).$
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-eta-status', 'Incoming Tracker & ETA Sellable · 7. Trạng thái vật lý & mức trễ', 'Inventory', 'Incoming Tracker & ETA Sellable', '7. Trạng thái vật lý & mức trễ', 66, array['inventory', 'incoming', 'eta', 'sellable', 'pending po', 'fifo', 'delay', 'container', 'cds', 'lead time']::text[], 'handbooks.html?id=inventory&doc=eta#status', null, 'Knowledge Hub › Inventory handbook › Incoming Tracker & ETA Sellable (eta-sellable.html)',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-eta-status', 'Incoming Tracker & ETA Sellable · 7. Trạng thái vật lý & mức trễ', 'Inventory', 'Incoming Tracker & ETA Sellable', '7. Trạng thái vật lý & mức trễ', 72, array['inventory', 'incoming', 'eta', 'sellable', 'pending po', 'fifo', 'delay', 'container', 'cds', 'lead time']::text[], 'handbooks.html?id=inventory&doc=eta#status', null, 'Knowledge Hub › Inventory handbook › Incoming Tracker & ETA Sellable (eta-sellable.html)',
 $kb$# Incoming Tracker & ETA Sellable
 ## 7. Trạng thái vật lý & mức trễ
 ### 7. Trạng thái vật lý & mức trễ
@@ -1521,7 +1660,7 @@ $kb$# Incoming Tracker & ETA Sellable
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-eta-dispute', 'Incoming Tracker & ETA Sellable · 8. Quy tắc 6 tháng: bỏ incoming ảo', 'Inventory', 'Incoming Tracker & ETA Sellable', '8. Quy tắc 6 tháng: bỏ incoming ảo', 67, array['inventory', 'incoming', 'eta', 'sellable', 'pending po', 'fifo', 'delay', 'container', 'cds', 'lead time']::text[], 'handbooks.html?id=inventory&doc=eta#dispute', null, 'Knowledge Hub › Inventory handbook › Incoming Tracker & ETA Sellable (eta-sellable.html)',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-eta-dispute', 'Incoming Tracker & ETA Sellable · 8. Quy tắc 6 tháng: bỏ incoming ảo', 'Inventory', 'Incoming Tracker & ETA Sellable', '8. Quy tắc 6 tháng: bỏ incoming ảo', 73, array['inventory', 'incoming', 'eta', 'sellable', 'pending po', 'fifo', 'delay', 'container', 'cds', 'lead time']::text[], 'handbooks.html?id=inventory&doc=eta#dispute', null, 'Knowledge Hub › Inventory handbook › Incoming Tracker & ETA Sellable (eta-sellable.html)',
 $kb$# Incoming Tracker & ETA Sellable
 ## 8. Quy tắc 6 tháng: bỏ incoming ảo
 ### 8. Quy tắc 6 tháng: bỏ incoming ảo
@@ -1530,7 +1669,7 @@ Chỉ lấy PO pending có ETA sellable trong 6 tháng gần nhất. 6 tháng l�
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-eta-wayfair', 'Incoming Tracker & ETA Sellable · 9. Wayfair (SFO)', 'Inventory', 'Incoming Tracker & ETA Sellable', '9. Wayfair (SFO)', 68, array['inventory', 'incoming', 'eta', 'sellable', 'pending po', 'fifo', 'delay', 'container', 'cds', 'lead time']::text[], 'handbooks.html?id=inventory&doc=eta#wayfair', null, 'Knowledge Hub › Inventory handbook › Incoming Tracker & ETA Sellable (eta-sellable.html)',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-eta-wayfair', 'Incoming Tracker & ETA Sellable · 9. Wayfair (SFO)', 'Inventory', 'Incoming Tracker & ETA Sellable', '9. Wayfair (SFO)', 74, array['inventory', 'incoming', 'eta', 'sellable', 'pending po', 'fifo', 'delay', 'container', 'cds', 'lead time']::text[], 'handbooks.html?id=inventory&doc=eta#wayfair', null, 'Knowledge Hub › Inventory handbook › Incoming Tracker & ETA Sellable (eta-sellable.html)',
 $kb$# Incoming Tracker & ETA Sellable
 ## 9. Wayfair (SFO)
 ### 9. Wayfair (SFO)
@@ -1541,7 +1680,7 @@ Dashboard hiện chưa đọc phần Wayfair; file USA · SSO không có sheet n
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-eta-dashboard', 'Incoming Tracker & ETA Sellable · 10. Cách tab Inventory Tracking dùng các con số', 'Inventory', 'Incoming Tracker & ETA Sellable', '10. Cách tab Inventory Tracking dùng các con số', 69, array['inventory', 'incoming', 'eta', 'sellable', 'pending po', 'fifo', 'delay', 'container', 'cds', 'lead time']::text[], 'handbooks.html?id=inventory&doc=eta#dashboard', null, 'Knowledge Hub › Inventory handbook › Incoming Tracker & ETA Sellable (eta-sellable.html)',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-eta-dashboard', 'Incoming Tracker & ETA Sellable · 10. Cách tab Inventory Tracking dùng các con số', 'Inventory', 'Incoming Tracker & ETA Sellable', '10. Cách tab Inventory Tracking dùng các con số', 75, array['inventory', 'incoming', 'eta', 'sellable', 'pending po', 'fifo', 'delay', 'container', 'cds', 'lead time']::text[], 'handbooks.html?id=inventory&doc=eta#dashboard', null, 'Knowledge Hub › Inventory handbook › Incoming Tracker & ETA Sellable (eta-sellable.html)',
 $kb$# Incoming Tracker & ETA Sellable
 ## 10. Cách tab Inventory Tracking dùng các con số
 ### 10. Cách tab Inventory Tracking dùng các con số
@@ -1555,7 +1694,7 @@ Tracking Target dùng cùng dữ liệu này để tính Lost sales so với tar
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-eta-avc', 'Incoming Tracker & ETA Sellable · 11. Tự kiểm tra trên Amazon Vendor Central', 'Inventory', 'Incoming Tracker & ETA Sellable', '11. Tự kiểm tra trên Amazon Vendor Central', 70, array['inventory', 'incoming', 'eta', 'sellable', 'pending po', 'fifo', 'delay', 'container', 'cds', 'lead time']::text[], 'handbooks.html?id=inventory&doc=eta#avc', null, 'Knowledge Hub › Inventory handbook › Incoming Tracker & ETA Sellable (eta-sellable.html)',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-eta-avc', 'Incoming Tracker & ETA Sellable · 11. Tự kiểm tra trên Amazon Vendor Central', 'Inventory', 'Incoming Tracker & ETA Sellable', '11. Tự kiểm tra trên Amazon Vendor Central', 76, array['inventory', 'incoming', 'eta', 'sellable', 'pending po', 'fifo', 'delay', 'container', 'cds', 'lead time']::text[], 'handbooks.html?id=inventory&doc=eta#avc', null, 'Knowledge Hub › Inventory handbook › Incoming Tracker & ETA Sellable (eta-sellable.html)',
 $kb$# Incoming Tracker & ETA Sellable
 ## 11. Tự kiểm tra trên Amazon Vendor Central
 ### 11. Tự kiểm tra trên Amazon Vendor Central
@@ -1571,7 +1710,7 @@ $kb$# Incoming Tracker & ETA Sellable
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-eta-thuat-ngu', 'Incoming Tracker & ETA Sellable · 12. Thuật ngữ', 'Inventory', 'Incoming Tracker & ETA Sellable', '12. Thuật ngữ', 71, array['inventory', 'incoming', 'eta', 'sellable', 'pending po', 'fifo', 'delay', 'container', 'cds', 'lead time']::text[], 'handbooks.html?id=inventory&doc=eta#thuat-ngu', null, 'Knowledge Hub › Inventory handbook › Incoming Tracker & ETA Sellable (eta-sellable.html)',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-eta-thuat-ngu', 'Incoming Tracker & ETA Sellable · 12. Thuật ngữ', 'Inventory', 'Incoming Tracker & ETA Sellable', '12. Thuật ngữ', 77, array['inventory', 'incoming', 'eta', 'sellable', 'pending po', 'fifo', 'delay', 'container', 'cds', 'lead time']::text[], 'handbooks.html?id=inventory&doc=eta#thuat-ngu', null, 'Knowledge Hub › Inventory handbook › Incoming Tracker & ETA Sellable (eta-sellable.html)',
 $kb$# Incoming Tracker & ETA Sellable
 ## 12. Thuật ngữ
 ### 12. Thuật ngữ
@@ -1587,7 +1726,7 @@ $kb$# Incoming Tracker & ETA Sellable
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-listing-bk-promo', 'Listing Content Framework v2 · Black keywords · Khuyến mãi, giá, giao hàng, thời điểm', 'Listing content', 'Listing Content Framework v2', 'Black keywords · Khuyến mãi, giá, giao hàng, thời điểm', 72, array['listing', 'black keywords', 'từ cấm', 'từ khóa cấm', 'restricted keywords', 'compliance', 'promo']::text[], 'handbooks.html?id=listing&doc=listing#black-keywords', null, 'Knowledge Hub › Listing content handbook › Black keywords (listing-content-framework.html). Danh sách team tổng hợp, không phải danh sách chính thức của Amazon; nhóm chia tự động.',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-listing-bk-promo', 'Listing Content Framework v2 · Black keywords · Khuyến mãi, giá, giao hàng, thời điểm', 'Listing content', 'Listing Content Framework v2', 'Black keywords · Khuyến mãi, giá, giao hàng, thời điểm', 78, array['listing', 'black keywords', 'từ cấm', 'từ khóa cấm', 'restricted keywords', 'compliance', 'promo']::text[], 'handbooks.html?id=listing&doc=listing#black-keywords', null, 'Knowledge Hub › Listing content handbook › Black keywords (listing-content-framework.html). Danh sách team tổng hợp, không phải danh sách chính thức của Amazon; nhóm chia tự động.',
 $kb$# Listing Content Framework v2
 ## Black keywords · Khuyến mãi, giá, giao hàng, thời điểm
 Cụm từ không dùng trong title, bullet, backend, A+ (khớp không phân biệt hoa thường; 89 cụm trong nhóm "Khuyến mãi, giá, giao hàng, thời điểm"):
@@ -1595,7 +1734,7 @@ Cụm từ không dùng trong title, bullet, backend, A+ (khớp không phân bi
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-listing-bk-subjective', 'Listing Content Framework v2 · Black keywords · Từ chủ quan, tuyệt đối', 'Listing content', 'Listing Content Framework v2', 'Black keywords · Từ chủ quan, tuyệt đối', 73, array['listing', 'black keywords', 'từ cấm', 'từ khóa cấm', 'restricted keywords', 'compliance', 'subjective']::text[], 'handbooks.html?id=listing&doc=listing#black-keywords', null, 'Knowledge Hub › Listing content handbook › Black keywords (listing-content-framework.html). Danh sách team tổng hợp, không phải danh sách chính thức của Amazon; nhóm chia tự động.',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-listing-bk-subjective', 'Listing Content Framework v2 · Black keywords · Từ chủ quan, tuyệt đối', 'Listing content', 'Listing Content Framework v2', 'Black keywords · Từ chủ quan, tuyệt đối', 79, array['listing', 'black keywords', 'từ cấm', 'từ khóa cấm', 'restricted keywords', 'compliance', 'subjective']::text[], 'handbooks.html?id=listing&doc=listing#black-keywords', null, 'Knowledge Hub › Listing content handbook › Black keywords (listing-content-framework.html). Danh sách team tổng hợp, không phải danh sách chính thức của Amazon; nhóm chia tự động.',
 $kb$# Listing Content Framework v2
 ## Black keywords · Từ chủ quan, tuyệt đối
 Cụm từ không dùng trong title, bullet, backend, A+ (khớp không phân biệt hoa thường; 23 cụm trong nhóm "Từ chủ quan, tuyệt đối"):
@@ -1603,7 +1742,7 @@ Cụm từ không dùng trong title, bullet, backend, A+ (khớp không phân bi
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-listing-bk-warranty', 'Listing Content Framework v2 · Black keywords · Bảo hành, hoàn tiền, cam kết', 'Listing content', 'Listing Content Framework v2', 'Black keywords · Bảo hành, hoàn tiền, cam kết', 74, array['listing', 'black keywords', 'từ cấm', 'từ khóa cấm', 'restricted keywords', 'compliance', 'warranty']::text[], 'handbooks.html?id=listing&doc=listing#black-keywords', null, 'Knowledge Hub › Listing content handbook › Black keywords (listing-content-framework.html). Danh sách team tổng hợp, không phải danh sách chính thức của Amazon; nhóm chia tự động.',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-listing-bk-warranty', 'Listing Content Framework v2 · Black keywords · Bảo hành, hoàn tiền, cam kết', 'Listing content', 'Listing Content Framework v2', 'Black keywords · Bảo hành, hoàn tiền, cam kết', 80, array['listing', 'black keywords', 'từ cấm', 'từ khóa cấm', 'restricted keywords', 'compliance', 'warranty']::text[], 'handbooks.html?id=listing&doc=listing#black-keywords', null, 'Knowledge Hub › Listing content handbook › Black keywords (listing-content-framework.html). Danh sách team tổng hợp, không phải danh sách chính thức của Amazon; nhóm chia tự động.',
 $kb$# Listing Content Framework v2
 ## Black keywords · Bảo hành, hoàn tiền, cam kết
 Cụm từ không dùng trong title, bullet, backend, A+ (khớp không phân biệt hoa thường; 21 cụm trong nhóm "Bảo hành, hoàn tiền, cam kết"):
@@ -1611,7 +1750,7 @@ Cụm từ không dùng trong title, bullet, backend, A+ (khớp không phân bi
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-listing-bk-eco', 'Listing Content Framework v2 · Black keywords · Môi trường, an toàn, thân thiện', 'Listing content', 'Listing Content Framework v2', 'Black keywords · Môi trường, an toàn, thân thiện', 75, array['listing', 'black keywords', 'từ cấm', 'từ khóa cấm', 'restricted keywords', 'compliance', 'eco']::text[], 'handbooks.html?id=listing&doc=listing#black-keywords', null, 'Knowledge Hub › Listing content handbook › Black keywords (listing-content-framework.html). Danh sách team tổng hợp, không phải danh sách chính thức của Amazon; nhóm chia tự động.',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-listing-bk-eco', 'Listing Content Framework v2 · Black keywords · Môi trường, an toàn, thân thiện', 'Listing content', 'Listing Content Framework v2', 'Black keywords · Môi trường, an toàn, thân thiện', 81, array['listing', 'black keywords', 'từ cấm', 'từ khóa cấm', 'restricted keywords', 'compliance', 'eco']::text[], 'handbooks.html?id=listing&doc=listing#black-keywords', null, 'Knowledge Hub › Listing content handbook › Black keywords (listing-content-framework.html). Danh sách team tổng hợp, không phải danh sách chính thức của Amazon; nhóm chia tự động.',
 $kb$# Listing Content Framework v2
 ## Black keywords · Môi trường, an toàn, thân thiện
 Cụm từ không dùng trong title, bullet, backend, A+ (khớp không phân biệt hoa thường; 85 cụm trong nhóm "Môi trường, an toàn, thân thiện"):
@@ -1619,7 +1758,7 @@ Cụm từ không dùng trong title, bullet, backend, A+ (khớp không phân bi
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-listing-bk-pest-1', 'Listing Content Framework v2 · Black keywords · Kháng khuẩn, diệt côn trùng, thuốc trừ sâu (phần 1/2)', 'Listing content', 'Listing Content Framework v2', 'Black keywords · Kháng khuẩn, diệt côn trùng, thuốc trừ sâu (phần 1/2)', 76, array['listing', 'black keywords', 'từ cấm', 'từ khóa cấm', 'restricted keywords', 'compliance', 'pest']::text[], 'handbooks.html?id=listing&doc=listing#black-keywords', null, 'Knowledge Hub › Listing content handbook › Black keywords (listing-content-framework.html). Danh sách team tổng hợp, không phải danh sách chính thức của Amazon; nhóm chia tự động.',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-listing-bk-pest-1', 'Listing Content Framework v2 · Black keywords · Kháng khuẩn, diệt côn trùng, thuốc trừ sâu (phần 1/2)', 'Listing content', 'Listing Content Framework v2', 'Black keywords · Kháng khuẩn, diệt côn trùng, thuốc trừ sâu (phần 1/2)', 82, array['listing', 'black keywords', 'từ cấm', 'từ khóa cấm', 'restricted keywords', 'compliance', 'pest']::text[], 'handbooks.html?id=listing&doc=listing#black-keywords', null, 'Knowledge Hub › Listing content handbook › Black keywords (listing-content-framework.html). Danh sách team tổng hợp, không phải danh sách chính thức của Amazon; nhóm chia tự động.',
 $kb$# Listing Content Framework v2
 ## Black keywords · Kháng khuẩn, diệt côn trùng, thuốc trừ sâu (phần 1/2)
 Cụm từ không dùng trong title, bullet, backend, A+ (khớp không phân biệt hoa thường; 535 cụm trong nhóm "Kháng khuẩn, diệt côn trùng, thuốc trừ sâu"):
@@ -1627,7 +1766,7 @@ acaricide · acaricides · Algicide · Algicides · Anti-Bacterial · Anti-Funga
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-listing-bk-pest-2', 'Listing Content Framework v2 · Black keywords · Kháng khuẩn, diệt côn trùng, thuốc trừ sâu (phần 2/2)', 'Listing content', 'Listing Content Framework v2', 'Black keywords · Kháng khuẩn, diệt côn trùng, thuốc trừ sâu (phần 2/2)', 77, array['listing', 'black keywords', 'từ cấm', 'từ khóa cấm', 'restricted keywords', 'compliance', 'pest']::text[], 'handbooks.html?id=listing&doc=listing#black-keywords', null, 'Knowledge Hub › Listing content handbook › Black keywords (listing-content-framework.html). Danh sách team tổng hợp, không phải danh sách chính thức của Amazon; nhóm chia tự động.',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-listing-bk-pest-2', 'Listing Content Framework v2 · Black keywords · Kháng khuẩn, diệt côn trùng, thuốc trừ sâu (phần 2/2)', 'Listing content', 'Listing Content Framework v2', 'Black keywords · Kháng khuẩn, diệt côn trùng, thuốc trừ sâu (phần 2/2)', 83, array['listing', 'black keywords', 'từ cấm', 'từ khóa cấm', 'restricted keywords', 'compliance', 'pest']::text[], 'handbooks.html?id=listing&doc=listing#black-keywords', null, 'Knowledge Hub › Listing content handbook › Black keywords (listing-content-framework.html). Danh sách team tổng hợp, không phải danh sách chính thức của Amazon; nhóm chia tự động.',
 $kb$# Listing Content Framework v2
 ## Black keywords · Kháng khuẩn, diệt côn trùng, thuốc trừ sâu (phần 2/2)
 Cụm từ không dùng trong title, bullet, backend, A+ (khớp không phân biệt hoa thường; 535 cụm trong nhóm "Kháng khuẩn, diệt côn trùng, thuốc trừ sâu"):
@@ -1635,7 +1774,7 @@ preventing mildew · preventing mold · preventing mouse · preventing pest · p
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-listing-bk-health-1', 'Listing Content Framework v2 · Black keywords · Y tế, giảm đau, trị liệu, bệnh, bảo vệ (phần 1/3)', 'Listing content', 'Listing Content Framework v2', 'Black keywords · Y tế, giảm đau, trị liệu, bệnh, bảo vệ (phần 1/3)', 78, array['listing', 'black keywords', 'từ cấm', 'từ khóa cấm', 'restricted keywords', 'compliance', 'health']::text[], 'handbooks.html?id=listing&doc=listing#black-keywords', null, 'Knowledge Hub › Listing content handbook › Black keywords (listing-content-framework.html). Danh sách team tổng hợp, không phải danh sách chính thức của Amazon; nhóm chia tự động.',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-listing-bk-health-1', 'Listing Content Framework v2 · Black keywords · Y tế, giảm đau, trị liệu, bệnh, bảo vệ (phần 1/3)', 'Listing content', 'Listing Content Framework v2', 'Black keywords · Y tế, giảm đau, trị liệu, bệnh, bảo vệ (phần 1/3)', 84, array['listing', 'black keywords', 'từ cấm', 'từ khóa cấm', 'restricted keywords', 'compliance', 'health']::text[], 'handbooks.html?id=listing&doc=listing#black-keywords', null, 'Knowledge Hub › Listing content handbook › Black keywords (listing-content-framework.html). Danh sách team tổng hợp, không phải danh sách chính thức của Amazon; nhóm chia tự động.',
 $kb$# Listing Content Framework v2
 ## Black keywords · Y tế, giảm đau, trị liệu, bệnh, bảo vệ (phần 1/3)
 Cụm từ không dùng trong title, bullet, backend, A+ (khớp không phân biệt hoa thường; 892 cụm trong nhóm "Y tế, giảm đau, trị liệu, bệnh, bảo vệ"):
@@ -1643,7 +1782,7 @@ accelerate blood circulation · accelerated blood circulation · accelerating bl
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-listing-bk-health-2', 'Listing Content Framework v2 · Black keywords · Y tế, giảm đau, trị liệu, bệnh, bảo vệ (phần 2/3)', 'Listing content', 'Listing Content Framework v2', 'Black keywords · Y tế, giảm đau, trị liệu, bệnh, bảo vệ (phần 2/3)', 79, array['listing', 'black keywords', 'từ cấm', 'từ khóa cấm', 'restricted keywords', 'compliance', 'health']::text[], 'handbooks.html?id=listing&doc=listing#black-keywords', null, 'Knowledge Hub › Listing content handbook › Black keywords (listing-content-framework.html). Danh sách team tổng hợp, không phải danh sách chính thức của Amazon; nhóm chia tự động.',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-listing-bk-health-2', 'Listing Content Framework v2 · Black keywords · Y tế, giảm đau, trị liệu, bệnh, bảo vệ (phần 2/3)', 'Listing content', 'Listing Content Framework v2', 'Black keywords · Y tế, giảm đau, trị liệu, bệnh, bảo vệ (phần 2/3)', 85, array['listing', 'black keywords', 'từ cấm', 'từ khóa cấm', 'restricted keywords', 'compliance', 'health']::text[], 'handbooks.html?id=listing&doc=listing#black-keywords', null, 'Knowledge Hub › Listing content handbook › Black keywords (listing-content-framework.html). Danh sách team tổng hợp, không phải danh sách chính thức của Amazon; nhóm chia tự động.',
 $kb$# Listing Content Framework v2
 ## Black keywords · Y tế, giảm đau, trị liệu, bệnh, bảo vệ (phần 2/3)
 Cụm từ không dùng trong title, bullet, backend, A+ (khớp không phân biệt hoa thường; 892 cụm trong nhóm "Y tế, giảm đau, trị liệu, bệnh, bảo vệ"):
@@ -1651,7 +1790,7 @@ prevented tension · preventes bruising · preventing back pain · preventing br
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-listing-bk-health-3', 'Listing Content Framework v2 · Black keywords · Y tế, giảm đau, trị liệu, bệnh, bảo vệ (phần 3/3)', 'Listing content', 'Listing Content Framework v2', 'Black keywords · Y tế, giảm đau, trị liệu, bệnh, bảo vệ (phần 3/3)', 80, array['listing', 'black keywords', 'từ cấm', 'từ khóa cấm', 'restricted keywords', 'compliance', 'health']::text[], 'handbooks.html?id=listing&doc=listing#black-keywords', null, 'Knowledge Hub › Listing content handbook › Black keywords (listing-content-framework.html). Danh sách team tổng hợp, không phải danh sách chính thức của Amazon; nhóm chia tự động.',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-listing-bk-health-3', 'Listing Content Framework v2 · Black keywords · Y tế, giảm đau, trị liệu, bệnh, bảo vệ (phần 3/3)', 'Listing content', 'Listing Content Framework v2', 'Black keywords · Y tế, giảm đau, trị liệu, bệnh, bảo vệ (phần 3/3)', 86, array['listing', 'black keywords', 'từ cấm', 'từ khóa cấm', 'restricted keywords', 'compliance', 'health']::text[], 'handbooks.html?id=listing&doc=listing#black-keywords', null, 'Knowledge Hub › Listing content handbook › Black keywords (listing-content-framework.html). Danh sách team tổng hợp, không phải danh sách chính thức của Amazon; nhóm chia tự động.',
 $kb$# Listing Content Framework v2
 ## Black keywords · Y tế, giảm đau, trị liệu, bệnh, bảo vệ (phần 3/3)
 Cụm từ không dùng trong title, bullet, backend, A+ (khớp không phân biệt hoa thường; 892 cụm trong nhóm "Y tế, giảm đau, trị liệu, bệnh, bảo vệ"):
@@ -1659,15 +1798,15 @@ release pressure and pain · release solid muscle pain · release solid muscle s
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-listing-bk-brand', 'Listing Content Framework v2 · Black keywords · Thương hiệu, nền tảng', 'Listing content', 'Listing Content Framework v2', 'Black keywords · Thương hiệu, nền tảng', 81, array['listing', 'black keywords', 'từ cấm', 'từ khóa cấm', 'restricted keywords', 'compliance', 'brand']::text[], 'handbooks.html?id=listing&doc=listing#black-keywords', null, 'Knowledge Hub › Listing content handbook › Black keywords (listing-content-framework.html). Danh sách team tổng hợp, không phải danh sách chính thức của Amazon; nhóm chia tự động.',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-listing-bk-brand', 'Listing Content Framework v2 · Black keywords · Thương hiệu, nền tảng', 'Listing content', 'Listing Content Framework v2', 'Black keywords · Thương hiệu, nền tảng', 87, array['listing', 'black keywords', 'từ cấm', 'từ khóa cấm', 'restricted keywords', 'compliance', 'brand']::text[], 'handbooks.html?id=listing&doc=listing#black-keywords', null, 'Knowledge Hub › Listing content handbook › Black keywords (listing-content-framework.html). Danh sách team tổng hợp, không phải danh sách chính thức của Amazon; nhóm chia tự động.',
 $kb$# Listing Content Framework v2
 ## Black keywords · Thương hiệu, nền tảng
 Cụm từ không dùng trong title, bullet, backend, A+ (khớp không phân biệt hoa thường; 76 cụm trong nhóm "Thương hiệu, nền tảng"):
-AB Amigo · AB Mat · Ab Roller · ABMat · Amazon · Amazon.ae · Amazon.ca · Amazon.co.jp · Amazon.co.uk · Amazon.com.au · Amazon.com.mx · Amazon.de · Amazon.es · Amazon.fr · Amazon.it · Amazon.sg · App Store · Barbell Bomb · Bowflex · chattra · chirp · Cordura · Costway · Cowbell · Cowbells · Crash Cushion · CROSSFIT · CrossFit · Cube Master · Doodle Jump · ENDURANCE · ethos · Fat Grip · Fat Grips · Fat Gripz · FatGrip · FatGrips · FatGripz · fitbeast · flybird · gaiam · Golden Teak · GoldenTeak · Hammer · hugger mugger · hulkfit · Lexicon · manduka · marcy · Oblique · peloton · Pivot Pad · powetec · Preacher Pad · reebok · ritfit · rogue · rollga · Ruck Plate · Ruck Plates · runmax · Shake Weight · Spkieball · sportsroyals · Super Monkey Ball · THIGH MASTER · THIGHMASTER · Tiltmaster · VELCRO · Velcro · Walking Vibration Pad · weider · Xtreme Grip · XtremeGrip · YKK · Youtube$kb$)
+AB Amigo · AB Mat · Ab Roller · ABMat · Amazon · Amazon.ae · Amazon.ca · Amazon.co.jp · Amazon.co.uk · Amazon.com.au · Amazon.com.mx · Amazon.de · Amazon.es · Amazon.fr · Amazon.it · Amazon.sg · App Store · Barbell Bomb · Bowflex · chattra · chirp · Cordura · Costway · Cowbell · Cowbells · Crash Cushion · CrossFit · CROSSFIT · Cube Master · Doodle Jump · ENDURANCE · ethos · Fat Grip · Fat Grips · Fat Gripz · FatGrip · FatGrips · FatGripz · fitbeast · flybird · gaiam · Golden Teak · GoldenTeak · Hammer · hugger mugger · hulkfit · Lexicon · manduka · marcy · Oblique · peloton · Pivot Pad · powetec · Preacher Pad · reebok · ritfit · rogue · rollga · Ruck Plate · Ruck Plates · runmax · Shake Weight · Spkieball · sportsroyals · Super Monkey Ball · THIGH MASTER · THIGHMASTER · Tiltmaster · Velcro · VELCRO · Walking Vibration Pad · weider · Xtreme Grip · XtremeGrip · YKK · Youtube$kb$)
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-listing-bk-age', 'Listing Content Framework v2 · Black keywords · Trẻ em, độ tuổi', 'Listing content', 'Listing Content Framework v2', 'Black keywords · Trẻ em, độ tuổi', 82, array['listing', 'black keywords', 'từ cấm', 'từ khóa cấm', 'restricted keywords', 'compliance', 'age']::text[], 'handbooks.html?id=listing&doc=listing#black-keywords', null, 'Knowledge Hub › Listing content handbook › Black keywords (listing-content-framework.html). Danh sách team tổng hợp, không phải danh sách chính thức của Amazon; nhóm chia tự động.',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-listing-bk-age', 'Listing Content Framework v2 · Black keywords · Trẻ em, độ tuổi', 'Listing content', 'Listing Content Framework v2', 'Black keywords · Trẻ em, độ tuổi', 88, array['listing', 'black keywords', 'từ cấm', 'từ khóa cấm', 'restricted keywords', 'compliance', 'age']::text[], 'handbooks.html?id=listing&doc=listing#black-keywords', null, 'Knowledge Hub › Listing content handbook › Black keywords (listing-content-framework.html). Danh sách team tổng hợp, không phải danh sách chính thức của Amazon; nhóm chia tự động.',
 $kb$# Listing Content Framework v2
 ## Black keywords · Trẻ em, độ tuổi
 Cụm từ không dùng trong title, bullet, backend, A+ (khớp không phân biệt hoa thường; 13 cụm trong nhóm "Trẻ em, độ tuổi"):
@@ -1675,7 +1814,7 @@ Baby · bambini · bébé · Child · Children · hijos · Kid · Kids · Little
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-listing-bk-other', 'Listing Content Framework v2 · Black keywords · Khác, cần rà soát', 'Listing content', 'Listing Content Framework v2', 'Black keywords · Khác, cần rà soát', 83, array['listing', 'black keywords', 'từ cấm', 'từ khóa cấm', 'restricted keywords', 'compliance', 'other']::text[], 'handbooks.html?id=listing&doc=listing#black-keywords', null, 'Knowledge Hub › Listing content handbook › Black keywords (listing-content-framework.html). Danh sách team tổng hợp, không phải danh sách chính thức của Amazon; nhóm chia tự động.',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-listing-bk-other', 'Listing Content Framework v2 · Black keywords · Khác, cần rà soát', 'Listing content', 'Listing Content Framework v2', 'Black keywords · Khác, cần rà soát', 89, array['listing', 'black keywords', 'từ cấm', 'từ khóa cấm', 'restricted keywords', 'compliance', 'other']::text[], 'handbooks.html?id=listing&doc=listing#black-keywords', null, 'Knowledge Hub › Listing content handbook › Black keywords (listing-content-framework.html). Danh sách team tổng hợp, không phải danh sách chính thức của Amazon; nhóm chia tự động.',
 $kb$# Listing Content Framework v2
 ## Black keywords · Khác, cần rà soát
 Cụm từ không dùng trong title, bullet, backend, A+ (khớp không phân biệt hoa thường; 5 cụm trong nhóm "Khác, cần rà soát"):
@@ -1683,7 +1822,7 @@ Die feuchtigkeitsbeständige · not absorb moisture · oil-finished · resistent
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('glossary-ads', 'Từ điển thuật ngữ · Ads', 'Từ điển', 'Từ điển thuật ngữ', 'Ads', 84, array['glossary', 'thuật ngữ', 'định nghĩa', 'ads', 'acos', 'roas', 'tacos']::text[], 'glossary.html?term=ACOS', null, 'Knowledge Hub › Từ điển (portal.js TERMS)',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('glossary-ads', 'Từ điển thuật ngữ · Ads', 'Từ điển', 'Từ điển thuật ngữ', 'Ads', 90, array['glossary', 'thuật ngữ', 'định nghĩa', 'ads', 'acos', 'roas', 'tacos']::text[], 'glossary.html?term=ACOS', null, 'Knowledge Hub › Từ điển (portal.js TERMS)',
 $kb$# Từ điển thuật ngữ · Ads
 - **ACOS** (Advertising Cost of Sales): Chi phí quảng cáo ÷ doanh thu từ quảng cáo. Thấp hơn = hiệu quả hơn. Ví dụ: Spend $200, ad sales $1,000 → ACOS 20%. Liên quan: TACOS, ROAS.
 - **ROAS** (Return on Ad Spend): Doanh thu quảng cáo ÷ chi phí = 1 / ACOS. Liên quan: ACOS.
@@ -1691,7 +1830,7 @@ $kb$# Từ điển thuật ngữ · Ads
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('glossary-channel', 'Từ điển thuật ngữ · Channel', 'Từ điển', 'Từ điển thuật ngữ', 'Channel', 85, array['glossary', 'thuật ngữ', 'định nghĩa', 'channel', 'di', 'ds', 'fba', 'fbm', 'spt']::text[], 'glossary.html?term=DI', null, 'Knowledge Hub › Từ điển (portal.js TERMS)',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('glossary-channel', 'Từ điển thuật ngữ · Channel', 'Từ điển', 'Từ điển thuật ngữ', 'Channel', 91, array['glossary', 'thuật ngữ', 'định nghĩa', 'channel', 'di', 'ds', 'fba', 'fbm', 'spt']::text[], 'glossary.html?term=DI', null, 'Knowledge Hub › Từ điển (portal.js TERMS)',
 $kb$# Từ điển thuật ngữ · Channel
 - **DI** (Direct Import): Vendor: Amazon nhập trực tiếp từ nhà máy, nhận hàng tại cảng gốc. Liên quan: DS, FBA.
 - **DS** (Direct Sourcing / Domestic): Vendor: Amazon mua hàng đã nằm trong kho Mỹ của Yes4All. Liên quan: DI.
@@ -1701,13 +1840,13 @@ $kb$# Từ điển thuật ngữ · Channel
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('glossary-finance', 'Từ điển thuật ngữ · Finance', 'Từ điển', 'Từ điển thuật ngữ', 'Finance', 86, array['glossary', 'thuật ngữ', 'định nghĩa', 'finance', 'cm3']::text[], 'glossary.html?term=CM3', null, 'Knowledge Hub › Từ điển (portal.js TERMS)',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('glossary-finance', 'Từ điển thuật ngữ · Finance', 'Từ điển', 'Từ điển thuật ngữ', 'Finance', 92, array['glossary', 'thuật ngữ', 'định nghĩa', 'finance', 'cm3']::text[], 'glossary.html?term=CM3', null, 'Knowledge Hub › Từ điển (portal.js TERMS)',
 $kb$# Từ điển thuật ngữ · Finance
 - **CM3** (Contribution Margin 3): Lợi nhuận đóng góp sau COGS, phí kênh, logistics và marketing. Liên quan: GMV.$kb$)
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('glossary-inventory', 'Từ điển thuật ngữ · Inventory', 'Từ điển', 'Từ điển thuật ngữ', 'Inventory', 87, array['glossary', 'thuật ngữ', 'định nghĩa', 'inventory', 'doc', 'eta', 'lost sales', 'ams', 'moc', 'oos', 'sellable']::text[], 'glossary.html?term=DOC', null, 'Knowledge Hub › Từ điển (portal.js TERMS)',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('glossary-inventory', 'Từ điển thuật ngữ · Inventory', 'Từ điển', 'Từ điển thuật ngữ', 'Inventory', 93, array['glossary', 'thuật ngữ', 'định nghĩa', 'inventory', 'doc', 'eta', 'lost sales', 'ams', 'moc', 'oos', 'sellable']::text[], 'glossary.html?term=DOC', null, 'Knowledge Hub › Từ điển (portal.js TERMS)',
 $kb$# Từ điển thuật ngữ · Inventory
 - **AMS** (Average Monthly Sales): Số units bán trung bình 1 tháng. AMS 3M: lấy 90 ngày gần nhất có số bán, bỏ các ngày nghi hết hàng (dưới 15% trung vị của SKU), trung bình × 30. Liên quan: MOC.
 - **DOC** (Days of Cover): Số ngày tồn kho đủ bán theo tốc độ 7 ngày gần nhất. Ví dụ: Tồn 700, bán 50/ngày → DOC 14. Liên quan: OOS.
@@ -1719,7 +1858,18 @@ $kb$# Từ điển thuật ngữ · Inventory
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('glossary-listing', 'Từ điển thuật ngữ · Listing', 'Từ điển', 'Từ điển thuật ngữ', 'Listing', 88, array['glossary', 'thuật ngữ', 'định nghĩa', 'listing', 'asin', 'a+ content', 'parent asin', 'sku']::text[], 'glossary.html?term=ASIN', null, 'Knowledge Hub › Từ điển (portal.js TERMS)',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('glossary-lifecycle', 'Từ điển thuật ngữ · Lifecycle', 'Từ điển', 'Từ điển thuật ngữ', 'Lifecycle', 94, array['glossary', 'thuật ngữ', 'định nghĩa', 'lifecycle', 'decline', 'lifecycle', 'npd', 'obsoleted', 'permanently unavailable', 'withdrawal']::text[], 'glossary.html?term=Decline', null, 'Knowledge Hub › Từ điển (portal.js TERMS)',
+$kb$# Từ điển thuật ngữ · Lifecycle
+- **Decline** (Lifecycle Decline): Sản phẩm Normal có hiệu quả kinh doanh đi xuống, cần review và kịp thời ra quyết định. Liên quan: Lifecycle, Withdrawal.
+- **Lifecycle** (Product Lifecycle): Trạng thái vòng đời sản phẩm, còn 5 loại: NPD, Normal, Decline, Withdrawal, Obsoleted. Quản lý theo cặp Country × Platform (VD: US _ Amazon). Liên quan: NPD, Decline, Withdrawal, Obsoleted.
+- **NPD** (New Product Development): Lifecycle của sản phẩm mới kinh doanh dưới 1 năm (thay cho Introduction và 1st year Growth). Liên quan: Lifecycle.
+- **Obsoleted** (Lifecycle Obsoleted): Sản phẩm vi phạm patent hoặc chất lượng kém, không thể lưu thông trên thị trường. End status; không đi theo quy trình Withdrawal. Liên quan: Lifecycle, Withdrawal.
+- **Permanently unavailable** (Khóa kênh vĩnh viễn): Trạng thái ASIN trên một vendor code (DS / WH / DI / INT): kênh không nhận PO nữa. Khác với listing: listing vẫn có thể Active để bán hết tồn. Ví dụ: Chỉ còn tồn ở Amazon (US1): listing Active, DS / WH / DI đều Permanently unavailable. Liên quan: Withdrawal.
+- **Withdrawal** (Lifecycle Withdrawal): Sản phẩm mất khả năng kinh doanh và sinh lợi như kỳ vọng nhưng còn hàng cần xả, ngưng kinh doanh. End status: ngừng nhập bổ sung, giữ listing Active tới khi hết tồn; kênh bật / khóa theo Inventory Scenario Matrix. Liên quan: Lifecycle, Permanently unavailable.$kb$)
+on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
+  ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
+  content = excluded.content, updated_at = now();
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('glossary-listing', 'Từ điển thuật ngữ · Listing', 'Từ điển', 'Từ điển thuật ngữ', 'Listing', 95, array['glossary', 'thuật ngữ', 'định nghĩa', 'listing', 'asin', 'a+ content', 'parent asin', 'sku']::text[], 'glossary.html?term=ASIN', null, 'Knowledge Hub › Từ điển (portal.js TERMS)',
 $kb$# Từ điển thuật ngữ · Listing
 - **A+ Content** (Enhanced Brand Content): Phần mô tả mở rộng có hình ảnh/bảng so sánh dưới listing, giúp tăng CR. Liên quan: CR.
 - **ASIN** (Amazon Standard Identification Number): Mã 10 ký tự Amazon gán cho mỗi sản phẩm/variation. Một SKU có thể gắn nhiều ASIN. Ví dụ: B0C1X2Y3Z4 Liên quan: SKU.
@@ -1728,20 +1878,20 @@ $kb$# Từ điển thuật ngữ · Listing
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('glossary-market', 'Từ điển thuật ngữ · Market', 'Từ điển', 'Từ điển thuật ngữ', 'Market', 89, array['glossary', 'thuật ngữ', 'định nghĩa', 'market', 'bsr', 'buy box']::text[], 'glossary.html?term=BSR', null, 'Knowledge Hub › Từ điển (portal.js TERMS)',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('glossary-market', 'Từ điển thuật ngữ · Market', 'Từ điển', 'Từ điển thuật ngữ', 'Market', 96, array['glossary', 'thuật ngữ', 'định nghĩa', 'market', 'bsr', 'buy box']::text[], 'glossary.html?term=BSR', null, 'Knowledge Hub › Từ điển (portal.js TERMS)',
 $kb$# Từ điển thuật ngữ · Market
 - **BSR** (Best Sellers Rank): Thứ hạng bán chạy trong category; cập nhật theo giờ. Liên quan: GV.
 - **Buy Box** (Featured Offer): Ô “Add to Cart” chính. Mất Buy Box là mất phần lớn doanh số. Liên quan: Daily Market.$kb$)
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('glossary-pricing', 'Từ điển thuật ngữ · Pricing', 'Từ điển', 'Từ điển thuật ngữ', 'Pricing', 90, array['glossary', 'thuật ngữ', 'định nghĩa', 'pricing', 'opr']::text[], 'glossary.html?term=OPR', null, 'Knowledge Hub › Từ điển (portal.js TERMS)',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('glossary-pricing', 'Từ điển thuật ngữ · Pricing', 'Từ điển', 'Từ điển thuật ngữ', 'Pricing', 97, array['glossary', 'thuật ngữ', 'định nghĩa', 'pricing', 'opr']::text[], 'glossary.html?term=OPR', null, 'Knowledge Hub › Từ điển (portal.js TERMS)',
 $kb$# Từ điển thuật ngữ · Pricing
 - **OPR** (Optimal Price Range): Khoảng giá bán chuẩn của SKU (thấp – cao). Trang chủ báo SKU có giá Buy Box nằm ngoài khoảng này. Ví dụ: OPR $21.99 – $23.99, Buy Box $39.99 → cao hơn $16.00. Liên quan: Buy Box.$kb$)
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('glossary-promotion', 'Từ điển thuật ngữ · Promotion', 'Từ điển', 'Từ điển thuật ngữ', 'Promotion', 91, array['glossary', 'thuật ngữ', 'định nghĩa', 'promotion', 'bd', 'coupon', 'ld', 'pbdd']::text[], 'glossary.html?term=BD', null, 'Knowledge Hub › Từ điển (portal.js TERMS)',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('glossary-promotion', 'Từ điển thuật ngữ · Promotion', 'Từ điển', 'Từ điển thuật ngữ', 'Promotion', 98, array['glossary', 'thuật ngữ', 'định nghĩa', 'promotion', 'bd', 'coupon', 'ld', 'pbdd']::text[], 'glossary.html?term=BD', null, 'Knowledge Hub › Từ điển (portal.js TERMS)',
 $kb$# Từ điển thuật ngữ · Promotion
 - **BD** (Best Deal): Deal chạy nhiều ngày (thường 7–14 ngày), hiển thị trên trang Deals. Liên quan: LD, Coupon.
 - **Coupon** (Coupon): Giảm giá dạng clip-coupon hiển thị dưới giá. Liên quan: BD, LD.
@@ -1750,7 +1900,7 @@ $kb$# Từ điển thuật ngữ · Promotion
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('glossary-sales', 'Từ điển thuật ngữ · Sales', 'Từ điển', 'Từ điển thuật ngữ', 'Sales', 92, array['glossary', 'thuật ngữ', 'định nghĩa', 'sales', 'base target', 'cr', 'gmv', 'gv', 'mtd', 'stretch target', 'wow', 'yoy']::text[], 'glossary.html?term=Base%20target', null, 'Knowledge Hub › Từ điển (portal.js TERMS)',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('glossary-sales', 'Từ điển thuật ngữ · Sales', 'Từ điển', 'Từ điển thuật ngữ', 'Sales', 99, array['glossary', 'thuật ngữ', 'định nghĩa', 'sales', 'base target', 'cr', 'gmv', 'gv', 'mtd', 'stretch target', 'wow', 'yoy']::text[], 'glossary.html?term=Base%20target', null, 'Knowledge Hub › Từ điển (portal.js TERMS)',
 $kb$# Từ điển thuật ngữ · Sales
 - **Base target** (Target cơ sở): Mục tiêu tháng đã cam kết. Dashboard có toggle Base / Stretch. Liên quan: Stretch target.
 - **CR** (Conversion Rate): Units ÷ Glance views (lượt xem trang). Ví dụ: 157 units / 1,328 GV = 11.8% Liên quan: GV.
@@ -1763,13 +1913,13 @@ $kb$# Từ điển thuật ngữ · Sales
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('glossary-team', 'Từ điển thuật ngữ · Team', 'Từ điển', 'Từ điển thuật ngữ', 'Team', 93, array['glossary', 'thuật ngữ', 'định nghĩa', 'team', 'pic']::text[], 'glossary.html?term=PIC', null, 'Knowledge Hub › Từ điển (portal.js TERMS)',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('glossary-team', 'Từ điển thuật ngữ · Team', 'Từ điển', 'Từ điển thuật ngữ', 'Team', 100, array['glossary', 'thuật ngữ', 'định nghĩa', 'team', 'pic']::text[], 'glossary.html?term=PIC', null, 'Knowledge Hub › Từ điển (portal.js TERMS)',
 $kb$# Từ điển thuật ngữ · Team
 - **PIC** (Person in Charge): Người phụ trách một group / product line.$kb$)
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('glossary-vendor', 'Từ điển thuật ngữ · Vendor', 'Từ điển', 'Từ điển thuật ngữ', 'Vendor', 94, array['glossary', 'thuật ngữ', 'định nghĩa', 'vendor', 'btr', 'po', 'retention fee', 'sell-through']::text[], 'glossary.html?term=BTR', null, 'Knowledge Hub › Từ điển (portal.js TERMS)',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('glossary-vendor', 'Từ điển thuật ngữ · Vendor', 'Từ điển', 'Từ điển thuật ngữ', 'Vendor', 101, array['glossary', 'thuật ngữ', 'định nghĩa', 'vendor', 'btr', 'po', 'retention fee', 'sell-through']::text[], 'glossary.html?term=BTR', null, 'Knowledge Hub › Từ điển (portal.js TERMS)',
 $kb$# Từ điển thuật ngữ · Vendor
 - **BTR** (Born To Run): Chương trình Vendor: Amazon nhận hàng mới với điều kiện bán hết trong Sell-through Period, nếu không chịu Retention Fee. Liên quan: Sell-through, Retention fee.
 - **PO** (Purchase Order): Đơn đặt hàng của Amazon (Vendor) gửi Yes4All. Liên quan: ETA.
@@ -1778,7 +1928,7 @@ $kb$# Từ điển thuật ngữ · Vendor
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('qa-dashboard-so-lieu', 'Q&A · Dashboard & số liệu', 'Q&A', 'Q&A · Hỏi đáp', 'Dashboard & số liệu', 95, array['q&a', 'faq', 'hỏi đáp', 'dashboard', 'dashboard & số liệu']::text[], 'qa.html', null, 'Knowledge Hub › Q&A (portal.js QA)',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('qa-dashboard-so-lieu', 'Q&A · Dashboard & số liệu', 'Q&A', 'Q&A · Hỏi đáp', 'Dashboard & số liệu', 102, array['q&a', 'faq', 'hỏi đáp', 'dashboard', 'dashboard & số liệu']::text[], 'qa.html', null, 'Knowledge Hub › Q&A (portal.js QA)',
 $kb$# Q&A · Dashboard & số liệu
 ### Số bán trên dashboard tính theo giờ nào, cập nhật khi nào?
 Số bán theo ngày giờ Mỹ (Pacific, Los Angeles), đúng như file sales. File hourly được nạp tự động mỗi giờ, file daily (có Ordered GMV thật) chốt lại các ngày trước. Trang chủ ghi rõ "Số tới hết ngày …" để biết số đang tới đâu.
@@ -1796,7 +1946,7 @@ Không, đó là ước tính: units × CM3 / unit (cost stack của SKU) − (A
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('qa-canh-bao-sku', 'Q&A · Cảnh báo SKU', 'Q&A', 'Q&A · Hỏi đáp', 'Cảnh báo SKU', 96, array['q&a', 'faq', 'hỏi đáp', 'dashboard', 'cảnh báo sku']::text[], 'qa.html', null, 'Knowledge Hub › Q&A (portal.js QA)',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('qa-canh-bao-sku', 'Q&A · Cảnh báo SKU', 'Q&A', 'Q&A · Hỏi đáp', 'Cảnh báo SKU', 103, array['q&a', 'faq', 'hỏi đáp', 'dashboard', 'cảnh báo sku']::text[], 'qa.html', null, 'Knowledge Hub › Q&A (portal.js QA)',
 $kb$# Q&A · Cảnh báo SKU
 ### Ô "Sắp hết hàng" đếm những SKU nào?
 SKU có lifecycle Normal, Introduction hoặc Turnkey và MOC  (hết hàng trong khoảng 4 tuần). SKU Inactive, Withdrawal, Obsoleted không tính vì không cần theo dõi tồn nữa. Tồn = SALABLE Y4A + AMZ, AMS 3M tính giống Inventory Tracking.
@@ -1815,7 +1965,7 @@ Liên kết: [Thuật ngữ Parent ASIN](glossary.html?term=Parent%20ASIN)$kb$)
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('qa-ton-kho', 'Q&A · Tồn kho', 'Q&A', 'Q&A · Hỏi đáp', 'Tồn kho', 97, array['q&a', 'faq', 'hỏi đáp', 'dashboard', 'tồn kho']::text[], 'qa.html', null, 'Knowledge Hub › Q&A (portal.js QA)',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('qa-ton-kho', 'Q&A · Tồn kho', 'Q&A', 'Q&A · Hỏi đáp', 'Tồn kho', 104, array['q&a', 'faq', 'hỏi đáp', 'dashboard', 'tồn kho']::text[], 'qa.html', null, 'Knowledge Hub › Q&A (portal.js QA)',
 $kb$# Q&A · Tồn kho
 ### MOC và DOC khác nhau thế nào?
 MOC (Months of Cover) = tồn ÷ AMS 3M, nhìn theo tháng, dùng cho cảnh báo hết hàng. DOC (Days of Cover) = số ngày tồn đủ bán theo tốc độ 7 ngày gần nhất, nhạy hơn với biến động ngắn hạn.
@@ -1827,7 +1977,7 @@ Liên kết: [Handbook BTR](handbooks.html?id=btr), [Mở BTR Tracking](btr-trac
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
-insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('qa-tai-khoan-portal', 'Q&A · Tài khoản & portal', 'Q&A', 'Q&A · Hỏi đáp', 'Tài khoản & portal', 98, array['q&a', 'faq', 'hỏi đáp', 'dashboard', 'tài khoản & portal']::text[], 'qa.html', null, 'Knowledge Hub › Q&A (portal.js QA)',
+insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('qa-tai-khoan-portal', 'Q&A · Tài khoản & portal', 'Q&A', 'Q&A · Hỏi đáp', 'Tài khoản & portal', 105, array['q&a', 'faq', 'hỏi đáp', 'dashboard', 'tài khoản & portal']::text[], 'qa.html', null, 'Knowledge Hub › Q&A (portal.js QA)',
 $kb$# Q&A · Tài khoản & portal
 ### Tìm nhanh một trang, người hay thuật ngữ?
 Bấm ô tìm kiếm trên cùng hoặc Ctrl K (Mac: ⌘ K), gõ tên trang, tên người, thuật ngữ hay handbook.
@@ -1839,4 +1989,4 @@ on conflict (slug) do update set title = excluded.title, handbook = excluded.han
   content = excluded.content, updated_at = now();
 
 -- sections removed from a handbook since the last run
-delete from kb_articles where (slug like 'hb-%' or slug like 'glossary-%' or slug like 'qa-%') and slug not in ('hb-avc-asc-tong-quan', 'hb-avc-asc-s1', 'hb-avc-asc-s2', 'hb-avc-asc-s3-1', 'hb-avc-asc-s3-2', 'hb-avc-asc-s3-3', 'hb-avc-asc-s3-4', 'hb-avc-asc-s4-1', 'hb-avc-asc-s4-2', 'hb-avc-asc-s4-3', 'hb-avc-asc-s5-1', 'hb-avc-asc-s5-2', 'hb-avc-asc-s6-1', 'hb-avc-asc-s6-2', 'hb-avc-asc-s6-3', 'hb-avc-asc-s6-4', 'hb-promo-s1', 'hb-promo-s2-1', 'hb-promo-s2-2', 'hb-promo-s2-3', 'hb-promo-s2-4', 'hb-promo-s2-5', 'hb-promo-s2-6', 'hb-promo-s2-7', 'hb-promo-s3', 'hb-promo-s4-1', 'hb-promo-s4-2', 'hb-promo-s4-3', 'hb-promo-s4-4', 'hb-promo-s4-5', 'hb-ads-tong-quan', 'hb-ads-vendor-seller-1', 'hb-ads-vendor-seller-2', 'hb-ads-vendor-seller-3', 'hb-ads-dau-gia', 'hb-ads-dinh-dang', 'hb-ads-cau-truc-1', 'hb-ads-cau-truc-2', 'hb-ads-cau-truc-3', 'hb-ads-cau-truc-4', 'hb-ads-toan-bid-1', 'hb-ads-toan-bid-2', 'hb-ads-toan-bid-3', 'hb-ads-toan-bid-4', 'hb-ads-brand-defense', 'hb-ads-full-funnel-1', 'hb-ads-full-funnel-2', 'hb-ads-sop', 'hb-ads-cong-thuc', 'hb-listing-tong-quan', 'hb-listing-vendor-seller', 'hb-listing-cosmo-rufus', 'hb-listing-noi-dung-chu', 'hb-listing-hinh-anh', 'hb-listing-a-plus', 'hb-listing-variation', 'hb-listing-upgraded-bundle', 'hb-listing-review-vine', 'hb-listing-phong-ban', 'hb-listing-black-keywords', 'hb-eta-muc-tieu', 'hb-eta-sellable', 'hb-eta-eta', 'hb-eta-nguon', 'hb-eta-update', 'hb-eta-pending', 'hb-eta-status', 'hb-eta-dispute', 'hb-eta-wayfair', 'hb-eta-dashboard', 'hb-eta-avc', 'hb-eta-thuat-ngu', 'hb-listing-bk-promo', 'hb-listing-bk-subjective', 'hb-listing-bk-warranty', 'hb-listing-bk-eco', 'hb-listing-bk-pest-1', 'hb-listing-bk-pest-2', 'hb-listing-bk-health-1', 'hb-listing-bk-health-2', 'hb-listing-bk-health-3', 'hb-listing-bk-brand', 'hb-listing-bk-age', 'hb-listing-bk-other', 'glossary-ads', 'glossary-channel', 'glossary-finance', 'glossary-inventory', 'glossary-listing', 'glossary-market', 'glossary-pricing', 'glossary-promotion', 'glossary-sales', 'glossary-team', 'glossary-vendor', 'qa-dashboard-so-lieu', 'qa-canh-bao-sku', 'qa-ton-kho', 'qa-tai-khoan-portal');
+delete from kb_articles where (slug like 'hb-%' or slug like 'glossary-%' or slug like 'qa-%') and slug not in ('hb-avc-asc-tong-quan', 'hb-avc-asc-s1', 'hb-avc-asc-s2', 'hb-avc-asc-s3-1', 'hb-avc-asc-s3-2', 'hb-avc-asc-s3-3', 'hb-avc-asc-s3-4', 'hb-avc-asc-s4-1', 'hb-avc-asc-s4-2', 'hb-avc-asc-s4-3', 'hb-avc-asc-s5-1', 'hb-avc-asc-s5-2', 'hb-avc-asc-s6-1', 'hb-avc-asc-s6-2', 'hb-avc-asc-s6-3', 'hb-avc-asc-s6-4', 'hb-promo-s1', 'hb-promo-s2-1', 'hb-promo-s2-2', 'hb-promo-s2-3', 'hb-promo-s2-4', 'hb-promo-s2-5', 'hb-promo-s2-6', 'hb-promo-s2-7', 'hb-promo-s3', 'hb-promo-s4-1', 'hb-promo-s4-2', 'hb-promo-s4-3', 'hb-promo-s4-4', 'hb-promo-s4-5', 'hb-ads-tong-quan', 'hb-ads-vendor-seller-1', 'hb-ads-vendor-seller-2', 'hb-ads-vendor-seller-3', 'hb-ads-dau-gia', 'hb-ads-dinh-dang', 'hb-ads-cau-truc-1', 'hb-ads-cau-truc-2', 'hb-ads-cau-truc-3', 'hb-ads-cau-truc-4', 'hb-ads-toan-bid-1', 'hb-ads-toan-bid-2', 'hb-ads-toan-bid-3', 'hb-ads-toan-bid-4', 'hb-ads-brand-defense', 'hb-ads-full-funnel-1', 'hb-ads-full-funnel-2', 'hb-ads-sop', 'hb-ads-cong-thuc', 'hb-listing-tong-quan', 'hb-listing-vendor-seller', 'hb-listing-cosmo-rufus', 'hb-listing-noi-dung-chu', 'hb-listing-hinh-anh', 'hb-listing-a-plus', 'hb-listing-variation', 'hb-listing-upgraded-bundle', 'hb-listing-review-vine', 'hb-listing-phong-ban', 'hb-listing-black-keywords', 'hb-lifecycle-lifecycle', 'hb-lifecycle-thay-doi', 'hb-lifecycle-workflow', 'hb-lifecycle-matrix', 'hb-lifecycle-hoi-dap', 'hb-lifecycle-thuat-ngu', 'hb-eta-muc-tieu', 'hb-eta-sellable', 'hb-eta-eta', 'hb-eta-nguon', 'hb-eta-update', 'hb-eta-pending', 'hb-eta-status', 'hb-eta-dispute', 'hb-eta-wayfair', 'hb-eta-dashboard', 'hb-eta-avc', 'hb-eta-thuat-ngu', 'hb-listing-bk-promo', 'hb-listing-bk-subjective', 'hb-listing-bk-warranty', 'hb-listing-bk-eco', 'hb-listing-bk-pest-1', 'hb-listing-bk-pest-2', 'hb-listing-bk-health-1', 'hb-listing-bk-health-2', 'hb-listing-bk-health-3', 'hb-listing-bk-brand', 'hb-listing-bk-age', 'hb-listing-bk-other', 'glossary-ads', 'glossary-channel', 'glossary-finance', 'glossary-inventory', 'glossary-lifecycle', 'glossary-listing', 'glossary-market', 'glossary-pricing', 'glossary-promotion', 'glossary-sales', 'glossary-team', 'glossary-vendor', 'qa-dashboard-so-lieu', 'qa-canh-bao-sku', 'qa-ton-kho', 'qa-tai-khoan-portal');
