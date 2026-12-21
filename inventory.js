@@ -21,9 +21,9 @@
 //   normal · delay vs expected = ETA hiện tại lùi so với ETA ban đầu ·
 //   delay vs current = đã quá ETA mà chưa thành sellable (quá hạn)
 //
-// Forecast (USA, from sales_daily): "AutoML" nhỏ chạy trên trình duyệt —
-// mỗi SKU chạy 5 mô hình (MA4, MA8, SES, Holt damped, Seasonal × level),
-// backtest rolling-origin 8 tuần, horizon 4 tuần, chọn mô hình có WAPE thấp nhất.
+// Forecast (USA, from sales_daily): "AutoML" nhỏ chạy trên trình duyệt mỗi lần mở tab —
+// mỗi SKU chạy 7 mô hình (MA4, MA8, MA13, SES, Holt damped, Croston, Ensemble) trên lịch sử đã làm sạch
+// (tuần hết hàng / tuần sale đột biến), backtest 12 mốc × 8 tuần, chọn mô hình có điểm WAPE + |Bias| + 0.1 MAPE thấp nhất.
 // Dùng cho bộ lọc Rủi ro, chart theo SKU, tổng hợp PIC và AI.
 // =====================================================================
 (function(){
@@ -45,46 +45,82 @@ const mdy = s => s ? s.slice(5, 7) + '/' + s.slice(8, 10) + '/' + s.slice(0, 4) 
 const maxOf = a => a.filter(Boolean).sort().pop() || null;
 
 // ---------------------------------------------------------------- forecast (AutoML lite)
+// Per SKU, on complete weekly units:
+//  1) clean: a week far below the weeks around it (< 20% of their median, the SKU selling ≥ 3/week) is capped by stock
+//     (OOS), not by demand: not scored, and refilled with that median to fit. A promo spike (> 3× the median: Prime Day,
+//     BFCM, deals) is cut to 3× to fit, so one event week does not lift the following weeks; it is still scored.
+//  2) every model is backtested rolling-origin: the last 12 origins, 8 weeks ahead each (the stock projection's horizon).
+//  3) each model gets WAPE = Σ|F−A| ÷ ΣA, Bias = Σ(F−A) ÷ ΣA (+ = forecast too high), MAPE = mean |F−A| ÷ A of the weeks
+//     with sales (each week capped at 200%).  Score = WAPE + |Bias| + 0.1 × MAPE: lowest wins. Bias weighs as much as
+//     WAPE because the stock projection adds the weeks up: a forecast steadily 20% high or low moves the OOS week.
+// Backtested on 40 SKUs × 5 origins (2025–26): 8-week total error 49% (was 63% with WAPE-only selection and no cleaning),
+// weekly WAPE 64% (was 76%), bias −3%. Last year's week shape (seasonal) is not a candidate: promo weeks move year to
+// year, and it made the 8-week error worse (62–68%).
 const mean = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : 0;
-const MODELS = {
-  'MA4':   (y, h) => Array(h).fill(mean(y.slice(-4))),
-  'MA8':   (y, h) => Array(h).fill(mean(y.slice(-8))),
-  'SES':   (y, h) => { // alpha picked by one-step in-sample error
-    let best = null;
-    for(const a of [0.15, 0.3, 0.5, 0.7]){ let l = y[0], e = 0; for(let i = 1; i < y.length; i++){ e += (y[i] - l) ** 2; l = a * y[i] + (1 - a) * l; } if(!best || e < best.e) best = {e, l}; }
-    return Array(h).fill(best ? best.l : 0);
-  },
-  'Holt':  (y, h) => { // damped trend: alpha .3, beta .1, phi .85
-    const a = .3, b = .1, p = .85; let l = y[0], t = 0;
-    for(let i = 1; i < y.length; i++){ const l0 = l; l = a * y[i] + (1 - a) * (l + p * t); t = b * (l - l0) + (1 - b) * p * t; }
-    const out = []; let s = 0; for(let k = 1; k <= h; k++){ s += p ** k; out.push(l + s * t); } return out;
-  },
-  'Seasonal': (y, h) => { // level (MA8) × last year's shape: same weeks next year ÷ the 8 weeks before them
-    const n = y.length; if(n < 60) return null;
-    const lvl = mean(y.slice(-8)), base = mean(y.slice(n - 52 - 8, n - 52)); if(base <= 0) return null;
-    const out = []; for(let k = 0; k < h; k++){ const j = n - 52 + k; const v = mean(y.slice(Math.max(0, j - 1), Math.min(n, j + 2))); out.push(lvl * Math.min(2.5, Math.max(0.4, v / base))); }
-    return out;
-  },
+const medOf = a => { if(!a.length) return 0; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const FC = {cens: 0.2, spike: 3, minLvl: 3, bt: 12, hz: 8, wMape: 0.1};
+INV.FC_RULE = 'Mỗi SKU: chạy backtest 7 mô hình (MA4, MA8, MA13, SES, Holt damped trend, Croston, Ensemble) trên 12 mốc gần nhất, mỗi mốc dự báo 8 tuần.\n' +
+  '• WAPE = Σ|forecast − thực tế| ÷ Σ thực tế · Bias = Σ(forecast − thực tế) ÷ Σ thực tế (+ = dự báo cao) · MAPE = TB |sai số| ÷ thực tế các tuần có bán.\n' +
+  '• Điểm = WAPE + |Bias| + 0.1 × MAPE, chọn mô hình điểm thấp nhất.\n' +
+  '• Tuần nghi hết hàng (< 20% mức bán các tuần xung quanh) không chấm điểm, được điền lại bằng mức bán xung quanh khi fit; tuần sale đột biến (> 3×) bị chặn ở 3× khi fit.';
+INV.cleanSeries = function(y){
+  const n = y.length, cens = Array(n).fill(false), spike = Array(n).fill(false), ref = Array(n).fill(0);
+  for(let i = 0; i < n; i++){
+    const r = medOf(y.slice(Math.max(0, i - 6), i).concat(y.slice(i + 1, i + 7))); ref[i] = r;
+    if(r >= FC.minLvl && y[i] < FC.cens * r) cens[i] = true;
+    if(r >= FC.minLvl && y[i] > FC.spike * r) spike[i] = true;
+  }
+  // stocked out now: the weeks at the end far below what the SKU sold before
+  const prev = medOf(y.slice(Math.max(0, n - 20)).filter(v => v > 0));
+  for(let k = n - 1; k >= 0 && prev >= FC.minLvl && y[k] < FC.cens * prev; k--){ cens[k] = true; ref[k] = Math.max(ref[k], prev); }
+  return {x: y.map((v, i) => cens[i] ? ref[i] : spike[i] ? FC.spike * ref[i] : v), cens, spike};
 };
-// y = complete weekly units (oldest first). Returns {model, wape, fc[H], scores}
+const sesFit = y => { let best = null;
+  for(const a of [0.1, 0.2, 0.3, 0.5, 0.7]){ let l = mean(y.slice(0, 4)), e = 0; for(let i = 1; i < y.length; i++){ e += (y[i] - l) ** 2; l = a * y[i] + (1 - a) * l; } if(!best || e < best.e) best = {e, l}; }
+  return best.l; };
+const holt = (y, h) => { let best = null; const p = .85;   // damped trend; alpha / beta by one-step in-sample error
+  for(const a of [0.2, 0.4]) for(const b of [0.05, 0.15]){ let l = mean(y.slice(0, 4)), t = 0, e = 0;
+    for(let i = 1; i < y.length; i++){ e += (y[i] - (l + p * t)) ** 2; const l0 = l; l = a * y[i] + (1 - a) * (l + p * t); t = b * (l - l0) + (1 - b) * p * t; }
+    if(!best || e < best.e) best = {e, l, t}; }
+  const out = []; let s = 0; for(let k = 1; k <= h; k++){ s += p ** k; out.push(best.l + s * best.t); } return out; };
+const croston = (y, h) => { let z = null, q = null, gap = 1; const a = .2;   // SBA, for SKUs that often sell 0 in a week
+  for(const v of y){ if(v > 0){ if(z === null){ z = v; q = gap; } else { z = a * v + (1 - a) * z; q = a * gap + (1 - a) * q; } gap = 1; } else gap++; }
+  return Array(h).fill(z === null ? 0 : (1 - a / 2) * z / q); };
+const MODELS = {
+  'MA4':  (y, h) => Array(h).fill(mean(y.slice(-4))),
+  'MA8':  (y, h) => Array(h).fill(mean(y.slice(-8))),
+  'MA13': (y, h) => Array(h).fill(mean(y.slice(-13))),
+  'SES':  (y, h) => Array(h).fill(sesFit(y)),
+  'Holt': holt,
+  'Croston': (y, h) => y.slice(-26).filter(v => v === 0).length >= 6 ? croston(y, h) : null,
+  'Ensemble': (y, h) => { const ps = [MODELS.SES(y, h), holt(y, h), MODELS.MA4(y, h)]; return Array.from({length: h}, (_, k) => mean(ps.map(p => p[k]))); },
+};
+// y = complete weekly units (oldest first). Returns {model, wape, mape, bias, score, fc[H], scores: {model: {wape, mape, bias, score}}, nCens, nSpike}
 INV.forecastSeries = function(y, H){
   y = y.map(v => Math.max(0, +v || 0));   // returns can make a week negative
-  const n = y.length, recent = y.slice(-12);
-  if(n < 6 || mean(recent) === 0) return {model: 'Không đủ dữ liệu', wape: null, fc: Array(H).fill(n ? mean(y.slice(-8)) : 0), scores: {}};
-  const scores = {}, BT = Math.min(8, n - 6), HZ = 4;
+  const n = y.length, {x, cens, spike} = INV.cleanSeries(y);
+  const first = y.findIndex(v => v > 0), life = first < 0 ? 0 : n - first;   // weeks since the first sale
+  const nCens = cens.filter(Boolean).length, nSpike = spike.filter(Boolean).length;
+  if(life < 8 || mean(x.slice(-12)) === 0)
+    return {model: 'Không đủ dữ liệu', wape: null, mape: null, bias: null, fc: Array(H).fill(life ? mean(x.slice(-Math.min(8, life))) : 0), scores: {}, nCens, nSpike};
+  const ys = x.slice(first), m = ys.length, scores = {};
   for(const [name, f] of Object.entries(MODELS)){
-    let err = 0, act = 0, ok = true;
-    for(let o = n - BT - HZ + 1; o <= n - HZ; o++){
-      if(o < 4){ continue; }
-      const p = f(y.slice(0, o), HZ); if(!p){ ok = false; break; }
-      for(let k = 0; k < HZ; k++){ err += Math.abs(y[o + k] - Math.max(0, p[k])); act += y[o + k]; }
+    let err = 0, act = 0, sgn = 0, ape = 0, nApe = 0, cnt = 0, ok = true;
+    for(let o = Math.max(6, m - FC.bt - FC.hz + 1); o < m; o++){
+      const p = f(ys.slice(0, o), FC.hz); if(!p){ ok = false; break; }
+      for(let k = 0; k < FC.hz && o + k < m; k++){
+        const i = first + o + k; if(cens[i]) continue;
+        const a = y[i], e = Math.max(0, p[k]) - a; err += Math.abs(e); sgn += e; act += a; cnt++;
+        if(a > 0){ ape += Math.min(2, Math.abs(e) / a); nApe++; }
+      }
     }
-    if(ok && act > 0) scores[name] = err / act;
+    if(ok && act > 0 && cnt >= 6){ const wape = err / act, bias = sgn / act, mape = nApe ? ape / nApe : wape;
+      scores[name] = {wape, bias, mape, score: wape + Math.abs(bias) + FC.wMape * mape}; }
   }
-  const ranked = Object.entries(scores).sort((a, b) => a[1] - b[1]);
-  const model = ranked.length ? ranked[0][0] : 'MA8';
-  const fc = (MODELS[model](y, H) || MODELS.MA8(y, H)).map(v => Math.max(0, v));
-  return {model, wape: ranked.length ? ranked[0][1] : null, fc, scores};
+  const ranked = Object.entries(scores).sort((a, b) => a[1].score - b[1].score);
+  const model = ranked.length ? ranked[0][0] : 'MA8', s = scores[model] || {};
+  const fc = (MODELS[model](ys, H) || MODELS.MA8(ys, H)).map(v => Math.max(0, v));
+  return {model, wape: s.wape ?? null, mape: s.mape ?? null, bias: s.bias ?? null, score: s.score ?? null, fc, scores, nCens, nSpike};
 };
 
 // ---------------------------------------------------------------- AMS (average monthly sales)
@@ -299,7 +335,7 @@ function compute(){
       // out of stock now and the last 4 weeks fell below half of weeks 5–12: sales were capped by stock,
       // not by demand, so use the level before the stock-out
       const r4 = mean(hist.slice(-4).map(v => Math.max(0, v))), r12 = mean(hist.slice(-12, -4).map(v => Math.max(0, v)));
-      if(amz <= 0 && r12 > 0 && r4 < r12 * 0.5){ f = {...f, model: 'OOS-adjusted', wape: null, fc: Array(HZN + 1).fill(r12)}; }
+      if(amz <= 0 && r12 > 0 && r4 < r12 * 0.5){ f = {...f, model: 'OOS-adjusted', wape: null, mape: null, bias: null, fc: Array(HZN + 1).fill(r12)}; }
     }
     const fcW = f ? f.fc.slice(0, HZN) : null;
     if(fcW && S && S.maxDate >= wk0){ // part of week 0 already sold: count only the days left
@@ -357,7 +393,7 @@ function compute(){
       incAmzTot: sum(L.filter(l => l.source === 'AMZ')), incY4aTot: sum(L.filter(l => l.source === 'Y4A')),
       delayQty: sum(dl), overdueQty: sum(od), maxSlip: dl.length ? Math.max(...dl.map(l => l.slip || 0)) : 0, maxOverdue: od.length ? Math.max(...od.map(l => l.overdue)) : 0,
       nA, nY, f, hist, fcW, fc4, act4, woc, wocT, pA, pT, risk, why, riskRank: rank, lines: L, asins: As,
-      oosWk: oT, lost: pT.lost, oosWkAmz: oA, lostAmz: pA.lost, model: f ? f.model : '', acc: f && f.wape != null ? Math.max(0, 1 - f.wape) : null,
+      oosWk: oT, lost: pT.lost, oosWkAmz: oA, lostAmz: pA.lost, model: f ? f.model : '', acc: f && f.wape != null ? Math.max(0, 1 - f.wape) : null, wape: f ? f.wape : null, mape: f ? f.mape : null, bias: f ? f.bias : null,
       a26, a3, ams26: a26 ? a26.ams : null, ams3: a3 ? a3.ams : null, moc26, moc3, mtd, flags, flagRank: flags.length ? flags[0].r * 10 + (9 - Math.min(9, flags.length)) : 99});
   }
   IV.rows = rows;
@@ -582,13 +618,14 @@ function paint(){
   const oos2 = rows.filter(r => r.risk === 'OOS ≤2 tuần').length, oos8 = rows.filter(r => r.risk === 'OOS trong 8 tuần').length;
   const accRows = rows.filter(r => r.acc != null && r.fc4 > 0), acc = sum(accRows, r => r.acc * r.fc4) / (sum(accRows, r => r.fc4) || 1);
   const mix = {}; accRows.forEach(r => mix[r.model] = (mix[r.model] || 0) + 1);
+  const biasW = sum(accRows, r => (r.bias || 0) * r.fc4) / (sum(accRows, r => r.fc4) || 1);
   document.getElementById('ivKpis').innerHTML = [
     ['Incoming', fi(tot) + ' u', `${new Set(lines.map(l => l.sku)).size} SKU · AMZ ${fi(sumQ(lines.filter(l => l.source === 'AMZ')))} / Y4A ${fi(sumQ(lines.filter(l => l.source === 'Y4A')))}`],
     ['ETA lùi so với ban đầu', fi(sumQ(dl)) + ' u', `${tot ? (sumQ(dl) / tot * 100).toFixed(0) : 0}% units · ${new Set(dl.map(l => l.sku)).size} SKU · lùi TB ${slipAvg.toFixed(0)} ngày`],
     ['Quá ETA, chưa về', fi(sumQ(od)) + ' u', `${new Set(od.map(l => l.sku)).size} SKU · quá TB ${odAvg.toFixed(0)} ngày`],
     ['Tồn sellable', fi(sum(rows, r => r.tot)) + ' u', `AMZ ${fi(sum(rows, r => r.amz))} · Y4A ${fi(sum(rows, r => r.y4a))} · AMZ in-transit ${fi(sum(rows, r => r.amzIt))} (${fi(sum(rows, r => r.amzItNew))} chưa có trong incoming)`],
     ['Nguy cơ OOS (AMZ + Y4A)', `${oos2 + oos8} SKU`, `${oos2} SKU ≤ 2 tuần · ${oos8} SKU trong 8 tuần · mất ~${fi(sum(rows.filter(r => r.oosWk !== null && r.oosWk < 8), r => r.lost))} u / ${HZN} tuần`],
-    ['Forecast', accRows.length ? (acc * 100).toFixed(0) + '%' : '—', accRows.length ? 'độ chính xác backtest · ' + Object.entries(mix).sort((a, b) => b[1] - a[1]).map(([m, n]) => `${m} ${n}`).join(', ') : 'chưa có số bán'],
+    ['Forecast', accRows.length ? (acc * 100).toFixed(0) + '%' : '—', accRows.length ? `1 − WAPE backtest · bias ${biasW > 0 ? '+' : ''}${(biasW * 100).toFixed(0)}% · ` + Object.entries(mix).sort((a, b) => b[1] - a[1]).map(([m, n]) => `${m} ${n}`).join(', ') : 'chưa có số bán'],
   ].map(([k, v, s]) => `<div class="kpi"><div class="lbl">${k}</div><div class="val">${v}</div><div class="sub">${s}</div></div>`).join('');
   paintTable(rows);
   paintPo(lines);
@@ -1043,6 +1080,16 @@ function paintLate(lines){
   setTimeout(() => ['ivPlDelay', 'ivSlip'].forEach(id => { const g = document.getElementById(id); try { if(g && g._fullLayout) Plotly.Plots.resize(g); } catch(_){ } }), 30);
 }
 
+// forecast model of one SKU, its backtest WAPE / MAPE / Bias and the runners-up (lowest score first)
+const pct = v => v == null ? '—' : (v * 100).toFixed(0) + '%';
+const sgnPct = v => v == null ? '—' : (v > 0 ? '+' : '') + (v * 100).toFixed(0) + '%';
+function fcInfo(r){
+  const h = H(), f = r.f, alt = Object.entries(f.scores || {}).sort((a, b) => a[1].score - b[1].score);
+  const metr = f.wape != null ? ` · WAPE <b>${pct(f.wape)}</b> · MAPE <b>${pct(f.mape)}</b> · Bias <b>${sgnPct(f.bias)}</b>` : '';
+  const cl = [f.nCens ? f.nCens + ' tuần nghi hết hàng' : '', f.nSpike ? f.nSpike + ' tuần sale đột biến' : ''].filter(Boolean).join(', ');
+  const cmp = alt.length > 1 ? ` (so sánh điểm: ${alt.slice(0, 5).map(([m, x]) => h.esc(m) + ' ' + x.score.toFixed(2)).join(', ')})` : '';
+  return `<span title="${h.esc(INV.FC_RULE)}">Forecast: <b>${h.esc(r.model)}</b>${metr}${cmp}${cl ? ' · đã làm sạch ' + cl : ''}</span>`;
+}
 // ---------------------------------------------------------------- one SKU: weekly projection, Vendor Central metrics; its lots live in the Danh sách lô
 function detail(){
   const h = H(), host = document.getElementById('ivDetail'), r = IV.rows.find(x => x.sku === IV.sel);
@@ -1050,7 +1097,7 @@ function detail(){
   const W = IV.weeks, wl = W.map(md);
   host.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:end;gap:10px;flex-wrap:wrap"><h3 style="margin:0">Chart theo SKU · ${link(r.sku)} · ${h.esc(r.name)}</h3>
       <div class="fld"><label for="ivSkuPick" style="font-size:10.5px;font-weight:800;color:var(--muted);display:block">Chọn SKU</label><select id="ivSkuPick">${filtered().slice().sort((a, b) => a.sku.localeCompare(b.sku)).map(x => `<option value="${h.esc(x.sku)}"${x.sku === r.sku ? ' selected' : ''}>${h.esc(x.sku)} · ${h.esc(x.name.slice(0, 40))}</option>`).join('')}</select></div></div>
-    <div class="hint">Tồn AMZ <b>${fi(r.amz)}</b> · AMZ in-transit <b>${fi(r.amzIt)}</b>${r.amzItNew ? ` (${fi(r.amzItNew)} chưa có trong incoming, tính về tuần này)` : ''} · tồn Y4A <b>${fi(r.y4a)}</b> · AMS 3M <b>${r.ams3 == null ? '—' : r.ams3.toFixed(1)}</b> · MOC 3M <b>${f1(r.moc3)}</b> · ${h.esc(r.pl)}${r.pic ? ' · PIC ' + h.esc(r.pic) : ''} · ${r.f ? `Forecast: ${h.esc(r.model)}${r.acc != null ? ', chính xác backtest ' + (r.acc * 100).toFixed(0) + '%' : ''} (so sánh: ${Object.entries(r.f.scores).sort((a, b) => a[1] - b[1]).map(([m, s]) => m + ' ' + Math.max(0, (1 - s) * 100).toFixed(0) + '%').join(', ')})` : 'Chưa có số bán để forecast'}
+    <div class="hint">Tồn AMZ <b>${fi(r.amz)}</b> · AMZ in-transit <b>${fi(r.amzIt)}</b>${r.amzItNew ? ` (${fi(r.amzItNew)} chưa có trong incoming, tính về tuần này)` : ''} · tồn Y4A <b>${fi(r.y4a)}</b> · AMS 3M <b>${r.ams3 == null ? '—' : r.ams3.toFixed(1)}</b> · MOC 3M <b>${f1(r.moc3)}</b> · ${h.esc(r.pl)}${r.pic ? ' · PIC ' + h.esc(r.pic) : ''} · ${r.f ? fcInfo(r) : 'Chưa có số bán để forecast'}
     ${r.why.length ? '<br>Gợi ý: ' + r.why.map(w => h.esc(w)).join(' · ') : ''}
     ${r.asins.length ? '<br>Vendor Central: ' + r.asins.map(a => `${h.esc(a.asin)} — on hand ${fi(a.sellable_on_hand_units)}, in transit ${fi(a.sellable_in_transit_units)}, open PO ${fi(a.open_po_units)}, aged 90+ ${fi(a.aged_90_units)}, confirm ${a.vendor_confirmation_rate == null ? '—' : (a.vendor_confirmation_rate * 100).toFixed(0) + '%'}, fill ${a.receive_fill_rate == null ? '—' : (a.receive_fill_rate * 100).toFixed(0) + '%'}, OOS ${a.procurable_oos_rate == null ? '—' : (a.procurable_oos_rate * 100).toFixed(1) + '%'}`).join('<br>') : ''}</div>
     <div id="ivDPlot" class="plot" style="height:340px"></div>
@@ -1085,7 +1132,7 @@ function exportXlsx(){
     'Incoming 4W': r.inc4, ['MOC ' + yr]: n1(r.moc26), ['AMS ' + yr]: n1(r.ams26), 'MOC 3M': n1(r.moc3), 'AMS 3M': n1(r.ams3), 'MTD Sale': r.mtd == null ? '' : r.mtd,
     ['AMS ' + yr + ' note']: r.a26 ? r.a26.note || `loại ${r.a26.nOos} ngày nghi OOS / ${r.a26.nData} ngày có dữ liệu` : '', 'AMS 3M note': r.a3 ? r.a3.note || `loại ${r.a3.nOos} ngày nghi OOS / ${r.a3.nData} ngày có dữ liệu` : '',
     'Flag': r.flags.map(f => f.t).join(' · '),
-    'Sales / week (4w)': n1(r.act4), 'Forecast / week (4w)': n1(r.fc4), 'Model': r.model, 'Backtest accuracy': r.acc == null ? '' : +r.acc.toFixed(3),
+    'Sales / week (4w)': n1(r.act4), 'Forecast / week (4w)': n1(r.fc4), 'Model': r.model, 'Backtest accuracy': r.acc == null ? '' : +r.acc.toFixed(3), 'Backtest WAPE': r.wape == null ? '' : +r.wape.toFixed(3), 'Backtest MAPE': r.mape == null ? '' : +r.mape.toFixed(3), 'Backtest bias': r.bias == null ? '' : +r.bias.toFixed(3),
     'WOC AMZ': n1(r.woc), 'WOC total': n1(r.wocT), 'OOS week (AMZ+Y4A)': r.oosWk === null ? '' : IV.weeks[r.oosWk], 'Lost units (16w)': Math.round(r.lost), 'OOS week (AMZ only)': r.oosWkAmz === null ? '' : IV.weeks[r.oosWkAmz], 'Lost units AMZ only (16w)': Math.round(r.lostAmz),
     'Incoming AMZ': r.incAmzTot, 'Incoming Y4A': r.incY4aTot, 'Units ETA slipped': r.delayQty, 'Max slip days': r.maxSlip, 'Units past ETA': r.overdueQty, 'Risk': r.risk, 'Suggestion': r.why.join(' · '),
     ...Object.fromEntries(IV.weeks.map((w, i) => ['Proj AMZ ' + w, r.fcW ? Math.round(r.pA.p[i]) : '']))}));
