@@ -98,17 +98,32 @@ async function loadKeepa(){
   S.keepa = new Map(); S.hist = new Map(); S.keepaAt = '';
   if(!asins.length) return;
   const chunks = []; for(let i = 0; i < asins.length; i += 150) chunks.push(asins.slice(i, i + 150));
-  try {
-    const parts = await Promise.all(chunks.map(c => S.sb.from('keepa_prices').select('*').in('asin', c).then(r => { if(r.error) throw r.error; return r.data || []; })));
-    parts.flat().forEach(k => { S.keepa.set(k.asin, k); const at = k.loaded_at || ''; if(at > S.keepaAt) S.keepaAt = at; });
-  } catch(e){ console.warn('keepa', e); }
-  // daily rank history (supabase_pricing_baseline.sql keeps one row per ASIN per day): up / down vs 7 days ago, sparkline
-  try {
-    const since = addDays(usToday(), -35);
-    const parts = await Promise.all(chunks.map(c => pageAll(() => S.sb.from('keepa_rank_daily').select('asin,day,sales_rank,sub_rank,sub_category').in('asin', c).gte('day', since).order('asin').order('day'))));
-    parts.flat().forEach(h => { const l = S.hist.get(h.asin) || []; l.push(h); S.hist.set(h.asin, l); });
-    S.histOk = true; S.histFrom = parts.flat().reduce((m, x) => !m || x.day < m ? x.day : m, '');
-  } catch(e){ S.histOk = false; if(!missing(e)) console.warn('keepa history', e); }
+  const since = addDays(usToday(), -35);
+  const rows = (table, cols, q) => Promise.all(chunks.map(c => pageAll(() => q(S.sb.from(table).select(cols).in('asin', c)))))
+    .then(p => p.flat(), e => { if(!missing(e)) console.warn(table, e); return []; });
+  // Rank comes from the Keepa API pull (pull-keepa, hourly: keepa_products now + keepa_daily per day). The Keepa file
+  // (keepa_prices / keepa_rank_daily, via pull-inventory) is only the fallback for an ASIN the API has no rank for.
+  const [live, daily, file, fileHist] = await Promise.all([
+    rows('keepa_products', 'asin,bsr,root_category,main_sub_category,main_sub_rank,fetched_at', q => q),
+    rows('keepa_daily', 'asin,day,bsr,sub_rank', q => q.gte('day', since).order('asin').order('day')),
+    rows('keepa_prices', '*', q => q),
+    rows('keepa_rank_daily', 'asin,day,sales_rank,sub_rank,sub_category,sub_rank_at', q => q.gte('day', since).order('asin').order('day')),
+  ]);
+  const fileBy = new Map(file.map(k => [k.asin, k]));
+  S.liveN = 0; S.fileAt = '';
+  live.filter(p => p.bsr != null).forEach(p => {
+    const f = fileBy.get(p.asin) || {}, ownSub = p.main_sub_rank != null;
+    S.keepa.set(p.asin, {asin:p.asin, live:true, sales_rank:p.bsr, root_category:p.root_category || f.root_category,
+      sub_rank:ownSub ? p.main_sub_rank : f.sub_rank, sub_category:ownSub ? p.main_sub_category : f.sub_category,
+      sub_rank_at:ownSub ? null : f.sub_rank_at, sales_rank_30d:f.sales_rank_30d, loaded_at:p.fetched_at});
+    S.liveN++; if((p.fetched_at || '') > S.keepaAt) S.keepaAt = p.fetched_at;
+  });
+  file.forEach(k => { if((k.loaded_at || '') > S.fileAt) S.fileAt = k.loaded_at; if(!S.keepa.has(k.asin)) S.keepa.set(k.asin, k); });
+  // daily rank history: up / down vs 7 days ago, sparkline. The API's days for an ASIN it ranks, else the file's.
+  daily.filter(h => h.bsr != null).forEach(h => { const l = S.hist.get(h.asin) || []; l.push({asin:h.asin, day:h.day, sales_rank:h.bsr, sub_rank:h.sub_rank}); S.hist.set(h.asin, l); });
+  fileHist.forEach(h => { if(S.keepa.get(h.asin)?.live) return; const l = S.hist.get(h.asin) || []; l.push(h); S.hist.set(h.asin, l); });
+  S.histOk = S.hist.size > 0;
+  S.histFrom = [...S.hist.values()].flat().reduce((m, x) => !m || x.day < m ? x.day : m, '');
 }
 async function loadNews(){
   try {
@@ -261,7 +276,6 @@ function renderRank(){
   const key = SORTS[S.sort] || SORTS.gmv;
   list.sort((x, y) => { const a = key(x), b = key(y); const A = isNum(a) ? a : -1e15, B = isNum(b) ? b : -1e15; return (B - A) * -S.dir || y.a.gmv - x.a.gmv; });
   const nRank = S.rows.filter(r => r.asin && S.keepa.get(r.asin) && S.keepa.get(r.asin).sales_rank).length;
-  const hasSub = [...S.keepa.values()].some(k => k.sub_rank);
   const th = (k, t, cls = '') => `<th class="${cls} sortable${S.sort === k ? ' on' : ''}" data-sort="${k}">${t}${S.sort === k ? (S.dir < 0 ? ' ▾' : ' ▴') : ''}</th>`;
   const kpiCells = a => `<td class="num"><b>${f$(a.gmv)}</b><small>${a.tGmv ? fP(a.gmv / a.tGmv, 0) + ' target' : 'không target'}</small></td>
     <td class="num"><b>${f$(a.mkt)}</b><small class="${isNum(a.mktPct) && isNum(a.tMktPct) ? (a.mktPct <= a.tMktPct ? 'good' : 'crit') : ''}">${fP(a.mktPct)} GMV</small></td>
@@ -277,12 +291,15 @@ function renderRank(){
       return `<tr class="sk"><td><a href="${amz(r.asin)}" target="_blank" rel="noopener" title="${esc(r.name)}">${esc(r.sku)}</a><small>${esc(r.asin || '')}${S.lead && !S.scope ? ' · ' + esc(r.pic) : ''}</small></td>${rankCells(rk, r.asin)}${kpiCells(a)}</tr>`; }).join('') : '';
     return `<tr class="pl${open ? ' open' : ''}" data-pl="${esc(x.pl)}"><td><b><span class="twi">${open ? '▾' : '▸'}</span>${esc(x.pl)}</b><small>${x.rows.length} SKU${x.lead ? ' · dẫn đầu ' + esc(x.lead.sku) : ''}${S.lead && !S.scope ? ' · ' + esc(x.pics.join(', ')) : ''}</small></td>${rankCells(x.rk, x.lead && x.lead.asin)}${kpiCells(x.a)}</tr>${skus}`;
   }).join('');
-  const kt = S.keepaAt ? new Date(S.keepaAt).toLocaleString('vi-VN', {hour:'2-digit', minute:'2-digit', day:'2-digit', month:'2-digit'}) : '';
+  const fdt = at => at ? new Date(at).toLocaleString('vi-VN', {hour:'2-digit', minute:'2-digit', day:'2-digit', month:'2-digit'}) : '';
+  const kt = fdt(S.keepaAt), fileOnly = new Set(S.rows.filter(r => r.asin && S.keepa.get(r.asin) && !S.keepa.get(r.asin).live && S.keepa.get(r.asin).sales_rank).map(r => r.asin)).size;
+  const src = S.liveN ? `Rank từ Keepa API (cập nhật mỗi giờ, lần gần nhất ${kt})${fileOnly > 0 ? `; ${fileOnly} ASIN API chưa có rank lấy từ file Keepa${S.fileAt ? ' (nạp lúc ' + fdt(S.fileAt) + ')' : ''}` : ''}`
+    : `Rank từ file Keepa${S.fileAt ? ' (nạp lúc ' + fdt(S.fileAt) + ')' : ''}`;
   el.innerHTML = `<div class="card"><div class="ch"><div><h3>Ranking & tóm tắt theo Product line${S.scope ? ' · ' + esc(S.scope) : ''}</h3>
-      <div class="hint">Rank từ file Keepa${kt ? ' (nạp lúc ' + kt + ')' : ''}: <b>Main rank</b> = BSR trong category gốc, <b>Sub rank</b> = hạng trong sub-category. Mỗi product line hiện listing bán chạy nhất tháng có rank; bấm để xem từng SKU.
-      ▲ xanh = tăng hạng (số nhỏ đi), so với ngày gần 7 ngày trước nhất trong lịch sử rank (lưu mỗi ngày từ ${S.histFrom ? dm(S.histFrom) : 'khi chạy SQL mới'}). Sub rank kèm ngày Keepa ghi nhận: Keepa cập nhật sub rank thưa, số cũ hơn 14 ngày hiện màu xám và không so sánh. GMV / MKT / CM3 tính từ đầu tháng; STR (sell-through) = units bán ÷ (units bán + tồn hiện tại).</div></div>
+      <div class="hint">${src}: <b>Main rank</b> = BSR trong category gốc, <b>Sub rank</b> = hạng trong sub-category. Mỗi product line hiện listing bán chạy nhất tháng có rank; bấm để xem từng SKU.
+      ▲ xanh = tăng hạng (số nhỏ đi), so với ngày gần 7 ngày trước nhất trong lịch sử rank (từ ${S.histFrom ? dm(S.histFrom) : '—'}). Sub rank kèm ngày Keepa ghi nhận: Keepa cập nhật sub rank thưa, số cũ hơn 14 ngày hiện màu xám và không so sánh. GMV / MKT / CM3 tính từ đầu tháng; STR (sell-through) = units bán ÷ (units bán + tồn hiện tại).</div></div>
       <div class="ch-r"><span class="chip neu">${list.length} product line · ${nRank} ASIN có rank</span></div></div>
-    ${!hasSub && nRank ? '<div class="note">Chưa có <b>sub rank</b>: deploy lại hàm <b>pull-inventory</b> để lần nạp file Keepa tới đọc thêm cột Subcategory Sales Ranks.</div>' : ''}
+    
     <div class="ptbl rank"><table><thead><tr><th>Product line</th>${th('rank', 'Main rank')}${th('sub', 'Sub rank')}${th('gmv', 'GMV MTD', 'num')}${th('mkt', 'MKT', 'num')}${th('cm3', 'CM3', 'num')}${th('str', 'STR', 'num')}</tr></thead>
     <tbody>${body || '<tr><td colspan="7" class="muted">Không có product line nào.</td></tr>'}</tbody></table></div></div>`;
   el.querySelectorAll('tr.pl').forEach(tr => tr.onclick = e => { if(e.target.closest('a')) return; const k = tr.dataset.pl; S.open.has(k) ? S.open.delete(k) : S.open.add(k); renderRank(); });
