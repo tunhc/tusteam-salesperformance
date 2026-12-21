@@ -151,7 +151,7 @@ do $$ begin grant execute on function kb_norm(text) to ai_reader; exception when
 
 -- What the hub holds, for the chat's system prompt: one line per document with its sections.
 drop view if exists kb_catalog;
-create view kb_catalog as
+create view kb_catalog with (security_invoker = true) as
   select handbook, doc_title, min(page_url) as page_url, sum(n)::int as n_rows,
          string_agg(sec, ' | ' order by o) as sections, min(o) as ord
     from (select coalesce(handbook, 'Khác') as handbook, coalesce(doc_title, title) as doc_title,
