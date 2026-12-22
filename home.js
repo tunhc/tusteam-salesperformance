@@ -229,6 +229,69 @@ function renderProgress(){
   </div>`;
   const s = document.getElementById('hmScope'); if(s) s.onchange = () => { S.scope = s.value; S.open.clear(); renderAlerts(); renderProgress(); renderRank(); };
   el.querySelectorAll('tr[data-scope]').forEach(tr => tr.onclick = () => { S.scope = S.scope === tr.dataset.scope ? '' : tr.dataset.scope; S.open.clear(); renderAlerts(); renderProgress(); renderRank(); });
+  renderDeals();
+}
+
+// ---------------------------------------------------------------- competitor deals (Market tab data)
+// RPC market_deal_watch (supabase_market_deal_watch.sql): per Market product line the top-3 competitor brands by Helium 10
+// revenue (the "key" ones) and every competitor brand with a deal running now. A deal = keepa_deals row of a competitor
+// ASIN with end_utc null and not hidden, the same rule as the Market tab's Deals alert.
+const DW = {loaded:false, ok:false, data:null, open:false};
+const DW_T = {price_drop:'Giảm giá', lightning_deal:'Lightning', coupon:'Coupon'};
+async function loadDeals(){
+  try {
+    const r = await S.sb.rpc('market_deal_watch', {p_weeks:13, p_top:3});
+    if(r.error) throw r.error;
+    DW.data = r.data; DW.ok = !!(r.data && Array.isArray(r.data.lines));
+  } catch(e){ console.warn('deal watch', e); DW.ok = false; DW.data = null; }
+  DW.loaded = true;
+}
+function dealInfo(ds){
+  const asins = new Set(ds.map(d => d.asin)), types = [...new Set(ds.map(d => d.type))];
+  const drops = ds.map(d => +d.drop).filter(v => v > 0), depth = drops.length ? Math.max(...drops) : 0;
+  const coup = (ds.find(d => d.type === 'coupon' && d.coupon) || {}).coupon || '';
+  const fresh = ds.some(d => Date.now() - Date.parse(String(d.start).replace(' ', 'T')) < 3 * 864e5);
+  const tag = (types.length ? DW_T[types[0]] + (types.length > 1 ? ' +' + (types.length - 1) : '') : 'Deal') + (depth ? ' · −' + Math.round(depth) + '%' : coup ? ' · ' + coup : '');
+  const tip = ds.map(d => `${d.asin} · ${DW_T[d.type] || d.type}${+d.drop > 0 ? ' −' + Math.round(d.drop) + '%' : d.coupon ? ' ' + d.coupon : ''} · từ ${String(d.start).slice(8, 10)}/${String(d.start).slice(5, 7)}`).join('\n');
+  return {n:asins.size, depth, fresh, tag, tip};
+}
+function renderDeals(){
+  const el = document.getElementById('hmDeals'); if(!el) return;
+  const head = `<h3>Deal đối thủ</h3>`;
+  if(!DW.loaded){ el.innerHTML = `<div class="card">${head}<div class="hint">Đang tải…</div></div>`; return; }
+  if(!DW.ok){ el.innerHTML = `<div class="card">${head}<div class="hint">Chưa đọc được dữ liệu deal đối thủ từ Market.</div></div>`; return; }
+  const skus = new Set(scopeRows().map(r => String(r.sku || '').toUpperCase()));
+  const lines = DW.data.lines.filter(l => !S.scope || (l.skus || []).some(k => skus.has(String(k).toUpperCase())))
+    .sort((a, b) => a.line.localeCompare(b.line, undefined, {numeric:true}));
+  const view = lines.map(l => {
+    const bs = l.brands.map(b => ({...b, info: b.deals.length ? dealInfo(b.deals) : null}));
+    return {line:l.line, keys:bs.filter(b => b.key).sort((a, b) => a.rank - b.rank), non:bs.filter(b => !b.key && b.info).sort((a, b) => b.info.n - a.info.n || a.brand.localeCompare(b.brand))};
+  });
+  const hit = view.filter(v => v.non.length || v.keys.some(b => b.info));
+  const keyB = new Map(), allB = new Set();
+  view.forEach(v => { v.keys.filter(b => b.info).forEach(b => { const k = b.brand.toLowerCase(); (keyB.get(k) || keyB.set(k, {brand:b.brand, pls:[]}).get(k)).pls.push(v.line); allB.add(k); }); v.non.forEach(b => allB.add(b.brand.toLowerCase())); });
+  const nKey = keyB.size, nOther = allB.size - nKey, plKey = view.filter(v => v.keys.some(b => b.info)).length;
+  const who = S.scope ? S.scope : 'cả team', d = DW.data;
+  const per = d.period_from ? `${dm(d.period_from)}–${dm(d.period_to)}` : '';
+  const k = (n, t, s) => `<div class="dw-k"><b>${n}</b><span>${t}</span><small>${s}</small></div>`;
+  const kb = [...keyB.values()].sort((a, b) => a.brand.localeCompare(b.brand)).map(x => `<span class="dw-kb" title="${esc(x.brand + ' · ' + x.pls.join(', '))}">${esc(x.brand)}<em>${x.pls.length > 1 ? x.pls.length + ' PL' : esc(x.pls[0])}</em></span>`).join('');
+  const plCard = v => {
+    const nk = v.keys.filter(b => b.info).length;
+    return `<div class="dw-pl${nk ? ' hot' : ''}"><div class="dw-ph"><b title="${esc(v.line)}">${esc(v.line)}</b><span class="chip ${nk ? 'warn' : 'neu'}">${nk ? nk + ' chính' : 'Chính: không deal'}</span></div>
+      <div class="dw-keys">${v.keys.map(b => `<div class="dw-kr${b.info ? ' on' : ''}" ${b.info ? `title="${esc(b.brand + '\n' + b.info.tip)}"` : ''}><i>#${b.rank}</i><span class="dw-bn">${esc(b.brand)}</span>${b.info ? `<span class="dw-tag">${b.info.fresh ? '<u>Mới</u>' : ''}${esc(b.info.tag)}${b.info.n > 1 ? ' · ' + b.info.n + ' ASIN' : ''}</span>` : '<span class="dw-no">không deal</span>'}</div>`).join('')}</div>
+      <div class="dw-nh">Không key${v.non.length ? ` · <b>${v.non.length}</b> đang deal` : ' · không deal'}</div>
+      <div class="dw-non">${v.non.map(b => `<span class="dw-c" title="${esc(b.brand + '\n' + b.info.tip)}">${esc(b.brand)}<em>${b.info.depth ? '−' + Math.round(b.info.depth) + '%' : b.info.n + ' ASIN'}</em></span>`).join('')}</div></div>`;
+  };
+  const quiet = view.filter(v => !hit.includes(v));
+  el.innerHTML = `<div class="card"><div class="ch"><div><h3>Deal đối thủ · ${esc(who)} <span class="chip ${nKey ? 'warn' : 'good'}">${nKey ? nKey + ' đối thủ chính đang chạy deal' : 'Không đối thủ chính nào chạy deal'}</span></h3>
+      <div class="hint">Đối thủ chính = top 3 brand theo doanh thu Helium 10 của từng product line${per ? ` (${per})` : ''} · deal theo Keepa, cùng nguồn với Deals alert ở tab Market</div></div>
+      <div class="ch-r"><a class="btn" href="${DASH_PAGE.mk}">Mở Market</a></div></div>
+    <div class="dw-ks">${k(nKey, 'đối thủ chính đang chạy deal', nKey ? `ở ${plKey} product line` : 'trong top 3 của mọi PL')}${k(nOther, 'đối thủ khác đang chạy deal', 'ngoài top 3 của PL')}${k(allB.size, 'tổng số đối thủ có deal', `trên ${hit.length}/${view.length} product line`)}</div>
+    ${kb ? `<div class="dw-kbs"><span class="al-quiet-t">Đối thủ chính</span>${kb}</div>` : ''}
+    ${hit.length ? `<button type="button" class="btn dw-tg" id="dwTg" aria-expanded="${DW.open}">${DW.open ? 'Ẩn' : 'Xem'} chi tiết theo PL (${hit.length}) ${DW.open ? '▴' : '▾'}</button>` : ''}
+    ${DW.open && hit.length ? `<div class="dw-grid">${hit.map(plCard).join('')}</div>` : ''}
+    ${DW.open && quiet.length ? `<div class="al-quiet"><span class="al-quiet-t">Không có deal</span>${quiet.map(v => `<span class="al-ok"><i aria-hidden="true">✓</i>${esc(v.line)}</span>`).join('')}</div>` : ''}</div>`;
+  const tg = document.getElementById('dwTg'); if(tg) tg.onclick = () => { DW.open = !DW.open; renderDeals(); };
 }
 
 // ---------------------------------------------------------------- ranking (Keepa)
@@ -679,6 +742,7 @@ HOME.mount = function(sb){
   S.scope = S.lead ? '' : S.mine;
   HOME.startClock();
   renderAlerts(); renderProgress(); renderNews();
+  renderDeals(); loadDeals().then(renderDeals);
   return refresh(false);
 };
 })();
