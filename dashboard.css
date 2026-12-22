@@ -368,8 +368,8 @@ nav.tabs .dme-menu a:hover,nav.tabs .dme-menu button:hover{background:#FFF3EA;co
 .tt-info:hover .tt-pop,.tt-info:focus .tt-pop{display:block}
 
 /* Period bar under the Daily Trends chart (V2.periodBar): a thin range slider aligned with the plot area */
-.pb{margin:0 16px 10px 62px;display:flex;align-items:center;gap:14px}
-.pb-strip{position:relative;flex:1;height:3px;margin:14px 7px;background:#E3E8F0;border-radius:2px;touch-action:none;user-select:none;cursor:pointer}
+.pb{margin:-12px 16px 8px 62px;display:flex;align-items:center;gap:14px}
+.pb-strip{position:relative;flex:1;height:3px;margin:10px 7px;background:#E3E8F0;border-radius:2px;touch-action:none;user-select:none;cursor:pointer}
 .pb-strip::before{content:"";position:absolute;inset:-10px 0}
 .pb-win{position:absolute;top:0;bottom:0;background:var(--navy);border-radius:2px;cursor:grab}
 .pb-win:active{cursor:grabbing}
