@@ -202,7 +202,7 @@ PAGES.home = () => {
     <div class="hero-l">
       <div class="eyebrow" style="color:#FFB077">TusTeam Portal · ${today}</div>
       <h1>${hi}${name ? ', ' + esc(name) : ''} <span class="wave" aria-hidden="true">👋</span></h1>
-      <p>${me ? esc(me.role) + (me.lines ? ' · ' + esc(me.lines.join(', ')) : '') : 'Sales, tồn kho, thị trường và tài liệu của team SSO Amazon US ở một nơi.'}</p>
+      ${me ? `<p class="hero-role"><b>${esc(me.role)}</b>${(me.lines || []).map(l => `<span class="hero-pill">${esc(l)}</span>`).join('')}</p>` : '<p>Sales, tồn kho, thị trường và tài liệu của team SSO Amazon US ở một nơi.</p>'}
       <div class="acts">
         <a class="btn pri" href="${DASH_PAGE.sales}">${svg('target')}Mở Tracking Target</a>
         <a class="btn" href="${DASH_PAGE.wr}">${svg('edit')}Điền Weekly Review</a>
