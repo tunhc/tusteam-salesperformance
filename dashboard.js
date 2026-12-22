@@ -1028,7 +1028,7 @@ let lastDailyArr = [];
 let dailyChartView = 'gmvMkt';
 const DAILY_CHART_HINTS = {
   gmvMkt: 'Columns = GMV per day &middot; Line = total Marketing fee (Ads + Promo) per day &middot; Scroll horizontally on long months',
-  gmvBreakdown: 'Cột = Tổng GMV, chia 2 màu: xám Organic, cam Ads GMV (tối đa bằng Tổng) &middot; Tam giác đỏ &quot;+x&quot; = phần Ads ghi nhận vượt Tổng (Amazon tính theo ngày click, cửa sổ 7–14 ngày, gồm halo; không phải return) &middot; Đường = % GMV từ Ads, vạch đỏ = 100%',
+  gmvBreakdown: 'Cột = Tổng GMV, chia 2 màu: xám Organic, cam Ads GMV (tối đa bằng Tổng) &middot; Tam giác đỏ &quot;+x&quot; = phần Ads ghi nhận vượt Tổng (Amazon tính theo ngày click, cửa sổ 7–14 ngày, gồm halo; không phải return) &middot; Đường = % GMV từ Ads',
   spend: 'Columns = Ads $ vs Promo $ per day &middot; Line = combined Marketing fee (Ads + Promo)',
   units: 'Cột = Tổng units, chia 2 màu: xám Organic, cam units từ Ads (tối đa bằng Tổng) &middot; Tam giác đỏ &quot;+x&quot; = phần Ads ghi nhận vượt Tổng (attribution theo ngày click, không phải return) &middot; Đường = ASP',
   glance: 'Columns = Glance Views per day (Amazon detail-page views) &middot; Line = Conversion Rate (Units &divide; Glance Views). Ngày chưa có glance view để trống; ngày file daily chưa chốt traffic dùng GV tạm từ file hourly.',

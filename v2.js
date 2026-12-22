@@ -734,7 +734,6 @@ V2.dailyTrend = function(arr, view, grain, elId){
   const doms = panels === 3 ? [[.56, 1], [.30, .50], [0, .24]] : [[.42, 1], [0, .34]];
   const L = lay({barmode:'relative', bargap:.25, hovermode:'x unified', margin:{l:62, r:16, t:6, b:40}, legend:{orientation:'h', y:1.08, x:0, font:{size:11, color:PAL.muted}},
     grid:{rows:panels, columns:1, subplots: panels === 3 ? [['xy'],['xy2'],['xy3']] : [['xy'],['xy2']], roworder:'top to bottom'}});
-  if(view === 'gmvBreakdown') L.shapes = [{type:'line', xref:'paper', x0:0, x1:1, yref:'y2', y0:1, y1:1, line:{color:PAL.crit, width:1, dash:'dot'}}]; // 100%: ads-attributed = total
   const lastAxis = 'y' + (panels === 1 ? '' : panels);
   // period bar (HTML, under the chart) replaces Plotly's range slider: one pale overview series + a draggable window
   const ovKey = view === 'units' ? 'units' : view === 'glance' ? 'glanceViews' : 'gmv', ovName = view === 'units' ? 'Units' : view === 'glance' ? 'Glance views' : 'GMV';
