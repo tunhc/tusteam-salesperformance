@@ -781,8 +781,15 @@ V2.periodBar = function(elId, o){
     $('.pb-read').innerHTML = `<b>${dmLbl(aV)}</b> – <b>${dmLbl(bV)}</b> <span>· ${Math.max(1, days)} ${week ? 'tuần' : 'ngày'}</span>`;
     [[hl, aV], [hr, bV]].forEach(([h, v], i) => { h.setAttribute('aria-valuemin', 0); h.setAttribute('aria-valuemax', 100); h.setAttribute('aria-valuenow', Math.round((v - E0) / span * 100)); h.setAttribute('aria-valuetext', dmLbl(v)); });
   };
-  let timer = null;
-  const push = now => { clearTimeout(timer); const go = () => { try { Plotly.relayout(gd, {'xaxis.range': range()}); } catch(_){} }; now ? go() : (timer = setTimeout(go, 60)); };
+  // push the range to the chart live while dragging: one relayout at a time, always with the latest range (no waiting for the drop)
+  let busy = false, again = false;
+  const flush = () => {
+    if(busy){ again = true; return; }
+    busy = true; gd._pbBusy = true;
+    const done = () => { busy = false; gd._pbBusy = false; if(again){ again = false; flush(); } };
+    try { Promise.resolve(Plotly.relayout(gd, {'xaxis.range': range()})).then(done, done); } catch(_){ done(); }
+  };
+  const push = () => flush();
   const set = (a, b, now = true) => { st = {a, b}; gd._pb = {grain: o.grain, a, b}; paint(); push(now); };
   gd._pb = {grain: o.grain, a: st.a, b: st.b};
   paint();
@@ -792,7 +799,7 @@ V2.periodBar = function(elId, o){
   strip.onpointerdown = e => {
     const w = strip.getBoundingClientRect().width, mode = e.target === hl ? 'l' : e.target === hr ? 'r' : win.contains(e.target) ? 'm' : 'c';
     let a = st.a, b = st.b;
-    if(mode === 'c'){ const c = E0 + (e.clientX - strip.getBoundingClientRect().left) / w * span, h = (b - a) / 2; a = clamp(c - h, E0, E1 - (b - a)); b = a + (b - a); set(a, b, false); }
+    if(mode === 'c'){ const c = E0 + (e.clientX - strip.getBoundingClientRect().left) / w * span, h = (b - a) / 2; a = clamp(c - h, E0, E1 - (b - a)); b = a + (b - a); set(a, b); }
     drag = {mode: mode === 'c' ? 'm' : mode, x: e.clientX, a, b, w}; try { strip.setPointerCapture(e.pointerId); } catch(_){} e.preventDefault();
     if(document.activeElement && document.activeElement !== e.target) { /* keep keyboard focus on the handle that was grabbed */ }
     (mode === 'l' ? hl : mode === 'r' ? hr : null)?.focus();
@@ -802,7 +809,7 @@ V2.periodBar = function(elId, o){
     if(drag.mode === 'm'){ const len = b - a; a = clamp(a + dt, E0, E1 - len); b = a + len; }
     else if(drag.mode === 'l') a = clamp(a + dt, E0, b - minSpan);
     else b = clamp(b + dt, a + minSpan, E1);
-    set(a, b, false);
+    set(a, b);
   };
   const end = () => { if(!drag) return; drag = null; const [a, b] = snapWin(st.a, st.b); set(a, b, true); };
   strip.onpointerup = end; strip.onpointercancel = end;
@@ -815,7 +822,7 @@ V2.periodBar = function(elId, o){
     // the chart was panned: follow it. (Plotly keeps listeners on a div it has plotted; replace ours each render.)
     if(!gd.on) return; if(gd._pbFn) gd.removeListener('plotly_relayout', gd._pbFn);
     gd._pbFn = ev => {
-      if(!ev) return; let a, b;
+      if(!ev || gd._pbBusy) return; let a, b;   // ignore the echo of our own relayout
       if(ev['xaxis.range[0]'] !== undefined){ a = isoMs(ev['xaxis.range[0]']); b = isoMs(ev['xaxis.range[1]']); }
       else if(Array.isArray(ev['xaxis.range'])){ a = isoMs(ev['xaxis.range'][0]); b = isoMs(ev['xaxis.range'][1]); }
       else if(ev['xaxis.autorange']){ a = E0; b = E1; } else return;
