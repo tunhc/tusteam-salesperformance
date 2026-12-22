@@ -748,8 +748,8 @@ V2.dailyTrend = function(arr, view, grain, elId){
 };
 
 // ---------------------------------------------------------------- period bar (under the Daily Trends chart)
-// Plotly's own range slider redraws every trace and label in miniature. This one shows a single pale series as an
-// overview, with a window to drag (move / resize) and a readout. It drives xaxis.range and follows the
+// Plotly's own range slider redraws every trace and label in miniature. This one is a thin slider: drag the filled range
+// (move) or either handle (resize), or click the track to centre the range there; a readout shows the dates. It drives xaxis.range and follows the
 // chart when the user pans it.
 const DAY_MS = 864e5, isoMs = s => Date.parse(String(s).replace(' ', 'T').slice(0, 19) + (String(s).length > 10 ? '' : 'T00:00:00') + 'Z'), msIso = t => new Date(t).toISOString().slice(0, 10);
 const dmLbl = t => { const d = new Date(t); return String(d.getUTCDate()).padStart(2, '0') + '/' + String(d.getUTCMonth() + 1).padStart(2, '0'); };
@@ -769,22 +769,14 @@ V2.periodBar = function(elId, o){
 
   let el = gd._pbEl; if(!el){ el = gd._pbEl = document.createElement('div'); el.className = 'pb'; gd.insertAdjacentElement('afterend', el); }
   const pct = v => ((v - E0) / span * 100).toFixed(3);
-  // overview: one pale area, scaled to its own maximum
-  const mx = Math.max(1, ...o.v), py = v => (92 - v / mx * 80).toFixed(2);
-  const pts = t.map((tt, i) => [pct(tt), py(o.v[i])]);
-  const area = 'M' + pts[0][0] + ',100 L' + pts.map(p => p.join(',')).join(' L') + ' L' + pts[n - 1][0] + ',100 Z', line = 'M' + pts.map(p => p.join(',')).join(' L');
-  const months = []; for(let d = new Date(E0); d.getTime() <= E1; d.setUTCDate(d.getUTCDate() + 1)) if(d.getUTCDate() === 1 && d.getTime() > E0 + 2 * DAY_MS) months.push([d.getTime(), 'Th' + (d.getUTCMonth() + 1)]);
-  el.innerHTML = `<div class="pb-top"><div class="pb-read" aria-live="polite"></div></div>
-    <div class="pb-strip" role="group" aria-label="Kéo khung để chọn khoảng ${week ? 'tuần' : 'ngày'} (nền: ${esc(o.name)})" title="${esc(o.name)}">
-      <div class="pb-ov"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="pb-area" d="${area}"/><path class="pb-line" d="${line}" vector-effect="non-scaling-stroke"/></svg>${months.map(m => `<i class="pb-mt" style="left:${pct(m[0])}%"></i><span class="pb-m" style="left:${pct(m[0])}%">${m[1]}</span>`).join('')}</div>
-      <i class="pb-dim l"></i><i class="pb-dim r"></i>
+  // a thin slider: a track, the selected range filled in, a round handle at each end, the range readout on the right
+  el.innerHTML = `<div class="pb-strip" role="group" aria-label="Kéo để chọn khoảng ${week ? 'tuần' : 'ngày'}">
       <div class="pb-win"><span class="pb-h l" role="slider" tabindex="0" aria-label="Đầu khoảng"></span><span class="pb-h r" role="slider" tabindex="0" aria-label="Cuối khoảng"></span></div>
-    </div>`;
+    </div><div class="pb-read" aria-live="polite"></div>`;
   const $ = q => el.querySelector(q), strip = $('.pb-strip'), win = $('.pb-win'), hl = $('.pb-h.l'), hr = $('.pb-h.r');
   const paint = () => {
     const l = pct(st.a), r = pct(st.b);
     win.style.left = l + '%'; win.style.width = (r - l) + '%';
-    $('.pb-dim.l').style.width = l + '%'; $('.pb-dim.r').style.width = (100 - r) + '%';
     const aV = snapC(st.a + padL), bV = snapC(st.b - padR), days = Math.round((bV - aV) / step) + 1;
     $('.pb-read').innerHTML = `<b>${dmLbl(aV)}</b> – <b>${dmLbl(bV)}</b> <span>· ${Math.max(1, days)} ${week ? 'tuần' : 'ngày'}</span>`;
     [[hl, aV], [hr, bV]].forEach(([h, v], i) => { h.setAttribute('aria-valuemin', 0); h.setAttribute('aria-valuemax', 100); h.setAttribute('aria-valuenow', Math.round((v - E0) / span * 100)); h.setAttribute('aria-valuetext', dmLbl(v)); });
