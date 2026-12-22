@@ -33,6 +33,7 @@ const I = {
   cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   plus:'<path d="M12 5v14M5 12h14"/>', minus:'<path d="M5 12h14"/>', fit:'<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
   search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  alert:'<path d="M12 3 2.5 20h19z"/><path d="M12 10v4.5"/><path d="M12 17.5v.01"/>',
   ext:'<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>',
 };
 const svg = (k, extra='') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" ${extra}>${I[k]}</svg>`;
@@ -199,21 +200,16 @@ PAGES.home = () => {
   const name = me ? me.short : full.split(' ').slice(-1)[0] || '';
   return `
   <section class="hero">
-    <div>
+    <div class="hero-l">
       <div class="eyebrow" style="color:#FFB077">TusTeam Portal · ${today}</div>
-      <h1>${hi}${name ? ', ' + esc(name) : ''} 👋</h1>
+      <h1>${hi}${name ? ', ' + esc(name) : ''}</h1>
       <p>${me ? esc(me.role) + (me.lines ? ' · ' + esc(me.lines.join(', ')) : '') : 'Sales, tồn kho, thị trường và tài liệu của team SSO Amazon US ở một nơi.'}</p>
       <div class="usclock" id="usClock" title="Giờ Mỹ: Pacific (Los Angeles, giờ của file sales) và Eastern"></div>
-      <div class="acts">
-        <a class="btn pri" href="${DASH_PAGE.sales}">${svg('target')}Mở Tracking Target</a>
-        <a class="btn" href="${DASH_PAGE.wr}">${svg('edit')}Điền Weekly Review</a>
-        <a class="btn" href="qa.html">${svg('q')}Hỏi đáp Q&A</a>
-      </div>
     </div>
-    <div class="quick">
-      <div class="qh">Vào nhanh dashboard</div>
-      <div class="qg">${DASH_TABS.concat([{tab:'mk', label:'Market', d:'Thị trường & đối thủ', icon:'market'}]).map(t => `<a href="${DASH_PAGE[t.tab]}">${svg(t.icon)}<span><b>${t.label}</b><small>${t.d}</small></span></a>`).join('')}</div>
-    </div>
+    <aside class="today" id="hmToday" aria-label="Hôm nay của bạn">
+      <div class="td-h"><span>Hôm nay của bạn</span></div>
+      <div class="td-sk" aria-hidden="true"><i></i><i></i><i></i></div>
+    </aside>
   </section>
 
   <div class="mt" id="hmAlerts"></div>

@@ -229,6 +229,80 @@ function renderProgress(){
   </div>`;
   const s = document.getElementById('hmScope'); if(s) s.onchange = () => { S.scope = s.value; S.open.clear(); renderAlerts(); renderProgress(); renderRank(); };
   el.querySelectorAll('tr[data-scope]').forEach(tr => tr.onclick = () => { S.scope = S.scope === tr.dataset.scope ? '' : tr.dataset.scope; S.open.clear(); renderAlerts(); renderProgress(); renderRank(); });
+  renderToday();
+}
+
+// ---------------------------------------------------------------- hero: "Hôm nay của bạn"
+// three rows that answer "what needs me today": SKU alerts, month pace vs target, this week's Weekly Review
+const DOW = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+const localISO = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+// same rule as activeWeek() in v2.js: the week stays "last week" until its due time (Tuesday 17:00 after it ends)
+function wrWeek(){
+  const sun = iso => addDays(iso, -new Date(iso + 'T00:00:00').getDay());
+  const due = ws => new Date(addDays(ws, 9) + 'T17:00:00');
+  const last = addDays(sun(localISO(new Date())), -7), ws = new Date() < due(last) ? last : sun(localISO(new Date()));
+  return {ws, we: addDays(ws, 6), due: due(ws)};
+}
+function renderToday(){
+  const el = document.getElementById('hmToday'); if(!el) return;
+  const ico = k => typeof svg === 'function' ? svg(k) : '';
+  const row = (o) => `<a class="td-row ${o.tone || 'neu'}" href="${o.href}"${o.scroll ? ` data-scroll="${o.scroll}"` : ''}>
+      <span class="td-ic" aria-hidden="true">${ico(o.icon)}</span>
+      <span class="td-bd"><b>${o.title}</b><small>${o.sub}</small>${o.bar || ''}</span>
+      <span class="td-end">${o.end || ''}</span><span class="td-ar" aria-hidden="true">${ico('arrow')}</span></a>`;
+  const chip = (t, txt) => `<span class="td-chip ${t}">${txt}</span>`;
+  const rows = [];
+
+  // 1) SKU alerts
+  if(AL.loaded && S.alertSum){
+    const c = S.alertSum.crit, w = S.alertSum.warn;
+    rows.push(row({icon:'alert', tone:c ? 'crit' : w ? 'warn' : 'good', href:'#hmAlerts', scroll:'hmAlerts',
+      title:'Cảnh báo SKU',
+      sub: c + w ? esc(S.alertSum.top.join(' · ') + (c + w > 3 ? ' · +' + (c + w - 3) : '')) : 'Không có gì cần xử lý',
+      end: c + w ? (c ? chip('crit', c + ' khẩn') : '') + (w ? chip('warn', w + ' theo dõi') : '') : chip('good', 'Ổn')}));
+  } else rows.push(`<div class="td-row ghost"><span class="td-ic"></span><span class="td-bd"><b>Cảnh báo SKU</b><small>Đang tải…</small></span></div>`);
+
+  // 2) pace against the month target
+  if(S.month && !S.err){
+    const a = agg(scopeRows()), f = frac();
+    if(a.tGmv && f){
+      const gap = a.gmv - a.tGmv * f, t = tone(a.gmv, a.tGmv), pct = a.gmv / a.tGmv;
+      rows.push(row({icon:'target', tone:t, href:'tracking-target.html',
+        title: (gap >= 0 ? 'Vượt tiến độ ' : 'Hụt tiến độ ') + `<span class="td-n">${f$(Math.abs(gap))}</span>`,
+        sub: `GMV ${f$(a.gmv)} / ${f$(a.tGmv)} · ${fP(pct, 0)} target tháng`,
+        bar: `<span class="td-bar ${t}" aria-hidden="true"><i style="width:${Math.min(100, pct * 100).toFixed(1)}%"></i><em style="left:${(f * 100).toFixed(1)}%"></em></span>`,
+        end: chip(t, {good:'Đạt nhịp', warn:'Hơi chậm', crit:'Chậm', neu:'—'}[t])}));
+    } else rows.push(row({icon:'target', tone:'neu', href:'tracking-target.html', title:'Tiến độ tháng', sub:'Chưa có target GMV để so', end:''}));
+  } else rows.push(`<div class="td-row ghost"><span class="td-ic"></span><span class="td-bd"><b>Tiến độ tháng</b><small>${S.err ? 'Chưa đọc được số' : 'Đang tải…'}</small></span></div>`);
+
+  // 3) this week's Weekly Review
+  if(S.lead || S.mine){
+    const W = wrWeek(), lbl = dm(W.ws) + '–' + dm(W.we), now = new Date();
+    const dueTxt = localISO(W.due) === localISO(now) ? 'hôm nay 17:00' : DOW[W.due.getDay()] + ' ' + dm(localISO(W.due)) + ' 17:00';
+    if(IS.loaded && IS.ok.notes !== false){
+      const owners = new Set(IS.notes.filter(n => n.week_start === W.ws).map(n => n.owner));
+      if(S.lead){
+        const pics = [...new Set(S.rows.map(r => r.pic))].filter(Boolean), n = pics.filter(p => owners.has(p)).length;
+        rows.push(row({icon:'edit', tone: n >= pics.length && pics.length ? 'good' : 'neu', href:DASH_PAGE.wr, title:`Weekly Review · tuần ${lbl}`,
+          sub: `${n}/${pics.length} PIC đã điền · hạn ${dueTxt}`, end: chip(n >= pics.length && pics.length ? 'good' : 'neu', n + '/' + pics.length)}));
+      } else {
+        const done = owners.has(S.mine);
+        rows.push(row({icon:'edit', tone: done ? 'good' : 'warn', href:DASH_PAGE.wr, title:`Weekly Review · tuần ${lbl}`,
+          sub: done ? 'Bạn đã điền tuần này' : `Chưa điền · hạn ${dueTxt}`, end: chip(done ? 'good' : 'warn', done ? 'Đã điền' : 'Chưa điền')}));
+      }
+    } else if(IS.loaded){
+      rows.push(row({icon:'edit', tone:'neu', href:DASH_PAGE.wr, title:`Weekly Review · tuần ${lbl}`, sub:`Hạn ${dueTxt}`, end:''}));
+    } else rows.push(`<div class="td-row ghost"><span class="td-ic"></span><span class="td-bd"><b>Weekly Review</b><small>Đang tải…</small></span></div>`);
+  }
+
+  const who = S.scope ? S.scope : S.lead ? 'Cả team' : '';
+  el.innerHTML = `<div class="td-h"><span>Hôm nay của bạn</span>${who ? `<em>${esc(who)}</em>` : ''}</div>
+    <div class="td-l">${rows.join('')}</div>
+    <div class="td-f">${S.asOf ? `Số tới hết ngày <b>${dm(S.asOf)}</b> · giờ Mỹ` : 'Đang tải số…'}</div>`;
+  el.querySelectorAll('a[data-scroll]').forEach(a => a.onclick = e => {
+    const t = document.getElementById(a.dataset.scroll); if(!t) return;
+    e.preventDefault(); t.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block:'start'});
+  });
 }
 
 // ---------------------------------------------------------------- ranking (Keepa)
@@ -591,7 +665,7 @@ function renderAlerts(){
     if(wait) return '';
     const bad = !!miss(k) || /Chưa đọc được/.test(foot);
     if(!n){ quiet.push({k, label, bad, foot: miss(k) || foot, go: (k === 'ret' && rU > 0) || !!(H && H.done && H.done[k] && H.done[k].length)}); return ''; }
-    shown.push({k, tone, html: `<button type="button" class="pc al ${tone}${AL.tab === k ? ' on' : ''}" data-al="${k}" aria-expanded="${AL.tab === k}">
+    shown.push({k, tone, label: strip(label), html: `<button type="button" class="pc al ${tone}${AL.tab === k ? ' on' : ''}" data-al="${k}" aria-expanded="${AL.tab === k}">
       <div class="pk"><span class="al-nm">${label}${src ? `<small>${esc(src)}</small>` : ''}</span><span class="chip ${tone}">${chip}</span></div>
       <div class="pv">${fN(n)}<small> ${unitOf(k)}</small><span class="al-go">${AL.tab === k ? 'Ẩn' : 'Xem'} ›</span></div>
       <div class="pf">${miss(k) || foot}</div>${note && !miss(k) ? `<div class="pn" title="${esc(strip(note))}">${note}</div>` : ''}</button>`});
@@ -623,6 +697,7 @@ function renderAlerts(){
     tile('ret', retHi.red + retHi.amber, retHi.red ? 'crit' : 'warn', 'Return', retHi.red ? 'Return ≥ 8%' : 'Return ≥ 5%', `~<b>${f$(rG)}</b> GMV${rUnits > 0 ? ' · ' + fP(rU / rUnits) + ' units đặt' : ''}`, `${retHi.red ? `<b>${retHi.red}</b> ASIN từ 8%` : ''}${retHi.red && retHi.amber ? ' · ' : ''}${retHi.amber ? `<b>${retHi.amber}</b> ASIN từ 5% – 8%` : ''}${retHi.red + retHi.amber ? ' · ' : ''}30 ngày gần nhất (${dm(S.retFrom)} – ${dm(S.retTo)}), GMV ước tính theo ngày return`, null, false, 'Hệ thống'),
     tile('listing', lst.length, 'crit', 'Bung listing', 'Đổi parent', 'Child ASIN không còn nằm dưới parent đã chốt', '', null, false, 'Hệ thống')];
   const ORD = [...AL_SYS, ...AL_PIC], tiles = shown.sort((x, y) => (x.tone === 'crit' ? 0 : 1) - (y.tone === 'crit' ? 0 : 1) || ORD.indexOf(x.k) - ORD.indexOf(y.k)).map(x => x.html).join('');
+  S.alertSum = {crit: shown.filter(x => x.tone === 'crit').length, warn: shown.filter(x => x.tone !== 'crit').length, top: shown.slice(0, 3).map(x => x.label)};
   const oks = quiet.length ? `<div class="al-quiet"><span class="al-quiet-t">Ổn</span>${quiet.sort((x, y) => [...AL_SYS, ...AL_PIC].indexOf(x.k) - [...AL_SYS, ...AL_PIC].indexOf(y.k)).map(x => x.go
       ? `<button type="button" class="al-ok go${AL.tab === x.k ? ' on' : ''}" data-al="${x.k}" aria-expanded="${AL.tab === x.k}" title="${esc(strip(x.foot))}"><i aria-hidden="true">✓</i>${x.label}<em>Xem ›</em></button>`
       : `<span class="al-ok${x.bad ? ' bad' : ''}" title="${esc(strip(x.foot))}"><i aria-hidden="true">${x.bad ? '!' : '✓'}</i>${x.label}</span>`).join('')}</div>` : '';
@@ -632,6 +707,7 @@ function renderAlerts(){
     ${tiles ? `<div class="pcards alg">${tiles}</div>${list(ORD.filter(k => !quiet.some(x => x.k === k)))}` : ''}
     ${IS.loaded ? '' : '<div class="al-wait">Đang đọc ghi chú PIC và glance view…</div>'}
     ${oks}${quietList}</div>`;
+  renderToday();
   el.querySelectorAll('[data-al]').forEach(b => b.onclick = () => { AL.tab = AL.tab === b.dataset.al ? '' : b.dataset.al; renderAlerts(); });
   el.querySelectorAll('details.al-done').forEach(d => d.addEventListener('toggle', () => { d.open ? IS.doneOpen.add(d.dataset.tab) : IS.doneOpen.delete(d.dataset.tab); }));
   el.querySelectorAll('[data-solve]').forEach(b => b.onclick = async e => {
@@ -678,7 +754,7 @@ HOME.mount = function(sb){
   // a PIC sees only their products; manager / leader (or an account not yet in team_members) the whole team
   S.scope = S.lead ? '' : S.mine;
   HOME.startClock();
-  renderAlerts(); renderProgress(); renderNews();
+  renderToday(); renderAlerts(); renderProgress(); renderNews();
   return refresh(false);
 };
 })();
