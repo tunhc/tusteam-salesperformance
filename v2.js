@@ -14,7 +14,7 @@
 (function(){
 'use strict';
 const V2 = window.V2 = {};
-const GS = window.GS = { sku: null, text: '' };
+const GS = window.GS = { sku: null, text: '', pl: null };   // pl = {kind: 'mainPL' | 'subPL', name}
 
 // ---------------------------------------------------------------- helpers
 const $ = s => document.querySelector(s);
@@ -131,9 +131,19 @@ function withCm3(sku, row){
   } else { o.cm3 = 0; o.cm3_gmv = 0; o.cm3_units = 0; o.cm3_base = 0; o.cm3_mkt = 0; }
   return o;
 }
+// Main PL (new) / Old PL of a row: rows of other tabs (inventory follow-up, ...) may not carry them, so look the SKU up
+let plMap = null, plFor = null;
+function plOf(r){
+  if(r.mainPL !== undefined || r.subPL !== undefined) return r;
+  if(plFor !== ROWS || !plMap || plMap.size !== ROWS.length){ plFor = ROWS; plMap = new Map(ROWS.map(x => [x.sku, x])); }
+  return plMap.get(r.sku) || {};
+}
+// one lower-case haystack per row: SKU, ASIN, product name, Main PL, Old PL (the separator keeps a query from spanning two fields)
+const gsHay = r => { const p = plOf(r); return [r.sku, r.asin, r.productName, p.mainPL, p.subPL].map(v => String(v || '').toLowerCase()).join('\u0001'); };
 function matchGS(r){
   if(GS.sku) return r.sku === GS.sku;
-  if(GS.text){ const q = GS.text.toLowerCase(); return r.sku.toLowerCase().includes(q) || (r.productName || '').toLowerCase().includes(q) || (r.asin || '').toLowerCase().includes(q); }
+  if(GS.pl) return plOf(r)[GS.pl.kind] === GS.pl.name;
+  if(GS.text) return gsHay(r).includes(GS.text.toLowerCase());
   return true;
 }
 V2.matchGS = matchGS;
@@ -351,10 +361,14 @@ function initSearch(){
   const renderDrop = () => {
     const q = inp.value.trim().toLowerCase();
     if(q.length < 2){ drop.hidden = true; return; }
-    hits = ROWS.filter(r => r.sku.toLowerCase().includes(q) || (r.asin || '').toLowerCase().includes(q) || (r.productName || '').toLowerCase().includes(q))
+    // product lines whose name contains the query: one row each to filter the whole dashboard to that line
+    const pls = new Map(); ROWS.forEach(r => [['mainPL', 'Main PL'], ['subPL', 'Old PL']].forEach(([kind, tag]) => { const n = r[kind]; if(n && n.toLowerCase().includes(q)){ const k = kind + '\u0001' + n, e = pls.get(k) || {kind, tag, name: n, n: 0}; e.n++; pls.set(k, e); } }));
+    const plHits = [...pls.values()].sort((a, b) => (b.name.toLowerCase() === q) - (a.name.toLowerCase() === q) || b.n - a.n || (b.kind === 'mainPL') - (a.kind === 'mainPL')).slice(0, 5);
+    hits = ROWS.filter(r => gsHay(r).includes(q))
       .sort((a, b) => (b.sku.toLowerCase() === q) - (a.sku.toLowerCase() === q) || (b.actualGMV || 0) - (a.actualGMV || 0)).slice(0, 14);
     hl = hits.length ? 0 : -1;
-    drop.innerHTML = (hits.length ? hits.map((r, i) => `<div class="gs-item${i === hl ? ' hl' : ''}" data-sku="${esc(r.sku)}"><b>${esc(r.sku)}</b><span class="asin">${esc(r.asin || '')}</span><span class="nm">${esc(r.productName || '')}</span></div>`).join('') : '<div class="gs-item">Không tìm thấy</div>')
+    const plRows = plHits.map(e => `<div class="gs-item gs-pl" data-pl="${e.kind}" data-name="${esc(e.name)}"><b class="gs-tag">${e.tag}</b><span class="nm">${esc(e.name)}</span><span class="asin">${e.n} SKU</span></div>`).join('');
+    drop.innerHTML = plRows + (hits.length ? hits.map((r, i) => `<div class="gs-item${i === hl ? ' hl' : ''}" data-sku="${esc(r.sku)}"><b>${esc(r.sku)}</b><span class="asin">${esc(r.asin || '')}</span><span class="nm">${esc(r.productName || '')}</span></div>`).join('') : plRows ? '' : '<div class="gs-item">Không tìm thấy</div>')
       + `<div class="gs-item" data-text="1" style="color:var(--muted)">↵ Lọc tất cả kết quả chứa “${esc(inp.value.trim())}”</div>`;
     drop.hidden = false;
   };
@@ -367,7 +381,9 @@ function initSearch(){
       const q = inp.value.trim().toLowerCase();
       if(!q){ setGS({}); return; }
       const exact = ROWS.find(r => r.sku.toLowerCase() === q || (r.asin || '').toLowerCase() === q);
+      const plExact = !exact && ROWS.map(r => [['mainPL', r.mainPL], ['subPL', r.subPL]]).flat().find(([, n]) => n && n.toLowerCase() === q);
       if(exact) setGS({sku: exact.sku});
+      else if(plExact) setGS({pl: {kind: plExact[0], name: plExact[1]}});
       else if(hits.length === 1 || (hl > 0 && hits[hl])) setGS({sku: hits[hl].sku});
       else setGS({text: inp.value.trim()});
     }
@@ -375,15 +391,16 @@ function initSearch(){
   });
   drop.addEventListener('mousedown', e => {
     const it = e.target.closest('.gs-item'); if(!it) return; e.preventDefault();
-    if(it.dataset.sku) setGS({sku: it.dataset.sku}); else if(it.dataset.text) setGS({text: inp.value.trim()});
+    if(it.dataset.pl) setGS({pl: {kind: it.dataset.pl, name: it.dataset.name}});
+    else if(it.dataset.sku) setGS({sku: it.dataset.sku}); else if(it.dataset.text) setGS({text: inp.value.trim()});
   });
   document.addEventListener('click', e => { if(!e.target.closest('.gsearch')) drop.hidden = true; });
 }
 function setGS(o){
-  GS.sku = o.sku || null; GS.text = o.sku ? '' : (o.text || '');
+  GS.sku = o.sku || null; GS.pl = o.sku ? null : (o.pl || null); GS.text = o.sku || o.pl ? '' : (o.text || '');
   $('#gSearchDrop').hidden = true;
-  $('#gSearch').value = GS.sku || GS.text;
-  const label = GS.sku ? (GS.sku + ' · ' + ((skuInfo(GS.sku) || {}).productName || '').slice(0, 38)) : GS.text ? '“' + GS.text + '”' : '';
+  $('#gSearch').value = GS.sku || (GS.pl ? GS.pl.name : GS.text);
+  const label = GS.sku ? (GS.sku + ' · ' + ((skuInfo(GS.sku) || {}).productName || '').slice(0, 38)) : GS.pl ? (GS.pl.kind === 'mainPL' ? 'Main PL' : 'Old PL') + ': ' + GS.pl.name : GS.text ? '“' + GS.text + '”' : '';
   $('#gSearchChip').innerHTML = label ? `<span class="gs-chip">Đang lọc: ${esc(label)} <button type="button" aria-label="Bỏ lọc tìm kiếm" id="gsClear">×</button></span>` : '';
   const b = $('#gsClear'); if(b) b.onclick = () => setGS({});
   rerenderAllTabs();
