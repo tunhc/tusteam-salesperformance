@@ -109,7 +109,9 @@ async function fetchMonths(){
 
 // sales_daily columns the dashboard reads (loadMonth below); the table has ~25, among them long text
 // (source_file, category), so asking for these only roughly halves what every page load downloads.
-const SALES_DAILY_COLS = 'sku,date,units,gmv,ads,promo,ads_gmv,ads_units,total_clicks,total_impressions,glance_views';
+// customer_returns (daily export only) is read once the column exists in sales_daily: set true after supabase_returns.sql has run, otherwise every load pays one failed request before the '*' fallback
+const HAS_RETURNS_COL = true;
+const SALES_DAILY_COLS = 'sku,date,units,gmv,ads,promo,ads_gmv,ads_units,total_clicks,total_impressions,glance_views' + (HAS_RETURNS_COL ? ',customer_returns' : '');
 
 // The raw rows loadMonth needs: skus, targets_monthly (for monthIso), sales_daily within that calendar month.
 async function fetchMonthRaw(monthIso){
@@ -162,7 +164,7 @@ async function loadMonth(monthIso, raw){
   const rows = (skus||[]).filter(sk=>!isInactive(sk)).map(sk=>{
     const t = targetBySku[sk.sku] || {};
     const dailyRows = (salesBySku[sk.sku] || []).slice().sort((a,b)=>a.date.localeCompare(b.date));
-    const daily = dailyRows.map(d=>({date:d.date, units:d.units, gmv:d.gmv, ads:d.ads, promo:d.promo, mkt:+(d.ads+d.promo).toFixed(2), adsGmv:d.ads_gmv||0, adsUnits:d.ads_units||0, clicks:d.total_clicks||0, impressions:d.total_impressions||0, glanceViews:d.glance_views||0}));
+    const daily = dailyRows.map(d=>({date:d.date, units:d.units, gmv:d.gmv, ads:d.ads, promo:d.promo, mkt:+(d.ads+d.promo).toFixed(2), adsGmv:d.ads_gmv||0, adsUnits:d.ads_units||0, clicks:d.total_clicks||0, impressions:d.total_impressions||0, glanceViews:d.glance_views||0, returns:d.customer_returns||0}));
 
     const actualUnits = +daily.reduce((s,d)=>s+d.units,0).toFixed(2);
     const actualGMV = +daily.reduce((s,d)=>s+d.gmv,0).toFixed(2);
@@ -479,13 +481,11 @@ function getFiltered(){
   const ch = document.getElementById('fChannel').value;
   const pf = document.getElementById('fPortfolio').value;
   const lc = document.getElementById('fLifecycle').value;
-  const q = document.getElementById('fSearch').value.trim().toLowerCase();
   const exSpt = document.getElementById('fExcludeSpt').checked;
   return ROWS.filter(r =>
     (!pic || r.pic===pic) && (!mpl || r.mainPL===mpl) && (!spl || r.subPL===spl) &&
     (!ch || r.channel===ch) && (!pf || r.portfolio===pf) && (!lc || (r.lifecycle||'')===lc) &&
     (!exSpt || !(r.channel||'').toUpperCase().includes('SPT')) &&
-    (!q || r.sku.toLowerCase().includes(q) || (r.productName||'').toLowerCase().includes(q) || (r.asin||'').toLowerCase().includes(q)) &&
     (!window.V2 || V2.matchGS(r))
   );
 }
@@ -557,22 +557,135 @@ function daysBetweenInclusive(a, b){
 // the month currently loaded.
 function setDateRangeBounds(monthIso){
   const nextMonth = addMonthsIso(monthIso, 1);
-  const lastDay = new Date(new Date(nextMonth+'T00:00:00') - 86400000).toISOString().slice(0,10);
+  const lastDay = addDaysIso(nextMonth, -1);
   ['fDateFrom','fDateTo'].forEach(id=>{
     const el = document.getElementById(id);
     el.min = monthIso; el.max = lastDay; el.value = '';
   });
+  syncRangeFields();
 }
+
+// Date filters are pick-only: a click opens the calendar, typing is blocked (Tab / Esc / Backspace / Delete
+// still work, Enter / Space / ↓ open the calendar) and a value outside min..max (pasted, autofilled) is dropped.
+// One delegated handler for every date field of a filter bar, including the ones the tabs render later.
+(function(){
+  const sel = 'input[type=date]';
+  const inBar = t => t && t.matches && t.matches(sel) && t.closest('.filterbar');
+  const open = el => { try { el.showPicker && el.showPicker(); } catch(_){} };
+  document.addEventListener('click', e => { if(inBar(e.target)) open(e.target); });
+  document.addEventListener('keydown', e => {
+    if(!inBar(e.target)) return;
+    if(e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown'){ e.preventDefault(); open(e.target); return; }
+    if(e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) e.preventDefault();   // digits and letters
+  }, true);
+  document.addEventListener('paste', e => { if(inBar(e.target)) e.preventDefault(); }, true);
+  document.addEventListener('change', e => {
+    const el = e.target; if(!inBar(el) || !el.value) return;
+    if((el.min && el.value < el.min) || (el.max && el.value > el.max)) el.value = '';
+  }, true);   // capture: runs before the field's own render handler
+})();
+
+// ---- One-field date range (Tracking Target, Ads): a button that opens the calendar of the selected month; two clicks
+// = from and to. The two hidden date inputs stay the source of truth (bounds, filters, reset all keep using them);
+// syncRangeFields() redraws the button after any code set their values.
+const RANGE_FIELDS = [];
+function syncRangeFields(){ RANGE_FIELDS.forEach(f=>f.render()); }
+function initRangeField(box){
+  const from = document.getElementById(box.dataset.from), to = document.getElementById(box.dataset.to);
+  const lbl = document.getElementById(box.dataset.label);
+  const btn = document.createElement('button'), clr = document.createElement('button'), pop = document.createElement('div');
+  btn.type = 'button'; btn.className = 'rf-btn'; btn.setAttribute('aria-haspopup','dialog'); btn.setAttribute('aria-expanded','false');
+  if(lbl){ lbl.id = lbl.id || box.dataset.label; btn.setAttribute('aria-labelledby', lbl.id); }
+  btn.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg><span class="rf-txt"></span>';
+  clr.type = 'button'; clr.className = 'rf-x'; clr.hidden = true; clr.setAttribute('aria-label','Bỏ chọn, xem cả tháng'); clr.title = 'Xem cả tháng'; clr.innerHTML = '&times;';
+  pop.className = 'rf-pop'; pop.hidden = true; pop.setAttribute('role','dialog'); pop.setAttribute('aria-label','Chọn khoảng ngày');
+  box.append(btn, clr, pop);
+  const dm = iso => iso.slice(8,10)+'/'+iso.slice(5,7);
+  let pend = null, hover = null, isOpen = false;
+  const bounds = () => ({min: from.min, max: from.max || to.max});
+  const current = () => { const b = bounds(); if(!from.value && !to.value) return null; return [from.value || b.min, to.value || b.max]; };
+  function render(){
+    const b = bounds(), r = current();
+    btn.disabled = !b.min;
+    btn.querySelector('.rf-txt').textContent = !b.min ? '…' : !r ? 'Cả tháng' : (r[0] === r[1] ? dm(r[0]) + ' · 1 ngày' : dm(r[0]) + ' – ' + dm(r[1]) + ' · ' + daysBetweenInclusive(r[0], r[1]) + ' ngày');
+    btn.classList.toggle('set', !!r);
+    clr.hidden = !r;
+  }
+  function paint(){   // classes of the day buttons only (keeps keyboard focus)
+    const r = pend ? [pend, hover || pend].sort() : current();
+    pop.querySelectorAll('.rf-d').forEach(d=>{
+      const v = d.dataset.d, on = !!r && v >= r[0] && v <= r[1];
+      d.classList.toggle('in', on); d.classList.toggle('edge', !!r && (v === r[0] || v === r[1]));
+      d.setAttribute('aria-pressed', !!r && (v === r[0] || v === r[1]));
+    });
+    pop.querySelector('.rf-hint').textContent = pend ? 'Chọn ngày kết thúc' : 'Chọn ngày bắt đầu, rồi ngày kết thúc';
+  }
+  function build(){
+    const {min, max} = bounds(), y = +min.slice(0,4), m = +min.slice(5,7), first = (new Date(y, m-1, 1).getDay() + 6) % 7, n = new Date(y, m, 0).getDate();
+    let cells = '<span class="rf-w">T2</span><span class="rf-w">T3</span><span class="rf-w">T4</span><span class="rf-w">T5</span><span class="rf-w">T6</span><span class="rf-w">T7</span><span class="rf-w">CN</span>' + '<span></span>'.repeat(first);
+    for(let d = 1; d <= n; d++){
+      const iso = y + '-' + String(m).padStart(2,'0') + '-' + String(d).padStart(2,'0'), off = iso < min || iso > max;
+      cells += `<button type="button" class="rf-d" data-d="${iso}"${off ? ' disabled' : ''} aria-label="${d}/${m}/${y}">${d}</button>`;
+    }
+    pop.innerHTML = `<div class="rf-head"><b>Tháng ${m}/${y}</b><span class="rf-hint"></span></div><div class="rf-grid">${cells}</div>
+      <div class="rf-foot"><button type="button" class="rf-q" data-q="all">Cả tháng</button><button type="button" class="rf-q" data-q="7">7 ngày gần nhất có data</button></div>`;
+    paint();
+  }
+  function commit(a, b){
+    from.value = a; to.value = b; render();
+    from.dispatchEvent(new Event('change', {bubbles: true}));   // one render: the page listens to both fields
+  }
+  function open(){
+    if(btn.disabled) return;
+    pend = null; hover = null; build(); pop.hidden = false; isOpen = true; btn.setAttribute('aria-expanded','true');
+    pop.style.left = ''; pop.style.right = '';
+    if(pop.getBoundingClientRect().right > innerWidth - 8){ pop.style.left = 'auto'; pop.style.right = '0'; }
+    const r = current(), tgt = (r && pop.querySelector(`.rf-d[data-d="${r[0]}"]:not([disabled])`)) || pop.querySelector('.rf-d:not([disabled])');
+    if(tgt) tgt.focus();
+  }
+  function close(refocus){ if(!isOpen) return; isOpen = false; pop.hidden = true; btn.setAttribute('aria-expanded','false'); pend = null; if(refocus) btn.focus(); }
+  btn.addEventListener('click', ()=> isOpen ? close(false) : open());
+  clr.addEventListener('click', ()=>{ close(false); commit('', ''); btn.focus(); });
+  pop.addEventListener('mouseover', e=>{ const d = e.target.closest('.rf-d'); if(d && pend){ hover = d.dataset.d; paint(); } });
+  pop.addEventListener('focusin', e=>{ const d = e.target.closest('.rf-d'); if(d && pend){ hover = d.dataset.d; paint(); } });
+  pop.addEventListener('click', e=>{
+    const q = e.target.closest('.rf-q'), d = e.target.closest('.rf-d');
+    if(q){
+      const {min, max} = bounds();
+      if(q.dataset.q === 'all') commit('', '');
+      else { let end = max; if(DATA.asOfDate && DATA.asOfDate >= min && DATA.asOfDate < max) end = DATA.asOfDate; const st = addDaysIso(end, -6); commit(st < min ? min : st, end); }
+      close(true); return;
+    }
+    if(!d) return;
+    if(!pend){ pend = d.dataset.d; hover = pend; paint(); return; }
+    const a = pend < d.dataset.d ? pend : d.dataset.d, b = pend < d.dataset.d ? d.dataset.d : pend;
+    pend = null; commit(a, b); close(true);
+  });
+  pop.addEventListener('keydown', e=>{
+    if(e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); close(true); return; }
+    const d = e.target.closest('.rf-d'); if(!d) return;
+    const step = {ArrowLeft:-1, ArrowRight:1, ArrowUp:-7, ArrowDown:7}[e.key]; if(!step) return;
+    e.preventDefault();
+    let t = addDaysIso(d.dataset.d, step), el;
+    while((el = pop.querySelector(`.rf-d[data-d="${t}"]`)) && el.disabled) t = addDaysIso(t, step > 0 ? 1 : -1);
+    if(el) el.focus();
+  });
+  document.addEventListener('mousedown', e=>{ if(isOpen && !box.contains(e.target)) close(false); });
+  RANGE_FIELDS.push({render});
+  render();
+}
+document.querySelectorAll('.rf').forEach(initRangeField);
 
 function setAdsDateBounds(monthIso){
   const nextMonth = addMonthsIso(monthIso, 1);
-  const lastDay = new Date(new Date(nextMonth+'T00:00:00') - 86400000).toISOString().slice(0,10);
+  const lastDay = addDaysIso(nextMonth, -1);
   // only days that actually have data can be picked
   const lastData = DATA.asOfDate && DATA.asOfDate >= monthIso && DATA.asOfDate <= lastDay ? DATA.asOfDate : lastDay;
   ['adsFDateFrom','adsFDateTo'].forEach(id=>{
     const el = document.getElementById(id);
     el.min = monthIso; el.max = lastData; el.value = '';
   });
+  syncRangeFields();
   const ms = document.getElementById('fMonth'), am = document.getElementById('adsFMonth');
   if(am && ms){ am.innerHTML = ms.innerHTML; am.value = monthIso; }
 }
@@ -598,7 +711,7 @@ function applyDateRange(rows){
   }
 
   const monthEnd = addMonthsIso(monthIso,1); // exclusive
-  const lastDay = new Date(new Date(monthEnd+'T00:00:00') - 86400000).toISOString().slice(0,10);
+  const lastDay = addDaysIso(monthEnd, -1);
   let rangeStart = fromVal || monthIso;
   let rangeEnd = toVal || lastDay;
   if(rangeStart > rangeEnd){ const tmp = rangeStart; rangeStart = rangeEnd; rangeEnd = tmp; } // guard: From picked after To
@@ -671,6 +784,14 @@ function runratePct(actual, target){ const p = runrateProj(actual); return targe
 
 let mocBandFilter = null;
 
+// One filter chip of the SKU Breakdown filter panel (Inventory health / Action code / issue). A real button:
+// keyboard operable, aria-pressed for the state. --c = dot colour, --bg = tint when selected.
+function filterChip(attr, val, label, n, c, bg, active, title){
+  return `<button type="button" class="fchip${n ? '' : ' zero'}" ${attr}="${val}" aria-pressed="${active}" style="--c:${c};--bg:${bg}"${title ? ` title="${title}"` : ''}><span class="n">${n}</span>${label}</button>`;
+}
+// the chips are rebuilt on every render: keep the keyboard focus on the chip that was used
+function refocus(box, attr, val){ const el = box.querySelector(`[${attr}="${val}"]`); if(el) el.focus(); }
+
 function renderMocStrip(rows){
   const order = [
     {band:'OOS', color:COLOR.red, bg:'#FBEAEA'},
@@ -682,22 +803,17 @@ function renderMocStrip(rows){
   ];
   const counts = {};
   rows.forEach(r=>{ counts[r.docBand] = (counts[r.docBand]||0)+1; });
-  document.getElementById('mocStrip').innerHTML = '<span class="lbl">Inventory health (Days of Cover, trailing 7-day velocity, SKU count) — click a bucket to filter the table below</span>' +
-    order.map(o=>{
-      const active = mocBandFilter === o.band;
-      return `<span class="moc-chip clickable${active?' active':''}" data-band="${o.band}" style="background:${o.bg};color:${o.color}"><span class="n">${counts[o.band]||0}</span> ${o.band}</span>`;
-    }).join('') +
-    (mocBandFilter ? `<span class="moc-chip clear-chip" data-clear="1" style="background:#fff;color:#66707C;border:1px dashed #C7CFDA">&times; Clear</span>` : '');
+  document.getElementById('mocStrip').innerHTML = order.map(o=>
+    filterChip('data-band', o.band, o.band, counts[o.band]||0, o.color, o.bg, mocBandFilter === o.band)).join('');
 }
 
 document.getElementById('mocStrip').addEventListener('click', (e)=>{
-  const chip = e.target.closest('.moc-chip');
-  if(!chip) return;
-  if(chip.dataset.clear){ mocBandFilter = null; renderAll(); return; }
+  const chip = e.target.closest('.fchip');
+  if(!chip || !chip.dataset.band) return;
   const band = chip.dataset.band;
-  if(!band) return;
   mocBandFilter = (mocBandFilter === band) ? null : band;
   renderAll();
+  refocus(e.currentTarget, 'data-band', band);
 });
 
 // ---- Action Code Summary (Sales Performance tab) ----------------------
@@ -724,25 +840,41 @@ const ACTION_FLAGS = [
 ];
 
 function renderActionCodeStrip(rows){
-  const counts = {};
-  ACTION_FLAGS.forEach(f=>{ counts[f.key] = rows.filter(f.test).length; });
-  document.getElementById('actionCodeStrip').innerHTML =
-    ACTION_FLAGS.map(f=>{
-      const active = actionCodeFilter === f.key;
-      return `<span class="moc-chip clickable${active?' active':''}" data-code="${f.key}" style="background:${f.bg};color:${f.color}"><span class="n">${counts[f.key]}</span> ${f.label}</span>`;
-    }).join('') +
-    (actionCodeFilter ? `<span class="moc-chip clear-chip" data-clear="1" style="background:#fff;color:#66707C;border:1px dashed #C7CFDA">&times; Clear</span>` : '');
+  document.getElementById('actionCodeStrip').innerHTML = ACTION_FLAGS.map(f=>
+    filterChip('data-code', f.key, f.label, rows.filter(f.test).length, f.color, f.bg, actionCodeFilter === f.key)).join('');
 }
 
 document.getElementById('actionCodeStrip').addEventListener('click', (e)=>{
-  const chip = e.target.closest('.moc-chip');
-  if(!chip) return;
-  if(chip.dataset.clear){ actionCodeFilter = null; renderAll(); return; }
+  const chip = e.target.closest('.fchip');
+  if(!chip || !chip.dataset.code) return;
   const code = chip.dataset.code;
-  if(!code) return;
   actionCodeFilter = (actionCodeFilter === code) ? null : code;
   renderAll();
+  refocus(e.currentTarget, 'data-code', code);
 });
+
+// ---- SKU Breakdown header: "n / m SKU", the active issue filter (set from the home page alerts) and one
+// "clear" for every filter of the panel (DOC bucket, Action code, issue, the two toggles)
+function renderSbMeta(shown, total){
+  const issue = window.V2 && V2.issueInfo ? V2.issueInfo() : null;
+  const invOn = document.getElementById('qfInvPositive').checked, rrOn = document.getElementById('qfRunratePositive').checked;
+  document.getElementById('sbCount').textContent = shown === total ? total + ' SKU' : shown + ' / ' + total + ' SKU';
+  document.getElementById('sbIssueSlot').innerHTML = issue
+    ? `<button type="button" class="fchip" data-clear-issue="1" aria-pressed="true" style="--c:${COLOR.amber};--bg:#FBF3DF" title="Đang lọc theo vấn đề từ trang chủ — bấm để bỏ">Vấn đề: ${issue.label} <span aria-hidden="true">&times;</span></button>` : '';
+  document.getElementById('sbClear').hidden = !(mocBandFilter || actionCodeFilter || issue || invOn || rrOn);
+}
+function clearSbFilters(){
+  mocBandFilter = null; actionCodeFilter = null;
+  document.getElementById('qfInvPositive').checked = false;
+  document.getElementById('qfRunratePositive').checked = false;
+  if(window.V2 && V2.setIssue) V2.setIssue(null);
+}
+document.getElementById('sbIssueSlot').addEventListener('click', (e)=>{
+  if(!e.target.closest('[data-clear-issue]')) return;
+  if(window.V2 && V2.setIssue) V2.setIssue(null);
+  renderAll();
+});
+document.getElementById('sbClear').addEventListener('click', ()=>{ clearSbFilters(); renderAll(); });
 
 function renderKPIs(rows, fullRows){
   const t = { targetGMV:0, actualGMV:0, mktTarget:0, mktActual:0, targetUnits:0, actualUnits:0 };
@@ -1008,11 +1140,11 @@ function renderCharts(rows){
 
   const dailyMap = {};
   rows.forEach(r=> (r.daily||[]).forEach(pt=>{
-    if(!dailyMap[pt.date]) dailyMap[pt.date] = {date:pt.date, gmv:0, mkt:0, ads:0, promo:0, units:0, adsGmv:0, adsUnits:0, impressions:0, clicks:0, glanceViews:0};
+    if(!dailyMap[pt.date]) dailyMap[pt.date] = {date:pt.date, gmv:0, mkt:0, ads:0, promo:0, units:0, adsGmv:0, adsUnits:0, impressions:0, clicks:0, glanceViews:0, returns:0};
     const d = dailyMap[pt.date];
     d.gmv += pt.gmv; d.mkt += pt.mkt; d.ads += pt.ads||0; d.promo += pt.promo||0;
     d.units += pt.units||0; d.adsGmv += pt.adsGmv||0; d.adsUnits += pt.adsUnits||0;
-    d.impressions += pt.impressions||0; d.clicks += pt.clicks||0; d.glanceViews += pt.glanceViews||0;
+    d.impressions += pt.impressions||0; d.clicks += pt.clicks||0; d.glanceViews += pt.glanceViews||0; d.returns += pt.returns||0;
   }));
   lastDailyArr = Object.values(dailyMap).sort((a,b)=>a.date.localeCompare(b.date));
   renderDailyChart();
@@ -1026,16 +1158,17 @@ let lastDailyArr = [];
 let dailyChartView = 'gmvMkt';
 const DAILY_CHART_HINTS = {
   gmvMkt: 'Columns = GMV per day &middot; Line = total Marketing fee (Ads + Promo) per day &middot; Scroll horizontally on long months',
-  gmvBreakdown: 'Stacked columns = Organic GMV vs Ads-attributed GMV per day &middot; Line = Total GMV',
+  gmvBreakdown: 'Cột = Tổng GMV, chia 2 màu: xám Organic, cam Ads GMV (tối đa bằng Tổng) &middot; Tam giác đỏ &quot;+x&quot; = phần Ads ghi nhận vượt Tổng (Amazon tính theo ngày click, cửa sổ 7–14 ngày, gồm halo; không phải return) &middot; Đường = % GMV từ Ads',
   spend: 'Columns = Ads $ vs Promo $ per day &middot; Line = combined Marketing fee (Ads + Promo)',
-  units: 'Columns = Total units sold per day &middot; Line = units driven by ads',
+  units: 'Cột = Tổng units, chia 2 màu: xám Organic, cam units từ Ads (tối đa bằng Tổng) &middot; Tam giác đỏ &quot;+x&quot; = phần Ads ghi nhận vượt Tổng (attribution theo ngày click, không phải return) &middot; Đường = ASP',
   glance: 'Columns = Glance Views per day (Amazon detail-page views) &middot; Line = Conversion Rate (Units &divide; Glance Views). Ngày chưa có glance view để trống; ngày file daily chưa chốt traffic dùng GV tạm từ file hourly.',
 };
 
 let dailyGrain = 'day';
 function renderDailyChart(){
   if(window.V2 && V2.dailyTrend && typeof Plotly !== 'undefined'){
-    document.getElementById('dailyChartHint').innerHTML = DAILY_CHART_HINTS[dailyChartView] + ' &middot; Kéo thanh trượt dưới chart để chọn khoảng ngày';
+    const rt = (dailyChartView === 'units' || dailyChartView === 'gmvBreakdown') && lastDailyArr.some(d => d.returns > 0) ? ' &middot; Cột tím dưới 0 = Return' + (dailyChartView === 'units' ? ' (units)' : ' (GMV ước tính = units return × ASP ngày)') + ', chỉ có ở ngày đã có file daily' : '';
+    document.getElementById('dailyChartHint').innerHTML = DAILY_CHART_HINTS[dailyChartView] + rt + ' &middot; Kéo khung ở thanh bên dưới chart để chọn giai đoạn';
     V2.dailyTrend(lastDailyArr, dailyChartView, dailyGrain, 'dailyPlot');
     return;
   }
@@ -1202,7 +1335,7 @@ function renderAll(){
   renderActionCodeStrip(rangedRows);
   renderKPIs(rangedRows, filtered);
   renderCharts(rangedRows);
-  // Lost sales / Tồn cao / Issue monitor run on the weekly target split, which is base only
+  // Lost sales / Tồn cao run on the weekly target split, which is base only
   if(window.V2 && V2.renderTrackingExtras) V2.renderTrackingExtras(stretchActive() ? applyDateRange(baseFiltered) : rangedRows);
   let tableRows = applyQuickFilters(rangedRows);
   if(mocBandFilter) tableRows = tableRows.filter(r=>r.docBand===mocBandFilter);
@@ -1211,7 +1344,9 @@ function renderAll(){
     if(flag) tableRows = tableRows.filter(flag.test);
   }
   if(window.V2 && V2.applyIssueFilter) tableRows = V2.applyIssueFilter(tableRows);
+  renderSbMeta(tableRows.length, rangedRows.length);
   renderTable(tableRows);
+  if(window.V2 && V2.issueScrollOnce && V2.issueScrollOnce()) requestAnimationFrame(()=>document.getElementById('skuTable').scrollIntoView({behavior:'smooth', block:'start'}));
 }
 
 // Export exactly what's on screen (current filters + sort) to a .xlsx file
@@ -2003,6 +2138,7 @@ async function boot(){
       document.getElementById('adsFMainPL').value = '';
       document.getElementById('adsFDateFrom').value = '';
       document.getElementById('adsFDateTo').value = '';
+      syncRangeFields();
       document.getElementById('adsExcludeSpt').checked = true;   // back to the default (SPT excluded), remembered
       saveSptPref('adsExcludeSpt');
       adsExpanded.clear();
@@ -2011,7 +2147,6 @@ async function boot(){
     document.getElementById('fPic').addEventListener('change', ()=>{ updateDependentSelects(); renderAll(); });
     document.getElementById('fMainPL').addEventListener('change', ()=>{ updateDependentSelects(); renderAll(); });
     ['fSubPL','fChannel','fPortfolio','fLifecycle'].forEach(id=>document.getElementById(id).addEventListener('change', renderAll));
-    document.getElementById('fSearch').addEventListener('input', renderAll);
     ['fDateFrom','fDateTo'].forEach(id=>document.getElementById(id).addEventListener('change', renderAll));
     ['qfInvPositive','qfRunratePositive'].forEach(id=>document.getElementById(id).addEventListener('change', renderAll));
     document.getElementById('fExcludeSpt').addEventListener('change', renderAll);
@@ -2019,15 +2154,16 @@ async function boot(){
     document.getElementById('btnReset').addEventListener('click', ()=>{
       ['fPic','fChannel','fPortfolio','fLifecycle'].forEach(id=>document.getElementById(id).value='');
       updateDependentSelects();
-      document.getElementById('fSearch').value='';
       document.getElementById('fDateFrom').value='';
       document.getElementById('fDateTo').value='';
+      syncRangeFields();
       document.getElementById('qfInvPositive').checked=false;
       document.getElementById('qfRunratePositive').checked=false;
       document.getElementById('fExcludeSpt').checked=true;   // back to the default (SPT excluded), remembered
       saveSptPref('fExcludeSpt');
       mocBandFilter = null;
       actionCodeFilter = null;
+      if(window.V2 && V2.setIssue) V2.setIssue(null);
       renderAll();
     });
     renderAll();

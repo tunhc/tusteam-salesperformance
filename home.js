@@ -1,7 +1,9 @@
 // =====================================================================
 // TusTeam Portal · home page data (loaded by index.html after portal.js)
 //   · US clock in the hero
-//   · SKU alerts (supabase_sku_alerts.sql): OOS risk, Ineligible Ads, price out of OPR, listing split
+//   · SKU alerts (supabase_sku_alerts.sql): OOS risk, Ineligible Ads, price out of OPR, listing split; plus the
+//     issues PIC notes / traffic show (block zipcode, long shipping, listing errors, glance view drop), formerly the
+//     Issue monitor of Tracking Target
 //   · Month progress: GMV vs target, MKT spent vs target, %MKT/GMV vs target, CM3 (estimate)
 //       a PIC sees their own products; manager / leader see the team and every PIC (auth.js ttIsLead)
 //   · Live race (live-race.js, moved here from the dashboard's Tracking Target)
@@ -91,7 +93,19 @@ async function load(){
     };
   });
   S.hasStretch = targets.some(t => t.stretch_gmv !== null && t.stretch_gmv !== undefined);
-  await Promise.all([loadKeepa(), loadNews()]);
+  await Promise.all([loadKeepa(), loadNews(), loadReturns()]);
+}
+// Customer returns (daily export only), rolling 30 days ending at the latest day with data, by SKU. Returns are by return
+// date; the hourly export has none. If sales_daily has no customer_returns column yet, S.retOk = false and the tile says so.
+const RET_DAYS = 30;
+async function loadReturns(){
+  S.ret = new Map(); S.retOk = true; S.retFrom = ''; S.retTo = S.asOf || usToday();
+  S.retFrom = addDays(S.retTo, 1 - RET_DAYS);
+  try {
+    const d = await pageAll(() => S.sb.from('sales_daily').select('sku,date,units,gmv,customer_returns').gte('date', S.retFrom).lte('date', S.retTo).order('id'));
+    d.forEach(r => { const a = S.ret.get(r.sku) || {ret:0, retG:0, units:0, gmv:0}, q = +r.customer_returns || 0;
+      a.ret += q; a.units += +r.units || 0; a.gmv += +r.gmv || 0; if(q > 0 && +r.units > 0) a.retG += q * (+r.gmv || 0) / +r.units; S.ret.set(r.sku, a); });
+  } catch(e){ if(!missing(e)) console.warn('returns', e); S.retOk = false; }
 }
 async function loadKeepa(){
   const asins = [...new Set(S.rows.map(r => r.asin).filter(Boolean))];
@@ -215,6 +229,88 @@ function renderProgress(){
   </div>`;
   const s = document.getElementById('hmScope'); if(s) s.onchange = () => { S.scope = s.value; S.open.clear(); renderAlerts(); renderProgress(); renderRank(); };
   el.querySelectorAll('tr[data-scope]').forEach(tr => tr.onclick = () => { S.scope = S.scope === tr.dataset.scope ? '' : tr.dataset.scope; S.open.clear(); renderAlerts(); renderProgress(); renderRank(); });
+}
+
+// ---------------------------------------------------------------- competitor deals (Market tab data)
+// RPC market_deal_watch (supabase_market_deal_watch.sql): per Market product line the top-3 competitor brands by Helium 10
+// revenue (the "key" ones) and every competitor brand with a deal running now. A deal = keepa_deals row of a competitor
+// ASIN with end_utc null and not hidden, the same rule as the Market tab's Deals alert. Shown as one tile of the alerts grid.
+const DW = {loaded:false, ok:false, data:null};
+const DW_T = {price_drop:'Giảm giá', lightning_deal:'Lightning', coupon:'Coupon'};
+async function loadDeals(){
+  try {
+    const r = await S.sb.rpc('market_deal_watch', {p_weeks:13, p_top:3});
+    if(r.error) throw r.error;
+    DW.data = r.data; DW.ok = !!(r.data && Array.isArray(r.data.lines));
+  } catch(e){ console.warn('deal watch', e); DW.ok = false; DW.data = null; }
+  DW.loaded = true;
+}
+const dealPct = d => +d.drop > 0 ? '−' + Math.round(d.drop) + '%' : d.coupon || '';
+// one entry per ASIN that has a deal (an ASIN can have several: price drop + coupon…), deepest first
+function dealInfo(ds){
+  const by = new Map(); ds.forEach(d => (by.get(d.asin) || by.set(d.asin, []).get(d.asin)).push(d));
+  const asins = [...by].map(([asin, l]) => {
+    const depth = Math.max(0, ...l.map(d => +d.drop > 0 ? +d.drop : 0)), coup = (l.find(d => d.coupon) || {}).coupon || '';
+    return {asin, deals:l, depth, label: depth ? '−' + Math.round(depth) + '%' : coup || DW_T[l[0].type] || 'Deal',
+      fresh: l.some(d => Date.now() - Date.parse(String(d.start).replace(' ', 'T')) < 3 * 864e5)};
+  }).sort((x, y) => y.depth - x.depth || x.asin.localeCompare(y.asin));
+  return {n:asins.length, asins, depth:asins.length ? asins[0].depth : 0, fresh:asins.some(x => x.fresh)};
+}
+const amzUrl = asin => 'https://www.amazon.com/dp/' + encodeURIComponent(asin);
+// hover card of an ASIN, same content as the Market tab's (Keepa image, brand, title, Buy Box, rating, bought last month) plus the deal
+let PIDC = null;
+function pidMove(e){
+  if(!PIDC || !PIDC.classList.contains('show')) return;
+  const w = PIDC.offsetWidth, h = PIDC.offsetHeight; let x = e.clientX + 14, y = e.clientY + 16;
+  if(x + w > innerWidth - 8) x = e.clientX - w - 14; if(y + h > innerHeight - 8) y = e.clientY - h - 12;
+  PIDC.style.left = Math.max(8, x) + 'px'; PIDC.style.top = Math.max(8, y) + 'px';
+}
+function pidShow(e){
+  const a = e.target.closest && e.target.closest('[data-pid]'); if(!a || a.contains(e.relatedTarget) || !DW.data) return;
+  const asin = a.dataset.pid, k = (DW.data.asins || {})[asin] || {};
+  const ds = JSON.parse(a.dataset.deals || '[]');
+  const price = isNum(+k.b) && k.b !== null ? +k.b : isNum(+k.n) && k.n !== null ? +k.n : NaN;
+  const img = k.i ? `https://m.media-amazon.com/images/I/${encodeURIComponent(String(k.i).replace(/\.[a-z]+$/i, ''))}._SL200_.jpg` : '';
+  const meta = [isNum(price) ? `${f$(price)}${k.b !== null ? '' : ' <span>New</span>'}` : '', k.r != null ? `★ ${(+k.r).toFixed(1)} <span>(${fN(k.rv || 0)})</span>` : '', +k.ms > 0 ? `${fN(+k.ms)}+ <span>/ tháng</span>` : ''].filter(Boolean);
+  const dl = ds.map(d => `<div>${esc(DW_T[d.type] || d.type)}${dealPct(d) ? ' <b>' + esc(dealPct(d)) + '</b>' : ''}${+d.ref > 0 && +d.price > 0 ? ` · ${f$(+d.ref)} → <b>${f$(+d.price)}</b>` : ''} · từ ${String(d.start).slice(8, 10)}/${String(d.start).slice(5, 7)}</div>`).join('');
+  if(!PIDC){ PIDC = document.createElement('div'); PIDC.className = 'hm-pid'; PIDC.setAttribute('role', 'tooltip'); document.body.appendChild(PIDC); }
+  PIDC.innerHTML = `${img ? `<img src="${img}" alt="" referrerpolicy="no-referrer">` : '<div class="nb">Chưa có ảnh</div>'}<div class="bd"><div class="br">${esc(a.dataset.brand || k.br || '—')} · ${esc(asin)}</div>
+    <div class="tt">${esc(k.t || 'Chưa có tiêu đề')}</div>${meta.length ? `<div class="mt">${meta.map(x => `<b>${x}</b>`).join('')}</div>` : ''}<div class="dl">${dl}</div><div class="hn">Bấm ASIN để mở Amazon</div></div>`;
+  PIDC.classList.add('show'); pidMove(e);
+}
+function pidHide(e){
+  const a = e.target.closest && e.target.closest('[data-pid]'); if(!a || a.contains(e.relatedTarget)) return;
+  if(PIDC) PIDC.classList.remove('show');
+}
+document.addEventListener('mouseover', pidShow); document.addEventListener('mousemove', pidMove); document.addEventListener('mouseout', pidHide);
+document.addEventListener('scroll', () => { if(PIDC) PIDC.classList.remove('show'); }, true);
+// the product lines in scope (a PIC: the lines their SKUs sit in), sorted by name, with key / non-key competitors and their deals
+function dealView(){
+  if(!DW.ok) return null;
+  const skus = new Set(scopeRows().map(r => String(r.sku || '').toUpperCase()));
+  const lines = DW.data.lines.filter(l => !S.scope || (l.skus || []).some(k => skus.has(String(k).toUpperCase())))
+    .sort((a, b) => a.line.localeCompare(b.line, undefined, {numeric:true}));
+  const view = lines.map(l => {
+    const bs = l.brands.map(b => ({...b, info: b.deals.length ? dealInfo(b.deals) : null}));
+    return {line:l.line, keys:bs.filter(b => b.key).sort((a, b) => a.rank - b.rank), non:bs.filter(b => !b.key && b.info).sort((a, b) => b.info.n - a.info.n || a.brand.localeCompare(b.brand))};
+  });
+  const hit = view.filter(v => v.non.length || v.keys.some(b => b.info)), keyB = new Set(), allB = new Set();
+  view.forEach(v => { v.keys.filter(b => b.info).forEach(b => { keyB.add(b.brand.toLowerCase()); allB.add(b.brand.toLowerCase()); }); v.non.forEach(b => allB.add(b.brand.toLowerCase())); });
+  return {view, hit, quiet:view.filter(v => !hit.includes(v)), nKey:keyB.size, nOther:allB.size - keyB.size, nAll:allB.size,
+    plKey:view.filter(v => v.keys.some(b => b.info)).length, per: DW.data.period_from ? `${dm(DW.data.period_from)}–${dm(DW.data.period_to)}` : ''};
+}
+// the table behind the tile: one row per product line (sorted by name, fixed height), key competitors left, the others that run a deal right
+function dealTable(){
+  const V = DW.view || dealView();
+  if(!V) return '<div class="muted al-none">Chưa đọc được dữ liệu deal đối thủ từ Market.</div>';
+  if(!V.hit.length) return '<div class="muted al-none">Không đối thủ nào đang chạy deal trong các product line này.</div>';
+  const asinLink = (x, brand) => `<a class="dw-a" data-pid="${esc(x.asin)}" data-brand="${esc(brand)}" data-deals="${esc(JSON.stringify(x.deals))}" href="${amzUrl(x.asin)}" target="_blank" rel="noopener noreferrer">${x.fresh ? '<u>Mới</u>' : ''}${esc(x.asin)}<em>${esc(x.label)}</em></a>`;
+  const entry = (b, rk) => `<div class="dw-e">${rk ? `<i>#${b.rank}</i>` : ''}<b>${esc(b.brand)}</b><span class="dw-as">${b.info.asins.map(x => asinLink(x, b.brand)).join('')}</span></div>`;
+  return `<div class="ptbl dw-t"><table><thead><tr><th>Product line</th><th>Top 3 đối thủ (theo market)</th><th>Đối thủ khác đang chạy deal</th></tr></thead><tbody>
+    ${V.hit.map(v => { const nk = v.keys.filter(b => b.info).length;
+      return `<tr${nk ? ' class="hot"' : ''}><td class="dw-pln"><b>${esc(v.line)}</b><small>${nk ? `<span class="chip warn">${nk} chính</span> ` : ''}${v.non.length ? v.non.length + ' khác' : ''}</small></td>
+        <td><div class="dw-cell">${nk ? v.keys.filter(b => b.info).map(b => entry(b, true)).join('') : '<span class="dw-no">không có</span>'}</div></td><td><div class="dw-cell">${v.non.length ? v.non.map(b => entry(b, false)).join('') : '<span class="dw-no">không có</span>'}</div></td></tr>`; }).join('')}</tbody></table></div>
+    <div class="hint al-foot">Đối thủ chính = top 3 brand theo doanh thu Helium 10 của từng product line${V.per ? ` (${V.per})` : ''}. Deal theo Keepa, cùng nguồn với Deals alert ở tab Market. Rê chuột vào ASIN để xem sản phẩm, bấm để mở Amazon · <a href="${DASH_PAGE.mk}">Mở Market</a>.${V.quiet.length ? `<br>Không có deal: ${V.quiet.map(v => esc(v.line)).join(', ')}.` : ''}</div>`;
 }
 
 // ---------------------------------------------------------------- ranking (Keepa)
@@ -369,8 +465,114 @@ function renderNews(){
   el.querySelectorAll('[data-pin]').forEach(b => b.onclick = async () => { const n = S.news.find(x => x.id === +b.dataset.pin); const r = await S.sb.from('amazon_news').update({pinned:!n.pinned}).eq('id', n.id); if(r.error) return alert(r.error.message); await loadNews(); renderNews(); });
 }
 
+// ---------------------------------------------------------------- PIC-noted issues + traffic (was the Issue monitor)
+// Block zipcode / long shipping / listing errors come from the PIC notes of the Weekly Review (last 6 weeks), the
+// glance view drop from sales_by_sku (last 7 days vs the 7 before). Same patterns and thresholds as the SKU flags
+// of Tracking Target (v2.js NOTE_RX / issueDefs): keep the two in step, the tiles link there with ?issue=<key>.
+// Lost = the PIC's own estimate when a note has one ("Lost ~$1,000", "giảm 75%"), else the gap to the target GMV MTD.
+const IS = {loaded:false, ok:{}, notes:[], res:new Map(), doneOpen:new Set(), tw:new Map(), gvCur:new Map(), gvPrev:new Map()};
+const NOTE_RX = {zip:/zip ?code|zipcode|block zip|block sale/i, ship:/shipping|giao hàng|1-2 days|available in/i, listing:/bung listing|suppress|mất badge|badge|item highlight|listing bị|merge listing|bị block/i};
+// which issue a PIC estimate belongs to: the issue named on the same line (none named → every issue of the SKU)
+const EST_RX = {blockAds:/block ads|ineligible|bị block ads|chặn ads/i, zip:NOTE_RX.zip, ship:NOTE_RX.ship, listing:NOTE_RX.listing, price:/giá|price|buy ?box|rrp/i, gvDrop:/glance|traffic|impression/i};
+const EST_USD = /(?:lost|loss|hụt|mất|thiệt hại)\s*(?:khoảng|~|≈|\s)*\$\s*~?\s*([\d][\d.,]*)\s*(k)?/i;
+const EST_PCT = /(?:giảm|mất|drop|down|hụt)\s*(?:khoảng|~|≈|\s)*(\d{1,3})\s*%/i;
+const ISSUE_TILES = [  // tile key → issue key of Tracking Target
+  {tab:'zip',   key:'zip',     tone:'crit', label:'Block zipcode',      chip:'Mất bán theo vùng', src:'Ghi chú PIC', what:'ghi chú PIC nhắc block zipcode / block sale'},
+  {tab:'ship',  key:'ship',    tone:'warn', label:'Long shipping time', chip:'Giao chậm',         src:'Ghi chú PIC', what:'ghi chú PIC nhắc thời gian giao hàng dài'},
+  {tab:'lnote', key:'listing', tone:'warn', label:'Lỗi listing',        chip:'PIC báo',           src:'Ghi chú PIC', what:'ghi chú PIC nhắc listing bị suppress, mất badge, merge, block…'},
+  {tab:'gv',    key:'gvDrop',  tone:'warn', label:'Glance view giảm',   chip:'> 30% WoW',         src:'Sales daily', what:'glance view 7 ngày gần nhất giảm hơn 30% so với 7 ngày trước (tuần trước ≥ 200 GV)'},
+];
+// issues a PIC / leader ticked as handled (supabase_issue_resolved.sql); a SKU stays hidden until a LATER Weekly Review mentions it again
+const resMap = rows => new Map(rows.map(x => [x.issue + '|' + x.sku, x]));
+const fetchResolved = () => pageAll(() => S.sb.from('issue_resolved').select('issue,sku,seen_week,resolved_pic,resolved_at').order('issue').order('sku'));
+async function loadIssues(){
+  const sb = S.sb, asOf = S.asOf, mEnd = addDays(S.month, S.dim - 1);
+  const get = (k, p) => p.then(d => { IS.ok[k] = true; return d; }, e => { IS.ok[k] = false; if(!missing(e)) console.warn(k, e); return []; });
+  const win = (from, to) => sb.rpc('sales_by_sku', {p_from:from, p_to:to}).then(r => { if(r.error) throw r.error; return r.data || []; });
+  const [notes, tw, w7, p7, res] = await Promise.all([
+    get('notes', pageAll(() => sb.from('weekly_reviews').select('week_start,owner,issue_text').gte('week_start', addDays(asOf || usToday(), -42)).order('week_start').order('id'))),
+    get('tw', pageAll(() => sb.from('targets_weekly').select('sku,period_start,period_end,target_gmv').gte('period_end', S.month).lte('period_start', mEnd).order('sku').order('period_start'))),
+    get('gv', asOf ? win(addDays(asOf, -6), asOf) : Promise.resolve([])),
+    get('gvp', asOf ? win(addDays(asOf, -13), addDays(asOf, -7)) : Promise.resolve([])),
+    get('res', fetchResolved()),
+  ]);
+  IS.notes = notes; IS.tw = new Map(); IS.res = resMap(res);
+  tw.forEach(x => { const a = IS.tw.get(x.sku) || []; a.push({period_start:String(x.period_start).slice(0, 10), period_end:String(x.period_end).slice(0, 10), target_gmv:+x.target_gmv || 0}); IS.tw.set(x.sku, a); });
+  IS.gvCur = new Map(w7.map(x => [x.sku, +x.glance_views || 0])); IS.gvPrev = new Map(p7.map(x => [x.sku, +x.glance_views || 0]));
+  IS.loaded = true;
+}
+const dIncl = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5) + 1;
+// target GMV from the start of the month to `day`: the weekly split when the SKU has one, else the monthly target spread evenly
+function targetTo(r, day){
+  const mEnd = addDays(S.month, S.dim - 1), w = (IS.tw.get(r.sku) || []).filter(x => x.period_end >= S.month && x.period_start <= mEnd);
+  if(!w.length) return (r.tGmv || 0) * Math.max(0, dIncl(S.month, day)) / dIncl(S.month, mEnd);
+  return w.reduce((t, x) => { const a = x.period_start < S.month ? S.month : x.period_start, b = x.period_end < day ? x.period_end : day;
+    return b < a ? t : t + x.target_gmv * dIncl(a, b) / dIncl(x.period_start, x.period_end); }, 0);
+}
+function parseNotes(){
+  const known = new Set(S.rows.map(r => r.sku));
+  const out = {zip:new Set(), ship:new Set(), listing:new Set(), est:new Map(), text:{zip:new Map(), ship:new Map(), listing:new Map()}};
+  IS.notes.slice().sort((a, b) => String(a.week_start).localeCompare(String(b.week_start))).forEach(n => {   // latest week wins
+    String(n.issue_text || '').split(/\n+/).forEach(line => {
+      const skus = [...new Set((line.match(/\b[A-Z0-9]{4}\b/g) || []).filter(x => /[A-Z]/.test(x) && known.has(x)))];
+      if(!skus.length) return;
+      Object.keys(NOTE_RX).forEach(k => { if(NOTE_RX[k].test(line)) skus.forEach(s => { out[k].add(s); out.text[k].set(s, {week:String(n.week_start).slice(0, 10), owner:n.owner, text:line.trim().slice(0, 200)}); }); });
+      const u = line.match(EST_USD), pc = line.match(EST_PCT), cats = Object.keys(EST_RX).filter(k => EST_RX[k].test(line));
+      const put = e => skus.forEach(s => { const m = out.est.get(s) || new Map(); (cats.length ? cats : ['*']).forEach(k => m.set(k, e)); out.est.set(s, m); });
+      if(u){ const v = parseFloat(u[1].replace(/,/g, '')) * (u[2] ? 1000 : 1); if(v > 0) put({usd:v / skus.length}); }
+      else if(pc){ const v = +pc[1] / 100; if(v > 0 && v <= 1) put({pct:v}); }
+    });
+  });
+  return out;
+}
+// SKUs of the current scope hit by each issue tile, with the lost estimate per SKU
+function issueHits(){
+  const rows = scopeRows(), n = parseNotes(), day = S.asOf, hits = {zip:[], ship:[], lnote:[], gv:[]}, done = {zip:[], ship:[], lnote:[]};
+  const lost = (r, key) => {
+    const t = day ? targetTo(r, day) : 0, m = n.est.get(r.sku), e = m && (m.get(key) || m.get('*'));
+    if(e && e.usd) return {lost:e.usd, tgt:t, pic:true};
+    if(e && e.pct) return {lost:e.pct * t, tgt:t, pic:true};
+    return {lost:Math.max(0, t - r.gmv), tgt:t, pic:false};
+  };
+  rows.forEach(r => {
+    [['zip', 'zip', 'zip'], ['ship', 'ship', 'ship'], ['lnote', 'listing', 'listing']].forEach(([tab, nk, ek]) => { if(n[nk].has(r.sku)){
+      const note = n.text[nk].get(r.sku), h = Object.assign({r, note, issue:ek}, lost(r, ek)), rv = IS.res.get(ek + '|' + r.sku);
+      if(rv && String(rv.seen_week).slice(0, 10) >= note.week){ h.res = rv; done[tab].push(h); } else hits[tab].push(h);
+    } });
+    const cur = IS.gvCur.get(r.sku) || 0, prev = IS.gvPrev.get(r.sku) || 0;
+    if(prev >= 200 && cur > 0 && cur < prev * .7) hits.gv.push(Object.assign({r, cur, prev}, lost(r, 'gvDrop')));
+  });
+  Object.values(hits).forEach(l => l.sort((a, b) => b.lost - a.lost));
+  Object.values(done).forEach(l => l.sort((a, b) => b.lost - a.lost));
+  hits.done = done;
+  return hits;
+}
+function issueSum(list){
+  const lost = list.reduce((t, h) => t + h.lost, 0), tgt = list.reduce((t, h) => t + h.tgt, 0);
+  return {n:list.length, lost, pct:tgt ? Math.min(1, lost / tgt) : NaN, nPic:list.filter(h => h.pic).length, gmv:list.reduce((t, h) => t + h.r.gmv, 0)};
+}
+function issueTable(tab, list, done){
+  const T = ISSUE_TILES.find(t => t.tab === tab), head = cols => `<thead><tr>${cols.map(c => `<th${c[1] ? ' class="num"' : ''}>${c[0]}</th>`).join('')}</tr></thead>`;
+  const can = h => tab !== 'gv' && IS.ok.res === true && (S.lead || (S.mine && h.r.pic === S.mine));
+  const solveBtn = (h, on) => `<button type="button" class="btn al-solve${on ? '' : ' undo'}" data-solve="${on ? 1 : 0}" data-issue="${h.issue}" data-sku="${esc(h.r.sku)}" data-week="${esc(h.note.week)}" title="${on ? 'Đã xử lý xong: ẩn SKU này khỏi danh sách cho tới khi Weekly Review tuần sau nhắc lại' : 'Bỏ đánh dấu, đưa SKU này trở lại danh sách'}">${on ? '✓ Đã xử lý' : 'Hoàn tác'}</button>`;
+  const doneBox = done && done.length ? `<details class="al-done" data-tab="${tab}"${IS.doneOpen.has(tab) ? ' open' : ''}><summary>Đã xử lý · ${done.length} SKU</summary>
+    <table><tbody>${done.map(h => `<tr><td><b>${esc(h.r.sku)}</b></td><td>${esc(h.r.name || '—')}</td><td>${esc(h.r.pic || '')}</td><td class="muted">${esc(h.note.text)}</td><td class="muted">Xử lý bởi ${esc(h.res.resolved_pic || '—')}${h.res.resolved_at ? ' · ' + dmy(String(h.res.resolved_at).slice(0, 10)) : ''}</td><td>${can(h) ? solveBtn(h, false) : ''}</td></tr>`).join('')}</tbody></table></details>` : '';
+  if(!list.length) return `${tab !== 'gv' && doneBox ? '<div class="muted al-none">Tất cả SKU được nhắc đã được đánh dấu xử lý.</div>' + doneBox : ''}${tab !== 'gv' && doneBox ? '' : `<div class="muted al-none">${tab === 'gv' ? 'Không có SKU nào giảm glance view quá 30% so với tuần trước.' : 'Không có SKU nào được PIC nhắc trong 6 tuần Weekly Review gần nhất.'}</div>`}`;
+  const prod = h => `<b>${esc(h.r.name || '—')}</b><small>${esc([h.r.mainPL, h.r.subPL].filter(Boolean).join(' · '))}</small>`;
+  const sku = h => `<b>${esc(h.r.sku)}</b><small>${h.r.asin ? `<a href="${amz(h.r.asin)}" target="_blank" rel="noopener noreferrer">${esc(h.r.asin)} ↗</a>` : ''}</small>`;
+  const lostCell = h => `<td class="num"><b class="${T.tone}">${h.lost >= 1 ? f$(h.lost) : '—'}</b><small>${h.pic ? 'PIC ước tính' : 'hụt so với target MTD'}</small></td>`;
+  const detail = h => tab === 'gv'
+    ? `<td><b class="crit">${fP(h.cur / h.prev - 1, 0)}</b><small>${fN(h.prev)} → ${fN(h.cur)} GV</small></td>`
+    : `<td class="al-why">${esc(h.note.text)}<small>Tuần ${dmy(h.note.week)}${h.note.owner ? ' · ' + esc(h.note.owner) : ''}</small></td>`;
+  const sum = issueSum(list);
+  return `<div class="ptbl"><table>${head([['SKU / ASIN'], ['Sản phẩm'], ['PIC'], ['GMV MTD', 1], ['Lost ước tính', 1], [tab === 'gv' ? 'Glance view 7 ngày vs 7 ngày trước' : 'Ghi chú PIC']].concat(tab !== 'gv' && IS.ok.res === true ? [['']] : []))}<tbody>
+    ${list.map(h => `<tr><td>${sku(h)}</td><td>${prod(h)}</td><td>${esc(h.r.pic || '')}</td><td class="num">${f$(h.r.gmv)}<small>target ${f$(h.tgt)}</small></td>${lostCell(h)}${detail(h)}${tab !== 'gv' && IS.ok.res === true ? `<td class="al-act">${can(h) ? solveBtn(h, true) : ''}</td>` : ''}</tr>`).join('')}</tbody></table></div>${doneBox}
+    <div class="al-foot al-foot-row"><div class="hint">${esc(T.label)}: ${T.what}. Lost = ước tính của PIC trong ghi chú Weekly Review khi có (“Lost ~$1,000”, “giảm 75%”), còn lại = phần hụt so với target GMV MTD (target tuần) của SKU${isNum(sum.pct) ? `; tổng ${f$(sum.lost)} ≈ ${fP(sum.pct, 0)} target MTD của các SKU này` : ''}.</div>
+      <a class="btn" href="tracking-target.html?issue=${T.key}" title="Mở Tracking Target với bảng SKU Breakdown đã lọc theo vấn đề này">Lọc trong SKU Breakdown ›</a></div>`;
+}
+
 // ---------------------------------------------------------------- SKU alerts (supabase_sku_alerts.sql)
-// 4 tiles: OOS risk (MOC < 1), Ineligible Ads (daily crawl file), price out of the OPR (Keepa Buy Box), listing split
+// 4 + 4 tiles: OOS risk (MOC < 1), Ineligible Ads (daily crawl file), price out of the OPR (Keepa Buy Box), listing split
 // (parent ASIN changed). A PIC sees their products; manager / leader the team or the PIC picked above.
 const AL = {oos:[], ads:[], price:[], listing:[], ok:{}, tab:'', oprN:null, asinN:null, keepaN:null, keepaAt:''};
 const vnToday = () => new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Ho_Chi_Minh', year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date());
@@ -387,12 +589,17 @@ async function loadAlerts(){
   ]);
   Object.assign(AL, {oprN, asinN, keepaN, keepaAt:last});
 }
+// return rate (units returned ÷ units ordered): < 5% green, 5% – < 8% amber, ≥ 8% red
+const RET_MIN_UNITS = 10;   // sold units in the 30 days below which the rate is too noisy to colour / count
+const retTone = (p, units) => !isNum(p) ? 'good' : units !== undefined && units < RET_MIN_UNITS ? '' : p >= .08 ? 'crit' : p >= .05 ? 'warn' : 'good';
 const alScope = list => list.filter(r => !S.scope || r.pic === S.scope);
 const prodCell = r => `<b>${esc(r.product_name || '—')}</b><small>${esc([r.main_pl, r.sub_pl].filter(Boolean).join(' · ') || r.category || '')}</small>`;
 const skuCell = r => `<b>${esc(r.sku || '—')}</b><small>${r.asin ? `<a href="${amz(r.asin)}" target="_blank" rel="noopener noreferrer">${esc(r.asin)} ↗</a>` : ''}</small>`;
 const fMoney = v => v === null || v === undefined || v === '' ? '—' : '$' + (+v).toFixed(2);
 const dmy = d => d ? dm(String(d).slice(0, 10)) : '';
 function alTable(tab){
+  if(tab === 'deal') return dealTable();
+  if(ISSUE_TILES.some(t => t.tab === tab)){ const H = issueHits(); return issueTable(tab, H[tab], H.done[tab]); }
   const head = cols => `<thead><tr>${cols.map(c => `<th${c[1] ? ' class="num"' : ''}>${c[0]}</th>`).join('')}</tr></thead>`;
   const none = t => `<div class="muted al-none">${t}</div>`;
   if(tab === 'oos'){
@@ -426,6 +633,20 @@ function alTable(tab){
         <td><span class="chip ${up ? 'warn' : 'crit'}">${up ? '▲ Cao hơn OPR' : '▼ Thấp hơn OPR'}</span></td></tr>`; }).join('')}</tbody></table></div>
       <div class="hint al-foot">Buy Box hiện tại từ Keepa (đọc lúc ${fdt(AL.keepaAt)}), so với Optimal Price Range (thấp – cao). Lệch tính tới mép gần nhất của khoảng.${AL.oprN !== null ? ` Hiện ${AL.oprN} SKU có OPR.` : ''}</div>`;
   }
+  if(tab === 'ret'){
+    const pls = new Map();
+    alScope(S.rows).forEach(r => { const x = S.ret && S.ret.get(r.sku); if(!x) return; const a = pls.get(r.mainPL) || {pl:r.mainPL, ret:0, retG:0, units:0, gmv:0, skus:[]};
+      a.units += x.units; a.gmv += x.gmv; if(x.ret > 0){ a.ret += x.ret; a.retG += x.retG; a.skus.push({sku:r.sku, ret:x.ret, units:x.units, rate:x.units > 0 ? x.ret / x.units : NaN}); } pls.set(r.mainPL, a); });
+    pls.forEach((a, k) => { if(!a.ret) pls.delete(k); });
+    const worst = a => Math.max(0, ...a.skus.map(s => isNum(s.rate) && s.units >= RET_MIN_UNITS ? s.rate : 0)), hi = a => worst(a) >= .05;
+    const l = [...pls.values()].sort((a, b) => (hi(b) - hi(a)) || (b.retG - a.retG));
+    if(!l.length) return none('Chưa có return nào trong 30 ngày qua.');
+    return `<div class="ptbl"><table>${head([['Product line'], ['GMV ước tính', 1], ['Return (units)', 1], ['% units đặt', 1], ['SKU có return', 1], ['SKU return cao / nhiều nhất']])}<tbody>
+      ${l.map(a => `<tr><td><b>${esc(a.pl)}</b></td><td class="num"><b>~${f$(a.retG)}</b><small>${a.gmv > 0 ? fP(a.retG / a.gmv) + ' GMV đặt' : ''}</small></td><td class="num">${fN(a.ret)}</td>
+        <td class="num">${a.units > 0 ? `<span class="chip ${retTone(a.ret / a.units)}">${fP(a.ret / a.units)}</span>` : '—'}</td><td class="num">${a.skus.length}</td>
+        <td>${(sk => sk.filter(x => x.hi).concat(sk.filter(x => !x.hi).slice(0, Math.max(0, 3 - sk.filter(x => x.hi).length))))(a.skus.map(x => (x.hi = x.rate >= .05 && x.units >= RET_MIN_UNITS, x)).sort((x, y) => y.hi - x.hi || y.ret - x.ret)).map(r => `<small><b>${esc(r.sku)}</b> · ${fN(r.ret)} units · <span class="chip ${retTone(r.rate, r.units)}" title="${r.units} units đặt${r.units < RET_MIN_UNITS ? ` (dưới ${RET_MIN_UNITS} units nên không tính cảnh báo)` : ''}">${fP(r.rate)}</span></small>`).join('')}</td></tr>`).join('')}</tbody></table></div>
+      <div class="hint al-foot">Return khách trả hàng trong 30 ngày gần nhất (${dm(S.retFrom)} – ${dm(S.retTo)}). Tỷ lệ = units return ÷ units đặt: xanh dưới 5%, vàng từ 5%, đỏ từ 8%; thẻ đếm số ASIN từ 5% trở lên (chỉ ASIN bán từ ${RET_MIN_UNITS} units trong 30 ngày), báo đỏ khi có ít nhất 1 ASIN từ 8%, vàng khi có ASIN từ 5%. Tính theo <b>ngày return</b> nên có thể lớn hơn đơn đặt cùng ngày; GMV là ước tính = units return × ASP của ngày đó. Chỉ có ở ngày đã có file daily (file hourly không có return).</div>`;
+  }
   const l = alScope(AL.listing).sort((a, b) => String(a.since || '').localeCompare(String(b.since || '')));
   if(!l.length) return none('Không có listing nào bị bung.');
   return `<div class="ptbl"><table>${head([['SKU / ASIN (child)'], ['Sản phẩm'], ['PIC'], ['Parent đã chốt'], ['Parent hiện tại'], ['Từ ngày'], ['']])}<tbody>
@@ -436,6 +657,7 @@ function alTable(tab){
       <td>${S.lead ? `<button class="btn" type="button" data-accept="${esc(r.asin)}" title="Thay đổi này là cố ý: lấy parent hiện tại làm chuẩn mới">Chốt parent mới</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
     <div class="hint al-foot">Parent ASIN của từng child do Keepa đọc mỗi ngày, so với parent đã chốt (lần đọc đầu tiên, hoặc leader chốt lại). Listing bung vẫn báo tới khi gộp lại hoặc leader chốt parent mới.</div>`;
 }
+const AL_SYS = ['oos', 'ads', 'price', 'ret', 'listing', 'deal'], AL_PIC = ISSUE_TILES.map(t => t.tab);
 function renderAlerts(){
   const el = document.getElementById('hmAlerts'); if(!el) return;
   if(!AL.loaded){ el.innerHTML = `<div class="card"><h3>Cảnh báo SKU</h3><div class="hint">Đang tải…</div></div>`; return; }
@@ -445,20 +667,68 @@ function renderAlerts(){
   const others = {}; ads.filter(r => !r.ineligible).forEach(r => { const k = r.delivery_status || 'khác'; others[k] = (others[k] || 0) + 1; });
   const adsDay = AL.ads[0] ? AL.ads[0].day : '';
   const miss = k => AL.ok[k] === false ? '<b>Chưa đọc được dữ liệu</b>' : '';
-  const tile = (k, n, tone, label, chip, foot, note) => `<button type="button" class="pc al ${n ? tone : 'good'}${AL.tab === k ? ' on' : ''}" data-al="${k}" aria-expanded="${AL.tab === k}">
-      <div class="pk">${label}<span class="chip ${n ? tone : 'good'}">${n ? chip : 'Ổn'}</span></div><div class="pv">${fN(n)}<small> ${k === 'ads' || k === 'listing' ? 'ASIN' : 'SKU'}</small>${n ? `<span class="al-go">${AL.tab === k ? 'Ẩn danh sách' : 'Xem danh sách'} ›</span>` : ''}</div><div class="pf">${miss(k) || foot}</div>${note && !miss(k) ? `<div class="pn">${note}</div>` : ''}</button>`;
+  // only groups with something to look at get a tile; the quiet ones are collected into one line of chips
+  const DV = DW.view = dealView();
+  if(DW.loaded) AL.ok.deal = DW.ok;
+  const quiet = [], shown = [], strip = h => String(h || '').replace(/<[^>]+>/g, '');
+  const unitOf = k => k === 'deal' ? 'đối thủ chính' : k === 'ads' || k === 'listing' || k === 'ret' ? 'ASIN' : 'SKU';
+  const tile = (k, n, tone, label, chip, foot, note, big, wait, src) => {
+    if(wait && k !== 'deal') return '';
+    const bad = !!miss(k) || /Chưa đọc được/.test(foot);
+    if(!n && k !== 'deal'){ quiet.push({k, label, bad, foot: miss(k) || foot, go: (k === 'ret' && rU > 0) || (k === 'deal' && !!(DV && DV.hit.length)) || !!(H && H.done && H.done[k] && H.done[k].length)}); return ''; }
+    shown.push({k, tone, html: `<button type="button" class="pc al ${tone}${AL.tab === k ? ' on' : ''}" data-al="${k}" aria-expanded="${AL.tab === k}">
+      <div class="pk"><span class="al-nm">${label}${src ? `<small>${esc(src)}</small>` : ''}</span><span class="chip ${tone}">${chip}</span></div>
+      <div class="pv">${fN(n)}<small> ${unitOf(k)}</small><span class="al-go">${AL.tab === k ? 'Ẩn' : 'Xem'} ›</span></div>
+      <div class="pf">${miss(k) || foot}</div>${note && !miss(k) ? `<div class="pn" title="${esc(strip(note))}">${note}</div>` : ''}</button>`});
+    return '';
+  };
+  const rr = alScope(S.rows).map(r => S.ret && S.ret.get(r.sku)).filter(Boolean), rU = rr.reduce((t, r) => t + r.ret, 0), rG = rr.reduce((t, r) => t + r.retG, 0), rUnits = rr.reduce((t, r) => t + r.units, 0), rGmv = rr.reduce((t, r) => t + r.gmv, 0);
+  // the tile is red as soon as one ASIN has a return rate ≥ 8% (amber ≥ 5%), whatever the team average is
+  const retHi = {red:0, amber:0}, byAsin = new Map();
+  alScope(S.rows).forEach(r => { const x = S.ret && S.ret.get(r.sku); if(!x) return; const k = r.asin || r.sku, a = byAsin.get(k) || {ret:0, units:0}; a.ret += x.ret; a.units += x.units; byAsin.set(k, a); });
+  byAsin.forEach(a => { if(!(a.units > 0)) return; const t = retTone(a.ret / a.units, a.units); if(t === 'crit') retHi.red++; else if(t === 'warn') retHi.amber++; });
+  AL.ok.ret = S.retOk !== false;
+  // second row: issues the PIC notes / traffic show, with the lost estimate (loads after the first paint)
+  const H = IS.loaded ? issueHits() : null;
+  const pic = ISSUE_TILES.map(t => {
+    if(!IS.loaded) return tile(t.tab, 0, t.tone, t.label, t.chip, 'Đang đọc ghi chú PIC và glance view…', '', null, true);
+    const bad = t.tab === 'gv' ? IS.ok.gv === false || IS.ok.gvp === false : IS.ok.notes === false;
+    const sum = issueSum(H[t.tab]);
+    const foot = bad ? '<b>Chưa đọc được dữ liệu</b>' : sum.n ? (sum.lost >= 1 ? `Lost <b>${f$(sum.lost)}</b>${isNum(sum.pct) ? ` (${fP(sum.pct, 0)} target MTD)` : ''}` : 'Chưa hụt so với target MTD') : (t.tab === 'gv' ? 'Không SKU nào giảm quá 30%' : H.done[t.tab].length ? `Đã xử lý ${H.done[t.tab].length} SKU` : 'Không SKU nào được PIC nhắc');
+    return tile(t.tab, bad ? 0 : sum.n, t.tone, t.label, t.chip, foot, sum.n && !bad ? `GMV MTD ${f$(sum.gmv)}${sum.nPic ? ` · ${sum.nPic} SKU dùng ước tính PIC` : ''}` : '', null, false, t.src);
+  });
   const who = S.scope ? S.scope : 'cả team';
-  const groups = [oos.length, inel, price.length, lst.length].filter(Boolean).length;
-  el.innerHTML = `<div class="card"><div class="ch"><div><h3>Cảnh báo SKU · ${esc(who)} <span class="chip ${groups ? 'crit' : 'good'}">${groups ? groups + '/4 nhóm cần xem' : 'Không có gì cần xử lý'}</span></h3></div>
+  const nPicGroups = H ? ISSUE_TILES.filter(t => H[t.tab].length).length : 0;
+  const groups = [oos.length, inel, price.length, lst.length, retHi.red + retHi.amber, DV ? DV.nKey : 0].filter(Boolean).length + nPicGroups, total = 5 + (DW.ok ? 1 : 0) + (IS.loaded ? ISSUE_TILES.length : 0);
+  const list = keys => keys.includes(AL.tab) ? `<div class="al-list">${alTable(AL.tab)}</div>` : '';
+  [
+    tile('oos', oos.length, 'crit', 'Sắp hết hàng', 'MOC < 1', `${zero ? `<b>${zero}</b> đã hết (tồn 0) · ` : ''}hết hàng trong 4 tuần`, 'Lifecycle Normal / Introduction / Turnkey', null, false, 'Hệ thống'),
+    tile('ads', inel, 'crit', 'Ineligible Ads', 'Ads không chạy', Object.entries(others).map(([s, n]) => `+ <b>${n}</b> ${esc(s)}`).join(' · ') || 'Không có trạng thái khác', adsDay ? `File ngày ${dmy(adsDay)}` : 'Chưa có file', null, false, 'Hệ thống'),
+    tile('price', price.length, 'warn', 'Giá lệch OPR', 'Ngoài khoảng', `<span class="up">▲ ${hi}</span> cao hơn · <span class="dn">▼ ${lo}</span> thấp hơn`, `So với Buy Box Keepa${AL.oprN !== null ? ` · ${AL.oprN} SKU có OPR` : ''}`, null, false, 'Hệ thống'),
+    tile('ret', retHi.red + retHi.amber, retHi.red ? 'crit' : 'warn', 'Return', retHi.red ? 'Return ≥ 8%' : 'Return ≥ 5%', `~<b>${f$(rG)}</b> GMV${rUnits > 0 ? ' · ' + fP(rU / rUnits) + ' units đặt' : ''}`, `${retHi.red ? `<b>${retHi.red}</b> ASIN từ 8%` : ''}${retHi.red && retHi.amber ? ' · ' : ''}${retHi.amber ? `<b>${retHi.amber}</b> ASIN từ 5% – 8%` : ''}${retHi.red + retHi.amber ? ' · ' : ''}30 ngày gần nhất (${dm(S.retFrom)} – ${dm(S.retTo)}), GMV ước tính theo ngày return`, null, false, 'Hệ thống'),
+    tile('listing', lst.length, 'crit', 'Bung listing', 'Đổi parent', 'Child ASIN không còn nằm dưới parent đã chốt', '', null, false, 'Hệ thống'),
+    tile('deal', DV ? DV.nKey : 0, !DW.loaded ? 'neu' : DV && DV.nKey ? 'warn' : DV ? 'good' : 'neu', 'Deal đối thủ', DV && DV.nKey ? 'Top 3 của PL' : DV ? 'Không đối thủ chính' : '—',
+      !DW.loaded ? 'Đang tải…' : DV ? (DV.nOther ? `<b>${DV.nOther}</b> đối thủ khác ${DV.nKey ? 'cũng ' : ''}đang deal` : 'Không đối thủ nào đang deal') : '<b>Chưa đọc được dữ liệu</b>',
+      DV && DV.nKey ? `Ở ${DV.plKey} product line${DV.per ? ' · top 3 theo H10 ' + DV.per : ''}` : DV && DV.per ? `Top 3 theo H10 ${DV.per}` : '', null, false, 'Market')];
+  const ORD = [...AL_SYS, ...AL_PIC], tiles = shown.sort((x, y) => (x.tone === 'crit' ? 0 : 1) - (y.tone === 'crit' ? 0 : 1) || ORD.indexOf(x.k) - ORD.indexOf(y.k)).map(x => x.html).join('');
+  const oks = quiet.length ? `<div class="al-quiet"><span class="al-quiet-t">Ổn</span>${quiet.sort((x, y) => [...AL_SYS, ...AL_PIC].indexOf(x.k) - [...AL_SYS, ...AL_PIC].indexOf(y.k)).map(x => x.go
+      ? `<button type="button" class="al-ok go${AL.tab === x.k ? ' on' : ''}" data-al="${x.k}" aria-expanded="${AL.tab === x.k}" title="${esc(strip(x.foot))}"><i aria-hidden="true">✓</i>${x.label}<em>Xem ›</em></button>`
+      : `<span class="al-ok${x.bad ? ' bad' : ''}" title="${esc(strip(x.foot))}"><i aria-hidden="true">${x.bad ? '!' : '✓'}</i>${x.label}</span>`).join('')}</div>` : '';
+  const quietList = quiet.some(x => x.go && x.k === AL.tab) ? list([AL.tab]) : '';
+  el.innerHTML = `<div class="card"><div class="ch"><div><h3>Cảnh báo SKU · ${esc(who)} <span class="chip ${groups ? 'crit' : 'good'}">${groups ? groups + '/' + total + ' nhóm cần xem' : 'Không có gì cần xử lý'}</span></h3></div>
 </div>
-    <div class="pcards">
-      ${tile('oos', oos.length, 'crit', 'Sắp hết hàng', 'MOC < 1', `${zero ? `<b>${zero}</b> đã hết (tồn 0) · ` : ''}hết hàng trong 4 tuần`, 'Lifecycle Normal / Introduction / Turnkey')}
-      ${tile('ads', inel, 'crit', 'Ineligible Ads', 'Ads không chạy', Object.entries(others).map(([s, n]) => `+ <b>${n}</b> ${esc(s)}`).join(' · ') || 'Không có trạng thái khác', adsDay ? `File ngày ${dmy(adsDay)}` : 'Chưa có file')}
-      ${tile('price', price.length, 'warn', 'Giá lệch OPR', 'Ngoài khoảng', `<span class="up">▲ ${hi}</span> cao hơn · <span class="dn">▼ ${lo}</span> thấp hơn`, `So với Buy Box Keepa${AL.oprN !== null ? ` · ${AL.oprN} SKU có OPR` : ''}`)}
-      ${tile('listing', lst.length, 'crit', 'Bung listing', 'Đổi parent', 'Child ASIN không còn nằm dưới parent đã chốt')}
-    </div>
-    ${AL.tab ? `<div class="al-list">${alTable(AL.tab)}</div>` : ''}</div>`;
+    ${tiles ? `<div class="pcards alg">${tiles}</div>${list(ORD.filter(k => !quiet.some(x => x.k === k)))}` : ''}
+    ${IS.loaded ? '' : '<div class="al-wait">Đang đọc ghi chú PIC và glance view…</div>'}
+    ${oks}${quietList}</div>`;
   el.querySelectorAll('[data-al]').forEach(b => b.onclick = () => { AL.tab = AL.tab === b.dataset.al ? '' : b.dataset.al; renderAlerts(); });
+  el.querySelectorAll('details.al-done').forEach(d => d.addEventListener('toggle', () => { d.open ? IS.doneOpen.add(d.dataset.tab) : IS.doneOpen.delete(d.dataset.tab); }));
+  el.querySelectorAll('[data-solve]').forEach(b => b.onclick = async e => {
+    e.stopPropagation(); b.disabled = true;
+    const r = await S.sb.rpc('resolve_issue', {p_issue:b.dataset.issue, p_sku:b.dataset.sku, p_seen_week:b.dataset.week || null, p_resolved:b.dataset.solve === '1'});
+    if(r.error){ b.disabled = false; return alert(/PIC của SKU|manager|leader/i.test(r.error.message) ? 'Chỉ PIC của SKU này hoặc manager / leader đánh dấu được.' : r.error.message); }
+    try { IS.res = resMap(await fetchResolved()); } catch(_){}
+    renderAlerts();
+  });
   el.querySelectorAll('[data-accept]').forEach(b => b.onclick = async () => {
     if(!confirm(`Chốt parent hiện tại của ${b.dataset.accept} làm chuẩn mới? Listing này sẽ hết báo bung.`)) return;
     b.disabled = true;
@@ -486,6 +756,7 @@ async function refresh(quiet){
   await al;
   S.loading = false;
   renderAlerts(); renderProgress(); renderRank(); renderNews();
+  if(!S.err) loadIssues().catch(e => { console.warn('issues', e); Object.assign(IS.ok, {notes:false, tw:false, gv:false, gvp:false}); IS.loaded = true; }).then(() => renderAlerts());
   if(!quiet) renderRace(); else if(raceMounted && window.LiveRace) LiveRace.update({rows:S.rows, month:S.month, hasStretch:S.hasStretch, hidden:S.hidden});
 }
 HOME.mount = function(sb){
@@ -496,6 +767,7 @@ HOME.mount = function(sb){
   S.scope = S.lead ? '' : S.mine;
   HOME.startClock();
   renderAlerts(); renderProgress(); renderNews();
+  loadDeals().then(() => renderAlerts());
   return refresh(false);
 };
 })();
