@@ -199,21 +199,12 @@ PAGES.home = () => {
   const name = me ? me.short : full.split(' ').slice(-1)[0] || '';
   return `
   <section class="hero">
-    <div>
+    <div class="hero-l">
       <div class="eyebrow" style="color:#FFB077">TusTeam Portal · ${today}</div>
-      <h1>${hi}${name ? ', ' + esc(name) : ''} 👋</h1>
+      <h1>${hi}${name ? ', ' + esc(name) : ''} <span class="wave" aria-hidden="true">👋</span></h1>
       <p>${me ? esc(me.role) + (me.lines ? ' · ' + esc(me.lines.join(', ')) : '') : 'Sales, tồn kho, thị trường và tài liệu của team SSO Amazon US ở một nơi.'}</p>
-      <div class="usclock" id="usClock" title="Giờ Mỹ: Pacific (Los Angeles, giờ của file sales) và Eastern"></div>
-      <div class="acts">
-        <a class="btn pri" href="${DASH_PAGE.sales}">${svg('target')}Mở Tracking Target</a>
-        <a class="btn" href="${DASH_PAGE.wr}">${svg('edit')}Điền Weekly Review</a>
-        <a class="btn" href="qa.html">${svg('q')}Hỏi đáp Q&A</a>
-      </div>
     </div>
-    <div class="quick">
-      <div class="qh">Vào nhanh dashboard</div>
-      <div class="qg">${DASH_TABS.concat([{tab:'mk', label:'Market', d:'Thị trường & đối thủ', icon:'market'}]).map(t => `<a href="${DASH_PAGE[t.tab]}">${svg(t.icon)}<span><b>${t.label}</b><small>${t.d}</small></span></a>`).join('')}</div>
-    </div>
+    <div class="usclock" id="usClock" title="Giờ Mỹ: Pacific (Los Angeles, giờ của file sales) và Eastern"></div>
   </section>
 
   <div class="mt" id="hmAlerts"></div>

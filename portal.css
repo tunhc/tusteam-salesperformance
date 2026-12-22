@@ -287,21 +287,12 @@ mark{background:#FFE1C4;color:inherit;border-radius:3px;padding:0 1px}
 button.nav{font-family:inherit}
 
 /* ---------- Home hero ---------- */
-.hero{position:relative;overflow:hidden;border-radius:20px;padding:28px 30px;color:#fff;background:radial-gradient(1200px 300px at 85% -40%,rgba(255,112,0,.45),transparent 60%),linear-gradient(120deg,var(--navy),var(--navy-2));display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:28px;align-items:center}
+.hero{position:relative;overflow:hidden;border-radius:20px;padding:28px 30px;color:#fff;background:radial-gradient(1200px 300px at 85% -40%,rgba(255,112,0,.45),transparent 60%),linear-gradient(120deg,var(--navy),var(--navy-2));display:grid;grid-template-columns:minmax(0,1fr) auto;gap:28px;align-items:center}
 .hero h1{margin:0;font-size:30px;font-weight:800;letter-spacing:-.4px}
 .hero p{margin:6px 0 0;color:#C4D2E4;max-width:520px}
-.hero .acts{display:flex;gap:10px;margin-top:20px;flex-wrap:wrap}
-.hero .btn{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.22);color:#fff}
-.hero .btn.pri{background:var(--orange);border-color:var(--orange)}
-.quick{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:14px}
-.quick .qh{font-size:11px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:#AFC0D6;padding:0 4px 8px}
-.quick .qg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
-.quick a{display:flex;gap:10px;align-items:center;text-decoration:none;color:#fff;padding:8px 10px;border-radius:10px;transition:background .15s}
-.quick a:hover{background:rgba(255,255,255,.1)}
-.quick a svg{width:18px;height:18px;flex:none;color:#FFB077}
-.quick b{display:block;font-size:13px;font-weight:600}
-.quick small{display:block;font-size:11px;color:#AFC0D6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.quick span{min-width:0}
+.hero .wave{display:inline-block;transform-origin:70% 70%}
+@media (prefers-reduced-motion:no-preference){.hero .wave{animation:hmwave 2.4s ease-in-out 1}}
+@keyframes hmwave{0%,60%,100%{transform:rotate(0)}10%,30%{transform:rotate(14deg)}20%,40%{transform:rotate(-8deg)}50%{transform:rotate(10deg)}}
 a.it{text-decoration:none;color:inherit}
 
 /* ---------- User menu ---------- */
@@ -316,11 +307,8 @@ a.it{text-decoration:none;color:inherit}
 .pwf{display:flex;flex-direction:column;gap:12px;margin-top:14px}
 .pwf label{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600;color:var(--muted)}
 .pwf input{font-family:inherit;font-size:14px;border:1px solid var(--line);border-radius:9px;padding:9px 10px;background:var(--surface);color:var(--ink)}
-@media (max-width:1180px){.hero{grid-template-columns:1fr}}
-@media (max-width:860px){.quick .qg{grid-template-columns:repeat(2,minmax(0,1fr))}.hero{padding:22px 18px;gap:20px;border-radius:16px}.hero h1{font-size:24px}.usclock .uc-t{font-size:19px}.card{padding:16px 14px}}
-@media (max-width:560px){.quick small{display:none}.quick a{padding:8px}}
-@media (min-width:861px) and (max-width:1180px){.quick .qg{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media (min-width:1900px){.quick .qg{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:1180px){.hero{grid-template-columns:1fr;gap:18px}}
+@media (max-width:860px){.hero{padding:22px 18px;gap:16px;border-radius:16px}.hero h1{font-size:24px}.card{padding:16px 14px}}
 
 /* person info + home knowledge grid */
 .info{border:1px solid var(--line);border-radius:12px;overflow:hidden}
@@ -539,3 +527,9 @@ a.it{text-decoration:none;color:inherit}
 .hm-pid .dl{margin-top:6px;padding-top:6px;border-top:1px dashed var(--line);font-size:11.5px;color:var(--muted)}.hm-pid .dl b{color:var(--warn)}
 .hm-pid .hn{font-size:10.5px;color:var(--muted);margin-top:5px}
 @media (max-width:700px){.dw-pln{width:auto}}
+/* hero clock: stacked card at the right edge (single row again once the hero is one column) */
+.hero .usclock{margin-top:0;flex-direction:column;align-items:flex-start;gap:3px;padding:14px 20px 14px;border-radius:16px;min-width:250px;background:rgba(255,255,255,.08);box-shadow:0 10px 28px rgba(0,12,32,.25)}
+.hero .usclock .uc-flag{display:none}
+.hero .usclock .uc-t{font-size:38px;line-height:1.1}.hero .usclock .uc-t small{font-size:18px}
+.hero .usclock .uc-z{font-size:13px}
+@media (max-width:1180px){.hero .usclock{flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:6px 10px;min-width:0;padding:9px 14px;border-radius:12px}.hero .usclock .uc-flag{display:inline}.hero .usclock .uc-t{font-size:22px}.hero .usclock .uc-t small{font-size:13px}}
