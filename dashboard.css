@@ -366,3 +366,7 @@ nav.tabs .dme-menu a:hover,nav.tabs .dme-menu button:hover{background:#FFF3EA;co
 .tt-info .tt-pop{display:none;position:absolute;top:22px;left:-8px;width:310px;padding:9px 11px;background:#fff;color:#1B2733;border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px rgba(0,27,61,.16);font:400 12px/1.45 Calibri,"Segoe UI",sans-serif;text-align:left;cursor:default}
 .tt-info .tt-pop div+div{margin-top:5px}
 .tt-info:hover .tt-pop,.tt-info:focus .tt-pop{display:block}
+
+/* Plotly range slider under the Daily Trends: the mini copy of every trace turns into clutter, so show it as a pale grey overview (no labels) */
+.js-plotly-plot .rangeslider-rangeplot{opacity:.4;filter:grayscale(1)}
+.js-plotly-plot .rangeslider-rangeplot text{display:none}
