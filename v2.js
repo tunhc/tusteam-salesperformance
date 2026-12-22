@@ -755,14 +755,17 @@ const DAY_MS = 864e5, isoMs = s => Date.parse(String(s).replace(' ', 'T').slice(
 const dmLbl = t => { const d = new Date(t); return String(d.getUTCDate()).padStart(2, '0') + '/' + String(d.getUTCMonth() + 1).padStart(2, '0'); };
 V2.periodBar = function(elId, o){
   const gd = document.getElementById(elId); if(!gd || !o.x.length) return null;
-  const week = o.grain === 'week', step = week ? 7 * DAY_MS : DAY_MS, padL = step * .55, padR = step * .55;   // bars are centred on their date: half a step keeps the first / last one whole
+  const week = o.grain === 'week', month = o.grain === 'month', step = month ? 30.4375 * DAY_MS : week ? 7 * DAY_MS : DAY_MS, padL = step * .55, padR = step * .55, unit = month ? 'tháng' : week ? 'tuần' : 'ngày';   // bars are centred on their date: half a step keeps the first / last one whole
   const t = o.x.map(isoMs), n = t.length, E0 = t[0] - padL, E1 = t[n - 1] + padR, span = E1 - E0, minSpan = 3 * step;
   const startFor = k => k >= n ? E0 : t[n - k] - padL;
+  const lbl = v => month ? String(new Date(v).getUTCMonth() + 1).padStart(2, '0') + '/' + String(new Date(v).getUTCFullYear()).slice(2) : dmLbl(v);
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   const prev = gd._pb;
-  let st = prev && prev.grain === o.grain && prev.a >= E0 - step && prev.b <= E1 + step && prev.b - prev.a >= minSpan ? {a: Math.max(E0, prev.a), b: Math.min(E1, prev.b)} : {a: startFor(week ? 8 : 14), b: E1};
+  const keep = prev && prev.grain === o.grain && prev.b - prev.a >= minSpan && (o.full ? prev.E0 === E0 && prev.E1 === E1 : prev.a >= E0 - step && prev.b <= E1 + step);
+  let st = keep ? {a: Math.max(E0, prev.a), b: Math.min(E1, prev.b)} : o.full ? {a: E0, b: E1} : {a: startFor(week ? 8 : 14), b: E1};
   // the first / last bar sits on a date: snap the window to whole bars (days, or weeks)
-  const snapC = c => t[0] + Math.round((c - t[0]) / step) * step;
+  const snapC = c => t.reduce((m, v) => Math.abs(v - c) < Math.abs(m - c) ? v : m, t[0]);   // nearest bar (also right for months)
+  const idx = v => t.indexOf(v);
   const snapWin = (a, b) => { a = Math.max(E0, snapC(a + padL) - padL); b = Math.min(E1, snapC(b - padR) + padR); return [a, Math.max(b, a + minSpan)]; };
   const fullIso = v => new Date(Math.round(v)).toISOString().slice(0, 19).replace('T', ' ');   // keep the half-step padding (a bare date would cut the end bars)
   const range = () => [fullIso(st.a), fullIso(st.b)];
@@ -770,16 +773,16 @@ V2.periodBar = function(elId, o){
   let el = gd._pbEl; if(!el){ el = gd._pbEl = document.createElement('div'); el.className = 'pb'; gd.insertAdjacentElement('afterend', el); }
   const pct = v => ((v - E0) / span * 100).toFixed(3);
   // a thin slider: a track, the selected range filled in, a round handle at each end, the range readout on the right
-  el.innerHTML = `<div class="pb-strip" role="group" aria-label="Kéo để chọn khoảng ${week ? 'tuần' : 'ngày'}">
+  el.innerHTML = `<div class="pb-strip" role="group" aria-label="Kéo để chọn khoảng ${unit}">
       <div class="pb-win"><span class="pb-h l" role="slider" tabindex="0" aria-label="Đầu khoảng"></span><span class="pb-h r" role="slider" tabindex="0" aria-label="Cuối khoảng"></span></div>
     </div><div class="pb-read" aria-live="polite"></div>`;
   const $ = q => el.querySelector(q), strip = $('.pb-strip'), win = $('.pb-win'), hl = $('.pb-h.l'), hr = $('.pb-h.r');
   const paint = () => {
     const l = pct(st.a), r = pct(st.b);
     win.style.left = l + '%'; win.style.width = (r - l) + '%';
-    const aV = snapC(st.a + padL), bV = snapC(st.b - padR), days = Math.round((bV - aV) / step) + 1;
-    $('.pb-read').innerHTML = `<b>${dmLbl(aV)}</b> – <b>${dmLbl(bV)}</b> <span>· ${Math.max(1, days)} ${week ? 'tuần' : 'ngày'}</span>`;
-    [[hl, aV], [hr, bV]].forEach(([h, v], i) => { h.setAttribute('aria-valuemin', 0); h.setAttribute('aria-valuemax', 100); h.setAttribute('aria-valuenow', Math.round((v - E0) / span * 100)); h.setAttribute('aria-valuetext', dmLbl(v)); });
+    const aV = snapC(st.a + padL), bV = snapC(st.b - padR), days = idx(bV) - idx(aV) + 1;
+    $('.pb-read').innerHTML = `<b>${lbl(aV)}</b> – <b>${lbl(bV)}</b> <span>· ${Math.max(1, days)} ${unit}</span>`;
+    [[hl, aV], [hr, bV]].forEach(([h, v], i) => { h.setAttribute('aria-valuemin', 0); h.setAttribute('aria-valuemax', 100); h.setAttribute('aria-valuenow', Math.round((v - E0) / span * 100)); h.setAttribute('aria-valuetext', lbl(v)); });
   };
   // push the range to the chart live while dragging: one relayout at a time, always with the latest range (no waiting for the drop)
   let busy = false, again = false;
@@ -790,8 +793,8 @@ V2.periodBar = function(elId, o){
     try { Promise.resolve(Plotly.relayout(gd, {'xaxis.range': range()})).then(done, done); } catch(_){ done(); }
   };
   const push = () => flush();
-  const set = (a, b, now = true) => { st = {a, b}; gd._pb = {grain: o.grain, a, b}; paint(); push(now); };
-  gd._pb = {grain: o.grain, a: st.a, b: st.b};
+  const set = (a, b, now = true) => { st = {a, b}; gd._pb = {grain: o.grain, a, b, E0, E1}; paint(); push(now); };
+  gd._pb = {grain: o.grain, a: st.a, b: st.b, E0, E1};
   paint();
 
   // drag: handles resize, the window moves, a click elsewhere centres the window there
@@ -827,7 +830,7 @@ V2.periodBar = function(elId, o){
       else if(Array.isArray(ev['xaxis.range'])){ a = isoMs(ev['xaxis.range'][0]); b = isoMs(ev['xaxis.range'][1]); }
       else if(ev['xaxis.autorange']){ a = E0; b = E1; } else return;
       a = clamp(a, E0, E1); b = clamp(b, E0, E1); if(b - a < minSpan) return;
-      st = {a, b}; gd._pb = {grain: o.grain, a, b}; paint();
+      st = {a, b}; gd._pb = {grain: o.grain, a, b, E0, E1}; paint();
     };
     gd.on('plotly_relayout', gd._pbFn);
   }};
@@ -950,7 +953,7 @@ function spBuild(){
   <div class="card">
     <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><h3 style="margin:0">Trend explorer</h3>
       <div class="cv-toggle" id="spGrain"><button class="cv-btn" data-g="auto" type="button">Tự động</button><button class="cv-btn" data-g="day" type="button">Ngày</button><button class="cv-btn" data-g="week" type="button">Tuần</button><button class="cv-btn" data-g="month" type="button">Tháng</button></div></div>
-    <div class="hint">Panel trên: chỉ số chính (cột = kỳ đang xem, đường chấm = kỳ so sánh). Panel dưới: tối đa 3 tỷ lệ %. Hai panel dùng chung trục thời gian, không dùng trục phụ.</div>
+    <div class="hint">Panel trên: chỉ số chính (cột = kỳ đang xem, đường chấm = kỳ so sánh). Panel dưới: tối đa 3 tỷ lệ %. Hai panel dùng chung trục thời gian, không dùng trục phụ. Kéo thanh bên dưới chart để chọn giai đoạn.</div>
     <div class="chipbar" id="spAbs" style="margin:6px 0 4px"><span class="lbl2">Chỉ số chính</span></div>
     <div class="chipbar" id="spRates"><span class="lbl2">Tỷ lệ (≤3)</span></div>
     <div id="spTrend" class="plot xl"></div>
@@ -1116,12 +1119,14 @@ async function spTrend(){
     {type:'scatter', mode:'lines+markers', x, y:x.map(p => { const a = prevBy.get(p); return a ? a[SP.abs] : null; }), name:am.l + (SP.compare === 'yoy' ? ' năm trước' : ' kỳ trước'), line:{color:'#8A94A3', width:1.6, dash:'dot'}, marker:{size:4, color:'#8A94A3'}, xaxis:'x', yaxis:'y', hovertemplate:`${SP.compare === 'yoy' ? 'LY' : 'Kỳ trước'}: ${money ? '$' : ''}%{y:,.${SP.abs === 'asp' ? 2 : 0}f}<extra></extra>`},
   ];
   SP.rates.forEach((k, i) => data.push({type:'scatter', mode:'lines+markers', x, y:cA.map(a => a[k]), name:M[k].l, line:{color:rateColors[i], width:2}, marker:{size:6, color:rateColors[i], line:{width:1.5, color:'#fff'}}, xaxis:'x', yaxis:'y2', hovertemplate:`${M[k].l}: %{y:.${k === 'cr' || k === 'ctr' ? 2 : 1}%}<extra></extra>`}));
+  const pb = V2.periodBar('spTrend', {x, grain:g, full:true});   // thin slider under the chart: narrow / slide the window live
   draw('spTrend', data, lay({
-    grid:{rows:2, columns:1, subplots:[['xy'],['xy2']], roworder:'top to bottom'},
-    xaxis:ax({anchor:'y2', type:'date', tickformat:fmtX}), yaxis:ax({domain:[.44, 1], title:{text:am.l, font:{color:PAL.muted, size:11}}, tickprefix:money ? '$' : '', tickformat:SP.abs === 'asp' ? ',.0f' : '~s', rangemode:'tozero'}),
-    yaxis2:ax({domain:[0, .36], title:{text:'Tỷ lệ', font:{color:PAL.muted, size:11}}, tickformat:'.0%', rangemode:'tozero'}),
-    hovermode:'x unified', bargap:.3, margin:{l:62, r:16, t:8, b:60}, legend:{orientation:'h', y:-.14, x:0, font:{color:PAL.muted, size:11}},
+    grid:{rows:2, columns:1, subplots:[['xy'],['xy2']], roworder:'top to bottom'}, dragmode:'pan',
+    xaxis:ax({anchor:'y2', type:'date', tickformat:fmtX, range: pb ? pb.range : undefined}), yaxis:ax({domain:[.44, 1], title:{text:am.l, font:{color:PAL.muted, size:11}}, tickprefix:money ? '$' : '', tickformat:SP.abs === 'asp' ? ',.0f' : '~s', rangemode:'tozero', fixedrange:true}),
+    yaxis2:ax({domain:[0, .36], title:{text:'Tỷ lệ', font:{color:PAL.muted, size:11}}, tickformat:'.0%', rangemode:'tozero', fixedrange:true}),
+    hovermode:'x unified', bargap:.3, margin:{l:62, r:16, t:30, b:40}, legend:{orientation:'h', y:1.02, yanchor:'bottom', x:0, font:{color:PAL.muted, size:11}},
   }));
+  if(pb) pb.attach();
 }
 function groupAgg(rows, keyFn, map){
   const g = new Map();
