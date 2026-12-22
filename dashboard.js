@@ -481,13 +481,11 @@ function getFiltered(){
   const ch = document.getElementById('fChannel').value;
   const pf = document.getElementById('fPortfolio').value;
   const lc = document.getElementById('fLifecycle').value;
-  const q = document.getElementById('fSearch').value.trim().toLowerCase();
   const exSpt = document.getElementById('fExcludeSpt').checked;
   return ROWS.filter(r =>
     (!pic || r.pic===pic) && (!mpl || r.mainPL===mpl) && (!spl || r.subPL===spl) &&
     (!ch || r.channel===ch) && (!pf || r.portfolio===pf) && (!lc || (r.lifecycle||'')===lc) &&
     (!exSpt || !(r.channel||'').toUpperCase().includes('SPT')) &&
-    (!q || r.sku.toLowerCase().includes(q) || (r.productName||'').toLowerCase().includes(q) || (r.asin||'').toLowerCase().includes(q)) &&
     (!window.V2 || V2.matchGS(r))
   );
 }
@@ -2149,7 +2147,6 @@ async function boot(){
     document.getElementById('fPic').addEventListener('change', ()=>{ updateDependentSelects(); renderAll(); });
     document.getElementById('fMainPL').addEventListener('change', ()=>{ updateDependentSelects(); renderAll(); });
     ['fSubPL','fChannel','fPortfolio','fLifecycle'].forEach(id=>document.getElementById(id).addEventListener('change', renderAll));
-    document.getElementById('fSearch').addEventListener('input', renderAll);
     ['fDateFrom','fDateTo'].forEach(id=>document.getElementById(id).addEventListener('change', renderAll));
     ['qfInvPositive','qfRunratePositive'].forEach(id=>document.getElementById(id).addEventListener('change', renderAll));
     document.getElementById('fExcludeSpt').addEventListener('change', renderAll);
@@ -2157,7 +2154,6 @@ async function boot(){
     document.getElementById('btnReset').addEventListener('click', ()=>{
       ['fPic','fChannel','fPortfolio','fLifecycle'].forEach(id=>document.getElementById(id).value='');
       updateDependentSelects();
-      document.getElementById('fSearch').value='';
       document.getElementById('fDateFrom').value='';
       document.getElementById('fDateTo').value='';
       syncRangeFields();
