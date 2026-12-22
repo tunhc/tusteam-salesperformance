@@ -199,7 +199,7 @@ nav.tabs button{white-space:nowrap;flex:none}
 .gs-item .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
 #gSearchChip{align-self:center;flex:none;padding-bottom:8px}
 .gs-chip{white-space:nowrap;max-width:360px;overflow:hidden;text-overflow:ellipsis;display:inline-flex;align-items:center;gap:8px;background:var(--orange);color:#fff;border-radius:20px;padding:5px 6px 5px 12px;font-weight:700;font-size:11.5px;margin-left:8px}
-.gs-chip button{border:0;background:rgba(255,255,255,.25);color:#fff;border-radius:50%;width:20px;height:20px;cursor:pointer;font-weight:900}
+.gs-chip button{flex:none;display:inline-flex;align-items:center;justify-content:center;padding:0;border:0;background:rgba(255,255,255,.25);color:#fff;border-radius:50%;width:20px;height:20px;cursor:pointer;font:700 14px/1 Arial,sans-serif;transition:background .12s}.gs-chip button:hover{background:rgba(255,255,255,.4)}.gs-chip button:focus-visible{outline:2px solid #fff;outline-offset:1px}
 .v2-note{font-size:11.5px;color:var(--muted)}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:14px}
 .tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px 8px;box-shadow:var(--shadow);min-width:0}
