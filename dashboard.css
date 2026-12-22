@@ -369,15 +369,15 @@ nav.tabs .dme-menu a:hover,nav.tabs .dme-menu button:hover{background:#FFF3EA;co
 
 /* Period bar under the Daily Trends chart (V2.periodBar): a thin range slider aligned with the plot area */
 .pb{margin:0 16px 10px 62px;display:flex;align-items:center;gap:14px}
-.pb-strip{position:relative;flex:1;height:6px;margin:12px 9px;background:#E3E8F0;border-radius:3px;touch-action:none;user-select:none;cursor:pointer}
+.pb-strip{position:relative;flex:1;height:3px;margin:14px 7px;background:#E3E8F0;border-radius:2px;touch-action:none;user-select:none;cursor:pointer}
 .pb-strip::before{content:"";position:absolute;inset:-10px 0}
-.pb-win{position:absolute;top:0;bottom:0;background:var(--navy);border-radius:3px;cursor:grab}
+.pb-win{position:absolute;top:0;bottom:0;background:var(--navy);border-radius:2px;cursor:grab}
 .pb-win:active{cursor:grabbing}
 .pb-win::before{content:"";position:absolute;inset:-9px 0}
-.pb-h{position:absolute;top:50%;width:16px;height:16px;margin-top:-8px;background:#fff;border:2px solid var(--navy);border-radius:50%;cursor:ew-resize;box-shadow:0 1px 3px rgba(0,27,61,.3);transition:transform .12s}
-.pb-h.l{left:-8px}.pb-h.r{right:-8px}
-.pb-h::before{content:"";position:absolute;inset:-8px}
-.pb-h:hover{transform:scale(1.12)}
+.pb-h{position:absolute;top:50%;width:11px;height:11px;margin-top:-5px;background:#fff;border:1.5px solid var(--navy);border-radius:50%;cursor:ew-resize;box-shadow:0 0 0 2px #fff;transition:transform .12s}
+.pb-h.l{left:-5px}.pb-h.r{right:-5px}
+.pb-h::before{content:"";position:absolute;inset:-9px}
+.pb-h:hover{transform:scale(1.25);background:var(--navy)}
 .pb-h:focus-visible{outline:2px solid #2a78d6;outline-offset:2px}
 .pb-read{flex:none;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .pb-read b{color:var(--navy)}
