@@ -468,3 +468,6 @@ a.it{text-decoration:none;color:inherit}
 .pc.al .pn{margin-top:3px;font-size:11px;color:var(--muted)}
 .al-go{margin-left:auto;font-size:12px;font-weight:700;letter-spacing:0;color:var(--orange-ink);white-space:nowrap}
 .pc.al:hover .al-go{text-decoration:underline}
+.al-sub{margin:22px 0 10px}.al-sub:first-of-type{margin-top:4px}
+.al-foot-row{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}.al-foot-row .hint{flex:1 1 420px;margin:0}
+.pc.al.neu .pv{color:var(--faint)}

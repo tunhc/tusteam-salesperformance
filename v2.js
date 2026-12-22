@@ -3,7 +3,7 @@
 // Loaded after the main <script> in dashboard.js and shares its globals
 // (sb, ROWS, DATA, COLOR, fmtMoney, fmtInt, addDaysIso, todayISO, ...).
 //   · Global quick search (SKU / ASIN / product name) for every tab
-//   · Tracking Target extras: DOC inventory value, issue monitor, action labels
+//   · Tracking Target extras: Lost sales / Tồn cao, issue flags (action labels + the ?issue= filter)
 //   · Sales Performance tab (day range, YoY, trends, treemap, relationships,
 //     inventory vs demand, SKU breakdown + SKU detail)
 //   · Weekly Review tab (frozen weekly snapshot, PIC notes, knowledge hub,
@@ -382,7 +382,7 @@ function rerenderAllTabs(){
 }
 
 // =====================================================================
-// Tracking Target extras: DOC value + issue monitor + action labels
+// Tracking Target extras: Lost sales / Tồn cao + issue flags (action labels, ?issue= filter)
 // =====================================================================
 let issueFilter = null;
 function priceOf(r){ return r.rrp > 0 ? r.rrp : (r.normalAsp > 0 ? r.normalAsp : (r.actualUnits ? r.actualGMV / r.actualUnits : 0)); }
@@ -399,8 +399,8 @@ function priceOf(r){ return r.rrp > 0 ? r.rrp : (r.normalAsp > 0 ? r.normalAsp :
 //   Δ tồn    = (tồn hiện tại + hàng về trong tháng + đã bán từ mốc) − (tồn mốc + hàng về trong tháng theo mốc)
 //   Tồn dư   = stock left at month end in the same simulation; potential GMV = tồn dư × giá target
 // ---------------------------------------------------------------------
-const LS = { key: '', data: null, loading: false, open: new Set(), openX: new Set(), rows: [], base: null, eta: 'safe' };
-try { LS.base = localStorage.getItem('lsBase') || null; LS.eta = localStorage.getItem('lsEta') || 'safe'; } catch(_){}
+const LS = { key: '', data: null, loading: false, open: new Set(), openX: new Set(), rows: [], base: null, eta: 'safe', tab: 'lost', how: false };
+try { LS.base = localStorage.getItem('lsBase') || null; LS.eta = localStorage.getItem('lsEta') || 'safe'; LS.tab = localStorage.getItem('lsTab') === 'excess' ? 'excess' : 'lost'; } catch(_){}
 const monthEndOf = m => addDaysIso(addMonthsIsoV2(m, 1), -1);
 function addMonthsIsoV2(m, n){ const d = new Date(m + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 10); }
 const daysIncl = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5) + 1;
@@ -494,85 +494,99 @@ function lsCompute(rows, D){
   });
 }
 function renderDocStats(rows){
-  const elL = $('#lostCard'), elX = $('#excessCard'); if(!elL || !elX) return;
+  const el = $('#supplyCard'); if(!el) return;
   LS.rows = rows;
   const month = document.getElementById('fMonth').value;
   const key = month + '|' + (LS.base || '') + '|' + (V2.state.maxDate || '') + '|' + (V2.state.incomingAsOf || '');
+  const head = (sub, ctrl) => `<div class="sc-head"><div><h3>Tồn kho vs target</h3>${sub ? `<div class="sc-sub">${sub}</div>` : ''}</div>${ctrl || ''}</div>`;
   if(LS.key !== key && !LS.loading){
-    LS.loading = true; elL.innerHTML = '<h3 style="margin:0">Lost sales theo product line</h3><div class="hint" style="margin-top:8px">Đang tải target tuần, tồn kho lúc forecast và giá…</div>'; elX.innerHTML = '';
-    lsLoad(month).then(d => { LS.data = d; LS.key = key; }).catch(e => { LS.data = {error: e}; LS.key = key; }).finally(() => { LS.loading = false; defsCache = issueDefs(); renderDocStats(LS.rows); renderIssueMonitor(LS.rows); });
+    LS.loading = true; el.innerHTML = head('') + '<div class="sc-empty">Đang tải target tuần, tồn kho lúc forecast và giá…</div>';
+    lsLoad(month).then(d => { LS.data = d; LS.key = key; }).catch(e => { LS.data = {error: e}; LS.key = key; }).finally(() => { LS.loading = false; defsCache = issueDefs(); renderDocStats(LS.rows); });
     return;
   }
   if(LS.loading) return;
   const D = LS.data || {};
-  if(D.error){ elL.innerHTML = `<h3 style="margin:0">Lost sales theo product line</h3><div class="hint" style="margin-top:8px">${missingSchema(D.error) ? 'Cần chạy <b>supabase_pricing_baseline.sql</b> và <b>supabase_inventory_tracking.sql</b>.' : 'Không tải được: ' + esc(D.error.message || D.error)}</div>`; elX.innerHTML = ''; return; }
+  if(D.error){ el.innerHTML = head('') + `<div class="sc-empty">${missingSchema(D.error) ? 'Cần chạy <b>supabase_pricing_baseline.sql</b> và <b>supabase_inventory_tracking.sql</b>.' : 'Không tải được: ' + esc(D.error.message || D.error)}</div>`; return; }
   const X = lsCompute(rows, D);
-  const pick = `<select id="lsBase" title="Tồn kho + incoming dùng làm mốc forecast">${D.opts.map(o => `<option value="${o.id}"${D.base && o.id === D.base.id ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`;
-  const etaPick = `<select id="lsEta" title="Hàng đã quá ETA / đến hạn tuần này"><option value="safe"${LS.eta === 'safe' ? ' selected' : ''}>ETA thận trọng (+1 tuần)</option><option value="file"${LS.eta === 'file' ? ' selected' : ''}>ETA theo tracker</option></select>`;
   const n0 = v => fmtInt(Math.round(v)), sgn = v => (v > 0 ? '+' : '') + n0(v), red = v => v >= 0.5 ? `<b style="color:var(--red)">${f$(v)}</b>` : '—';
   const group = (list, val) => { const g = new Map(); list.forEach(x => { const a = g.get(x.pl) || {pl: x.pl, items: [], stock: 0, delta: 0, units: 0, gmv: 0, delay: 0, plan: 0, inc: 0, docN: 0, docS: 0};
     a.items.push(x); a.stock += x.stock; a.delta += x.delta; a.inc += x.incNow; a.units += val === 'lost' ? x.lost : x.surplus; a.gmv += val === 'lost' ? x.lostGmv : x.potGmv; a.delay += x.delayGmv; a.plan += x.planGmv;
     if(isNum(x.doc) && isFinite(x.doc)){ a.docN += x.stock; a.docS += x.doc * x.stock; } g.set(x.pl, a); });
     return [...g.values()].sort((a, b) => b.gmv - a.gmv); };
-  // ---- lost sales
-  const L = X.filter(x => x.lost >= 0.5), GL = group(L, 'lost'), totL = L.reduce((t, x) => t + x.lostGmv, 0), totD = L.reduce((t, x) => t + x.delayGmv, 0);
-  const tgtLeft = X.reduce((t, x) => t + x.need * x.price, 0);
-  elL.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:end;gap:10px;flex-wrap:wrap"><h3 style="margin:0">Lost sales theo product line</h3>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><div class="fld"><label for="lsBase" style="font-size:10.5px;font-weight:800;color:var(--muted);display:block">Mốc forecast</label>${pick}</div>
-      <div class="fld"><label for="lsEta" style="font-size:10.5px;font-weight:800;color:var(--muted);display:block">ETA</label>${etaPick}</div></div></div>
-    <div class="hint">So với <b>target tuần</b> từ ${dm(addDaysIso(D.asOf, 1))} tới ${dm(D.mEnd)}: mỗi ngày, units target mà tồn hiện tại + hàng về (theo ETA) không đủ để bán × giá target (target GMV ÷ target units). "Do hàng trễ" = phần lost không có nếu hàng về đúng như mốc forecast; "thiếu từ kế hoạch" = vẫn thiếu dù hàng về đúng kế hoạch. Δ tồn = (tồn hiện tại + hàng về trong tháng + đã bán từ mốc) − (tồn mốc + hàng về trong tháng theo mốc). Bấm product line để xem SKU; bấm mã SKU để mở listing, bấm dòng để lọc dashboard.</div>
-    <div class="readout" style="margin:8px 0 10px">Lost GMV còn lại tháng này: <b style="color:var(--red)">${f$(totL)}</b> (${tgtLeft ? fP(totL / tgtLeft, 1) : '—'} target còn lại) · <b>${L.length}</b> SKU · ${n0(L.reduce((t, x) => t + x.lost, 0))} units${D.base ? ` · do hàng trễ <b>${f$(totD)}</b>, thiếu từ kế hoạch ${f$(totL - totD)}` : ''}${L.some(x => x.slipOut) ? ` · <b>${n0(L.reduce((t, x) => t + x.slipOut, 0))}</b> units bị lùi ETA ra khỏi tháng` : ''}</div>
-    <div class="tablewrap" style="max-height:520px"><table class="ls-table"><thead><tr><th>Product line / SKU</th><th class="num">Tồn hiện tại</th><th class="num">Hàng về trong tháng</th><th class="num">Δ tồn vs forecast</th><th class="num">Units thiếu</th><th class="num">Lost GMV</th><th class="num">Do hàng trễ</th></tr></thead><tbody>
-    ${GL.map(g => `<tr class="ls-pl clickable" data-pl="${esc(g.pl)}"><td><b>${LS.open.has(g.pl) ? '▾' : '▸'} ${esc(g.pl)}</b> <span class="v2-note">${g.items.length} SKU</span></td><td class="num">${n0(g.stock)}</td><td class="num">${n0(g.inc)}</td>
-        <td class="num" style="color:${g.delta < 0 ? 'var(--red)' : 'var(--green)'}">${sgn(g.delta)}</td><td class="num">${n0(g.units)}</td><td class="num">${red(g.gmv)}</td><td class="num">${g.delay >= 0.5 ? f$(g.delay) : '—'}</td></tr>` +
-      (LS.open.has(g.pl) ? g.items.sort((a, b) => b.lostGmv - a.lostGmv).map(x => `<tr class="ls-sku clickable" data-sku="${esc(x.sku)}" title="${esc(x.name)} · PIC ${esc(x.pic)} · mốc forecast: tồn ${n0(x.stockF)} + về ${n0(x.incF)} · đã bán từ mốc ${n0(x.sold)} · target còn lại ${n0(x.need)} · giá target ${f$2(x.price)}${x.firstShort ? ' · thiếu hàng từ ' + dm(x.firstShort) : ''}">
-          <td style="padding-left:22px">${skuLink(x.sku, x.asin)} <span class="v2-note">${esc(x.name.slice(0, 28))}</span>${x.slipOut ? ` <span class="rec p1" title="Hàng dự kiến về trong tháng nhưng ETA đã lùi sang tháng sau">${n0(x.slipOut)} u trễ ra khỏi tháng</span>` : ''}${x.overdue ? ` <span class="rec p2" title="Đã quá ETA mà chưa về">${n0(x.overdue)} u quá ETA</span>` : ''}</td>
-          <td class="num">${n0(x.stock)}</td><td class="num">${n0(x.incNow)}</td><td class="num" style="color:${x.delta < 0 ? 'var(--red)' : 'var(--green)'}">${sgn(x.delta)}</td><td class="num">${n0(x.lost)}${x.firstShort ? `<span class="v2-note" style="display:block">từ ${dm(x.firstShort)}</span>` : ''}</td><td class="num">${red(x.lostGmv)}</td><td class="num">${x.delayGmv >= 0.5 ? f$(x.delayGmv) : '—'}</td></tr>`).join('') : '')).join('')
-      || '<tr><td colspan="7" style="padding:14px;color:var(--muted)">Không SKU nào thiếu hàng so với target còn lại.</td></tr>'}
-    ${GL.length ? `<tr style="font-weight:800;background:#F5F7FA"><td>Tổng</td><td class="num">${n0(GL.reduce((t, g) => t + g.stock, 0))}</td><td class="num">${n0(GL.reduce((t, g) => t + g.inc, 0))}</td><td class="num">${sgn(GL.reduce((t, g) => t + g.delta, 0))}</td><td class="num">${n0(GL.reduce((t, g) => t + g.units, 0))}</td><td class="num" style="color:var(--red)">${f$(totL)}</td><td class="num">${f$(totD)}</td></tr>` : ''}
-    </tbody></table></div>`;
-  // ---- high stock
-  const E = X.filter(x => x.surplus >= 1 && x.potGmv >= 1), GE = group(E, 'excess'), totE = E.reduce((t, x) => t + x.potGmv, 0);
   const docTxt = v => !isNum(v) ? '—' : !isFinite(v) ? '∞' : v > 999 ? '>999' : Math.round(v) + 'd';
-  elX.innerHTML = `<h3 style="margin:0">Tồn cao theo product line</h3>
-    <div class="hint">Tồn dư cuối tháng = tồn còn lại tới ${dm(D.mEnd)} sau khi bán đủ target tuần (cùng mô phỏng bên trái). Potential GMV = tồn dư × giá target: GMV có thể kéo thêm nếu đẩy deal / ads. Δ tồn dương = có nhiều hàng hơn lúc làm target. DOC (tồn ÷ tốc độ bán 5 tuần) để tham khảo mức dư.</div>
-    <div class="readout" style="margin:8px 0 10px">Potential GMV: <b style="color:var(--green)">${f$(totE)}</b> · <b>${E.length}</b> SKU dư · ${n0(E.reduce((t, x) => t + x.surplus, 0))} units · ${E.filter(x => x.doc > 90).length} SKU DOC &gt; 90 ngày</div>
-    <div class="tablewrap" style="max-height:520px"><table class="ls-table"><thead><tr><th>Product line / SKU</th><th class="num">Tồn hiện tại</th><th class="num">Δ tồn vs forecast</th><th class="num">Tồn dư cuối tháng</th><th class="num">Potential GMV</th><th class="num">DOC</th></tr></thead><tbody>
-    ${GE.map(g => `<tr class="ls-pl clickable" data-plx="${esc(g.pl)}"><td><b>${LS.openX.has(g.pl) ? '▾' : '▸'} ${esc(g.pl)}</b> <span class="v2-note">${g.items.length} SKU</span></td><td class="num">${n0(g.stock)}</td>
+  // ---- numbers of both views: they are the two tabs' headline
+  const L = X.filter(x => x.lost >= 0.5), GL = group(L, 'lost'), totL = L.reduce((t, x) => t + x.lostGmv, 0), totD = L.reduce((t, x) => t + x.delayGmv, 0);
+  const tgtLeft = X.reduce((t, x) => t + x.need * x.price, 0), unitsL = L.reduce((t, x) => t + x.lost, 0), slipL = L.reduce((t, x) => t + x.slipOut, 0);
+  const E = X.filter(x => x.surplus >= 1 && x.potGmv >= 1), GE = group(E, 'excess'), totE = E.reduce((t, x) => t + x.potGmv, 0), unitsE = E.reduce((t, x) => t + x.surplus, 0), doc90 = E.filter(x => x.doc > 90).length;
+  const tab = LS.tab === 'excess' ? 'excess' : 'lost';
+  const tabBtn = (k, label, val, meta) => `<button type="button" class="sc-tab ${k}" data-tab="${k}" aria-pressed="${tab === k}"><span class="k">${label}</span><span class="v">${val}</span><span class="m">${meta}</span></button>`;
+  const pick = `<select id="lsBase" title="Tồn kho + incoming dùng làm mốc forecast">${D.opts.map(o => `<option value="${o.id}"${D.base && o.id === D.base.id ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`;
+  const etaPick = `<select id="lsEta" title="Hàng đã quá ETA / đến hạn tuần này"><option value="safe"${LS.eta === 'safe' ? ' selected' : ''}>Thận trọng (+1 tuần)</option><option value="file"${LS.eta === 'file' ? ' selected' : ''}>Theo tracker</option></select>`;
+  const ctrl = `<div class="sc-ctrl"><div><label for="lsBase">Mốc forecast</label>${pick}</div><div><label for="lsEta">ETA hàng đã quá hạn</label>${etaPick}</div></div>`;
+  const stat = (k, v, cls) => `<span class="sc-st"><i>${k}</i> <b${cls ? ` class="${cls}"` : ''}>${v}</b></span>`;
+  const stats = tab === 'lost'
+    ? [D.base ? stat('Do hàng trễ', f$(totD), 'neg') : '', D.base ? stat('Thiếu từ kế hoạch', f$(totL - totD)) : '', slipL ? stat('Units bị lùi ETA khỏi tháng', n0(slipL)) : ''].join('')
+    : [stat('SKU DOC > 90 ngày', doc90 + ' / ' + E.length)].join('');
+  const how = tab === 'lost'
+    ? `So với <b>target tuần</b> từ ${dm(addDaysIso(D.asOf, 1))} tới ${dm(D.mEnd)}: mỗi ngày, units target mà tồn hiện tại + hàng về (theo ETA) không đủ để bán × giá target (target GMV ÷ target units). <b>Do hàng trễ</b> = phần lost không có nếu hàng về đúng như mốc forecast; <b>thiếu từ kế hoạch</b> = vẫn thiếu dù hàng về đúng kế hoạch. <b>Δ tồn</b> = (tồn hiện tại + hàng về trong tháng + đã bán từ mốc) − (tồn mốc + hàng về trong tháng theo mốc).`
+    : `<b>Tồn dư cuối tháng</b> = tồn còn lại tới ${dm(D.mEnd)} sau khi bán đủ target tuần (cùng mô phỏng với Lost sales). <b>Potential GMV</b> = tồn dư × giá target: GMV có thể kéo thêm nếu đẩy deal / ads. Δ tồn dương = có nhiều hàng hơn lúc làm target. DOC (tồn ÷ tốc độ bán 5 tuần) để tham khảo mức dư.`;
+  const openSet = tab === 'lost' ? LS.open : LS.openX, groups = tab === 'lost' ? GL : GE, allOpen = groups.length > 0 && groups.every(g => openSet.has(g.pl));
+  // ---- table of the selected tab
+  let table;
+  if(tab === 'lost'){
+    table = `<table class="ls-table"><thead><tr><th>Product line / SKU</th><th class="num">Tồn hiện tại</th><th class="num">Hàng về trong tháng</th><th class="num">Δ tồn vs forecast</th><th class="num">Units thiếu</th><th class="num">Lost GMV</th><th class="num">Do hàng trễ</th></tr></thead><tbody>
+    ${GL.map(g => `<tr class="ls-pl clickable" data-pl="${esc(g.pl)}" tabindex="0" aria-expanded="${LS.open.has(g.pl)}"><td><span class="tw">${LS.open.has(g.pl) ? '▾' : '▸'}</span><b>${esc(g.pl)}</b> <span class="v2-note">${g.items.length} SKU</span></td><td class="num">${n0(g.stock)}</td><td class="num">${n0(g.inc)}</td>
+        <td class="num" style="color:${g.delta < 0 ? 'var(--red)' : 'var(--green)'}">${sgn(g.delta)}</td><td class="num">${n0(g.units)}</td><td class="num">${red(g.gmv)}</td><td class="num">${g.delay >= 0.5 ? f$(g.delay) : '—'}</td></tr>` +
+      (LS.open.has(g.pl) ? g.items.sort((a, b) => b.lostGmv - a.lostGmv).map(x => `<tr class="ls-sku clickable" data-sku="${esc(x.sku)}" title="${esc(x.name)} · PIC ${esc(x.pic)} · mốc forecast: tồn ${n0(x.stockF)} + về ${n0(x.incF)} · đã bán từ mốc ${n0(x.sold)} · target còn lại ${n0(x.need)} · giá target ${f$2(x.price)}${x.firstShort ? ' · thiếu hàng từ ' + dm(x.firstShort) : ''} · bấm để lọc dashboard theo SKU này">
+          <td style="padding-left:30px">${skuLink(x.sku, x.asin)} <span class="v2-note">${esc(x.name.slice(0, 28))}</span>${x.slipOut ? ` <span class="rec p1" title="Hàng dự kiến về trong tháng nhưng ETA đã lùi sang tháng sau">${n0(x.slipOut)} u trễ ra khỏi tháng</span>` : ''}${x.overdue ? ` <span class="rec p2" title="Đã quá ETA mà chưa về">${n0(x.overdue)} u quá ETA</span>` : ''}</td>
+          <td class="num">${n0(x.stock)}</td><td class="num">${n0(x.incNow)}</td><td class="num" style="color:${x.delta < 0 ? 'var(--red)' : 'var(--green)'}">${sgn(x.delta)}</td><td class="num">${n0(x.lost)}${x.firstShort ? `<span class="v2-note" style="display:block">từ ${dm(x.firstShort)}</span>` : ''}</td><td class="num">${red(x.lostGmv)}</td><td class="num">${x.delayGmv >= 0.5 ? f$(x.delayGmv) : '—'}</td></tr>`).join('') : '')).join('')
+      || '<tr><td colspan="7" class="sc-empty">Không SKU nào thiếu hàng so với target còn lại.</td></tr>'}
+    ${GL.length ? `<tr class="ls-tot"><td>Tổng</td><td class="num">${n0(GL.reduce((t, g) => t + g.stock, 0))}</td><td class="num">${n0(GL.reduce((t, g) => t + g.inc, 0))}</td><td class="num">${sgn(GL.reduce((t, g) => t + g.delta, 0))}</td><td class="num">${n0(GL.reduce((t, g) => t + g.units, 0))}</td><td class="num" style="color:var(--red)">${f$(totL)}</td><td class="num">${f$(totD)}</td></tr>` : ''}
+    </tbody></table>`;
+  } else {
+    table = `<table class="ls-table"><thead><tr><th>Product line / SKU</th><th class="num">Tồn hiện tại</th><th class="num">Δ tồn vs forecast</th><th class="num">Tồn dư cuối tháng</th><th class="num">Potential GMV</th><th class="num">DOC</th></tr></thead><tbody>
+    ${GE.map(g => `<tr class="ls-pl clickable" data-plx="${esc(g.pl)}" tabindex="0" aria-expanded="${LS.openX.has(g.pl)}"><td><span class="tw">${LS.openX.has(g.pl) ? '▾' : '▸'}</span><b>${esc(g.pl)}</b> <span class="v2-note">${g.items.length} SKU</span></td><td class="num">${n0(g.stock)}</td>
         <td class="num" style="color:${g.delta < 0 ? 'var(--red)' : 'var(--green)'}">${sgn(g.delta)}</td><td class="num">${n0(g.units)}</td><td class="num"><b style="color:var(--green)">${f$(g.gmv)}</b></td><td class="num">${g.docN ? docTxt(g.docS / g.docN) : '—'}</td></tr>` +
-      (LS.openX.has(g.pl) ? g.items.sort((a, b) => b.potGmv - a.potGmv).map(x => `<tr class="ls-sku clickable" data-sku="${esc(x.sku)}" title="${esc(x.name)} · PIC ${esc(x.pic)} · hàng về trong tháng ${n0(x.incNow)} · target còn lại ${n0(x.need)} · giá target ${f$2(x.price)}">
-          <td style="padding-left:22px">${skuLink(x.sku, x.asin)} <span class="v2-note">${esc(x.name.slice(0, 30))}</span></td><td class="num">${n0(x.stock)}</td><td class="num" style="color:${x.delta < 0 ? 'var(--red)' : 'var(--green)'}">${sgn(x.delta)}</td>
+      (LS.openX.has(g.pl) ? g.items.sort((a, b) => b.potGmv - a.potGmv).map(x => `<tr class="ls-sku clickable" data-sku="${esc(x.sku)}" title="${esc(x.name)} · PIC ${esc(x.pic)} · hàng về trong tháng ${n0(x.incNow)} · target còn lại ${n0(x.need)} · giá target ${f$2(x.price)} · bấm để lọc dashboard theo SKU này">
+          <td style="padding-left:30px">${skuLink(x.sku, x.asin)} <span class="v2-note">${esc(x.name.slice(0, 30))}</span></td><td class="num">${n0(x.stock)}</td><td class="num" style="color:${x.delta < 0 ? 'var(--red)' : 'var(--green)'}">${sgn(x.delta)}</td>
           <td class="num">${n0(x.surplus)}</td><td class="num">${f$(x.potGmv)}</td><td class="num"${x.doc > 90 ? ' style="color:var(--red);font-weight:800"' : ''}>${docTxt(x.doc)}</td></tr>`).join('') : '')).join('')
-      || '<tr><td colspan="6" style="padding:14px;color:var(--muted)">Không có SKU dư tồn.</td></tr>'}
-    ${GE.length ? `<tr style="font-weight:800;background:#F5F7FA"><td>Tổng</td><td class="num">${n0(GE.reduce((t, g) => t + g.stock, 0))}</td><td class="num">${sgn(GE.reduce((t, g) => t + g.delta, 0))}</td><td class="num">${n0(GE.reduce((t, g) => t + g.units, 0))}</td><td class="num" style="color:var(--green)">${f$(totE)}</td><td></td></tr>` : ''}
-    </tbody></table></div>`;
+      || '<tr><td colspan="6" class="sc-empty">Không có SKU dư tồn.</td></tr>'}
+    ${GE.length ? `<tr class="ls-tot"><td>Tổng</td><td class="num">${n0(GE.reduce((t, g) => t + g.stock, 0))}</td><td class="num">${sgn(GE.reduce((t, g) => t + g.delta, 0))}</td><td class="num">${n0(GE.reduce((t, g) => t + g.units, 0))}</td><td class="num" style="color:var(--green)">${f$(totE)}</td><td></td></tr>` : ''}
+    </tbody></table>`;
+  }
+  const scrolled = el.querySelector('.tablewrap'), keepTop = scrolled ? scrolled.scrollTop : 0;
+  el.innerHTML = head(`Mô phỏng ${dm(addDaysIso(D.asOf, 1))} → ${dm(D.mEnd)} theo target tuần`, ctrl) +
+    `<div class="sc-tabs" role="group" aria-label="Chọn góc nhìn">
+      ${tabBtn('lost', 'Lost sales · thiếu hàng', f$(totL), `${tgtLeft ? fP(totL / tgtLeft, 1) + ' target còn lại · ' : ''}${L.length} SKU · ${n0(unitsL)} units`)}
+      ${tabBtn('excess', 'Tồn cao · dư cuối tháng', f$(totE), `Potential GMV · ${E.length} SKU · ${n0(unitsE)} units`)}
+    </div>
+    <div class="sc-bar"><div class="sc-stats">${stats}</div>
+      <div class="sc-acts">${groups.length ? `<button type="button" class="sc-link" id="scToggleAll">${allOpen ? 'Thu gọn tất cả' : 'Mở tất cả product line'}</button>` : ''}<button type="button" class="sc-link" id="scHow" aria-expanded="${LS.how}">Cách tính</button></div></div>
+    <div class="sc-how" id="scHowBox"${LS.how ? '' : ' hidden'}>${how} Bấm product line để xem SKU; bấm mã SKU để mở listing Amazon, bấm dòng SKU để lọc dashboard theo SKU đó.</div>
+    <div class="tablewrap sc-table" style="max-height:480px">${table}</div>`;
+  const wrap = el.querySelector('.tablewrap'); if(wrap) wrap.scrollTop = keepTop;
   const b = $('#lsBase'); if(b) b.onchange = e => { LS.base = e.target.value; try { localStorage.setItem('lsBase', LS.base); } catch(_){} LS.key = ''; renderDocStats(LS.rows); };
   const et = $('#lsEta'); if(et) et.onchange = e => { LS.eta = e.target.value; try { localStorage.setItem('lsEta', LS.eta); } catch(_){} renderDocStats(LS.rows); };
-  elL.querySelectorAll('tr[data-pl]').forEach(t => t.onclick = () => { const k = t.dataset.pl; LS.open.has(k) ? LS.open.delete(k) : LS.open.add(k); renderDocStats(LS.rows); });
-  elX.querySelectorAll('tr[data-plx]').forEach(t => t.onclick = () => { const k = t.dataset.plx; LS.openX.has(k) ? LS.openX.delete(k) : LS.openX.add(k); renderDocStats(LS.rows); });
-  [elL, elX].forEach(el => el.querySelectorAll('tr.ls-sku').forEach(t => t.onclick = () => setGS({sku: t.dataset.sku})));
+  el.querySelectorAll('.sc-tab').forEach(t => t.onclick = () => { LS.tab = t.dataset.tab; try { localStorage.setItem('lsTab', LS.tab); } catch(_){} renderDocStats(LS.rows); const again = el.querySelector(`.sc-tab[data-tab="${LS.tab}"]`); if(again) again.focus(); });
+  const how_ = $('#scHow'); if(how_) how_.onclick = () => { LS.how = !LS.how; how_.setAttribute('aria-expanded', LS.how); $('#scHowBox').hidden = !LS.how; };
+  const all = $('#scToggleAll'); if(all) all.onclick = () => { allOpen ? openSet.clear() : groups.forEach(g => openSet.add(g.pl)); renderDocStats(LS.rows); };
+  const toggle = (set, k) => { set.has(k) ? set.delete(k) : set.add(k); renderDocStats(LS.rows); const tr = [...el.querySelectorAll('tr.ls-pl')].find(x => (x.dataset.pl || x.dataset.plx) === k); if(tr) tr.focus(); };
+  el.querySelectorAll('tr[data-pl]').forEach(t => { t.onclick = () => toggle(LS.open, t.dataset.pl); t.onkeydown = e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); toggle(LS.open, t.dataset.pl); } }; });
+  el.querySelectorAll('tr[data-plx]').forEach(t => { t.onclick = () => toggle(LS.openX, t.dataset.plx); t.onkeydown = e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); toggle(LS.openX, t.dataset.plx); } }; });
+  el.querySelectorAll('tr.ls-sku').forEach(t => t.onclick = () => setGS({sku: t.dataset.sku}));
 }
 
 // SKU-level issue flags. Source noted per flag so the team knows what to trust.
 const NOTE_RX = { zip: /zip ?code|zipcode|block zip|block sale/i, ship: /shipping|giao hàng|1-2 days|available in/i, listing: /bung listing|suppress|mất badge|badge|item highlight|listing bị|merge listing|bị block/i };
-// which issue a PIC estimate belongs to: the issue named on the same line (none named → every issue of the SKU)
-const EST_RX = { blockAds: /block ads|ineligible|bị block ads|chặn ads/i, zip: NOTE_RX.zip, ship: NOTE_RX.ship, listing: NOTE_RX.listing, price: /giá|price|buy ?box|rrp/i, gvDrop: /glance|traffic|impression/i };
-// PIC estimates in Weekly Review notes, e.g. "JHEV … Lost ~$1,000 tuần này", "Lost $~400", "Hụt $1106",
-// "36DB … sức bán giảm khoảng 75%". Latest week wins; an amount on a line with several SKUs is split evenly.
-const EST_USD = /(?:lost|loss|hụt|mất|thiệt hại)\s*(?:khoảng|~|≈|\s)*\$\s*~?\s*([\d][\d.,]*)\s*(k)?/i;
-const EST_PCT = /(?:giảm|mất|drop|down|hụt)\s*(?:khoảng|~|≈|\s)*(\d{1,3})\s*%/i;
+// The PIC's Lost estimates ("Lost ~$1,000", "giảm 75%") and the issue tiles are on the portal home page (home.js);
+// here the same note patterns only drive the zip / shipping / listing flags of the SKU table.
 function notesMentions(){
-  const out = { zip: new Set(), ship: new Set(), listing: new Set(), est: new Map() };
+  const out = { zip: new Set(), ship: new Set(), listing: new Set() };
   [...(V2.state.notes || [])].sort((a, b) => String(a.week_start).localeCompare(String(b.week_start))).forEach(n => {
     String(n.issue_text || '').split(/\n+/).forEach(line => {
       const skus = [...new Set((line.match(/\b[A-Z0-9]{4}\b/g) || []).filter(x => /[A-Z]/.test(x) && skuInfo(x)))];
       if(!skus.length) return;
       Object.keys(NOTE_RX).forEach(k => { if(NOTE_RX[k].test(line)) skus.forEach(s => out[k].add(s)); });
-      const u = line.match(EST_USD), pc = line.match(EST_PCT);
-      const cats = Object.keys(EST_RX).filter(k => EST_RX[k].test(line));
-      const put = e => skus.forEach(s => { const m = out.est.get(s) || new Map(); (cats.length ? cats : ['*']).forEach(k => m.set(k, e)); out.est.set(s, m); });
-      if(u){ const v = parseFloat(u[1].replace(/,/g, '')) * (u[2] ? 1000 : 1); if(v > 0) put({usd: v / skus.length, week: n.week_start, owner: n.owner, text: line.trim().slice(0, 160)}); }
-      else if(pc){ const v = +pc[1] / 100; if(v > 0 && v <= 1) put({pct: v, week: n.week_start, owner: n.owner, text: line.trim().slice(0, 160)}); }
     });
   });
   return out;
@@ -587,7 +601,6 @@ function priceNow(r){
 }
 function issueDefs(){
   const nm = notesMentions();
-  V2.state.picEst = nm.est;
   return [
     {key:'blockAds', label:'Ineligible ads', src:'Target file', test:r => /block/i.test(r.blockAds || '') && !/not predominantly|no observation/i.test(r.blockAds || ''), sev:'crit'},
     {key:'zip', label:'Block zipcode', src:'Ghi chú PIC', test:r => nm.zip.has(r.sku), sev:'crit'},
@@ -598,34 +611,18 @@ function issueDefs(){
     {key:'gvDrop', label:'Glance view giảm > 30% WoW', src:'Sales daily', test:r => r.sig && r.sig.gvPrev7 >= 200 && r.sig.gv7 > 0 && r.sig.gv7 < r.sig.gvPrev7 * .7, sev:'warn'},
   ];
 }
-// Lost sales of the SKUs hit by an issue: the PIC's estimate when the notes have one, else the gap to
-// the target MTD (weekly split). % impact = lost ÷ target GMV MTD of those SKUs.
-function issueImpact(hit, key){
-  const D = LS.data; if(!D || D.error || !D.tw) return null;
-  const asOf = D.asOf; let lost = 0, tgt = 0, nPic = 0, nData = 0;
-  hit.forEach(r => {
-    const t = targetGmvTo(r, D, asOf); tgt += t;
-    const m = V2.state.picEst && V2.state.picEst.get(r.sku), e = m && (m.get(key) || m.get('*'));
-    if(e && e.usd){ lost += e.usd; nPic++; }
-    else if(e && e.pct){ lost += e.pct * t; nPic++; }
-    else { const g = Math.max(0, t - (r.actualGMV || 0)); if(g > 0){ lost += g; nData++; } }
-  });
-  return {lost, pct: tgt ? Math.min(1, lost / tgt) : null, nPic, nData};
-}
-function renderIssueMonitor(rows){
-  const el = $('#issueCard'); if(!el) return;
-  const list = defs(), P = V2.state.priceCheck || {};
-  el.innerHTML = `<h3 style="margin:0 0 4px">Issue monitor</h3><div class="hint">Đếm số SKU theo từng vấn đề trong bộ lọc hiện tại; bấm một ô để lọc bảng SKU Breakdown. <b>Lost</b> = ước tính của PIC trong ghi chú Weekly Review khi có (“Lost ~$1,000”, “giảm 75%”), còn lại = phần hụt so với target GMV MTD (target tuần) của các SKU đó; (% impact) = lost ÷ target GMV MTD. Nhảy giá: Buy Box hiện tại (Keepa${P.keepaAt ? ', ' + esc(String(P.keepaAt).slice(5, 16).replace('T', ' ')) : ''}) so với RRP tham chiếu (file Optimal Pricing, cột U), lệch quá ±10%.</div>
-    <div class="issue-grid" style="margin-top:8px">${list.map(d => { const hit = rows.filter(d.test); const g = hit.reduce((s, r) => s + (r.actualGMV || 0), 0); const c = d.sev === 'crit' ? COLOR.red : COLOR.amber;
-      const im = hit.length ? issueImpact(hit, d.key) : null;
-      const imTxt = im && im.lost >= 1 ? `<span class="s" style="color:var(--ink)">Lost <b style="color:${c}">${f$(im.lost)}</b>${isNum(im.pct) ? ` (${fP(im.pct, 0)} impact)` : ''}${im.nPic ? ` · <span class="src-tag" title="Số SKU dùng ước tính của PIC">PIC ${im.nPic}</span>` : ''}</span>` : '';
-      return `<div class="issue${issueFilter === d.key ? ' active' : ''}" data-k="${d.key}" role="button" tabindex="0"><span class="n" style="color:${hit.length ? c : '#66707C'}">${hit.length}</span><span class="t">${esc(d.label)}</span>${imTxt}<span class="s">GMV MTD ${f$(g)} · <span class="src-tag">${esc(d.src)}</span></span></div>`; }).join('')}</div>`;
-  el.querySelectorAll('.issue').forEach(x => x.onclick = () => { issueFilter = issueFilter === x.dataset.k ? null : x.dataset.k; renderAll(); $('#skuTable').scrollIntoView({behavior:'smooth', block:'start'}); });
-}
 let defsCache = null;
 const defs = () => defsCache || (defsCache = issueDefs());
-V2.renderTrackingExtras = function(rows){ defsCache = issueDefs(); renderDocStats(rows); renderIssueMonitor(rows); };
+V2.renderTrackingExtras = function(rows){ defsCache = issueDefs(); renderDocStats(rows); };
 V2.applyIssueFilter = function(rows){ if(!issueFilter) return rows; const d = defs().find(x => x.key === issueFilter); return d ? rows.filter(d.test) : rows; };
+// The issue tiles live on the portal home page (Cảnh báo SKU); a tile links here as tracking-target.html?issue=<key>.
+// The filter shows as a removable chip in the SKU Breakdown panel (dashboard.js renderSbMeta).
+const ISSUE_KEYS = ['blockAds', 'zip', 'ship', 'listing', 'price', 'gvDrop'];
+let issueScroll = false;
+try { const q = new URLSearchParams(location.search).get('issue'); if(ISSUE_KEYS.includes(q)){ issueFilter = q; issueScroll = true; } } catch(_){}
+V2.setIssue = function(k){ issueFilter = ISSUE_KEYS.includes(k) ? k : null; issueScroll = false; };
+V2.issueInfo = function(){ const d = issueFilter && defs().find(x => x.key === issueFilter); return d ? {key: d.key, label: esc(d.label.split(' (')[0])} : null; };
+V2.issueScrollOnce = function(){ if(!issueScroll || !issueFilter) return false; issueScroll = false; return true; };
 V2.actionLabels = function(r){
   const out = [];
   ACTION_FLAGS.forEach(f => { if(f.key !== 'growing' && f.test(r)) out.push(`<span class="rec ${/OOS|Low cover/.test(f.label) ? 'p1' : 'p2'}" title="${esc(f.label)}">${esc(f.label.split(' — ')[0].split(' + ')[0])}</span>`); });
