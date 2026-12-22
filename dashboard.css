@@ -45,7 +45,10 @@ main{padding:20px 26px 60px}
 .filterbar{display:flex;gap:10px;flex-wrap:wrap;align-items:end;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:16px;box-shadow:var(--shadow)}
 .filterbar .fld{display:flex;flex-direction:column;gap:4px}
 .filterbar label{font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
-.filterbar select, .filterbar input[type=text]{border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:12.5px;min-width:150px;background:#fff;color:var(--ink);font-family:inherit}
+.filterbar select, .filterbar input[type=text], .filterbar input[type=date]{border:1px solid var(--line);border-radius:8px;padding:0 10px;height:34px;font-size:12.5px;min-width:150px;background:#fff;color:var(--ink);font-family:inherit}
+.filterbar input[type=date]{min-width:136px;cursor:pointer;color-scheme:light}
+.filterbar input[type=date]::-webkit-calendar-picker-indicator{cursor:pointer;opacity:.55;margin-left:2px}
+.filterbar input[type=date]::-webkit-calendar-picker-indicator:hover{opacity:1}
 .filterbar select:focus, .filterbar input:focus{outline:2px solid var(--orange);outline-offset:1px}
 .btn{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:8px;padding:8px 14px;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit}
 .btn:hover{background:#FFF3EA;border-color:var(--orange)}
