@@ -38,6 +38,8 @@ language sql stable security definer set search_path = public as $$
       from cb join public.keepa_deals d on d.asin = cb.asin
       where d.end_utc is null and not d.hidden
       group by 1, 2
+    ), da as (            -- the ASINs behind those deals, with what the hover card shows (Keepa product)
+      select distinct d.asin from cb join public.keepa_deals d on d.asin = cb.asin where d.end_utc is null and not d.hidden
     ), br as (
       select cb.line, cb.k, coalesce(min(cb.brand), 'Chưa rõ brand') as brand, count(*) as asins
       from cb group by 1, 2
@@ -48,6 +50,9 @@ language sql stable security definer set search_path = public as $$
       where rk.rn <= p_top or dl.deals is not null
     )
     select jsonb_build_object(
+      'asins', coalesce((select jsonb_object_agg(p.asin, jsonb_build_object('t', left(p.title, 160), 'i', p.image, 'b', p.buybox, 'n', p.new, 'r', p.rating,
+                                                                             'rv', p.reviews, 'ms', p.monthly_sold, 'br', p.brand))
+                         from public.keepa_products p where p.asin in (select asin from da)), '{}'::jsonb),
       'period_from', (select w_from from win), 'period_to', (select w_to from win) + 6, 'weeks', p_weeks, 'top', p_top,
       'lines', coalesce((select jsonb_agg(jsonb_build_object('line', line, 'brands', bs,
           'skus', (select coalesce(jsonb_agg(distinct y.sku), '[]'::jsonb) from public.market_asins y where y.product_line = x.line and y.role = 'Yes4All' and y.active and y.sku is not null)) order by line)

@@ -245,15 +245,45 @@ async function loadDeals(){
   } catch(e){ console.warn('deal watch', e); DW.ok = false; DW.data = null; }
   DW.loaded = true;
 }
+const dealPct = d => +d.drop > 0 ? '−' + Math.round(d.drop) + '%' : d.coupon || '';
+// one entry per ASIN that has a deal (an ASIN can have several: price drop + coupon…), deepest first
 function dealInfo(ds){
-  const asins = new Set(ds.map(d => d.asin)), types = [...new Set(ds.map(d => d.type))];
-  const drops = ds.map(d => +d.drop).filter(v => v > 0), depth = drops.length ? Math.max(...drops) : 0;
-  const coup = (ds.find(d => d.type === 'coupon' && d.coupon) || {}).coupon || '';
-  const fresh = ds.some(d => Date.now() - Date.parse(String(d.start).replace(' ', 'T')) < 3 * 864e5);
-  const tag = (types.length ? DW_T[types[0]] + (types.length > 1 ? ' +' + (types.length - 1) : '') : 'Deal') + (depth ? ' · −' + Math.round(depth) + '%' : coup ? ' · ' + coup : '');
-  const tip = ds.map(d => `${d.asin} · ${DW_T[d.type] || d.type}${+d.drop > 0 ? ' −' + Math.round(d.drop) + '%' : d.coupon ? ' ' + d.coupon : ''} · từ ${String(d.start).slice(8, 10)}/${String(d.start).slice(5, 7)}`).join('\n');
-  return {n:asins.size, depth, fresh, tag, tip};
+  const by = new Map(); ds.forEach(d => (by.get(d.asin) || by.set(d.asin, []).get(d.asin)).push(d));
+  const asins = [...by].map(([asin, l]) => {
+    const depth = Math.max(0, ...l.map(d => +d.drop > 0 ? +d.drop : 0)), coup = (l.find(d => d.coupon) || {}).coupon || '';
+    return {asin, deals:l, depth, label: depth ? '−' + Math.round(depth) + '%' : coup || DW_T[l[0].type] || 'Deal',
+      fresh: l.some(d => Date.now() - Date.parse(String(d.start).replace(' ', 'T')) < 3 * 864e5)};
+  }).sort((x, y) => y.depth - x.depth || x.asin.localeCompare(y.asin));
+  return {n:asins.length, asins, depth:asins.length ? asins[0].depth : 0, fresh:asins.some(x => x.fresh)};
 }
+const amzUrl = asin => 'https://www.amazon.com/dp/' + encodeURIComponent(asin);
+// hover card of an ASIN, same content as the Market tab's (Keepa image, brand, title, Buy Box, rating, bought last month) plus the deal
+let PIDC = null;
+function pidMove(e){
+  if(!PIDC || !PIDC.classList.contains('show')) return;
+  const w = PIDC.offsetWidth, h = PIDC.offsetHeight; let x = e.clientX + 14, y = e.clientY + 16;
+  if(x + w > innerWidth - 8) x = e.clientX - w - 14; if(y + h > innerHeight - 8) y = e.clientY - h - 12;
+  PIDC.style.left = Math.max(8, x) + 'px'; PIDC.style.top = Math.max(8, y) + 'px';
+}
+function pidShow(e){
+  const a = e.target.closest && e.target.closest('[data-pid]'); if(!a || a.contains(e.relatedTarget) || !DW.data) return;
+  const asin = a.dataset.pid, k = (DW.data.asins || {})[asin] || {};
+  const ds = JSON.parse(a.dataset.deals || '[]');
+  const price = isNum(+k.b) && k.b !== null ? +k.b : isNum(+k.n) && k.n !== null ? +k.n : NaN;
+  const img = k.i ? `https://m.media-amazon.com/images/I/${encodeURIComponent(String(k.i).replace(/\.[a-z]+$/i, ''))}._SL200_.jpg` : '';
+  const meta = [isNum(price) ? `${f$(price)}${k.b !== null ? '' : ' <span>New</span>'}` : '', k.r != null ? `★ ${(+k.r).toFixed(1)} <span>(${fN(k.rv || 0)})</span>` : '', +k.ms > 0 ? `${fN(+k.ms)}+ <span>/ tháng</span>` : ''].filter(Boolean);
+  const dl = ds.map(d => `<div>${esc(DW_T[d.type] || d.type)}${dealPct(d) ? ' <b>' + esc(dealPct(d)) + '</b>' : ''}${+d.ref > 0 && +d.price > 0 ? ` · ${f$(+d.ref)} → <b>${f$(+d.price)}</b>` : ''} · từ ${String(d.start).slice(8, 10)}/${String(d.start).slice(5, 7)}</div>`).join('');
+  if(!PIDC){ PIDC = document.createElement('div'); PIDC.className = 'hm-pid'; PIDC.setAttribute('role', 'tooltip'); document.body.appendChild(PIDC); }
+  PIDC.innerHTML = `${img ? `<img src="${img}" alt="" referrerpolicy="no-referrer">` : '<div class="nb">Chưa có ảnh</div>'}<div class="bd"><div class="br">${esc(a.dataset.brand || k.br || '—')} · ${esc(asin)}</div>
+    <div class="tt">${esc(k.t || 'Chưa có tiêu đề')}</div>${meta.length ? `<div class="mt">${meta.map(x => `<b>${x}</b>`).join('')}</div>` : ''}<div class="dl">${dl}</div><div class="hn">Bấm ASIN để mở Amazon</div></div>`;
+  PIDC.classList.add('show'); pidMove(e);
+}
+function pidHide(e){
+  const a = e.target.closest && e.target.closest('[data-pid]'); if(!a || a.contains(e.relatedTarget)) return;
+  if(PIDC) PIDC.classList.remove('show');
+}
+document.addEventListener('mouseover', pidShow); document.addEventListener('mousemove', pidMove); document.addEventListener('mouseout', pidHide);
+document.addEventListener('scroll', () => { if(PIDC) PIDC.classList.remove('show'); }, true);
 // the product lines in scope (a PIC: the lines their SKUs sit in), sorted by name, with key / non-key competitors and their deals
 function dealView(){
   if(!DW.ok) return null;
@@ -274,14 +304,13 @@ function dealTable(){
   const V = DW.view || dealView();
   if(!V) return '<div class="muted al-none">Chưa đọc được dữ liệu deal đối thủ từ Market.</div>';
   if(!V.hit.length) return '<div class="muted al-none">Không đối thủ nào đang chạy deal trong các product line này.</div>';
-  const keyRow = b => `<div class="dw-kr${b.info ? ' on' : ''}"${b.info ? ` title="${esc(b.brand + '\n' + b.info.tip)}"` : ''}><i>#${b.rank}</i><span class="dw-bn">${esc(b.brand)}</span>${b.info
-    ? `<span class="dw-tag">${b.info.fresh ? '<u>Mới</u>' : ''}${esc(b.info.tag)}${b.info.n > 1 ? ' · ' + b.info.n + ' ASIN' : ''}</span>` : '<span class="dw-no">không deal</span>'}</div>`;
-  const chip = b => `<span class="dw-c" title="${esc(b.brand + '\n' + b.info.tip)}">${esc(b.brand)}<em>${b.info.depth ? '−' + Math.round(b.info.depth) + '%' : b.info.n + ' ASIN'}</em></span>`;
+  const asinLink = (x, brand) => `<a class="dw-a" data-pid="${esc(x.asin)}" data-brand="${esc(brand)}" data-deals="${esc(JSON.stringify(x.deals))}" href="${amzUrl(x.asin)}" target="_blank" rel="noopener noreferrer">${x.fresh ? '<u>Mới</u>' : ''}${esc(x.asin)}<em>${esc(x.label)}</em></a>`;
+  const entry = (b, rk) => `<div class="dw-e">${rk ? `<i>#${b.rank}</i>` : ''}<b>${esc(b.brand)}</b><span class="dw-as">${b.info.asins.map(x => asinLink(x, b.brand)).join('')}</span></div>`;
   return `<div class="ptbl dw-t"><table><thead><tr><th>Product line</th><th>Top 3 đối thủ (theo market)</th><th>Đối thủ khác đang chạy deal</th></tr></thead><tbody>
     ${V.hit.map(v => { const nk = v.keys.filter(b => b.info).length;
       return `<tr${nk ? ' class="hot"' : ''}><td class="dw-pln"><b>${esc(v.line)}</b><small>${nk ? `<span class="chip warn">${nk} chính</span> ` : ''}${v.non.length ? v.non.length + ' khác' : ''}</small></td>
-        <td><div class="dw-cell">${v.keys.map(keyRow).join('')}</div></td><td><div class="dw-cell">${v.non.length ? v.non.map(chip).join('') : '<span class="dw-no">không có</span>'}</div></td></tr>`; }).join('')}</tbody></table></div>
-    <div class="hint al-foot">Đối thủ chính = top 3 brand theo doanh thu Helium 10 của từng product line${V.per ? ` (${V.per})` : ''}. Deal theo Keepa, cùng nguồn với Deals alert ở tab Market · <a href="${DASH_PAGE.mk}">Mở Market</a>.${V.quiet.length ? `<br>Không có deal: ${V.quiet.map(v => esc(v.line)).join(', ')}.` : ''}</div>`;
+        <td><div class="dw-cell">${nk ? v.keys.filter(b => b.info).map(b => entry(b, true)).join('') : '<span class="dw-no">không có</span>'}</div></td><td><div class="dw-cell">${v.non.length ? v.non.map(b => entry(b, false)).join('') : '<span class="dw-no">không có</span>'}</div></td></tr>`; }).join('')}</tbody></table></div>
+    <div class="hint al-foot">Đối thủ chính = top 3 brand theo doanh thu Helium 10 của từng product line${V.per ? ` (${V.per})` : ''}. Deal theo Keepa, cùng nguồn với Deals alert ở tab Market. Rê chuột vào ASIN để xem sản phẩm, bấm để mở Amazon · <a href="${DASH_PAGE.mk}">Mở Market</a>.${V.quiet.length ? `<br>Không có deal: ${V.quiet.map(v => esc(v.line)).join(', ')}.` : ''}</div>`;
 }
 
 // ---------------------------------------------------------------- ranking (Keepa)
