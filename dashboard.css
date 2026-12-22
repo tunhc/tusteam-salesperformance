@@ -194,6 +194,8 @@ nav.tabs button{white-space:nowrap;flex:none}
 .gs-item .asin{color:var(--muted);font-size:11px;min-width:90px}
 .gs-item .gs-tag{min-width:58px;font-size:9.5px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;color:var(--navy);background:#E9EEF5;border-radius:5px;padding:1px 6px;text-align:center;align-self:center}
 .gs-item.gs-pl{background:#FAFBFD}
+.gs-item.gs-pl.hl{background:#FFF3EA}
+.gs-item .gs-go{flex:none;font-size:10.5px;font-weight:700;color:var(--orange-dark);white-space:nowrap}
 .gs-item .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
 #gSearchChip{align-self:center;flex:none;padding-bottom:8px}
 .gs-chip{white-space:nowrap;max-width:360px;overflow:hidden;text-overflow:ellipsis;display:inline-flex;align-items:center;gap:8px;background:var(--orange);color:#fff;border-radius:20px;padding:5px 6px 5px 12px;font-weight:700;font-size:11.5px;margin-left:8px}

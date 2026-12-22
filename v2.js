@@ -355,19 +355,25 @@ V2.afterLoadMonth = async function(){
 // Global quick search
 // =====================================================================
 let searchInit = false, hl = -1, hits = [];
+// Product lines whose name contains the query: Main PL first (an exact name, then the biggest line), then Old PL
+function plMatches(q){
+  const m = new Map();
+  ROWS.forEach(r => [['mainPL', 'Main PL'], ['subPL', 'Old PL']].forEach(([kind, tag]) => { const n = r[kind]; if(n && n.toLowerCase().includes(q)){ const k = kind + '\u0001' + n, e = m.get(k) || {kind, tag, name: n, n: 0}; e.n++; m.set(k, e); } }));
+  return [...m.values()].sort((a, b) => (b.name.toLowerCase() === q) - (a.name.toLowerCase() === q) || (b.kind === 'mainPL') - (a.kind === 'mainPL') || b.n - a.n);
+}
 function initSearch(){
   if(searchInit) return; searchInit = true;
   const inp = $('#gSearch'), drop = $('#gSearchDrop');
+  let best = null, navd = false;   // best Main PL of the query; navd = the arrow keys moved onto a SKU row
   const renderDrop = () => {
     const q = inp.value.trim().toLowerCase();
-    if(q.length < 2){ drop.hidden = true; return; }
-    // product lines whose name contains the query: one row each to filter the whole dashboard to that line
-    const pls = new Map(); ROWS.forEach(r => [['mainPL', 'Main PL'], ['subPL', 'Old PL']].forEach(([kind, tag]) => { const n = r[kind]; if(n && n.toLowerCase().includes(q)){ const k = kind + '\u0001' + n, e = pls.get(k) || {kind, tag, name: n, n: 0}; e.n++; pls.set(k, e); } }));
-    const plHits = [...pls.values()].sort((a, b) => (b.name.toLowerCase() === q) - (a.name.toLowerCase() === q) || b.n - a.n || (b.kind === 'mainPL') - (a.kind === 'mainPL')).slice(0, 5);
+    if(q.length < 2){ drop.hidden = true; hits = []; best = null; return; }
+    // product lines whose name contains the query; Enter picks the best Main PL (the highlighted row)
+    const plHits = plMatches(q).slice(0, 6); best = plHits.find(e => e.kind === 'mainPL') || null; navd = false;
     hits = ROWS.filter(r => gsHay(r).includes(q))
       .sort((a, b) => (b.sku.toLowerCase() === q) - (a.sku.toLowerCase() === q) || (b.actualGMV || 0) - (a.actualGMV || 0)).slice(0, 14);
-    hl = hits.length ? 0 : -1;
-    const plRows = plHits.map(e => `<div class="gs-item gs-pl" data-pl="${e.kind}" data-name="${esc(e.name)}"><b class="gs-tag">${e.tag}</b><span class="nm">${esc(e.name)}</span><span class="asin">${e.n} SKU</span></div>`).join('');
+    hl = best ? -1 : hits.length ? 0 : -1;
+    const plRows = plHits.map(e => `<div class="gs-item gs-pl${e === best ? ' hl' : ''}" data-pl="${e.kind}" data-name="${esc(e.name)}"><b class="gs-tag">${e.tag}</b><span class="nm">${esc(e.name)}</span><span class="asin">${e.n} SKU</span>${e === best ? '<span class="gs-go" title="Enter chọn dòng này">↵ Enter</span>' : ''}</div>`).join('');
     drop.innerHTML = plRows + (hits.length ? hits.map((r, i) => `<div class="gs-item${i === hl ? ' hl' : ''}" data-sku="${esc(r.sku)}"><b>${esc(r.sku)}</b><span class="asin">${esc(r.asin || '')}</span><span class="nm">${esc(r.productName || '')}</span></div>`).join('') : plRows ? '' : '<div class="gs-item">Không tìm thấy</div>')
       + `<div class="gs-item" data-text="1" style="color:var(--muted)">↵ Lọc tất cả kết quả chứa “${esc(inp.value.trim())}”</div>`;
     drop.hidden = false;
@@ -375,16 +381,20 @@ function initSearch(){
   inp.addEventListener('input', renderDrop);
   inp.addEventListener('focus', renderDrop);
   inp.addEventListener('keydown', e => {
-    if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){ e.preventDefault(); if(!hits.length) return; hl = (hl + (e.key === 'ArrowDown' ? 1 : -1) + hits.length) % hits.length; $$('#gSearchDrop .gs-item[data-sku]').forEach((el, i) => el.classList.toggle('hl', i === hl)); }
+    if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){ e.preventDefault(); if(!hits.length) return; navd = true; hl = e.key === 'ArrowDown' ? (hl + 1) % hits.length : (hl <= 0 ? hits.length - 1 : hl - 1);
+      $$('#gSearchDrop .gs-item.hl').forEach(el => el.classList.toggle('hl', false));
+      const row = $$('#gSearchDrop .gs-item[data-sku]')[hl]; if(row){ row.classList.add('hl'); row.scrollIntoView({block: 'nearest'}); } }
     else if(e.key === 'Enter'){
       e.preventDefault();
       const q = inp.value.trim().toLowerCase();
       if(!q){ setGS({}); return; }
       const exact = ROWS.find(r => r.sku.toLowerCase() === q || (r.asin || '').toLowerCase() === q);
-      const plExact = !exact && ROWS.map(r => [['mainPL', r.mainPL], ['subPL', r.subPL]]).flat().find(([, n]) => n && n.toLowerCase() === q);
+      const pls = q.length >= 2 ? plMatches(q) : [], main = pls.find(x => x.kind === 'mainPL'), oldExact = pls.find(x => x.kind === 'subPL' && x.name.toLowerCase() === q);
       if(exact) setGS({sku: exact.sku});
-      else if(plExact) setGS({pl: {kind: plExact[0], name: plExact[1]}});
-      else if(hits.length === 1 || (hl > 0 && hits[hl])) setGS({sku: hits[hl].sku});
+      else if(navd && hits[hl]) setGS({sku: hits[hl].sku});                 // the user moved onto a SKU row
+      else if(main) setGS({pl: {kind: main.kind, name: main.name}});        // "cable" -> the matching Main PL
+      else if(oldExact) setGS({pl: {kind: oldExact.kind, name: oldExact.name}});
+      else if(hits.length === 1) setGS({sku: hits[0].sku});
       else setGS({text: inp.value.trim()});
     }
     else if(e.key === 'Escape'){ drop.hidden = true; }
