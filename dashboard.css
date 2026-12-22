@@ -440,3 +440,32 @@ nav.tabs .dme-menu a:hover,nav.tabs .dme-menu button:hover{background:#FFF3EA;co
 .sb-help div{margin-top:4px;line-height:1.55;max-width:980px}
 @media (max-width:760px){.sc-tabs{grid-template-columns:minmax(0,1fr)}.sb-row{grid-template-columns:minmax(0,1fr);gap:4px}}
 @media (prefers-reduced-motion:reduce){.sc-tab,.fchip{transition:none}}
+
+/* ---------- One-field date range (initRangeField in dashboard.js) ---------- */
+.rf{position:relative;display:inline-flex;align-items:center}
+.rf-btn{display:inline-flex;align-items:center;gap:8px;height:34px;min-width:196px;padding:0 34px 0 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--muted);font:inherit;font-size:12.5px;text-align:left;cursor:pointer;transition:border-color .12s,box-shadow .12s}
+.rf-btn svg{flex:none;opacity:.6}
+.rf-btn.set{color:var(--ink);font-weight:700;border-color:var(--orange);background:#FFF8F2}
+.rf-btn.set svg{opacity:1;color:var(--orange-dark)}
+.rf-btn:hover:not(:disabled){border-color:var(--orange)}
+.rf-btn:disabled{opacity:.55;cursor:default}
+.rf-btn:focus-visible,.rf-x:focus-visible,.rf-d:focus-visible,.rf-q:focus-visible{outline:2px solid var(--orange);outline-offset:1px}
+.rf-x{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:24px;height:24px;border:0;border-radius:50%;background:transparent;color:var(--muted);font-size:17px;line-height:1;cursor:pointer}
+.rf-x:hover{background:#FBEAEA;color:var(--red)}
+.rf-x[hidden]{display:none}
+.rf-pop{position:absolute;top:calc(100% + 6px);left:0;z-index:80;width:272px;padding:12px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-lg)}
+.rf-pop[hidden]{display:none}
+.rf-head{display:flex;flex-direction:column;gap:1px;margin-bottom:8px}
+.rf-head b{font-size:13.5px;color:var(--navy)}
+.rf-hint{font-size:11px;color:var(--muted)}
+.rf-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px 0}
+.rf-w{font-size:10px;font-weight:800;color:var(--muted);text-align:center;padding:2px 0 4px}
+.rf-d{height:32px;border:0;border-radius:0;background:transparent;color:var(--ink);font:inherit;font-size:12.5px;font-variant-numeric:tabular-nums;cursor:pointer}
+.rf-d:hover:not(:disabled):not(.in):not(.edge){background:#EEF3FA}
+.rf-d.in{background:#FFF1E4}
+.rf-d.edge{background:var(--orange);color:#fff;font-weight:800;border-radius:8px}
+.rf-d:disabled{color:#B7BEC8;cursor:not-allowed;text-decoration:line-through}
+.rf-foot{display:flex;justify-content:space-between;gap:8px;margin-top:10px;padding-top:9px;border-top:1px solid var(--line)}
+.rf-q{border:0;background:none;padding:2px 0;font:inherit;font-size:12px;font-weight:700;color:var(--navy);cursor:pointer;text-decoration:underline;text-decoration-color:#B8C4D6;text-underline-offset:3px}
+.rf-q:hover{color:var(--orange-dark);text-decoration-color:currentColor}
+@media (prefers-reduced-motion:reduce){.rf-btn{transition:none}}

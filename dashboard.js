@@ -564,6 +564,7 @@ function setDateRangeBounds(monthIso){
     const el = document.getElementById(id);
     el.min = monthIso; el.max = lastDay; el.value = '';
   });
+  syncRangeFields();
 }
 
 // Date filters are pick-only: a click opens the calendar, typing is blocked (Tab / Esc / Backspace / Delete
@@ -586,6 +587,97 @@ function setDateRangeBounds(monthIso){
   }, true);   // capture: runs before the field's own render handler
 })();
 
+// ---- One-field date range (Tracking Target, Ads): a button that opens the calendar of the selected month; two clicks
+// = from and to. The two hidden date inputs stay the source of truth (bounds, filters, reset all keep using them);
+// syncRangeFields() redraws the button after any code set their values.
+const RANGE_FIELDS = [];
+function syncRangeFields(){ RANGE_FIELDS.forEach(f=>f.render()); }
+function initRangeField(box){
+  const from = document.getElementById(box.dataset.from), to = document.getElementById(box.dataset.to);
+  const lbl = document.getElementById(box.dataset.label);
+  const btn = document.createElement('button'), clr = document.createElement('button'), pop = document.createElement('div');
+  btn.type = 'button'; btn.className = 'rf-btn'; btn.setAttribute('aria-haspopup','dialog'); btn.setAttribute('aria-expanded','false');
+  if(lbl){ lbl.id = lbl.id || box.dataset.label; btn.setAttribute('aria-labelledby', lbl.id); }
+  btn.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg><span class="rf-txt"></span>';
+  clr.type = 'button'; clr.className = 'rf-x'; clr.hidden = true; clr.setAttribute('aria-label','Bỏ chọn, xem cả tháng'); clr.title = 'Xem cả tháng'; clr.innerHTML = '&times;';
+  pop.className = 'rf-pop'; pop.hidden = true; pop.setAttribute('role','dialog'); pop.setAttribute('aria-label','Chọn khoảng ngày');
+  box.append(btn, clr, pop);
+  const dm = iso => iso.slice(8,10)+'/'+iso.slice(5,7);
+  let pend = null, hover = null, isOpen = false;
+  const bounds = () => ({min: from.min, max: from.max || to.max});
+  const current = () => { const b = bounds(); if(!from.value && !to.value) return null; return [from.value || b.min, to.value || b.max]; };
+  function render(){
+    const b = bounds(), r = current();
+    btn.disabled = !b.min;
+    btn.querySelector('.rf-txt').textContent = !b.min ? '…' : !r ? 'Cả tháng' : (r[0] === r[1] ? dm(r[0]) + ' · 1 ngày' : dm(r[0]) + ' – ' + dm(r[1]) + ' · ' + daysBetweenInclusive(r[0], r[1]) + ' ngày');
+    btn.classList.toggle('set', !!r);
+    clr.hidden = !r;
+  }
+  function paint(){   // classes of the day buttons only (keeps keyboard focus)
+    const r = pend ? [pend, hover || pend].sort() : current();
+    pop.querySelectorAll('.rf-d').forEach(d=>{
+      const v = d.dataset.d, on = !!r && v >= r[0] && v <= r[1];
+      d.classList.toggle('in', on); d.classList.toggle('edge', !!r && (v === r[0] || v === r[1]));
+      d.setAttribute('aria-pressed', !!r && (v === r[0] || v === r[1]));
+    });
+    pop.querySelector('.rf-hint').textContent = pend ? 'Chọn ngày kết thúc' : 'Chọn ngày bắt đầu, rồi ngày kết thúc';
+  }
+  function build(){
+    const {min, max} = bounds(), y = +min.slice(0,4), m = +min.slice(5,7), first = (new Date(y, m-1, 1).getDay() + 6) % 7, n = new Date(y, m, 0).getDate();
+    let cells = '<span class="rf-w">T2</span><span class="rf-w">T3</span><span class="rf-w">T4</span><span class="rf-w">T5</span><span class="rf-w">T6</span><span class="rf-w">T7</span><span class="rf-w">CN</span>' + '<span></span>'.repeat(first);
+    for(let d = 1; d <= n; d++){
+      const iso = y + '-' + String(m).padStart(2,'0') + '-' + String(d).padStart(2,'0'), off = iso < min || iso > max;
+      cells += `<button type="button" class="rf-d" data-d="${iso}"${off ? ' disabled' : ''} aria-label="${d}/${m}/${y}">${d}</button>`;
+    }
+    pop.innerHTML = `<div class="rf-head"><b>Tháng ${m}/${y}</b><span class="rf-hint"></span></div><div class="rf-grid">${cells}</div>
+      <div class="rf-foot"><button type="button" class="rf-q" data-q="all">Cả tháng</button><button type="button" class="rf-q" data-q="7">7 ngày gần nhất có data</button></div>`;
+    paint();
+  }
+  function commit(a, b){
+    from.value = a; to.value = b; render();
+    from.dispatchEvent(new Event('change', {bubbles: true}));   // one render: the page listens to both fields
+  }
+  function open(){
+    if(btn.disabled) return;
+    pend = null; hover = null; build(); pop.hidden = false; isOpen = true; btn.setAttribute('aria-expanded','true');
+    pop.style.left = ''; pop.style.right = '';
+    if(pop.getBoundingClientRect().right > innerWidth - 8){ pop.style.left = 'auto'; pop.style.right = '0'; }
+    const r = current(), tgt = (r && pop.querySelector(`.rf-d[data-d="${r[0]}"]:not([disabled])`)) || pop.querySelector('.rf-d:not([disabled])');
+    if(tgt) tgt.focus();
+  }
+  function close(refocus){ if(!isOpen) return; isOpen = false; pop.hidden = true; btn.setAttribute('aria-expanded','false'); pend = null; if(refocus) btn.focus(); }
+  btn.addEventListener('click', ()=> isOpen ? close(false) : open());
+  clr.addEventListener('click', ()=>{ close(false); commit('', ''); btn.focus(); });
+  pop.addEventListener('mouseover', e=>{ const d = e.target.closest('.rf-d'); if(d && pend){ hover = d.dataset.d; paint(); } });
+  pop.addEventListener('focusin', e=>{ const d = e.target.closest('.rf-d'); if(d && pend){ hover = d.dataset.d; paint(); } });
+  pop.addEventListener('click', e=>{
+    const q = e.target.closest('.rf-q'), d = e.target.closest('.rf-d');
+    if(q){
+      const {min, max} = bounds();
+      if(q.dataset.q === 'all') commit('', '');
+      else { let end = max; if(DATA.asOfDate && DATA.asOfDate >= min && DATA.asOfDate < max) end = DATA.asOfDate; const st = addDaysIso(end, -6); commit(st < min ? min : st, end); }
+      close(true); return;
+    }
+    if(!d) return;
+    if(!pend){ pend = d.dataset.d; hover = pend; paint(); return; }
+    const a = pend < d.dataset.d ? pend : d.dataset.d, b = pend < d.dataset.d ? d.dataset.d : pend;
+    pend = null; commit(a, b); close(true);
+  });
+  pop.addEventListener('keydown', e=>{
+    if(e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); close(true); return; }
+    const d = e.target.closest('.rf-d'); if(!d) return;
+    const step = {ArrowLeft:-1, ArrowRight:1, ArrowUp:-7, ArrowDown:7}[e.key]; if(!step) return;
+    e.preventDefault();
+    let t = addDaysIso(d.dataset.d, step), el;
+    while((el = pop.querySelector(`.rf-d[data-d="${t}"]`)) && el.disabled) t = addDaysIso(t, step > 0 ? 1 : -1);
+    if(el) el.focus();
+  });
+  document.addEventListener('mousedown', e=>{ if(isOpen && !box.contains(e.target)) close(false); });
+  RANGE_FIELDS.push({render});
+  render();
+}
+document.querySelectorAll('.rf').forEach(initRangeField);
+
 function setAdsDateBounds(monthIso){
   const nextMonth = addMonthsIso(monthIso, 1);
   const lastDay = addDaysIso(nextMonth, -1);
@@ -595,6 +687,7 @@ function setAdsDateBounds(monthIso){
     const el = document.getElementById(id);
     el.min = monthIso; el.max = lastData; el.value = '';
   });
+  syncRangeFields();
   const ms = document.getElementById('fMonth'), am = document.getElementById('adsFMonth');
   if(am && ms){ am.innerHTML = ms.innerHTML; am.value = monthIso; }
 }
@@ -2047,6 +2140,7 @@ async function boot(){
       document.getElementById('adsFMainPL').value = '';
       document.getElementById('adsFDateFrom').value = '';
       document.getElementById('adsFDateTo').value = '';
+      syncRangeFields();
       document.getElementById('adsExcludeSpt').checked = true;   // back to the default (SPT excluded), remembered
       saveSptPref('adsExcludeSpt');
       adsExpanded.clear();
@@ -2066,6 +2160,7 @@ async function boot(){
       document.getElementById('fSearch').value='';
       document.getElementById('fDateFrom').value='';
       document.getElementById('fDateTo').value='';
+      syncRangeFields();
       document.getElementById('qfInvPositive').checked=false;
       document.getElementById('qfRunratePositive').checked=false;
       document.getElementById('fExcludeSpt').checked=true;   // back to the default (SPT excluded), remembered
