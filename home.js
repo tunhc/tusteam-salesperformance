@@ -671,11 +671,11 @@ function renderAlerts(){
   const DV = DW.view = dealView();
   if(DW.loaded) AL.ok.deal = DW.ok;
   const quiet = [], shown = [], strip = h => String(h || '').replace(/<[^>]+>/g, '');
-  const unitOf = k => k === 'deal' ? 'đối thủ' : k === 'ads' || k === 'listing' || k === 'ret' ? 'ASIN' : 'SKU';
+  const unitOf = k => k === 'deal' ? 'đối thủ chính' : k === 'ads' || k === 'listing' || k === 'ret' ? 'ASIN' : 'SKU';
   const tile = (k, n, tone, label, chip, foot, note, big, wait, src) => {
-    if(wait) return '';
+    if(wait && k !== 'deal') return '';
     const bad = !!miss(k) || /Chưa đọc được/.test(foot);
-    if(!n){ quiet.push({k, label, bad, foot: miss(k) || foot, go: (k === 'ret' && rU > 0) || (k === 'deal' && !!(DV && DV.hit.length)) || !!(H && H.done && H.done[k] && H.done[k].length)}); return ''; }
+    if(!n && k !== 'deal'){ quiet.push({k, label, bad, foot: miss(k) || foot, go: (k === 'ret' && rU > 0) || (k === 'deal' && !!(DV && DV.hit.length)) || !!(H && H.done && H.done[k] && H.done[k].length)}); return ''; }
     shown.push({k, tone, html: `<button type="button" class="pc al ${tone}${AL.tab === k ? ' on' : ''}" data-al="${k}" aria-expanded="${AL.tab === k}">
       <div class="pk"><span class="al-nm">${label}${src ? `<small>${esc(src)}</small>` : ''}</span><span class="chip ${tone}">${chip}</span></div>
       <div class="pv">${fN(n)}<small> ${unitOf(k)}</small><span class="al-go">${AL.tab === k ? 'Ẩn' : 'Xem'} ›</span></div>
@@ -707,7 +707,9 @@ function renderAlerts(){
     tile('price', price.length, 'warn', 'Giá lệch OPR', 'Ngoài khoảng', `<span class="up">▲ ${hi}</span> cao hơn · <span class="dn">▼ ${lo}</span> thấp hơn`, `So với Buy Box Keepa${AL.oprN !== null ? ` · ${AL.oprN} SKU có OPR` : ''}`, null, false, 'Hệ thống'),
     tile('ret', retHi.red + retHi.amber, retHi.red ? 'crit' : 'warn', 'Return', retHi.red ? 'Return ≥ 8%' : 'Return ≥ 5%', `~<b>${f$(rG)}</b> GMV${rUnits > 0 ? ' · ' + fP(rU / rUnits) + ' units đặt' : ''}`, `${retHi.red ? `<b>${retHi.red}</b> ASIN từ 8%` : ''}${retHi.red && retHi.amber ? ' · ' : ''}${retHi.amber ? `<b>${retHi.amber}</b> ASIN từ 5% – 8%` : ''}${retHi.red + retHi.amber ? ' · ' : ''}30 ngày gần nhất (${dm(S.retFrom)} – ${dm(S.retTo)}), GMV ước tính theo ngày return`, null, false, 'Hệ thống'),
     tile('listing', lst.length, 'crit', 'Bung listing', 'Đổi parent', 'Child ASIN không còn nằm dưới parent đã chốt', '', null, false, 'Hệ thống'),
-    tile('deal', DV ? DV.nKey : 0, 'warn', 'Deal đối thủ', 'Top 3 của PL', DV ? (DV.nKey || DV.nOther ? `<b>${DV.nOther}</b> đối thủ khác cũng đang deal` : 'Không đối thủ nào đang deal') : '<b>Chưa đọc được dữ liệu</b>', DV && DV.nKey ? `Ở ${DV.plKey} product line${DV.per ? ' · top 3 theo H10 ' + DV.per : ''}` : '', null, !DW.loaded, 'Market')];
+    tile('deal', DV ? DV.nKey : 0, !DW.loaded ? 'neu' : DV && DV.nKey ? 'warn' : DV ? 'good' : 'neu', 'Deal đối thủ', DV && DV.nKey ? 'Top 3 của PL' : DV ? 'Không đối thủ chính' : '—',
+      !DW.loaded ? 'Đang tải…' : DV ? (DV.nOther ? `<b>${DV.nOther}</b> đối thủ khác ${DV.nKey ? 'cũng ' : ''}đang deal` : 'Không đối thủ nào đang deal') : '<b>Chưa đọc được dữ liệu</b>',
+      DV && DV.nKey ? `Ở ${DV.plKey} product line${DV.per ? ' · top 3 theo H10 ' + DV.per : ''}` : DV && DV.per ? `Top 3 theo H10 ${DV.per}` : '', null, false, 'Market')];
   const ORD = [...AL_SYS, ...AL_PIC], tiles = shown.sort((x, y) => (x.tone === 'crit' ? 0 : 1) - (y.tone === 'crit' ? 0 : 1) || ORD.indexOf(x.k) - ORD.indexOf(y.k)).map(x => x.html).join('');
   const oks = quiet.length ? `<div class="al-quiet"><span class="al-quiet-t">Ổn</span>${quiet.sort((x, y) => [...AL_SYS, ...AL_PIC].indexOf(x.k) - [...AL_SYS, ...AL_PIC].indexOf(y.k)).map(x => x.go
       ? `<button type="button" class="al-ok go${AL.tab === x.k ? ' on' : ''}" data-al="${x.k}" aria-expanded="${AL.tab === x.k}" title="${esc(strip(x.foot))}"><i aria-hidden="true">✓</i>${x.label}<em>Xem ›</em></button>`
