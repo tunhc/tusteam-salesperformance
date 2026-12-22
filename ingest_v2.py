@@ -189,6 +189,7 @@ def hourly_month_rows(path, month, known_skus):
             "glance_views": m["glance_views"], "ordered_revenue": 0,
             "sp_spend": m["sp_spend"], "sb_spend": m["sb_spend"], "sd_spend": m["sd_spend"], "dsp_spend": 0, "aff_spend": 0,
             "promo_deal": m["promo_deal"], "promo_coupon": m["promo_coupon"], "promo_discount": m["promo_discount"],
+            "customer_returns": float(r.get("customer_returns", 0) or 0),
             "category": r["_cat"] or SKU_CATEGORY.get(r["sku"]), "source_file": src,
         })
     return rows
@@ -777,7 +778,7 @@ def build_skus(tracking, inv, target_labels, team_rows):
 # ---------------------------------------------------------------------------
 SALES_COLS = ["sku", "date", "units", "gmv", "ads", "promo", "ads_gmv", "ads_units", "total_clicks",
               "total_impressions", "glance_views", "ordered_revenue", "ordered_nmv", "sp_spend", "sb_spend",
-              "sd_spend", "dsp_spend", "aff_spend", "promo_deal", "promo_coupon", "promo_discount", "category", "source_file"]
+              "sd_spend", "dsp_spend", "aff_spend", "promo_deal", "promo_coupon", "promo_discount", "customer_returns", "category", "source_file"]
 
 
 def load_daily_sso(path):
@@ -798,6 +799,7 @@ def load_daily_sso(path):
         "glance_views": m["glance_views"], "ordered_revenue": 0, "ordered_nmv": f("ordered_nmv"),
         "sp_spend": m["sp_spend"], "sb_spend": m["sb_spend"], "sd_spend": m["sd_spend"], "dsp_spend": f("dsp_spend"), "aff_spend": 0,
         "promo_deal": m["promo_deal"], "promo_coupon": m["promo_coupon"], "promo_discount": m["promo_discount"],
+        "customer_returns": f("customer_returns"),
         "category": d["product_line"].astype(str) if "product_line" in d.columns else None, "source_file": os.path.basename(path),
     })
     day = out.groupby("date")[["units", "gmv", "glance_views"]].sum()
@@ -837,6 +839,7 @@ def load_daily(paths):
         "promo_deal": f("Best_deal_spend") + f("Lightning_deal_spend"),
         "promo_coupon": f("Coupon_spend"),
         "promo_discount": f("Price_discount_spend") + f("VM_promo_spend"),
+        "customer_returns": f("Customer_returns"),  # older workbook format: normally absent → 0
         "category": d["product_line"].astype(str), "source_file": d["_src"],
     })
     if sso:  # days the Daily_SSO_US export covers come from it only

@@ -109,7 +109,9 @@ async function fetchMonths(){
 
 // sales_daily columns the dashboard reads (loadMonth below); the table has ~25, among them long text
 // (source_file, category), so asking for these only roughly halves what every page load downloads.
-const SALES_DAILY_COLS = 'sku,date,units,gmv,ads,promo,ads_gmv,ads_units,total_clicks,total_impressions,glance_views';
+// customer_returns (daily export only) is read once the column exists in sales_daily: set true after supabase_returns.sql has run, otherwise every load pays one failed request before the '*' fallback
+const HAS_RETURNS_COL = true;
+const SALES_DAILY_COLS = 'sku,date,units,gmv,ads,promo,ads_gmv,ads_units,total_clicks,total_impressions,glance_views' + (HAS_RETURNS_COL ? ',customer_returns' : '');
 
 // The raw rows loadMonth needs: skus, targets_monthly (for monthIso), sales_daily within that calendar month.
 async function fetchMonthRaw(monthIso){
@@ -162,7 +164,7 @@ async function loadMonth(monthIso, raw){
   const rows = (skus||[]).filter(sk=>!isInactive(sk)).map(sk=>{
     const t = targetBySku[sk.sku] || {};
     const dailyRows = (salesBySku[sk.sku] || []).slice().sort((a,b)=>a.date.localeCompare(b.date));
-    const daily = dailyRows.map(d=>({date:d.date, units:d.units, gmv:d.gmv, ads:d.ads, promo:d.promo, mkt:+(d.ads+d.promo).toFixed(2), adsGmv:d.ads_gmv||0, adsUnits:d.ads_units||0, clicks:d.total_clicks||0, impressions:d.total_impressions||0, glanceViews:d.glance_views||0}));
+    const daily = dailyRows.map(d=>({date:d.date, units:d.units, gmv:d.gmv, ads:d.ads, promo:d.promo, mkt:+(d.ads+d.promo).toFixed(2), adsGmv:d.ads_gmv||0, adsUnits:d.ads_units||0, clicks:d.total_clicks||0, impressions:d.total_impressions||0, glanceViews:d.glance_views||0, returns:d.customer_returns||0}));
 
     const actualUnits = +daily.reduce((s,d)=>s+d.units,0).toFixed(2);
     const actualGMV = +daily.reduce((s,d)=>s+d.gmv,0).toFixed(2);
@@ -1008,11 +1010,11 @@ function renderCharts(rows){
 
   const dailyMap = {};
   rows.forEach(r=> (r.daily||[]).forEach(pt=>{
-    if(!dailyMap[pt.date]) dailyMap[pt.date] = {date:pt.date, gmv:0, mkt:0, ads:0, promo:0, units:0, adsGmv:0, adsUnits:0, impressions:0, clicks:0, glanceViews:0};
+    if(!dailyMap[pt.date]) dailyMap[pt.date] = {date:pt.date, gmv:0, mkt:0, ads:0, promo:0, units:0, adsGmv:0, adsUnits:0, impressions:0, clicks:0, glanceViews:0, returns:0};
     const d = dailyMap[pt.date];
     d.gmv += pt.gmv; d.mkt += pt.mkt; d.ads += pt.ads||0; d.promo += pt.promo||0;
     d.units += pt.units||0; d.adsGmv += pt.adsGmv||0; d.adsUnits += pt.adsUnits||0;
-    d.impressions += pt.impressions||0; d.clicks += pt.clicks||0; d.glanceViews += pt.glanceViews||0;
+    d.impressions += pt.impressions||0; d.clicks += pt.clicks||0; d.glanceViews += pt.glanceViews||0; d.returns += pt.returns||0;
   }));
   lastDailyArr = Object.values(dailyMap).sort((a,b)=>a.date.localeCompare(b.date));
   renderDailyChart();
@@ -1026,16 +1028,17 @@ let lastDailyArr = [];
 let dailyChartView = 'gmvMkt';
 const DAILY_CHART_HINTS = {
   gmvMkt: 'Columns = GMV per day &middot; Line = total Marketing fee (Ads + Promo) per day &middot; Scroll horizontally on long months',
-  gmvBreakdown: 'Stacked columns = Organic GMV vs Ads-attributed GMV per day &middot; Line = Total GMV',
+  gmvBreakdown: 'Cột = Tổng GMV, chia 2 màu: xám Organic, cam Ads GMV (tối đa bằng Tổng) &middot; Tam giác đỏ &quot;+x&quot; = phần Ads ghi nhận vượt Tổng (Amazon tính theo ngày click, cửa sổ 7–14 ngày, gồm halo; không phải return) &middot; Đường = % GMV từ Ads, vạch đỏ = 100%',
   spend: 'Columns = Ads $ vs Promo $ per day &middot; Line = combined Marketing fee (Ads + Promo)',
-  units: 'Columns = Total units sold per day &middot; Line = units driven by ads',
+  units: 'Cột = Tổng units, chia 2 màu: xám Organic, cam units từ Ads (tối đa bằng Tổng) &middot; Tam giác đỏ &quot;+x&quot; = phần Ads ghi nhận vượt Tổng (attribution theo ngày click, không phải return) &middot; Đường = ASP',
   glance: 'Columns = Glance Views per day (Amazon detail-page views) &middot; Line = Conversion Rate (Units &divide; Glance Views). Ngày chưa có glance view để trống; ngày file daily chưa chốt traffic dùng GV tạm từ file hourly.',
 };
 
 let dailyGrain = 'day';
 function renderDailyChart(){
   if(window.V2 && V2.dailyTrend && typeof Plotly !== 'undefined'){
-    document.getElementById('dailyChartHint').innerHTML = DAILY_CHART_HINTS[dailyChartView] + ' &middot; Kéo thanh trượt dưới chart để chọn khoảng ngày';
+    const rt = (dailyChartView === 'units' || dailyChartView === 'gmvBreakdown') && lastDailyArr.some(d => d.returns > 0) ? ' &middot; Cột tím dưới 0 = Return' + (dailyChartView === 'units' ? ' (units)' : ' (GMV ước tính = units return × ASP ngày)') + ', chỉ có ở ngày đã có file daily' : '';
+    document.getElementById('dailyChartHint').innerHTML = DAILY_CHART_HINTS[dailyChartView] + rt + ' &middot; Kéo thanh trượt dưới chart để chọn khoảng ngày';
     V2.dailyTrend(lastDailyArr, dailyChartView, dailyGrain, 'dailyPlot');
     return;
   }

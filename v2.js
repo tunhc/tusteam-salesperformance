@@ -182,7 +182,23 @@ function valueLabels(data, layout){
     return o;
   });
 }
-function draw(el, data, layout){ data = valueLabels(data, layout); if(typeof Plotly === 'undefined'){ (typeof el === 'string' ? document.getElementById(el) : el).innerHTML = '<div class="notice">Không tải được thư viện biểu đồ (Plotly).</div>'; return; } const g = typeof el === 'string' ? document.getElementById(el) : el; if(g && g._fullLayout && !g.querySelector('.main-svg')) Plotly.purge(g); Plotly.react(g, data, layout, PCFG); }
+// Value labels are drawn with cliponaxis:false (so the top labels are not cut),
+// which also lets the label of a bar that is cut by the left edge of the zoomed
+// range (centre outside the plot) spill over the y-axis tick labels. After every
+// render, hide the labels that start left of the plot area.
+function trimEdgeLabels(g){
+  if(!g || !g.querySelector) return;
+  const plot = g.querySelector('.cartesianlayer .nsewdrag'); if(!plot) return;
+  const left = plot.getBoundingClientRect().left;
+  g.querySelectorAll('.cartesianlayer text.bartext, .cartesianlayer .textpoint text').forEach(t => {
+    t.style.display = t.getBoundingClientRect().left < left - 0.5 ? 'none' : '';
+  });
+}
+function draw(el, data, layout){ data = valueLabels(data, layout); if(typeof Plotly === 'undefined'){ (typeof el === 'string' ? document.getElementById(el) : el).innerHTML = '<div class="notice">Không tải được thư viện biểu đồ (Plotly).</div>'; return; } const g = typeof el === 'string' ? document.getElementById(el) : el; if(g && g._fullLayout && !g.querySelector('.main-svg')) Plotly.purge(g);
+  try { Plotly.react(g, data, layout, PCFG); }
+  finally {
+    if(g && g.on){ if(g._edgeFn) g.removeListener('plotly_afterplot', g._edgeFn); g._edgeFn = () => trimEdgeLabels(g); g.on('plotly_afterplot', g._edgeFn); setTimeout(g._edgeFn, 0); }
+  } }
 function chipRow(el, items, isOn, onClick, swatch){
   el.querySelectorAll('.cv-btn').forEach(c => c.remove());
   items.forEach(m => {
@@ -642,8 +658,8 @@ V2.dailyTrend = function(arr, view, grain, elId){
   let rows = arr;
   if(grain === 'week'){
     const m = new Map();
-    arr.forEach(d => { const k = sundayOf(d.date); const a = m.get(k) || {date:k, gmv:0, mkt:0, ads:0, promo:0, units:0, adsGmv:0, adsUnits:0, impressions:0, clicks:0, glanceViews:0, gvUnits:0};
-      ['gmv','mkt','ads','promo','units','adsGmv','adsUnits','impressions','clicks','glanceViews'].forEach(q => a[q] += d[q] || 0);
+    arr.forEach(d => { const k = sundayOf(d.date); const a = m.get(k) || {date:k, gmv:0, mkt:0, ads:0, promo:0, units:0, adsGmv:0, adsUnits:0, impressions:0, clicks:0, glanceViews:0, gvUnits:0, returns:0};
+      ['gmv','mkt','ads','promo','units','adsGmv','adsUnits','impressions','clicks','glanceViews','returns'].forEach(q => a[q] += d[q] || 0);
       if(d.glanceViews > 0) a.gvUnits += d.units || 0; // CR of the week: only days that have glance views
       m.set(k, a); });
     rows = [...m.values()].sort((a, b) => a.date.localeCompare(b.date));
@@ -652,10 +668,46 @@ V2.dailyTrend = function(arr, view, grain, elId){
   // days without glance views stay blank (no stand-in from ad impressions / clicks)
   const gv = d => d.glanceViews > 0 ? d.glanceViews : null;
   const cr = d => d.glanceViews > 0 ? (d.gvUnits ?? d.units) / d.glanceViews : null;
+  // Total vs ads-attributed (GMV / units): bar = total, diamond = ads-attributed on the same axis.
+  // Amazon attributes ads by click date over a 7-14 day window (halo included), so ads can exceed
+  // the day's total; the old stack (total - ads) went negative. Now such a day shows the diamond
+  // ABOVE the bar, in red and labelled, instead of a floating bar below zero.
+  const fmtMoney = v => v >= 1e3 ? '$' + (v / 1e3).toFixed(v >= 1e4 ? 0 : 1) + 'k' : '$' + Math.round(v), fmtUnit = v => Math.round(v) ? String(Math.round(v)) : '';   // whole units; a value that rounds to 0 gets no label
+  const thin = (vals, f) => { const step = Math.ceil(vals.length / 24), last = vals.length - 1; return vals.map((v, i) => v > 0 && (!(i % step) || i === last) ? f(v) : ''); };
+  const ADS_STYLE = 'stack'; // 'stack' = organic + ads columns capped at total | 'line' = gray total column + dashed ads line
+  const totalVsAds = (tk, ak, nT, nA, f, hf) => {
+    const tot = rows.map(d => d[tk] || 0), ads = rows.map(d => d[ak] || 0), over = rows.map((d, i) => ads[i] > tot[i] + 1e-9);
+    if(ADS_STYLE === 'stack'){
+      // two-colour column that always adds up to the day's total: organic + (ads capped at total); the part of ads above the total is a red triangle on top
+      const adsIn = tot.map((t, i) => Math.min(ads[i], t)), orgn = tot.map((t, i) => Math.max(t - ads[i], 0));
+      const cd = rows.map((d, i) => [ads[i], tot[i], tot[i] ? ads[i] / tot[i] : null]);
+      return [
+        {type:'bar', x, y:orgn, name:'Organic', marker:{color:PAL.other}, yaxis:'y', customdata:tot, text:thin(orgn, f), textposition:'inside', insidetextanchor:'middle', constraintext:'none', textfont:{size:9, color:PAL.ink}, cliponaxis:false, hovertemplate:`Organic %{y:${hf}}<extra></extra>`},
+        {type:'bar', x, y:adsIn, name:nA, marker:{color:PAL.s1}, yaxis:'y', customdata:cd, text:thin(adsIn, f), textposition:'inside', insidetextanchor:'middle', constraintext:'none', textfont:{size:9, color:PAL.ink}, cliponaxis:false, hovertemplate:`${nA} %{customdata[0]:${hf}} (%{customdata[2]:.0%} tổng) · Tổng %{customdata[1]:${hf}}<extra></extra>`},
+        {type:'scatter', mode:'markers+text', x, y:tot.map((t, i) => over[i] ? t : null), name:'Ads vượt Tổng (attribution)\u2003\u2003', yaxis:'y', marker:{symbol:'triangle-up', size:9, color:PAL.crit},
+          text:thin(ads.map((v, i) => over[i] ? v - tot[i] : 0), v => { const t = f(v).replace('$', ''); return t ? '+' + t : ''; }).map((t, i) => over[i] ? t : ''), textposition:'top center', textfont:{size:9, color:PAL.crit}, cliponaxis:false, hoverinfo:'skip'}];
+    }
+    return [
+      {type:'bar', x, y:tot, name:nT, marker:{color:'#A3ACB8'}, yaxis:'y', text:thin(tot, f), textposition:'inside', insidetextanchor:'end', constraintext:'none', textfont:{size:9, color:PAL.ink}, cliponaxis:false,
+        customdata:rows.map((d, i) => Math.max(tot[i] - ads[i], 0)), hovertemplate:`${nT} %{y:${hf}} · organic %{customdata:${hf}}<extra></extra>`},
+      {type:'scatter', mode:'lines+markers+text', x, y:ads, name:nA, yaxis:'y', line:{color:PAL.s1, width:1.5, dash:'dash'}, marker:{symbol:'diamond', size:over.map(o => o ? 10 : 8), color:over.map(o => o ? PAL.crit : PAL.s1), opacity:1, line:{color:'#fff', width:1}},
+        text:thin(ads, f).map((t, i) => over[i] ? t : ''), textposition:'top center', textfont:{size:9, color:PAL.crit}, cliponaxis:false,
+        customdata:rows.map((d, i) => tot[i] ? ads[i] / tot[i] : null), hovertemplate:`${nA} %{y:${hf}} (%{customdata:.0%} tổng)<extra></extra>`},
+      // legend-only key for the red state
+      {type:'scatter', mode:'markers', x:[null], y:[null], name:'Ads vượt Tổng (attribution)\u2003\u2003', marker:{symbol:'diamond', size:9, color:PAL.crit}, yaxis:'y', hoverinfo:'skip'}];
+  };
+  // Returns (customer_returns of the daily export, units only) drawn below zero in purple. GMV returned = units returned x that day's ASP (an estimate).
+  const returnsTrace = money => {
+    if(!rows.some(d => d.returns > 0)) return [];
+    const v = rows.map(d => d.returns > 0 ? (money ? (d.units ? d.returns * d.gmv / d.units : 0) : d.returns) : 0), f = money ? fmtMoney : fmtUnit;
+    const share = rows.map(d => d.units > 0 ? `${(d.returns / d.units * 100).toFixed(1)}% units đặt cùng ngày` : 'ngày không có đơn');
+    return [{type:'bar', x, y:v.map(n => -n), name:money ? 'Return (ước tính GMV)' : 'Return (units)', marker:{color:'#7B61B8'}, yaxis:'y', customdata:v.map((n, i) => [n, share[i]]), cliponaxis:false,
+      text:thin(v, f).map(t => t ? '-' + t : ''), textposition:'outside', textfont:{size:9, color:'#7B61B8'},
+      hovertemplate:money ? 'Return ~%{customdata[0]:$,.0f} (ước tính = units return × ASP ngày) · %{customdata[1]}<extra></extra>' : 'Return %{customdata[0]:,.0f} units · %{customdata[1]}<extra></extra>'}];
+  };
   let traces = [], panels = 2, titles = [];
   if(view === 'gmvBreakdown'){
-    traces = [{type:'bar', x, y:rows.map(d => d.gmv - d.adsGmv), name:'Organic GMV', marker:{color:'#A3ACB8'}, yaxis:'y', hovertemplate:'Organic %{y:$,.0f}<extra></extra>'},
-      {type:'bar', x, y:rows.map(d => d.adsGmv), name:'Ads GMV', marker:{color:'#E86A10'}, yaxis:'y', hovertemplate:'Ads GMV %{y:$,.0f}<extra></extra>'},
+    traces = [...totalVsAds('gmv', 'adsGmv', 'Tổng GMV', 'Ads GMV', fmtMoney, '$,.0f'), ...returnsTrace(true),
       {type:'scatter', mode:'lines+markers', x, y:rows.map(d => d.gmv ? d.adsGmv / d.gmv : null), name:'% GMV từ Ads', line:{color:'#2a78d6', width:2}, marker:{size:5}, yaxis:'y2', hovertemplate:'%{y:.1%}<extra>% GMV từ Ads</extra>'}];
     titles = ['GMV $', '% từ Ads'];
   } else if(view === 'spend'){
@@ -664,8 +716,7 @@ V2.dailyTrend = function(arr, view, grain, elId){
       {type:'scatter', mode:'lines+markers', x, y:rows.map(d => d.gmv ? d.mkt / d.gmv : null), name:'% MKT/GMV', line:{color:'#002859', width:2}, marker:{size:5}, yaxis:'y2', hovertemplate:'%{y:.1%}<extra>% MKT/GMV</extra>'}];
     titles = ['MKT $', '% MKT/GMV'];
   } else if(view === 'units'){
-    traces = [{type:'bar', x, y:rows.map(d => d.units - d.adsUnits), name:'Units organic', marker:{color:'#A3ACB8'}, yaxis:'y', hovertemplate:'Organic %{y:,.0f}<extra></extra>'},
-      {type:'bar', x, y:rows.map(d => d.adsUnits), name:'Units từ Ads', marker:{color:'#E86A10'}, yaxis:'y', hovertemplate:'Ads units %{y:,.0f}<extra></extra>'},
+    traces = [...totalVsAds('units', 'adsUnits', 'Tổng units', 'Units từ Ads', fmtUnit, ',.0f'), ...returnsTrace(false),
       {type:'scatter', mode:'lines+markers', x, y:rows.map(d => d.units ? d.gmv / d.units : null), name:'ASP', line:{color:'#002859', width:2}, marker:{size:5}, yaxis:'y2', hovertemplate:'ASP %{y:$,.2f}<extra></extra>'}];
     titles = ['Units', 'ASP $'];
   } else if(view === 'glance'){
@@ -678,16 +729,55 @@ V2.dailyTrend = function(arr, view, grain, elId){
       {type:'scatter', mode:'lines+markers', x, y:rows.map(d => d.gmv ? d.mkt / d.gmv : null), name:'% MKT/GMV', line:{color:'#002859', width:2}, marker:{size:5}, yaxis:'y3', hovertemplate:'%{y:.1%}<extra>% MKT/GMV</extra>'}];
     titles = ['GMV $', 'MKT $', '% MKT/GMV']; panels = 3;
   }
+  // Returns are by return date, so they are not subtracted from the columns (period total: Issue monitor card)
   const pct = t => /%|CR/.test(t), money = t => /\$/.test(t);
   const doms = panels === 3 ? [[.56, 1], [.30, .50], [0, .24]] : [[.42, 1], [0, .34]];
-  const L = lay({barmode:'stack', bargap:.25, hovermode:'x unified', margin:{l:62, r:16, t:6, b:40}, legend:{orientation:'h', y:1.08, x:0, font:{size:11, color:PAL.muted}},
+  const L = lay({barmode:'relative', bargap:.25, hovermode:'x unified', margin:{l:62, r:16, t:6, b:40}, legend:{orientation:'h', y:1.08, x:0, font:{size:11, color:PAL.muted}},
     grid:{rows:panels, columns:1, subplots: panels === 3 ? [['xy'],['xy2'],['xy3']] : [['xy'],['xy2']], roworder:'top to bottom'}});
+  if(view === 'gmvBreakdown') L.shapes = [{type:'line', xref:'paper', x0:0, x1:1, yref:'y2', y0:1, y1:1, line:{color:PAL.crit, width:1, dash:'dot'}}]; // 100%: ads-attributed = total
   const lastAxis = 'y' + (panels === 1 ? '' : panels);
   const show = grain === 'week' ? 8 : 14;
   L.xaxis = ax({anchor: lastAxis, type:'date', tickformat: grain === 'week' ? '%d/%m' : '%d/%m', rangeslider:{visible:true, thickness:.07, bgcolor:'#F4F6F9', bordercolor:PAL.line},
     range: x.length > show ? [addDaysIso(x[x.length - show], grain === 'week' ? -3 : -1), addDaysIso(x[x.length - 1], grain === 'week' ? 4 : 1)] : undefined});
   titles.forEach((t, i) => { L['yaxis' + (i ? i + 1 : '')] = ax({domain: doms[i], title:{text:t, font:{size:10.5, color:PAL.muted}}, tickformat: pct(t) ? '.0%' : '~s', tickprefix: money(t) && !pct(t) ? '$' : '', rangemode:'tozero'}); });
+  // before draw(): Plotly.react throws (c2l) when the subplot count changes, e.g. from the 3-panel GMV & MKT view; that must not skip the badge
+  V2.legendInfo(elId, view === 'gmvBreakdown' || view === 'units' ? 'Ads vượt Tổng' : null);
   draw(elId, traces, L);
+};
+
+// "i" icon next to a legend entry (Plotly legends have no tooltips): an HTML badge placed over the legend text, re-placed after every redraw.
+const LEGEND_INFO = ['Ads ghi nhận lớn hơn Tổng của ngày. Đây không phải do return.',
+  'Amazon ghi Ads theo ngày click (cửa sổ 7–14 ngày, gồm halo sang ASIN khác), còn Tổng tính theo ngày đặt hàng.',
+  'Có thể do cách chia SB: campaign SB gồm nhiều ASIN nên units/GMV bị chia lại cho từng SKU. Export hiện chưa tách SB nên chưa xác nhận được.'];
+V2.legendInfo = function(elId, match){
+  const gd = document.getElementById(elId); if(!gd) return;
+  gd._infoMatch = match;
+  if(!gd._infoPut){
+    // Plotly drops its own event handlers when a chart is redrawn from scratch, so watch the DOM instead: any legend change re-places the badge
+    gd._infoPut = () => {
+      const old = gd.querySelector('.tt-info');
+      const t = gd._infoMatch ? [...gd.querySelectorAll('.legend .legendtext')].find(n => (n.textContent || '').includes(gd._infoMatch)) : null;
+      if(!t){ if(old) old.remove(); return; }
+      const r = t.getBoundingClientRect(), h = gd.getBoundingClientRect(); if(!r.width) return;   // hidden tab: measure again when it shows
+      // the legend name ends with two em spaces that leave room for the badge
+      const left = Math.round(r.right - h.left - 18) + 'px', top = Math.round(r.top - h.top + r.height / 2 - 8) + 'px';
+      if(old && old.style.left === left && old.style.top === top) return;
+      if(old) old.remove();
+      const b = document.createElement('span'); b.className = 'tt-info'; b.tabIndex = 0; b.setAttribute('role', 'img'); b.setAttribute('aria-label', LEGEND_INFO.join(' '));
+      b.style.left = left; b.style.top = top;
+      b.innerHTML = '<i>i</i><span class="tt-pop"></span>'; const pop = b.querySelector('.tt-pop');
+      LEGEND_INFO.forEach(p => { const d = document.createElement('div'); d.textContent = p; pop.appendChild(d); });
+      gd.appendChild(b);
+    };
+    gd._infoSoon = () => { if(gd._infoTimer) return; gd._infoTimer = setTimeout(() => { gd._infoTimer = 0; gd._infoPut(); }, 30); };
+    if(window.MutationObserver) new MutationObserver(recs => {
+      if(recs.every(r => r.type === 'childList' && r.target === gd && [...r.addedNodes, ...r.removedNodes].every(n => n.classList && n.classList.contains('tt-info')))) return; // our own badge
+      gd._infoSoon();
+    }).observe(gd, {childList:true, subtree:true, attributes:true, attributeFilter:['transform']});
+    if(window.ResizeObserver) new ResizeObserver(gd._infoSoon).observe(gd);
+    if(getComputedStyle(gd).position === 'static') gd.style.position = 'relative';
+  }
+  gd._infoSoon(); setTimeout(gd._infoSoon, 300); setTimeout(gd._infoSoon, 1000);
 };
 
 // =====================================================================

@@ -135,6 +135,15 @@ test("new daily USA schema is daily and retains total, channel and DSP metrics",
   assert.equal(r.asinDays[0].ads, 12);
   assert.equal(r.asinDays[0].promo, 10);
   assert.equal(r.out[0].ordered_revenue, 0); // no confirmed equivalent in the new export
+  assert.equal(r.out[0].customer_returns, 1); // units returned, not shipped_units / ordered_units
+});
+
+test("hourly rows carry no returns and the column is parsed for the daily layout", () => {
+  const h = aggregate([usa], ["TEST"], "test");
+  assert.equal(h.out[0].customer_returns, 0);
+  const l = layoutOf(Object.keys(dailyUSA));
+  assert.ok(!("missing" in l));
+  assert.ok(wantedColumns(l).some(([, k]) => k === "customer_returns"));
 });
 
 test("streaming daily selection preserves all mapped fields and sums platforms once", () => {

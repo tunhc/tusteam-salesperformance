@@ -91,7 +91,19 @@ async function load(){
     };
   });
   S.hasStretch = targets.some(t => t.stretch_gmv !== null && t.stretch_gmv !== undefined);
-  await Promise.all([loadKeepa(), loadNews()]);
+  await Promise.all([loadKeepa(), loadNews(), loadReturns()]);
+}
+// Customer returns (daily export only), rolling 30 days ending at the latest day with data, by SKU. Returns are by return
+// date; the hourly export has none. If sales_daily has no customer_returns column yet, S.retOk = false and the tile says so.
+const RET_DAYS = 30;
+async function loadReturns(){
+  S.ret = new Map(); S.retOk = true; S.retFrom = ''; S.retTo = S.asOf || usToday();
+  S.retFrom = addDays(S.retTo, 1 - RET_DAYS);
+  try {
+    const d = await pageAll(() => S.sb.from('sales_daily').select('sku,date,units,gmv,customer_returns').gte('date', S.retFrom).lte('date', S.retTo).order('id'));
+    d.forEach(r => { const a = S.ret.get(r.sku) || {ret:0, retG:0, units:0, gmv:0}, q = +r.customer_returns || 0;
+      a.ret += q; a.units += +r.units || 0; a.gmv += +r.gmv || 0; if(q > 0 && +r.units > 0) a.retG += q * (+r.gmv || 0) / +r.units; S.ret.set(r.sku, a); });
+  } catch(e){ if(!missing(e)) console.warn('returns', e); S.retOk = false; }
 }
 async function loadKeepa(){
   const asins = [...new Set(S.rows.map(r => r.asin).filter(Boolean))];
@@ -387,6 +399,9 @@ async function loadAlerts(){
   ]);
   Object.assign(AL, {oprN, asinN, keepaN, keepaAt:last});
 }
+// return rate (units returned ÷ units ordered): < 5% green, 5% – < 8% amber, ≥ 8% red
+const RET_MIN_UNITS = 10;   // sold units in the 30 days below which the rate is too noisy to colour / count
+const retTone = (p, units) => !isNum(p) ? 'good' : units !== undefined && units < RET_MIN_UNITS ? '' : p >= .08 ? 'crit' : p >= .05 ? 'warn' : 'good';
 const alScope = list => list.filter(r => !S.scope || r.pic === S.scope);
 const prodCell = r => `<b>${esc(r.product_name || '—')}</b><small>${esc([r.main_pl, r.sub_pl].filter(Boolean).join(' · ') || r.category || '')}</small>`;
 const skuCell = r => `<b>${esc(r.sku || '—')}</b><small>${r.asin ? `<a href="${amz(r.asin)}" target="_blank" rel="noopener noreferrer">${esc(r.asin)} ↗</a>` : ''}</small>`;
@@ -426,6 +441,20 @@ function alTable(tab){
         <td><span class="chip ${up ? 'warn' : 'crit'}">${up ? '▲ Cao hơn OPR' : '▼ Thấp hơn OPR'}</span></td></tr>`; }).join('')}</tbody></table></div>
       <div class="hint al-foot">Buy Box hiện tại từ Keepa (đọc lúc ${fdt(AL.keepaAt)}), so với Optimal Price Range (thấp – cao). Lệch tính tới mép gần nhất của khoảng.${AL.oprN !== null ? ` Hiện ${AL.oprN} SKU có OPR.` : ''}</div>`;
   }
+  if(tab === 'ret'){
+    const pls = new Map();
+    alScope(S.rows).forEach(r => { const x = S.ret && S.ret.get(r.sku); if(!x) return; const a = pls.get(r.mainPL) || {pl:r.mainPL, ret:0, retG:0, units:0, gmv:0, skus:[]};
+      a.units += x.units; a.gmv += x.gmv; if(x.ret > 0){ a.ret += x.ret; a.retG += x.retG; a.skus.push({sku:r.sku, ret:x.ret, units:x.units, rate:x.units > 0 ? x.ret / x.units : NaN}); } pls.set(r.mainPL, a); });
+    pls.forEach((a, k) => { if(!a.ret) pls.delete(k); });
+    const worst = a => Math.max(0, ...a.skus.map(s => isNum(s.rate) && s.units >= RET_MIN_UNITS ? s.rate : 0)), hi = a => worst(a) >= .05;
+    const l = [...pls.values()].sort((a, b) => (hi(b) - hi(a)) || (b.retG - a.retG));
+    if(!l.length) return none('Chưa có return nào trong 30 ngày qua.');
+    return `<div class="ptbl"><table>${head([['Product line'], ['GMV ước tính', 1], ['Return (units)', 1], ['% units đặt', 1], ['SKU có return', 1], ['SKU return cao / nhiều nhất']])}<tbody>
+      ${l.map(a => `<tr><td><b>${esc(a.pl)}</b></td><td class="num"><b>~${f$(a.retG)}</b><small>${a.gmv > 0 ? fP(a.retG / a.gmv) + ' GMV đặt' : ''}</small></td><td class="num">${fN(a.ret)}</td>
+        <td class="num">${a.units > 0 ? `<span class="chip ${retTone(a.ret / a.units)}">${fP(a.ret / a.units)}</span>` : '—'}</td><td class="num">${a.skus.length}</td>
+        <td>${(sk => sk.filter(x => x.hi).concat(sk.filter(x => !x.hi).slice(0, Math.max(0, 3 - sk.filter(x => x.hi).length))))(a.skus.map(x => (x.hi = x.rate >= .05 && x.units >= RET_MIN_UNITS, x)).sort((x, y) => y.hi - x.hi || y.ret - x.ret)).map(r => `<small><b>${esc(r.sku)}</b> · ${fN(r.ret)} units · <span class="chip ${retTone(r.rate, r.units)}" title="${r.units} units đặt${r.units < RET_MIN_UNITS ? ` (dưới ${RET_MIN_UNITS} units nên không tính cảnh báo)` : ''}">${fP(r.rate)}</span></small>`).join('')}</td></tr>`).join('')}</tbody></table></div>
+      <div class="hint al-foot">Return khách trả hàng trong 30 ngày gần nhất (${dm(S.retFrom)} – ${dm(S.retTo)}). Tỷ lệ = units return ÷ units đặt: xanh dưới 5%, vàng từ 5%, đỏ từ 8%; thẻ đếm số ASIN từ 5% trở lên (chỉ ASIN bán từ ${RET_MIN_UNITS} units trong 30 ngày), báo đỏ khi có ít nhất 1 ASIN từ 8%, vàng khi có ASIN từ 5%. Tính theo <b>ngày return</b> nên có thể lớn hơn đơn đặt cùng ngày; GMV là ước tính = units return × ASP của ngày đó. Chỉ có ở ngày đã có file daily (file hourly không có return).</div>`;
+  }
   const l = alScope(AL.listing).sort((a, b) => String(a.since || '').localeCompare(String(b.since || '')));
   if(!l.length) return none('Không có listing nào bị bung.');
   return `<div class="ptbl"><table>${head([['SKU / ASIN (child)'], ['Sản phẩm'], ['PIC'], ['Parent đã chốt'], ['Parent hiện tại'], ['Từ ngày'], ['']])}<tbody>
@@ -445,16 +474,23 @@ function renderAlerts(){
   const others = {}; ads.filter(r => !r.ineligible).forEach(r => { const k = r.delivery_status || 'khác'; others[k] = (others[k] || 0) + 1; });
   const adsDay = AL.ads[0] ? AL.ads[0].day : '';
   const miss = k => AL.ok[k] === false ? '<b>Chưa đọc được dữ liệu</b>' : '';
-  const tile = (k, n, tone, label, chip, foot, note) => `<button type="button" class="pc al ${n ? tone : 'good'}${AL.tab === k ? ' on' : ''}" data-al="${k}" aria-expanded="${AL.tab === k}">
-      <div class="pk">${label}<span class="chip ${n ? tone : 'good'}">${n ? chip : 'Ổn'}</span></div><div class="pv">${fN(n)}<small> ${k === 'ads' || k === 'listing' ? 'ASIN' : 'SKU'}</small>${n ? `<span class="al-go">${AL.tab === k ? 'Ẩn danh sách' : 'Xem danh sách'} ›</span>` : ''}</div><div class="pf">${miss(k) || foot}</div>${note && !miss(k) ? `<div class="pn">${note}</div>` : ''}</button>`;
+  const tile = (k, n, tone, label, chip, foot, note, big) => `<button type="button" class="pc al ${n ? tone : 'good'}${AL.tab === k ? ' on' : ''}" data-al="${k}" aria-expanded="${AL.tab === k}">
+      <div class="pk">${label}<span class="chip ${n ? tone : 'good'}">${n ? chip : 'Ổn'}</span></div><div class="pv">${big || `${fN(n)}<small> ${k === 'ads' || k === 'listing' || k === 'ret' ? 'ASIN' : 'SKU'}</small>`}${n || (k === 'ret' && rU > 0) ? `<span class="al-go">${AL.tab === k ? 'Ẩn danh sách' : 'Xem danh sách'} ›</span>` : ''}</div><div class="pf">${miss(k) || foot}</div>${note && !miss(k) ? `<div class="pn">${note}</div>` : ''}</button>`;
+  const rr = alScope(S.rows).map(r => S.ret && S.ret.get(r.sku)).filter(Boolean), rU = rr.reduce((t, r) => t + r.ret, 0), rG = rr.reduce((t, r) => t + r.retG, 0), rUnits = rr.reduce((t, r) => t + r.units, 0), rGmv = rr.reduce((t, r) => t + r.gmv, 0);
+  // the tile is red as soon as one ASIN has a return rate ≥ 8% (amber ≥ 5%), whatever the team average is
+  const retHi = {red:0, amber:0}, byAsin = new Map();
+  alScope(S.rows).forEach(r => { const x = S.ret && S.ret.get(r.sku); if(!x) return; const k = r.asin || r.sku, a = byAsin.get(k) || {ret:0, units:0}; a.ret += x.ret; a.units += x.units; byAsin.set(k, a); });
+  byAsin.forEach(a => { if(!(a.units > 0)) return; const t = retTone(a.ret / a.units, a.units); if(t === 'crit') retHi.red++; else if(t === 'warn') retHi.amber++; });
+  AL.ok.ret = S.retOk !== false;
   const who = S.scope ? S.scope : 'cả team';
   const groups = [oos.length, inel, price.length, lst.length].filter(Boolean).length;
   el.innerHTML = `<div class="card"><div class="ch"><div><h3>Cảnh báo SKU · ${esc(who)} <span class="chip ${groups ? 'crit' : 'good'}">${groups ? groups + '/4 nhóm cần xem' : 'Không có gì cần xử lý'}</span></h3></div>
 </div>
-    <div class="pcards">
+    <div class="pcards p5">
       ${tile('oos', oos.length, 'crit', 'Sắp hết hàng', 'MOC < 1', `${zero ? `<b>${zero}</b> đã hết (tồn 0) · ` : ''}hết hàng trong 4 tuần`, 'Lifecycle Normal / Introduction / Turnkey')}
       ${tile('ads', inel, 'crit', 'Ineligible Ads', 'Ads không chạy', Object.entries(others).map(([s, n]) => `+ <b>${n}</b> ${esc(s)}`).join(' · ') || 'Không có trạng thái khác', adsDay ? `File ngày ${dmy(adsDay)}` : 'Chưa có file')}
       ${tile('price', price.length, 'warn', 'Giá lệch OPR', 'Ngoài khoảng', `<span class="up">▲ ${hi}</span> cao hơn · <span class="dn">▼ ${lo}</span> thấp hơn`, `So với Buy Box Keepa${AL.oprN !== null ? ` · ${AL.oprN} SKU có OPR` : ''}`)}
+      ${tile('ret', retHi.red + retHi.amber, retHi.red ? 'crit' : retHi.amber ? 'warn' : 'good', 'Return', retHi.red ? 'Return ≥ 8%' : 'Return ≥ 5%', `~<b>${f$(rG)}</b> GMV · <b>${fN(rU)}</b> units return${rUnits > 0 ? ' · ' + fP(rU / rUnits) + ' units đặt' : ''}`, `${retHi.red ? `<b>${retHi.red}</b> ASIN từ 8%` : ''}${retHi.red && retHi.amber ? ' · ' : ''}${retHi.amber ? `<b>${retHi.amber}</b> ASIN từ 5% – 8%` : ''}${retHi.red + retHi.amber ? '<br>' : ''}30 ngày gần nhất (${dm(S.retFrom)} – ${dm(S.retTo)}) · GMV ước tính, theo ngày return`, `<span>${retHi.red + retHi.amber}<small> ASIN</small><small class="pv-sub">return cao</small></span>`)}
       ${tile('listing', lst.length, 'crit', 'Bung listing', 'Đổi parent', 'Child ASIN không còn nằm dưới parent đã chốt')}
     </div>
     ${AL.tab ? `<div class="al-list">${alTable(AL.tab)}</div>` : ''}</div>`;

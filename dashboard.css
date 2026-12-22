@@ -357,3 +357,12 @@ nav.tabs .dme-menu a:hover,nav.tabs .dme-menu button:hover{background:#FFF3EA;co
 .dpw-act button.pri{background:var(--orange);border-color:var(--orange);color:#fff}
 /* phone: the search takes its own row, the account button stays on the first row at the right */
 @media (max-width:760px){nav.tabs .dacct{order:1;margin-left:auto}nav.tabs .gsearch{order:2}#gSearchChip{order:3}}
+
+/* "i" badge over a Plotly legend entry (V2.legendInfo in v2.js) */
+.tt-info{position:absolute;z-index:5;width:16px;height:16px;border-radius:50%;background:#EEF2F8;color:var(--navy);border:1px solid #C9D3E3;cursor:help;text-align:center;box-sizing:border-box}
+.tt-info i{display:block;font:700 11px/14px Calibri,"Segoe UI",sans-serif;font-style:normal}
+.tt-info:hover,.tt-info:focus{background:var(--navy);color:#fff;outline:none}
+.tt-info:focus-visible{outline:2px solid #2a78d6;outline-offset:2px}
+.tt-info .tt-pop{display:none;position:absolute;top:22px;left:-8px;width:310px;padding:9px 11px;background:#fff;color:#1B2733;border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px rgba(0,27,61,.16);font:400 12px/1.45 Calibri,"Segoe UI",sans-serif;text-align:left;cursor:default}
+.tt-info .tt-pop div+div{margin-top:5px}
+.tt-info:hover .tt-pop,.tt-info:focus .tt-pop{display:block}

@@ -468,3 +468,10 @@ a.it{text-decoration:none;color:inherit}
 .pc.al .pn{margin-top:3px;font-size:11px;color:var(--muted)}
 .al-go{margin-left:auto;font-size:12px;font-weight:700;letter-spacing:0;color:var(--orange-ink);white-space:nowrap}
 .pc.al:hover .al-go{text-decoration:underline}
+/* SKU alert row with the 5th (Return) tile */
+.pcards.p5{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media (max-width:1380px){.pcards.p5{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:1180px){.pcards.p5{grid-template-columns:repeat(2,minmax(0,1fr))}.pcards.p5 .pc:last-child{grid-column:1/-1}}
+@media (max-width:560px){.pcards.p5{grid-template-columns:1fr}}
+.pc.al.good[data-al=ret]{border-left-color:var(--good)}.pc.al.good[data-al=ret] .pv{color:var(--good)}
+.pc .pv small.pv-sub{display:block;font-size:12.5px;line-height:1.1;margin-top:-3px;letter-spacing:0}
