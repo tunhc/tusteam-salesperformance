@@ -290,6 +290,9 @@ button.nav{font-family:inherit}
 .hero{position:relative;overflow:hidden;border-radius:20px;padding:28px 30px;color:#fff;background:radial-gradient(1200px 300px at 85% -40%,rgba(255,112,0,.45),transparent 60%),linear-gradient(120deg,var(--navy),var(--navy-2));display:grid;grid-template-columns:minmax(0,1fr) auto;gap:28px;align-items:center}
 .hero h1{margin:0;font-size:30px;font-weight:800;letter-spacing:-.4px}
 .hero p{margin:6px 0 0;color:#C4D2E4;max-width:520px}
+.hero .acts{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
+.hero .btn{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.22);color:#fff}
+.hero .btn.pri{background:var(--orange);border-color:var(--orange)}
 .hero .wave{display:inline-block;transform-origin:70% 70%}
 @media (prefers-reduced-motion:no-preference){.hero .wave{animation:hmwave 2.4s ease-in-out 1}}
 @keyframes hmwave{0%,60%,100%{transform:rotate(0)}10%,30%{transform:rotate(14deg)}20%,40%{transform:rotate(-8deg)}50%{transform:rotate(10deg)}}
