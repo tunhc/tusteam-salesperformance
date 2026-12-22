@@ -348,6 +348,8 @@ V2.afterLoadMonth = async function(){
   try {
     S.notes = await notesP;
   } catch(e){ S.notes = []; }
+  // issues a PIC ticked as handled (supabase_issue_resolved.sql); the table may not exist yet
+  try { S.resolved = new Map((await selectAll('issue_resolved')).map(x => [x.issue + '|' + x.sku, x])); } catch(e){ S.resolved = new Map(); }
   initSearch();
 };
 
@@ -634,14 +636,16 @@ const NOTE_RX = { zip: /zip ?code|zipcode|block zip|block sale/i, ship: /shippin
 // The PIC's Lost estimates ("Lost ~$1,000", "giảm 75%") and the issue tiles are on the portal home page (home.js);
 // here the same note patterns only drive the zip / shipping / listing flags of the SKU table.
 function notesMentions(){
-  const out = { zip: new Set(), ship: new Set(), listing: new Set() };
+  const out = { zip: new Set(), ship: new Set(), listing: new Set() }, wk = { zip: new Map(), ship: new Map(), listing: new Map() };
   [...(V2.state.notes || [])].sort((a, b) => String(a.week_start).localeCompare(String(b.week_start))).forEach(n => {
     String(n.issue_text || '').split(/\n+/).forEach(line => {
       const skus = [...new Set((line.match(/\b[A-Z0-9]{4}\b/g) || []).filter(x => /[A-Z]/.test(x) && skuInfo(x)))];
       if(!skus.length) return;
-      Object.keys(NOTE_RX).forEach(k => { if(NOTE_RX[k].test(line)) skus.forEach(s => out[k].add(s)); });
+      Object.keys(NOTE_RX).forEach(k => { if(NOTE_RX[k].test(line)) skus.forEach(s => { out[k].add(s); wk[k].set(s, String(n.week_start).slice(0, 10)); }); });
     });
   });
+  const R = V2.state.resolved;   // handled and not mentioned again since
+  if(R && R.size) Object.keys(wk).forEach(k => wk[k].forEach((w, s) => { const x = R.get(k + '|' + s); if(x && String(x.seen_week).slice(0, 10) >= w) out[k].delete(s); }));
   return out;
 }
 // Buy Box now (Keepa col Z) vs reference RRP (Optimal Pricing col U); fallback: ASP 7 days / RRP of the target file

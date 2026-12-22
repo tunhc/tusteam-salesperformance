@@ -388,7 +388,7 @@ function renderNews(){
 // glance view drop from sales_by_sku (last 7 days vs the 7 before). Same patterns and thresholds as the SKU flags
 // of Tracking Target (v2.js NOTE_RX / issueDefs): keep the two in step, the tiles link there with ?issue=<key>.
 // Lost = the PIC's own estimate when a note has one ("Lost ~$1,000", "giảm 75%"), else the gap to the target GMV MTD.
-const IS = {loaded:false, ok:{}, notes:[], tw:new Map(), gvCur:new Map(), gvPrev:new Map()};
+const IS = {loaded:false, ok:{}, notes:[], res:new Map(), doneOpen:new Set(), tw:new Map(), gvCur:new Map(), gvPrev:new Map()};
 const NOTE_RX = {zip:/zip ?code|zipcode|block zip|block sale/i, ship:/shipping|giao hàng|1-2 days|available in/i, listing:/bung listing|suppress|mất badge|badge|item highlight|listing bị|merge listing|bị block/i};
 // which issue a PIC estimate belongs to: the issue named on the same line (none named → every issue of the SKU)
 const EST_RX = {blockAds:/block ads|ineligible|bị block ads|chặn ads/i, zip:NOTE_RX.zip, ship:NOTE_RX.ship, listing:NOTE_RX.listing, price:/giá|price|buy ?box|rrp/i, gvDrop:/glance|traffic|impression/i};
@@ -400,17 +400,21 @@ const ISSUE_TILES = [  // tile key → issue key of Tracking Target
   {tab:'lnote', key:'listing', tone:'warn', label:'Lỗi listing',        chip:'PIC báo',           src:'Ghi chú PIC', what:'ghi chú PIC nhắc listing bị suppress, mất badge, merge, block…'},
   {tab:'gv',    key:'gvDrop',  tone:'warn', label:'Glance view giảm',   chip:'> 30% WoW',         src:'Sales daily', what:'glance view 7 ngày gần nhất giảm hơn 30% so với 7 ngày trước (tuần trước ≥ 200 GV)'},
 ];
+// issues a PIC / leader ticked as handled (supabase_issue_resolved.sql); a SKU stays hidden until a LATER Weekly Review mentions it again
+const resMap = rows => new Map(rows.map(x => [x.issue + '|' + x.sku, x]));
+const fetchResolved = () => pageAll(() => S.sb.from('issue_resolved').select('issue,sku,seen_week,resolved_pic,resolved_at').order('issue').order('sku'));
 async function loadIssues(){
   const sb = S.sb, asOf = S.asOf, mEnd = addDays(S.month, S.dim - 1);
   const get = (k, p) => p.then(d => { IS.ok[k] = true; return d; }, e => { IS.ok[k] = false; if(!missing(e)) console.warn(k, e); return []; });
   const win = (from, to) => sb.rpc('sales_by_sku', {p_from:from, p_to:to}).then(r => { if(r.error) throw r.error; return r.data || []; });
-  const [notes, tw, w7, p7] = await Promise.all([
+  const [notes, tw, w7, p7, res] = await Promise.all([
     get('notes', pageAll(() => sb.from('weekly_reviews').select('week_start,owner,issue_text').gte('week_start', addDays(asOf || usToday(), -42)).order('week_start').order('id'))),
     get('tw', pageAll(() => sb.from('targets_weekly').select('sku,period_start,period_end,target_gmv').gte('period_end', S.month).lte('period_start', mEnd).order('sku').order('period_start'))),
     get('gv', asOf ? win(addDays(asOf, -6), asOf) : Promise.resolve([])),
     get('gvp', asOf ? win(addDays(asOf, -13), addDays(asOf, -7)) : Promise.resolve([])),
+    get('res', fetchResolved()),
   ]);
-  IS.notes = notes; IS.tw = new Map();
+  IS.notes = notes; IS.tw = new Map(); IS.res = resMap(res);
   tw.forEach(x => { const a = IS.tw.get(x.sku) || []; a.push({period_start:String(x.period_start).slice(0, 10), period_end:String(x.period_end).slice(0, 10), target_gmv:+x.target_gmv || 0}); IS.tw.set(x.sku, a); });
   IS.gvCur = new Map(w7.map(x => [x.sku, +x.glance_views || 0])); IS.gvPrev = new Map(p7.map(x => [x.sku, +x.glance_views || 0]));
   IS.loaded = true;
@@ -441,7 +445,7 @@ function parseNotes(){
 }
 // SKUs of the current scope hit by each issue tile, with the lost estimate per SKU
 function issueHits(){
-  const rows = scopeRows(), n = parseNotes(), day = S.asOf, hits = {zip:[], ship:[], lnote:[], gv:[]};
+  const rows = scopeRows(), n = parseNotes(), day = S.asOf, hits = {zip:[], ship:[], lnote:[], gv:[]}, done = {zip:[], ship:[], lnote:[]};
   const lost = (r, key) => {
     const t = day ? targetTo(r, day) : 0, m = n.est.get(r.sku), e = m && (m.get(key) || m.get('*'));
     if(e && e.usd) return {lost:e.usd, tgt:t, pic:true};
@@ -449,20 +453,29 @@ function issueHits(){
     return {lost:Math.max(0, t - r.gmv), tgt:t, pic:false};
   };
   rows.forEach(r => {
-    [['zip', 'zip', 'zip'], ['ship', 'ship', 'ship'], ['lnote', 'listing', 'listing']].forEach(([tab, nk, ek]) => { if(n[nk].has(r.sku)) hits[tab].push(Object.assign({r, note:n.text[nk].get(r.sku)}, lost(r, ek))); });
+    [['zip', 'zip', 'zip'], ['ship', 'ship', 'ship'], ['lnote', 'listing', 'listing']].forEach(([tab, nk, ek]) => { if(n[nk].has(r.sku)){
+      const note = n.text[nk].get(r.sku), h = Object.assign({r, note, issue:ek}, lost(r, ek)), rv = IS.res.get(ek + '|' + r.sku);
+      if(rv && String(rv.seen_week).slice(0, 10) >= note.week){ h.res = rv; done[tab].push(h); } else hits[tab].push(h);
+    } });
     const cur = IS.gvCur.get(r.sku) || 0, prev = IS.gvPrev.get(r.sku) || 0;
     if(prev >= 200 && cur > 0 && cur < prev * .7) hits.gv.push(Object.assign({r, cur, prev}, lost(r, 'gvDrop')));
   });
   Object.values(hits).forEach(l => l.sort((a, b) => b.lost - a.lost));
+  Object.values(done).forEach(l => l.sort((a, b) => b.lost - a.lost));
+  hits.done = done;
   return hits;
 }
 function issueSum(list){
   const lost = list.reduce((t, h) => t + h.lost, 0), tgt = list.reduce((t, h) => t + h.tgt, 0);
   return {n:list.length, lost, pct:tgt ? Math.min(1, lost / tgt) : NaN, nPic:list.filter(h => h.pic).length, gmv:list.reduce((t, h) => t + h.r.gmv, 0)};
 }
-function issueTable(tab, list){
+function issueTable(tab, list, done){
   const T = ISSUE_TILES.find(t => t.tab === tab), head = cols => `<thead><tr>${cols.map(c => `<th${c[1] ? ' class="num"' : ''}>${c[0]}</th>`).join('')}</tr></thead>`;
-  if(!list.length) return `<div class="muted al-none">${tab === 'gv' ? 'Không có SKU nào giảm glance view quá 30% so với tuần trước.' : 'Không có SKU nào được PIC nhắc trong 6 tuần Weekly Review gần nhất.'}</div>`;
+  const can = h => tab !== 'gv' && IS.ok.res === true && (S.lead || (S.mine && h.r.pic === S.mine));
+  const solveBtn = (h, on) => `<button type="button" class="btn al-solve${on ? '' : ' undo'}" data-solve="${on ? 1 : 0}" data-issue="${h.issue}" data-sku="${esc(h.r.sku)}" data-week="${esc(h.note.week)}" title="${on ? 'Đã xử lý xong: ẩn SKU này khỏi danh sách cho tới khi Weekly Review tuần sau nhắc lại' : 'Bỏ đánh dấu, đưa SKU này trở lại danh sách'}">${on ? '✓ Đã xử lý' : 'Hoàn tác'}</button>`;
+  const doneBox = done && done.length ? `<details class="al-done" data-tab="${tab}"${IS.doneOpen.has(tab) ? ' open' : ''}><summary>Đã xử lý · ${done.length} SKU</summary>
+    <table><tbody>${done.map(h => `<tr><td><b>${esc(h.r.sku)}</b></td><td>${esc(h.r.name || '—')}</td><td>${esc(h.r.pic || '')}</td><td class="muted">${esc(h.note.text)}</td><td class="muted">Xử lý bởi ${esc(h.res.resolved_pic || '—')}${h.res.resolved_at ? ' · ' + dmy(String(h.res.resolved_at).slice(0, 10)) : ''}</td><td>${can(h) ? solveBtn(h, false) : ''}</td></tr>`).join('')}</tbody></table></details>` : '';
+  if(!list.length) return `${tab !== 'gv' && doneBox ? '<div class="muted al-none">Tất cả SKU được nhắc đã được đánh dấu xử lý.</div>' + doneBox : ''}${tab !== 'gv' && doneBox ? '' : `<div class="muted al-none">${tab === 'gv' ? 'Không có SKU nào giảm glance view quá 30% so với tuần trước.' : 'Không có SKU nào được PIC nhắc trong 6 tuần Weekly Review gần nhất.'}</div>`}`;
   const prod = h => `<b>${esc(h.r.name || '—')}</b><small>${esc([h.r.mainPL, h.r.subPL].filter(Boolean).join(' · '))}</small>`;
   const sku = h => `<b>${esc(h.r.sku)}</b><small>${h.r.asin ? `<a href="${amz(h.r.asin)}" target="_blank" rel="noopener noreferrer">${esc(h.r.asin)} ↗</a>` : ''}</small>`;
   const lostCell = h => `<td class="num"><b class="${T.tone}">${h.lost >= 1 ? f$(h.lost) : '—'}</b><small>${h.pic ? 'PIC ước tính' : 'hụt so với target MTD'}</small></td>`;
@@ -470,8 +483,8 @@ function issueTable(tab, list){
     ? `<td><b class="crit">${fP(h.cur / h.prev - 1, 0)}</b><small>${fN(h.prev)} → ${fN(h.cur)} GV</small></td>`
     : `<td class="al-why">${esc(h.note.text)}<small>Tuần ${dmy(h.note.week)}${h.note.owner ? ' · ' + esc(h.note.owner) : ''}</small></td>`;
   const sum = issueSum(list);
-  return `<div class="ptbl"><table>${head([['SKU / ASIN'], ['Sản phẩm'], ['PIC'], ['GMV MTD', 1], ['Lost ước tính', 1], [tab === 'gv' ? 'Glance view 7 ngày vs 7 ngày trước' : 'Ghi chú PIC']])}<tbody>
-    ${list.map(h => `<tr><td>${sku(h)}</td><td>${prod(h)}</td><td>${esc(h.r.pic || '')}</td><td class="num">${f$(h.r.gmv)}<small>target ${f$(h.tgt)}</small></td>${lostCell(h)}${detail(h)}</tr>`).join('')}</tbody></table></div>
+  return `<div class="ptbl"><table>${head([['SKU / ASIN'], ['Sản phẩm'], ['PIC'], ['GMV MTD', 1], ['Lost ước tính', 1], [tab === 'gv' ? 'Glance view 7 ngày vs 7 ngày trước' : 'Ghi chú PIC']].concat(tab !== 'gv' && IS.ok.res === true ? [['']] : []))}<tbody>
+    ${list.map(h => `<tr><td>${sku(h)}</td><td>${prod(h)}</td><td>${esc(h.r.pic || '')}</td><td class="num">${f$(h.r.gmv)}<small>target ${f$(h.tgt)}</small></td>${lostCell(h)}${detail(h)}${tab !== 'gv' && IS.ok.res === true ? `<td class="al-act">${can(h) ? solveBtn(h, true) : ''}</td>` : ''}</tr>`).join('')}</tbody></table></div>${doneBox}
     <div class="al-foot al-foot-row"><div class="hint">${esc(T.label)}: ${T.what}. Lost = ước tính của PIC trong ghi chú Weekly Review khi có (“Lost ~$1,000”, “giảm 75%”), còn lại = phần hụt so với target GMV MTD (target tuần) của SKU${isNum(sum.pct) ? `; tổng ${f$(sum.lost)} ≈ ${fP(sum.pct, 0)} target MTD của các SKU này` : ''}.</div>
       <a class="btn" href="tracking-target.html?issue=${T.key}" title="Mở Tracking Target với bảng SKU Breakdown đã lọc theo vấn đề này">Lọc trong SKU Breakdown ›</a></div>`;
 }
@@ -503,7 +516,7 @@ const skuCell = r => `<b>${esc(r.sku || '—')}</b><small>${r.asin ? `<a href="$
 const fMoney = v => v === null || v === undefined || v === '' ? '—' : '$' + (+v).toFixed(2);
 const dmy = d => d ? dm(String(d).slice(0, 10)) : '';
 function alTable(tab){
-  if(ISSUE_TILES.some(t => t.tab === tab)) return issueTable(tab, issueHits()[tab]);
+  if(ISSUE_TILES.some(t => t.tab === tab)){ const H = issueHits(); return issueTable(tab, H[tab], H.done[tab]); }
   const head = cols => `<thead><tr>${cols.map(c => `<th${c[1] ? ' class="num"' : ''}>${c[0]}</th>`).join('')}</tr></thead>`;
   const none = t => `<div class="muted al-none">${t}</div>`;
   if(tab === 'oos'){
@@ -577,7 +590,7 @@ function renderAlerts(){
   const tile = (k, n, tone, label, chip, foot, note, big, wait, src) => {
     if(wait) return '';
     const bad = !!miss(k) || /Chưa đọc được/.test(foot);
-    if(!n){ quiet.push({k, label, bad, foot: miss(k) || foot, go: k === 'ret' && rU > 0}); return ''; }
+    if(!n){ quiet.push({k, label, bad, foot: miss(k) || foot, go: (k === 'ret' && rU > 0) || !!(H && H.done && H.done[k] && H.done[k].length)}); return ''; }
     shown.push({k, tone, html: `<button type="button" class="pc al ${tone}${AL.tab === k ? ' on' : ''}" data-al="${k}" aria-expanded="${AL.tab === k}">
       <div class="pk"><span class="al-nm">${label}${src ? `<small>${esc(src)}</small>` : ''}</span><span class="chip ${tone}">${chip}</span></div>
       <div class="pv">${fN(n)}<small> ${unitOf(k)}</small><span class="al-go">${AL.tab === k ? 'Ẩn' : 'Xem'} ›</span></div>
@@ -596,7 +609,7 @@ function renderAlerts(){
     if(!IS.loaded) return tile(t.tab, 0, t.tone, t.label, t.chip, 'Đang đọc ghi chú PIC và glance view…', '', null, true);
     const bad = t.tab === 'gv' ? IS.ok.gv === false || IS.ok.gvp === false : IS.ok.notes === false;
     const sum = issueSum(H[t.tab]);
-    const foot = bad ? '<b>Chưa đọc được dữ liệu</b>' : sum.n ? (sum.lost >= 1 ? `Lost <b>${f$(sum.lost)}</b>${isNum(sum.pct) ? ` (${fP(sum.pct, 0)} target MTD)` : ''}` : 'Chưa hụt so với target MTD') : (t.tab === 'gv' ? 'Không SKU nào giảm quá 30%' : 'Không SKU nào được PIC nhắc');
+    const foot = bad ? '<b>Chưa đọc được dữ liệu</b>' : sum.n ? (sum.lost >= 1 ? `Lost <b>${f$(sum.lost)}</b>${isNum(sum.pct) ? ` (${fP(sum.pct, 0)} target MTD)` : ''}` : 'Chưa hụt so với target MTD') : (t.tab === 'gv' ? 'Không SKU nào giảm quá 30%' : H.done[t.tab].length ? `Đã xử lý ${H.done[t.tab].length} SKU` : 'Không SKU nào được PIC nhắc');
     return tile(t.tab, bad ? 0 : sum.n, t.tone, t.label, t.chip, foot, sum.n && !bad ? `GMV MTD ${f$(sum.gmv)}${sum.nPic ? ` · ${sum.nPic} SKU dùng ước tính PIC` : ''}` : '', null, false, t.src);
   });
   const who = S.scope ? S.scope : 'cả team';
@@ -620,6 +633,14 @@ function renderAlerts(){
     ${IS.loaded ? '' : '<div class="al-wait">Đang đọc ghi chú PIC và glance view…</div>'}
     ${oks}${quietList}</div>`;
   el.querySelectorAll('[data-al]').forEach(b => b.onclick = () => { AL.tab = AL.tab === b.dataset.al ? '' : b.dataset.al; renderAlerts(); });
+  el.querySelectorAll('details.al-done').forEach(d => d.addEventListener('toggle', () => { d.open ? IS.doneOpen.add(d.dataset.tab) : IS.doneOpen.delete(d.dataset.tab); }));
+  el.querySelectorAll('[data-solve]').forEach(b => b.onclick = async e => {
+    e.stopPropagation(); b.disabled = true;
+    const r = await S.sb.rpc('resolve_issue', {p_issue:b.dataset.issue, p_sku:b.dataset.sku, p_seen_week:b.dataset.week || null, p_resolved:b.dataset.solve === '1'});
+    if(r.error){ b.disabled = false; return alert(/PIC của SKU|manager|leader/i.test(r.error.message) ? 'Chỉ PIC của SKU này hoặc manager / leader đánh dấu được.' : r.error.message); }
+    try { IS.res = resMap(await fetchResolved()); } catch(_){}
+    renderAlerts();
+  });
   el.querySelectorAll('[data-accept]').forEach(b => b.onclick = async () => {
     if(!confirm(`Chốt parent hiện tại của ${b.dataset.accept} làm chuẩn mới? Listing này sẽ hết báo bung.`)) return;
     b.disabled = true;

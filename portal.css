@@ -498,3 +498,14 @@ a.it{text-decoration:none;color:inherit}
 .al-ok.bad{color:var(--warn);background:var(--warn-bg);border-color:transparent}.al-ok.bad i{color:var(--warn)}
 .al-ok.go{cursor:pointer;color:var(--ink)}.al-ok.go em{font-style:normal;font-weight:700;color:var(--orange-ink)}
 .al-ok.go:hover,.al-ok.go.on{border-color:var(--orange)}
+
+/* ---- "Đã xử lý" tick on the PIC-note issue tables ---- */
+.ptbl td.al-act{white-space:nowrap;text-align:right;vertical-align:middle}
+.btn.al-solve{padding:5px 11px;font-size:12px;color:var(--good);border-color:var(--good-bg);background:var(--good-bg)}
+.btn.al-solve:hover{border-color:var(--good)}
+.btn.al-solve.undo{color:var(--muted);background:var(--surface);border-color:var(--line)}
+.btn.al-solve:disabled{opacity:.55;cursor:wait}
+.al-done{margin-top:12px;border:1px dashed var(--line);border-radius:10px;padding:8px 12px;background:var(--surface-2)}
+.al-done summary{cursor:pointer;font-size:12px;font-weight:700;color:var(--muted)}
+.al-done table{width:100%;margin-top:8px;border-collapse:collapse;font-size:12px}
+.al-done td{padding:6px 8px;border-top:1px solid var(--line);vertical-align:middle}
