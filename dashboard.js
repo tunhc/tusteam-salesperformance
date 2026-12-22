@@ -559,16 +559,36 @@ function daysBetweenInclusive(a, b){
 // the month currently loaded.
 function setDateRangeBounds(monthIso){
   const nextMonth = addMonthsIso(monthIso, 1);
-  const lastDay = new Date(new Date(nextMonth+'T00:00:00') - 86400000).toISOString().slice(0,10);
+  const lastDay = addDaysIso(nextMonth, -1);
   ['fDateFrom','fDateTo'].forEach(id=>{
     const el = document.getElementById(id);
     el.min = monthIso; el.max = lastDay; el.value = '';
   });
 }
 
+// Date filters are pick-only: a click opens the calendar, typing is blocked (Tab / Esc / Backspace / Delete
+// still work, Enter / Space / ↓ open the calendar) and a value outside min..max (pasted, autofilled) is dropped.
+// One delegated handler for every date field of a filter bar, including the ones the tabs render later.
+(function(){
+  const sel = 'input[type=date]';
+  const inBar = t => t && t.matches && t.matches(sel) && t.closest('.filterbar');
+  const open = el => { try { el.showPicker && el.showPicker(); } catch(_){} };
+  document.addEventListener('click', e => { if(inBar(e.target)) open(e.target); });
+  document.addEventListener('keydown', e => {
+    if(!inBar(e.target)) return;
+    if(e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown'){ e.preventDefault(); open(e.target); return; }
+    if(e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) e.preventDefault();   // digits and letters
+  }, true);
+  document.addEventListener('paste', e => { if(inBar(e.target)) e.preventDefault(); }, true);
+  document.addEventListener('change', e => {
+    const el = e.target; if(!inBar(el) || !el.value) return;
+    if((el.min && el.value < el.min) || (el.max && el.value > el.max)) el.value = '';
+  }, true);   // capture: runs before the field's own render handler
+})();
+
 function setAdsDateBounds(monthIso){
   const nextMonth = addMonthsIso(monthIso, 1);
-  const lastDay = new Date(new Date(nextMonth+'T00:00:00') - 86400000).toISOString().slice(0,10);
+  const lastDay = addDaysIso(nextMonth, -1);
   // only days that actually have data can be picked
   const lastData = DATA.asOfDate && DATA.asOfDate >= monthIso && DATA.asOfDate <= lastDay ? DATA.asOfDate : lastDay;
   ['adsFDateFrom','adsFDateTo'].forEach(id=>{
@@ -600,7 +620,7 @@ function applyDateRange(rows){
   }
 
   const monthEnd = addMonthsIso(monthIso,1); // exclusive
-  const lastDay = new Date(new Date(monthEnd+'T00:00:00') - 86400000).toISOString().slice(0,10);
+  const lastDay = addDaysIso(monthEnd, -1);
   let rangeStart = fromVal || monthIso;
   let rangeEnd = toVal || lastDay;
   if(rangeStart > rangeEnd){ const tmp = rangeStart; rangeStart = rangeEnd; rangeEnd = tmp; } // guard: From picked after To
