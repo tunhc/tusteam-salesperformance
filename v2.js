@@ -188,7 +188,7 @@ function valueLabels(data, layout){
 // render, hide the labels that start left of the plot area.
 function trimEdgeLabels(g){
   if(!g || !g.querySelector) return;
-  const plot = g.querySelector('.cartesianlayer .nsewdrag'); if(!plot) return;
+  const plot = g.querySelector('.draglayer .nsewdrag'); if(!plot) return;
   const left = plot.getBoundingClientRect().left;
   g.querySelectorAll('.cartesianlayer text.bartext, .cartesianlayer .textpoint text').forEach(t => {
     t.style.display = t.getBoundingClientRect().left < left - 0.5 ? 'none' : '';
