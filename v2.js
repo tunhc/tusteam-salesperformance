@@ -736,13 +736,105 @@ V2.dailyTrend = function(arr, view, grain, elId){
     grid:{rows:panels, columns:1, subplots: panels === 3 ? [['xy'],['xy2'],['xy3']] : [['xy'],['xy2']], roworder:'top to bottom'}});
   if(view === 'gmvBreakdown') L.shapes = [{type:'line', xref:'paper', x0:0, x1:1, yref:'y2', y0:1, y1:1, line:{color:PAL.crit, width:1, dash:'dot'}}]; // 100%: ads-attributed = total
   const lastAxis = 'y' + (panels === 1 ? '' : panels);
-  const show = grain === 'week' ? 8 : 14;
-  L.xaxis = ax({anchor: lastAxis, type:'date', tickformat: grain === 'week' ? '%d/%m' : '%d/%m', rangeslider:{visible:true, thickness:.07, bgcolor:'#F4F6F9', bordercolor:PAL.line},
-    range: x.length > show ? [addDaysIso(x[x.length - show], grain === 'week' ? -3 : -1), addDaysIso(x[x.length - 1], grain === 'week' ? 4 : 1)] : undefined});
-  titles.forEach((t, i) => { L['yaxis' + (i ? i + 1 : '')] = ax({domain: doms[i], title:{text:t, font:{size:10.5, color:PAL.muted}}, tickformat: pct(t) ? '.0%' : '~s', tickprefix: money(t) && !pct(t) ? '$' : '', rangemode:'tozero'}); });
+  // period bar (HTML, under the chart) replaces Plotly's range slider: presets + one pale overview series + a draggable window
+  const ovKey = view === 'units' ? 'units' : view === 'glance' ? 'glanceViews' : 'gmv', ovName = view === 'units' ? 'Units' : view === 'glance' ? 'Glance views' : 'GMV';
+  const pb = V2.periodBar(elId, {x, v:rows.map(d => Math.max(0, +d[ovKey] || 0)), grain, name:ovName + (grain === 'week' ? ' theo tuần' : ' theo ngày')});
+  L.xaxis = ax({anchor: lastAxis, type:'date', tickformat:'%d/%m', range: pb ? pb.range : undefined});
+  L.dragmode = 'pan';
+  titles.forEach((t, i) => { L['yaxis' + (i ? i + 1 : '')] = ax({domain: doms[i], title:{text:t, font:{size:10.5, color:PAL.muted}}, tickformat: pct(t) ? '.0%' : '~s', tickprefix: money(t) && !pct(t) ? '$' : '', rangemode:'tozero', fixedrange:true}); });
   // before draw(): Plotly.react throws (c2l) when the subplot count changes, e.g. from the 3-panel GMV & MKT view; that must not skip the badge
   V2.legendInfo(elId, view === 'gmvBreakdown' || view === 'units' ? 'Ads vượt Tổng' : null);
-  draw(elId, traces, L);
+  try { draw(elId, traces, L); } finally { if(pb) pb.attach(); }
+};
+
+// ---------------------------------------------------------------- period bar (under the Daily Trends chart)
+// Plotly's own range slider redraws every trace and label in miniature. This one shows a single pale series as an
+// overview, with a window to drag (move / resize), quick presets and a readout. It drives xaxis.range and follows the
+// chart when the user pans it.
+const DAY_MS = 864e5, isoMs = s => Date.parse(String(s).replace(' ', 'T').slice(0, 19) + (String(s).length > 10 ? '' : 'T00:00:00') + 'Z'), msIso = t => new Date(t).toISOString().slice(0, 10);
+const dmLbl = t => { const d = new Date(t); return String(d.getUTCDate()).padStart(2, '0') + '/' + String(d.getUTCMonth() + 1).padStart(2, '0'); };
+V2.periodBar = function(elId, o){
+  const gd = document.getElementById(elId); if(!gd || !o.x.length) return null;
+  const week = o.grain === 'week', step = week ? 7 * DAY_MS : DAY_MS, padL = step * .55, padR = step * .55;   // bars are centred on their date: half a step keeps the first / last one whole
+  const t = o.x.map(isoMs), n = t.length, E0 = t[0] - padL, E1 = t[n - 1] + padR, span = E1 - E0, minSpan = 3 * step;
+  const startFor = k => k >= n ? E0 : t[n - k] - padL;
+  const presets = (week ? [4, 8, 12] : [7, 14, 30, 60]).filter(k => k < n).map(k => ({k, label: week ? k + ' tuần' : k + ' ngày'})).concat([{k:'all', label:'Tất cả'}]);
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const prev = gd._pb;
+  let st = prev && prev.grain === o.grain && prev.a >= E0 - step && prev.b <= E1 + step && prev.b - prev.a >= minSpan ? {a: Math.max(E0, prev.a), b: Math.min(E1, prev.b)} : {a: startFor(week ? 8 : 14), b: E1};
+  // the first / last bar sits on a date: snap the window to whole bars (days, or weeks)
+  const snapC = c => t[0] + Math.round((c - t[0]) / step) * step;
+  const snapWin = (a, b) => { a = Math.max(E0, snapC(a + padL) - padL); b = Math.min(E1, snapC(b - padR) + padR); return [a, Math.max(b, a + minSpan)]; };
+  const fullIso = v => new Date(Math.round(v)).toISOString().slice(0, 19).replace('T', ' ');   // keep the half-step padding (a bare date would cut the end bars)
+  const range = () => [fullIso(st.a), fullIso(st.b)];
+
+  let el = gd._pbEl; if(!el){ el = gd._pbEl = document.createElement('div'); el.className = 'pb'; gd.insertAdjacentElement('afterend', el); }
+  const pct = v => ((v - E0) / span * 100).toFixed(3);
+  // overview: one pale area, scaled to its own maximum
+  const mx = Math.max(1, ...o.v), py = v => (92 - v / mx * 80).toFixed(2);
+  const pts = t.map((tt, i) => [pct(tt), py(o.v[i])]);
+  const area = 'M' + pts[0][0] + ',100 L' + pts.map(p => p.join(',')).join(' L') + ' L' + pts[n - 1][0] + ',100 Z', line = 'M' + pts.map(p => p.join(',')).join(' L');
+  const months = []; for(let d = new Date(E0); d.getTime() <= E1; d.setUTCDate(d.getUTCDate() + 1)) if(d.getUTCDate() === 1 && d.getTime() > E0 + 2 * DAY_MS) months.push([d.getTime(), 'Th' + (d.getUTCMonth() + 1)]);
+  el.innerHTML = `<div class="pb-top"><div class="pb-chips" role="group" aria-label="Chọn nhanh khoảng thời gian">${presets.map(p => `<button type="button" class="pb-chip" data-k="${p.k}" aria-pressed="false">${p.label}</button>`).join('')}</div><div class="pb-read" aria-live="polite"></div></div>
+    <div class="pb-strip" role="group" aria-label="Kéo khung để chọn khoảng ${week ? 'tuần' : 'ngày'} (nền: ${esc(o.name)})" title="${esc(o.name)}">
+      <div class="pb-ov"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="pb-area" d="${area}"/><path class="pb-line" d="${line}" vector-effect="non-scaling-stroke"/></svg>${months.map(m => `<i class="pb-mt" style="left:${pct(m[0])}%"></i><span class="pb-m" style="left:${pct(m[0])}%">${m[1]}</span>`).join('')}</div>
+      <i class="pb-dim l"></i><i class="pb-dim r"></i>
+      <div class="pb-win"><span class="pb-h l" role="slider" tabindex="0" aria-label="Đầu khoảng"></span><span class="pb-h r" role="slider" tabindex="0" aria-label="Cuối khoảng"></span></div>
+    </div>`;
+  const $ = q => el.querySelector(q), strip = $('.pb-strip'), win = $('.pb-win'), hl = $('.pb-h.l'), hr = $('.pb-h.r');
+  const paint = () => {
+    const l = pct(st.a), r = pct(st.b);
+    win.style.left = l + '%'; win.style.width = (r - l) + '%';
+    $('.pb-dim.l').style.width = l + '%'; $('.pb-dim.r').style.width = (100 - r) + '%';
+    const aV = snapC(st.a + padL), bV = snapC(st.b - padR), days = Math.round((bV - aV) / step) + 1;
+    $('.pb-read').innerHTML = `<b>${dmLbl(aV)}</b> – <b>${dmLbl(bV)}</b> <span>· ${Math.max(1, days)} ${week ? 'tuần' : 'ngày'}</span>`;
+    [[hl, aV], [hr, bV]].forEach(([h, v], i) => { h.setAttribute('aria-valuemin', 0); h.setAttribute('aria-valuemax', 100); h.setAttribute('aria-valuenow', Math.round((v - E0) / span * 100)); h.setAttribute('aria-valuetext', dmLbl(v)); });
+    el.querySelectorAll('.pb-chip').forEach(c => { const k = c.dataset.k, a = k === 'all' ? E0 : startFor(+k); const on = Math.abs(st.a - a) < step / 2 && Math.abs(st.b - E1) < step / 2; c.classList.toggle('on', on); c.setAttribute('aria-pressed', on); });
+  };
+  let timer = null;
+  const push = now => { clearTimeout(timer); const go = () => { try { Plotly.relayout(gd, {'xaxis.range': range()}); } catch(_){} }; now ? go() : (timer = setTimeout(go, 60)); };
+  const set = (a, b, now = true) => { st = {a, b}; gd._pb = {grain: o.grain, a, b}; paint(); push(now); };
+  gd._pb = {grain: o.grain, a: st.a, b: st.b};
+  paint();
+
+  el.querySelectorAll('.pb-chip').forEach(c => c.onclick = () => { const k = c.dataset.k; set(k === 'all' ? E0 : startFor(+k), E1); });
+  // drag: handles resize, the window moves, a click elsewhere centres the window there
+  let drag = null;
+  strip.onpointerdown = e => {
+    const w = strip.getBoundingClientRect().width, mode = e.target === hl ? 'l' : e.target === hr ? 'r' : win.contains(e.target) ? 'm' : 'c';
+    let a = st.a, b = st.b;
+    if(mode === 'c'){ const c = E0 + (e.clientX - strip.getBoundingClientRect().left) / w * span, h = (b - a) / 2; a = clamp(c - h, E0, E1 - (b - a)); b = a + (b - a); set(a, b, false); }
+    drag = {mode: mode === 'c' ? 'm' : mode, x: e.clientX, a, b, w}; try { strip.setPointerCapture(e.pointerId); } catch(_){} e.preventDefault();
+    if(document.activeElement && document.activeElement !== e.target) { /* keep keyboard focus on the handle that was grabbed */ }
+    (mode === 'l' ? hl : mode === 'r' ? hr : null)?.focus();
+  };
+  strip.onpointermove = e => {
+    if(!drag) return; const dt = (e.clientX - drag.x) / drag.w * span; let {a, b} = drag;
+    if(drag.mode === 'm'){ const len = b - a; a = clamp(a + dt, E0, E1 - len); b = a + len; }
+    else if(drag.mode === 'l') a = clamp(a + dt, E0, b - minSpan);
+    else b = clamp(b + dt, a + minSpan, E1);
+    set(a, b, false);
+  };
+  const end = () => { if(!drag) return; drag = null; const [a, b] = snapWin(st.a, st.b); set(a, b, true); };
+  strip.onpointerup = end; strip.onpointercancel = end;
+  [[hl, 'l'], [hr, 'r']].forEach(([h, side]) => h.onkeydown = e => {
+    const k = {ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1}[e.key]; if(!k) return; e.preventDefault();
+    const d = k * step * (e.shiftKey ? 7 : 1);
+    if(side === 'l') set(clamp(st.a + d, E0, st.b - minSpan), st.b); else set(st.a, clamp(st.b + d, st.a + minSpan, E1));
+  });
+  return {range: range(), attach: () => {
+    // the chart was panned: follow it. (Plotly keeps listeners on a div it has plotted; replace ours each render.)
+    if(!gd.on) return; if(gd._pbFn) gd.removeListener('plotly_relayout', gd._pbFn);
+    gd._pbFn = ev => {
+      if(!ev) return; let a, b;
+      if(ev['xaxis.range[0]'] !== undefined){ a = isoMs(ev['xaxis.range[0]']); b = isoMs(ev['xaxis.range[1]']); }
+      else if(Array.isArray(ev['xaxis.range'])){ a = isoMs(ev['xaxis.range'][0]); b = isoMs(ev['xaxis.range'][1]); }
+      else if(ev['xaxis.autorange']){ a = E0; b = E1; } else return;
+      a = clamp(a, E0, E1); b = clamp(b, E0, E1); if(b - a < minSpan) return;
+      st = {a, b}; gd._pb = {grain: o.grain, a, b}; paint();
+    };
+    gd.on('plotly_relayout', gd._pbFn);
+  }};
 };
 
 // "i" icon next to a legend entry (Plotly legends have no tooltips): an HTML badge placed over the legend text, re-placed after every redraw.

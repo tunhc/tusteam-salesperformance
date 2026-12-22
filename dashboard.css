@@ -367,6 +367,29 @@ nav.tabs .dme-menu a:hover,nav.tabs .dme-menu button:hover{background:#FFF3EA;co
 .tt-info .tt-pop div+div{margin-top:5px}
 .tt-info:hover .tt-pop,.tt-info:focus .tt-pop{display:block}
 
-/* Plotly range slider under the Daily Trends: the mini copy of every trace turns into clutter, so show it as a pale grey overview (no labels) */
-.js-plotly-plot .rangeslider-rangeplot{opacity:.4;filter:grayscale(1)}
-.js-plotly-plot .rangeslider-rangeplot text{display:none}
+/* Period bar under the Daily Trends chart (V2.periodBar): presets + pale overview + draggable window, aligned with the plot area */
+.pb{margin:2px 16px 6px 62px;display:flex;flex-direction:column;gap:8px}
+.pb-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.pb-chips{display:flex;gap:6px;flex-wrap:wrap}
+.pb-chip{border:1px solid var(--line);background:#fff;color:var(--navy);font:inherit;font-size:11px;font-weight:700;padding:4px 11px;border-radius:20px;cursor:pointer;white-space:nowrap;transition:background .12s,color .12s,border-color .12s}
+.pb-chip:hover{background:#EEF1F5}
+.pb-chip.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.pb-chip:focus-visible,.pb-h:focus-visible{outline:2px solid #2a78d6;outline-offset:2px}
+.pb-read{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.pb-read b{color:var(--navy)}
+.pb-strip{position:relative;height:50px;margin:0 9px;border:1px solid var(--line);border-radius:10px;background:#F7F9FC;touch-action:none;user-select:none;cursor:pointer}
+.pb-ov{position:absolute;inset:0;border-radius:9px;overflow:hidden}
+.pb-ov svg{position:absolute;inset:0;width:100%;height:100%}
+.pb-area{fill:#CCD6E6;opacity:.85}
+.pb-line{fill:none;stroke:#8FA2BF;stroke-width:1.2}
+.pb-mt{position:absolute;top:0;bottom:0;width:1px;background:rgba(0,40,89,.12)}
+.pb-m{position:absolute;bottom:2px;transform:translateX(4px);font-size:9.5px;font-weight:700;color:var(--muted);pointer-events:none}
+.pb-dim{position:absolute;top:1px;bottom:1px;background:rgba(255,255,255,.66);pointer-events:none}
+.pb-dim.l{left:1px;border-radius:9px 0 0 9px}.pb-dim.r{right:1px;border-radius:0 9px 9px 0}
+.pb-win{position:absolute;top:-1px;bottom:-1px;border:2px solid var(--navy);border-radius:9px;background:rgba(0,40,89,.07);cursor:grab}
+.pb-win:active{cursor:grabbing}
+.pb-h{position:absolute;top:50%;width:14px;height:30px;margin-top:-15px;background:#fff;border:2px solid var(--navy);border-radius:7px;cursor:ew-resize;box-shadow:0 1px 3px rgba(0,27,61,.25);display:flex;align-items:center;justify-content:center}
+.pb-h.l{left:-9px}.pb-h.r{right:-9px}
+.pb-h::before{content:"";position:absolute;inset:-6px -7px}
+.pb-h::after{content:"";width:4px;height:12px;border-left:1.5px solid #8FA2BF;border-right:1.5px solid #8FA2BF}
+@media (max-width:760px){.pb{margin-left:12px;margin-right:12px}}

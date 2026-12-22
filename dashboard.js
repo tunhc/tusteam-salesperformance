@@ -1038,7 +1038,7 @@ let dailyGrain = 'day';
 function renderDailyChart(){
   if(window.V2 && V2.dailyTrend && typeof Plotly !== 'undefined'){
     const rt = (dailyChartView === 'units' || dailyChartView === 'gmvBreakdown') && lastDailyArr.some(d => d.returns > 0) ? ' &middot; Cột tím dưới 0 = Return' + (dailyChartView === 'units' ? ' (units)' : ' (GMV ước tính = units return × ASP ngày)') + ', chỉ có ở ngày đã có file daily' : '';
-    document.getElementById('dailyChartHint').innerHTML = DAILY_CHART_HINTS[dailyChartView] + rt + ' &middot; Kéo thanh trượt dưới chart để chọn khoảng ngày';
+    document.getElementById('dailyChartHint').innerHTML = DAILY_CHART_HINTS[dailyChartView] + rt + ' &middot; Chọn nhanh 7 / 14 / 30 ngày hoặc kéo khung ở thanh bên dưới chart để chọn giai đoạn';
     V2.dailyTrend(lastDailyArr, dailyChartView, dailyGrain, 'dailyPlot');
     return;
   }
