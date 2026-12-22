@@ -541,7 +541,7 @@ function renderDocStats(rows){
   LS.rows = rows;
   const month = document.getElementById('fMonth').value;
   const key = month + '|' + (LS.base || '') + '|' + (V2.state.maxDate || '') + '|' + (V2.state.incomingAsOf || '');
-  const head = (sub, ctrl) => `<div class="sc-head"><div><h3>Tồn kho vs target</h3>${sub ? `<div class="sc-sub">${sub}</div>` : ''}</div>${ctrl || ''}</div>`;
+  const head = (sub, ctrl) => `<div class="sc-top"><div class="sc-ttl"><h3>Tồn kho vs target</h3>${sub ? `<div class="sc-sub">${sub}</div>` : ''}</div>${ctrl || ''}</div>`;
   if(LS.key !== key && !LS.loading){
     LS.loading = true; el.innerHTML = head('') + '<div class="sc-empty">Đang tải target tuần, tồn kho lúc forecast và giá…</div>';
     lsLoad(month).then(d => { LS.data = d; LS.key = key; }).catch(e => { LS.data = {error: e}; LS.key = key; }).finally(() => { LS.loading = false; defsCache = issueDefs(); renderDocStats(LS.rows); });
@@ -562,14 +562,23 @@ function renderDocStats(rows){
   const tgtLeft = X.reduce((t, x) => t + x.need * x.price, 0), unitsL = L.reduce((t, x) => t + x.lost, 0), slipL = L.reduce((t, x) => t + x.slipOut, 0);
   const E = X.filter(x => x.surplus >= 1 && x.potGmv >= 1), GE = group(E, 'excess'), totE = E.reduce((t, x) => t + x.potGmv, 0), unitsE = E.reduce((t, x) => t + x.surplus, 0), doc90 = E.filter(x => x.doc > 90).length;
   const tab = LS.tab === 'excess' ? 'excess' : 'lost';
-  const tabBtn = (k, label, val, meta) => `<button type="button" class="sc-tab ${k}" data-tab="${k}" aria-pressed="${tab === k}"><span class="k">${label}</span><span class="v">${val}</span><span class="m">${meta}</span></button>`;
-  const pick = `<select id="lsBase" title="Tồn kho + incoming dùng làm mốc forecast">${D.opts.map(o => `<option value="${o.id}"${D.base && o.id === D.base.id ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`;
-  const etaPick = `<select id="lsEta" title="Hàng đã quá ETA / đến hạn tuần này"><option value="safe"${LS.eta === 'safe' ? ' selected' : ''}>Thận trọng (+1 tuần)</option><option value="file"${LS.eta === 'file' ? ' selected' : ''}>Theo tracker</option></select>`;
-  const ctrl = `<div class="sc-ctrl"><div><label for="lsBase">Mốc forecast</label>${pick}</div><div><label for="lsEta">ETA hàng đã quá hạn</label>${etaPick}</div></div>`;
-  const stat = (k, v, cls) => `<span class="sc-st"><i>${k}</i> <b${cls ? ` class="${cls}"` : ''}>${v}</b></span>`;
+  const ico = d => `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const ICON = {open: ico('<path d="m7 15 5 5 5-5M7 9l5-5 5 5"/>'), shut: ico('<path d="m7 20 5-5 5 5M7 4l5 5 5-5"/>'), info: ico('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>'), clock: ico('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')};
+  const kpi = (k, label, val, chip, meta) => `<button type="button" role="tab" class="sc-kpi ${k}" id="scTab-${k}" data-tab="${k}" aria-selected="${tab === k}" aria-controls="scPanel" tabindex="${tab === k ? 0 : -1}">
+      <span class="k"><i class="dot" aria-hidden="true"></i>${label}</span><span class="vr"><span class="v">${val}</span>${chip ? `<span class="c">${chip}</span>` : ''}</span><span class="m">${meta}</span></button>`;
+  const pick = `<select id="lsBase" title="Tồn kho + incoming dùng làm mốc forecast" aria-label="Mốc forecast">${D.opts.map(o => `<option value="${o.id}"${D.base && o.id === D.base.id ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`;
+  const segBtn = (v, t) => `<button type="button" data-eta="${v}" aria-pressed="${LS.eta === v}">${t}</button>`;
+  const ctrl = `<div class="sc-set" role="group" aria-label="Giả định của mô phỏng"><span class="sc-set-t">Giả định</span>
+      <label class="sc-opt"><span>Mốc forecast</span>${pick}</label>
+      <span class="sc-opt"><span id="lblEta">ETA hàng đã quá hạn</span><span class="sc-seg" role="group" aria-labelledby="lblEta" title="Hàng đã quá ETA / đến hạn tuần này: thận trọng = coi như về trễ thêm 1 tuần">${segBtn('safe', 'Thận trọng +1 tuần')}${segBtn('file', 'Theo tracker')}</span></span></div>`;
+  // split bar of the selected view: lost = late goods vs short even on plan; excess = GMV of SKUs > 90 days of cover vs the rest
+  const split = (a, aLbl, aVal, bLbl, bVal, b) => { const t = a + b, pa = t > 0 ? a / t * 100 : 0;
+    return `<div class="sc-split-w"><div class="sc-split" role="img" aria-label="${aLbl} ${Math.round(pa)}%, ${bLbl} ${Math.round(100 - pa)}%"><i style="width:${pa.toFixed(1)}%"></i><b style="width:${(100 - pa).toFixed(1)}%"></b></div>
+      <div class="sc-leg"><span class="a"><u></u>${aLbl} <b>${aVal}</b></span><span class="b"><u></u>${bLbl} <b>${bVal}</b></span></div></div>`; };
+  const e90 = E.filter(x => x.doc > 90).reduce((t, x) => t + x.potGmv, 0);
   const stats = tab === 'lost'
-    ? [D.base ? stat('Do hàng trễ', f$(totD), 'neg') : '', D.base ? stat('Thiếu từ kế hoạch', f$(totL - totD)) : '', slipL ? stat('Units bị lùi ETA khỏi tháng', n0(slipL)) : ''].join('')
-    : [stat('SKU DOC > 90 ngày', doc90 + ' / ' + E.length)].join('');
+    ? (D.base && totL > 0 ? split(totD, 'Do hàng trễ', f$(totD), 'Thiếu từ kế hoạch', f$(totL - totD), totL - totD) : '<span class="sc-note">Chưa có mốc forecast để tách nguyên nhân</span>') + (slipL ? `<span class="sc-slip" title="Hàng dự kiến về trong tháng nhưng ETA đã lùi sang tháng sau">${ICON.clock}<b>${n0(slipL)}</b> units bị lùi ETA khỏi tháng</span>` : '')
+    : (totE > 0 ? split(e90, 'DOC > 90 ngày', f$(e90), 'Còn lại', f$(totE - e90), totE - e90) : '<span class="sc-note">Không có SKU dư tồn</span>');
   const how = tab === 'lost'
     ? `So với <b>target tuần</b> từ ${dm(addDaysIso(D.asOf, 1))} tới ${dm(D.mEnd)}: mỗi ngày, units target mà tồn hiện tại + hàng về (theo ETA) không đủ để bán × giá target (target GMV ÷ target units). <b>Do hàng trễ</b> = phần lost không có nếu hàng về đúng như mốc forecast; <b>thiếu từ kế hoạch</b> = vẫn thiếu dù hàng về đúng kế hoạch. <b>Δ tồn</b> = (tồn hiện tại + hàng về trong tháng + đã bán từ mốc) − (tồn mốc + hàng về trong tháng theo mốc).`
     : `<b>Tồn dư cuối tháng</b> = tồn còn lại tới ${dm(D.mEnd)} sau khi bán đủ target tuần (cùng mô phỏng với Lost sales). <b>Potential GMV</b> = tồn dư × giá target: GMV có thể kéo thêm nếu đẩy deal / ads. Δ tồn dương = có nhiều hàng hơn lúc làm target. DOC (tồn ÷ tốc độ bán 5 tuần) để tham khảo mức dư.`;
@@ -599,19 +608,20 @@ function renderDocStats(rows){
   }
   const scrolled = el.querySelector('.tablewrap'), keepTop = scrolled ? scrolled.scrollTop : 0;
   el.innerHTML = head(`Mô phỏng ${dm(addDaysIso(D.asOf, 1))} → ${dm(D.mEnd)} theo target tuần`, ctrl) +
-    `<div class="sc-tabs" role="group" aria-label="Chọn góc nhìn">
-      ${tabBtn('lost', 'Lost sales · thiếu hàng', f$(totL), `${tgtLeft ? fP(totL / tgtLeft, 1) + ' target còn lại · ' : ''}${L.length} SKU · ${n0(unitsL)} units`)}
-      ${tabBtn('excess', 'Tồn cao · dư cuối tháng', f$(totE), `Potential GMV · ${E.length} SKU · ${n0(unitsE)} units`)}
+    `<div class="sc-kpis" role="tablist" aria-label="Góc nhìn: thiếu hàng hay dư tồn">
+      ${kpi('lost', 'Lost sales · thiếu hàng', f$(totL), tgtLeft ? fP(totL / tgtLeft, 1) + ' target còn lại' : '', `${L.length} SKU · ${n0(unitsL)} units thiếu`)}
+      ${kpi('excess', 'Tồn cao · dư cuối tháng', f$(totE), doc90 ? doc90 + ' SKU DOC > 90 ngày' : '', `Potential GMV · ${E.length} SKU · ${n0(unitsE)} units dư`)}
     </div>
-    <div class="sc-bar"><div class="sc-stats">${stats}</div>
-      <div class="sc-acts">${groups.length ? `<button type="button" class="sc-link" id="scToggleAll">${allOpen ? 'Thu gọn tất cả' : 'Mở tất cả product line'}</button>` : ''}<button type="button" class="sc-link" id="scHow" aria-expanded="${LS.how}">Cách tính</button></div></div>
+    <div class="sc-tools"><div class="sc-stats">${stats}</div>
+      <div class="sc-acts">${groups.length ? `<button type="button" class="sc-btn" id="scToggleAll">${allOpen ? ICON.shut + 'Thu gọn tất cả' : ICON.open + 'Mở tất cả product line'}</button>` : ''}<button type="button" class="sc-btn${LS.how ? ' on' : ''}" id="scHow" aria-expanded="${LS.how}" aria-controls="scHowBox">${ICON.info}Cách tính</button></div></div>
     <div class="sc-how" id="scHowBox"${LS.how ? '' : ' hidden'}>${how} Bấm product line để xem SKU; bấm mã SKU để mở listing Amazon, bấm dòng SKU để lọc dashboard theo SKU đó.</div>
-    <div class="tablewrap sc-table" style="max-height:480px">${table}</div>`;
+    <div class="tablewrap sc-table" id="scPanel" role="tabpanel" aria-labelledby="scTab-${tab}" style="max-height:480px">${table}</div>`;
   const wrap = el.querySelector('.tablewrap'); if(wrap) wrap.scrollTop = keepTop;
   const b = $('#lsBase'); if(b) b.onchange = e => { LS.base = e.target.value; try { localStorage.setItem('lsBase', LS.base); } catch(_){} LS.key = ''; renderDocStats(LS.rows); };
-  const et = $('#lsEta'); if(et) et.onchange = e => { LS.eta = e.target.value; try { localStorage.setItem('lsEta', LS.eta); } catch(_){} renderDocStats(LS.rows); };
-  el.querySelectorAll('.sc-tab').forEach(t => t.onclick = () => { LS.tab = t.dataset.tab; try { localStorage.setItem('lsTab', LS.tab); } catch(_){} renderDocStats(LS.rows); const again = el.querySelector(`.sc-tab[data-tab="${LS.tab}"]`); if(again) again.focus(); });
-  const how_ = $('#scHow'); if(how_) how_.onclick = () => { LS.how = !LS.how; how_.setAttribute('aria-expanded', LS.how); $('#scHowBox').hidden = !LS.how; };
+  el.querySelectorAll('.sc-seg button').forEach(bn => bn.onclick = () => { if(LS.eta === bn.dataset.eta) return; LS.eta = bn.dataset.eta; try { localStorage.setItem('lsEta', LS.eta); } catch(_){} renderDocStats(LS.rows); const again = el.querySelector(`.sc-seg button[data-eta="${LS.eta}"]`); if(again) again.focus(); });
+  const goTab = k => { LS.tab = k; try { localStorage.setItem('lsTab', LS.tab); } catch(_){} renderDocStats(LS.rows); const again = el.querySelector(`.sc-kpi[data-tab="${LS.tab}"]`); if(again) again.focus(); };
+  el.querySelectorAll('.sc-kpi').forEach(t => { t.onclick = () => goTab(t.dataset.tab); t.onkeydown = e => { if(e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'Home' || e.key === 'End'){ e.preventDefault(); goTab(e.key === 'ArrowRight' || e.key === 'End' ? 'excess' : 'lost'); } }; });
+  const how_ = $('#scHow'); if(how_) how_.onclick = () => { LS.how = !LS.how; how_.setAttribute('aria-expanded', LS.how); how_.classList.toggle('on', LS.how); $('#scHowBox').hidden = !LS.how; };
   const all = $('#scToggleAll'); if(all) all.onclick = () => { allOpen ? openSet.clear() : groups.forEach(g => openSet.add(g.pl)); renderDocStats(LS.rows); };
   const toggle = (set, k) => { set.has(k) ? set.delete(k) : set.add(k); renderDocStats(LS.rows); const tr = [...el.querySelectorAll('tr.ls-pl')].find(x => (x.dataset.pl || x.dataset.plx) === k); if(tr) tr.focus(); };
   el.querySelectorAll('tr[data-pl]').forEach(t => { t.onclick = () => toggle(LS.open, t.dataset.pl); t.onkeydown = e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); toggle(LS.open, t.dataset.pl); } }; });
