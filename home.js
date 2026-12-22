@@ -533,12 +533,12 @@ function renderAlerts(){
     if(!IS.loaded) return tile(t.tab, 0, t.tone, t.label, t.chip, 'Đang đọc ghi chú PIC và glance view…', '', null, true);
     const bad = t.tab === 'gv' ? IS.ok.gv === false || IS.ok.gvp === false : IS.ok.notes === false;
     const sum = issueSum(H[t.tab]);
-    const foot = bad ? '<b>Chưa đọc được dữ liệu</b>' : sum.n ? `Lost ${sum.lost >= 1 ? '<b>' + f$(sum.lost) + '</b>' : '—'}${isNum(sum.pct) && sum.lost >= 1 ? ` (${fP(sum.pct, 0)} target MTD)` : ''}` : (t.tab === 'gv' ? 'Không SKU nào giảm quá 30%' : 'Không SKU nào được PIC nhắc');
+    const foot = bad ? '<b>Chưa đọc được dữ liệu</b>' : sum.n ? (sum.lost >= 1 ? `Lost <b>${f$(sum.lost)}</b>${isNum(sum.pct) ? ` (${fP(sum.pct, 0)} target MTD)` : ''}` : 'Chưa hụt so với target MTD') : (t.tab === 'gv' ? 'Không SKU nào giảm quá 30%' : 'Không SKU nào được PIC nhắc');
     return tile(t.tab, bad ? 0 : sum.n, t.tone, t.label, t.chip, foot, sum.n && !bad ? `GMV MTD ${f$(sum.gmv)} · ${esc(t.src)}${sum.nPic ? ` · ${sum.nPic} SKU dùng ước tính PIC` : ''}` : esc(t.src));
   });
   const who = S.scope ? S.scope : 'cả team';
   const nPicGroups = H ? ISSUE_TILES.filter(t => H[t.tab].length).length : 0;
-  const groups = [oos.length, inel, price.length, lst.length].filter(Boolean).length + nPicGroups, total = 4 + ISSUE_TILES.length;
+  const groups = [oos.length, inel, price.length, lst.length].filter(Boolean).length + nPicGroups, total = 4 + (IS.loaded ? ISSUE_TILES.length : 0);
   const list = keys => keys.includes(AL.tab) ? `<div class="al-list">${alTable(AL.tab)}</div>` : '';
   el.innerHTML = `<div class="card"><div class="ch"><div><h3>Cảnh báo SKU · ${esc(who)} <span class="chip ${groups ? 'crit' : 'good'}">${groups ? groups + '/' + total + ' nhóm cần xem' : 'Không có gì cần xử lý'}</span></h3></div>
 </div>
