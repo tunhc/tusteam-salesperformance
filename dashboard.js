@@ -673,6 +673,14 @@ function runratePct(actual, target){ const p = runrateProj(actual); return targe
 
 let mocBandFilter = null;
 
+// One filter chip of the SKU Breakdown filter panel (Inventory health / Action code / issue). A real button:
+// keyboard operable, aria-pressed for the state. --c = dot colour, --bg = tint when selected.
+function filterChip(attr, val, label, n, c, bg, active, title){
+  return `<button type="button" class="fchip${n ? '' : ' zero'}" ${attr}="${val}" aria-pressed="${active}" style="--c:${c};--bg:${bg}"${title ? ` title="${title}"` : ''}><span class="n">${n}</span>${label}</button>`;
+}
+// the chips are rebuilt on every render: keep the keyboard focus on the chip that was used
+function refocus(box, attr, val){ const el = box.querySelector(`[${attr}="${val}"]`); if(el) el.focus(); }
+
 function renderMocStrip(rows){
   const order = [
     {band:'OOS', color:COLOR.red, bg:'#FBEAEA'},
@@ -684,22 +692,17 @@ function renderMocStrip(rows){
   ];
   const counts = {};
   rows.forEach(r=>{ counts[r.docBand] = (counts[r.docBand]||0)+1; });
-  document.getElementById('mocStrip').innerHTML = '<span class="lbl">Inventory health (Days of Cover, trailing 7-day velocity, SKU count) — click a bucket to filter the table below</span>' +
-    order.map(o=>{
-      const active = mocBandFilter === o.band;
-      return `<span class="moc-chip clickable${active?' active':''}" data-band="${o.band}" style="background:${o.bg};color:${o.color}"><span class="n">${counts[o.band]||0}</span> ${o.band}</span>`;
-    }).join('') +
-    (mocBandFilter ? `<span class="moc-chip clear-chip" data-clear="1" style="background:#fff;color:#66707C;border:1px dashed #C7CFDA">&times; Clear</span>` : '');
+  document.getElementById('mocStrip').innerHTML = order.map(o=>
+    filterChip('data-band', o.band, o.band, counts[o.band]||0, o.color, o.bg, mocBandFilter === o.band)).join('');
 }
 
 document.getElementById('mocStrip').addEventListener('click', (e)=>{
-  const chip = e.target.closest('.moc-chip');
-  if(!chip) return;
-  if(chip.dataset.clear){ mocBandFilter = null; renderAll(); return; }
+  const chip = e.target.closest('.fchip');
+  if(!chip || !chip.dataset.band) return;
   const band = chip.dataset.band;
-  if(!band) return;
   mocBandFilter = (mocBandFilter === band) ? null : band;
   renderAll();
+  refocus(e.currentTarget, 'data-band', band);
 });
 
 // ---- Action Code Summary (Sales Performance tab) ----------------------
@@ -726,25 +729,41 @@ const ACTION_FLAGS = [
 ];
 
 function renderActionCodeStrip(rows){
-  const counts = {};
-  ACTION_FLAGS.forEach(f=>{ counts[f.key] = rows.filter(f.test).length; });
-  document.getElementById('actionCodeStrip').innerHTML =
-    ACTION_FLAGS.map(f=>{
-      const active = actionCodeFilter === f.key;
-      return `<span class="moc-chip clickable${active?' active':''}" data-code="${f.key}" style="background:${f.bg};color:${f.color}"><span class="n">${counts[f.key]}</span> ${f.label}</span>`;
-    }).join('') +
-    (actionCodeFilter ? `<span class="moc-chip clear-chip" data-clear="1" style="background:#fff;color:#66707C;border:1px dashed #C7CFDA">&times; Clear</span>` : '');
+  document.getElementById('actionCodeStrip').innerHTML = ACTION_FLAGS.map(f=>
+    filterChip('data-code', f.key, f.label, rows.filter(f.test).length, f.color, f.bg, actionCodeFilter === f.key)).join('');
 }
 
 document.getElementById('actionCodeStrip').addEventListener('click', (e)=>{
-  const chip = e.target.closest('.moc-chip');
-  if(!chip) return;
-  if(chip.dataset.clear){ actionCodeFilter = null; renderAll(); return; }
+  const chip = e.target.closest('.fchip');
+  if(!chip || !chip.dataset.code) return;
   const code = chip.dataset.code;
-  if(!code) return;
   actionCodeFilter = (actionCodeFilter === code) ? null : code;
   renderAll();
+  refocus(e.currentTarget, 'data-code', code);
 });
+
+// ---- SKU Breakdown header: "n / m SKU", the active issue filter (set from the home page alerts) and one
+// "clear" for every filter of the panel (DOC bucket, Action code, issue, the two toggles)
+function renderSbMeta(shown, total){
+  const issue = window.V2 && V2.issueInfo ? V2.issueInfo() : null;
+  const invOn = document.getElementById('qfInvPositive').checked, rrOn = document.getElementById('qfRunratePositive').checked;
+  document.getElementById('sbCount').textContent = shown === total ? total + ' SKU' : shown + ' / ' + total + ' SKU';
+  document.getElementById('sbIssueSlot').innerHTML = issue
+    ? `<button type="button" class="fchip" data-clear-issue="1" aria-pressed="true" style="--c:${COLOR.amber};--bg:#FBF3DF" title="Đang lọc theo vấn đề từ trang chủ — bấm để bỏ">Vấn đề: ${issue.label} <span aria-hidden="true">&times;</span></button>` : '';
+  document.getElementById('sbClear').hidden = !(mocBandFilter || actionCodeFilter || issue || invOn || rrOn);
+}
+function clearSbFilters(){
+  mocBandFilter = null; actionCodeFilter = null;
+  document.getElementById('qfInvPositive').checked = false;
+  document.getElementById('qfRunratePositive').checked = false;
+  if(window.V2 && V2.setIssue) V2.setIssue(null);
+}
+document.getElementById('sbIssueSlot').addEventListener('click', (e)=>{
+  if(!e.target.closest('[data-clear-issue]')) return;
+  if(window.V2 && V2.setIssue) V2.setIssue(null);
+  renderAll();
+});
+document.getElementById('sbClear').addEventListener('click', ()=>{ clearSbFilters(); renderAll(); });
 
 function renderKPIs(rows, fullRows){
   const t = { targetGMV:0, actualGMV:0, mktTarget:0, mktActual:0, targetUnits:0, actualUnits:0 };
@@ -1205,7 +1224,7 @@ function renderAll(){
   renderActionCodeStrip(rangedRows);
   renderKPIs(rangedRows, filtered);
   renderCharts(rangedRows);
-  // Lost sales / Tồn cao / Issue monitor run on the weekly target split, which is base only
+  // Lost sales / Tồn cao run on the weekly target split, which is base only
   if(window.V2 && V2.renderTrackingExtras) V2.renderTrackingExtras(stretchActive() ? applyDateRange(baseFiltered) : rangedRows);
   let tableRows = applyQuickFilters(rangedRows);
   if(mocBandFilter) tableRows = tableRows.filter(r=>r.docBand===mocBandFilter);
@@ -1214,7 +1233,9 @@ function renderAll(){
     if(flag) tableRows = tableRows.filter(flag.test);
   }
   if(window.V2 && V2.applyIssueFilter) tableRows = V2.applyIssueFilter(tableRows);
+  renderSbMeta(tableRows.length, rangedRows.length);
   renderTable(tableRows);
+  if(window.V2 && V2.issueScrollOnce && V2.issueScrollOnce()) requestAnimationFrame(()=>document.getElementById('skuTable').scrollIntoView({behavior:'smooth', block:'start'}));
 }
 
 // Export exactly what's on screen (current filters + sort) to a .xlsx file
@@ -2031,6 +2052,7 @@ async function boot(){
       saveSptPref('fExcludeSpt');
       mocBandFilter = null;
       actionCodeFilter = null;
+      if(window.V2 && V2.setIssue) V2.setIssue(null);
       renderAll();
     });
     renderAll();
