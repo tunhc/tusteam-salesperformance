@@ -572,16 +572,17 @@ function renderAlerts(){
   const adsDay = AL.ads[0] ? AL.ads[0].day : '';
   const miss = k => AL.ok[k] === false ? '<b>Chưa đọc được dữ liệu</b>' : '';
   // only groups with something to look at get a tile; the quiet ones are collected into one line of chips
-  const quiet = [], strip = h => String(h || '').replace(/<[^>]+>/g, '');
+  const quiet = [], shown = [], strip = h => String(h || '').replace(/<[^>]+>/g, '');
   const unitOf = k => k === 'ads' || k === 'listing' || k === 'ret' ? 'ASIN' : 'SKU';
-  const tile = (k, n, tone, label, chip, foot, note, big, wait) => {
+  const tile = (k, n, tone, label, chip, foot, note, big, wait, src) => {
     if(wait) return '';
     const bad = !!miss(k) || /Chưa đọc được/.test(foot);
     if(!n){ quiet.push({k, label, bad, foot: miss(k) || foot, go: k === 'ret' && rU > 0}); return ''; }
-    return `<button type="button" class="pc al ${tone}${AL.tab === k ? ' on' : ''}" data-al="${k}" aria-expanded="${AL.tab === k}">
-      <div class="pk">${label}<span class="chip ${tone}">${chip}</span></div>
+    shown.push({k, tone, html: `<button type="button" class="pc al ${tone}${AL.tab === k ? ' on' : ''}" data-al="${k}" aria-expanded="${AL.tab === k}">
+      <div class="pk"><span class="al-nm">${label}${src ? `<small>${esc(src)}</small>` : ''}</span><span class="chip ${tone}">${chip}</span></div>
       <div class="pv">${fN(n)}<small> ${unitOf(k)}</small><span class="al-go">${AL.tab === k ? 'Ẩn' : 'Xem'} ›</span></div>
-      <div class="pf">${miss(k) || foot}</div>${note && !miss(k) ? `<div class="pn" title="${esc(strip(note))}">${note}</div>` : ''}</button>`;
+      <div class="pf">${miss(k) || foot}</div>${note && !miss(k) ? `<div class="pn" title="${esc(strip(note))}">${note}</div>` : ''}</button>`});
+    return '';
   };
   const rr = alScope(S.rows).map(r => S.ret && S.ret.get(r.sku)).filter(Boolean), rU = rr.reduce((t, r) => t + r.ret, 0), rG = rr.reduce((t, r) => t + r.retG, 0), rUnits = rr.reduce((t, r) => t + r.units, 0), rGmv = rr.reduce((t, r) => t + r.gmv, 0);
   // the tile is red as soon as one ASIN has a return rate ≥ 8% (amber ≥ 5%), whatever the team average is
@@ -596,29 +597,26 @@ function renderAlerts(){
     const bad = t.tab === 'gv' ? IS.ok.gv === false || IS.ok.gvp === false : IS.ok.notes === false;
     const sum = issueSum(H[t.tab]);
     const foot = bad ? '<b>Chưa đọc được dữ liệu</b>' : sum.n ? (sum.lost >= 1 ? `Lost <b>${f$(sum.lost)}</b>${isNum(sum.pct) ? ` (${fP(sum.pct, 0)} target MTD)` : ''}` : 'Chưa hụt so với target MTD') : (t.tab === 'gv' ? 'Không SKU nào giảm quá 30%' : 'Không SKU nào được PIC nhắc');
-    return tile(t.tab, bad ? 0 : sum.n, t.tone, t.label, t.chip, foot, sum.n && !bad ? `GMV MTD ${f$(sum.gmv)} · ${esc(t.src)}${sum.nPic ? ` · ${sum.nPic} SKU dùng ước tính PIC` : ''}` : esc(t.src));
+    return tile(t.tab, bad ? 0 : sum.n, t.tone, t.label, t.chip, foot, sum.n && !bad ? `GMV MTD ${f$(sum.gmv)}${sum.nPic ? ` · ${sum.nPic} SKU dùng ước tính PIC` : ''}` : '', null, false, t.src);
   });
   const who = S.scope ? S.scope : 'cả team';
   const nPicGroups = H ? ISSUE_TILES.filter(t => H[t.tab].length).length : 0;
   const groups = [oos.length, inel, price.length, lst.length, retHi.red + retHi.amber].filter(Boolean).length + nPicGroups, total = 5 + (IS.loaded ? ISSUE_TILES.length : 0);
   const list = keys => keys.includes(AL.tab) ? `<div class="al-list">${alTable(AL.tab)}</div>` : '';
-  const sysT = [
-    tile('oos', oos.length, 'crit', 'Sắp hết hàng', 'MOC < 1', `${zero ? `<b>${zero}</b> đã hết (tồn 0) · ` : ''}hết hàng trong 4 tuần`, 'Lifecycle Normal / Introduction / Turnkey'),
-    tile('ads', inel, 'crit', 'Ineligible Ads', 'Ads không chạy', Object.entries(others).map(([s, n]) => `+ <b>${n}</b> ${esc(s)}`).join(' · ') || 'Không có trạng thái khác', adsDay ? `File ngày ${dmy(adsDay)}` : 'Chưa có file'),
-    tile('price', price.length, 'warn', 'Giá lệch OPR', 'Ngoài khoảng', `<span class="up">▲ ${hi}</span> cao hơn · <span class="dn">▼ ${lo}</span> thấp hơn`, `So với Buy Box Keepa${AL.oprN !== null ? ` · ${AL.oprN} SKU có OPR` : ''}`),
-    tile('ret', retHi.red + retHi.amber, retHi.red ? 'crit' : 'warn', 'Return', retHi.red ? 'Return ≥ 8%' : 'Return ≥ 5%', `~<b>${f$(rG)}</b> GMV · <b>${fN(rU)}</b> units return${rUnits > 0 ? ' · ' + fP(rU / rUnits) + ' units đặt' : ''}`, `${retHi.red ? `<b>${retHi.red}</b> ASIN từ 8%` : ''}${retHi.red && retHi.amber ? ' · ' : ''}${retHi.amber ? `<b>${retHi.amber}</b> ASIN từ 5% – 8%` : ''}${retHi.red + retHi.amber ? ' · ' : ''}30 ngày gần nhất (${dm(S.retFrom)} – ${dm(S.retTo)}), GMV ước tính theo ngày return`),
-    tile('listing', lst.length, 'crit', 'Bung listing', 'Đổi parent', 'Child ASIN không còn nằm dưới parent đã chốt')].join('');
-  const picT = pic.join('');
+  [
+    tile('oos', oos.length, 'crit', 'Sắp hết hàng', 'MOC < 1', `${zero ? `<b>${zero}</b> đã hết (tồn 0) · ` : ''}hết hàng trong 4 tuần`, 'Lifecycle Normal / Introduction / Turnkey', null, false, 'Hệ thống'),
+    tile('ads', inel, 'crit', 'Ineligible Ads', 'Ads không chạy', Object.entries(others).map(([s, n]) => `+ <b>${n}</b> ${esc(s)}`).join(' · ') || 'Không có trạng thái khác', adsDay ? `File ngày ${dmy(adsDay)}` : 'Chưa có file', null, false, 'Hệ thống'),
+    tile('price', price.length, 'warn', 'Giá lệch OPR', 'Ngoài khoảng', `<span class="up">▲ ${hi}</span> cao hơn · <span class="dn">▼ ${lo}</span> thấp hơn`, `So với Buy Box Keepa${AL.oprN !== null ? ` · ${AL.oprN} SKU có OPR` : ''}`, null, false, 'Hệ thống'),
+    tile('ret', retHi.red + retHi.amber, retHi.red ? 'crit' : 'warn', 'Return', retHi.red ? 'Return ≥ 8%' : 'Return ≥ 5%', `~<b>${f$(rG)}</b> GMV · <b>${fN(rU)}</b> units return${rUnits > 0 ? ' · ' + fP(rU / rUnits) + ' units đặt' : ''}`, `${retHi.red ? `<b>${retHi.red}</b> ASIN từ 8%` : ''}${retHi.red && retHi.amber ? ' · ' : ''}${retHi.amber ? `<b>${retHi.amber}</b> ASIN từ 5% – 8%` : ''}${retHi.red + retHi.amber ? ' · ' : ''}30 ngày gần nhất (${dm(S.retFrom)} – ${dm(S.retTo)}), GMV ước tính theo ngày return`, null, false, 'Hệ thống'),
+    tile('listing', lst.length, 'crit', 'Bung listing', 'Đổi parent', 'Child ASIN không còn nằm dưới parent đã chốt', '', null, false, 'Hệ thống')];
+  const ORD = [...AL_SYS, ...AL_PIC], tiles = shown.sort((x, y) => (x.tone === 'crit' ? 0 : 1) - (y.tone === 'crit' ? 0 : 1) || ORD.indexOf(x.k) - ORD.indexOf(y.k)).map(x => x.html).join('');
   const oks = quiet.length ? `<div class="al-quiet"><span class="al-quiet-t">Ổn</span>${quiet.sort((x, y) => [...AL_SYS, ...AL_PIC].indexOf(x.k) - [...AL_SYS, ...AL_PIC].indexOf(y.k)).map(x => x.go
       ? `<button type="button" class="al-ok go${AL.tab === x.k ? ' on' : ''}" data-al="${x.k}" aria-expanded="${AL.tab === x.k}" title="${esc(strip(x.foot))}"><i aria-hidden="true">✓</i>${x.label}<em>Xem ›</em></button>`
       : `<span class="al-ok${x.bad ? ' bad' : ''}" title="${esc(strip(x.foot))}"><i aria-hidden="true">${x.bad ? '!' : '✓'}</i>${x.label}</span>`).join('')}</div>` : '';
   const quietList = quiet.some(x => x.go && x.k === AL.tab) ? list([AL.tab]) : '';
   el.innerHTML = `<div class="card"><div class="ch"><div><h3>Cảnh báo SKU · ${esc(who)} <span class="chip ${groups ? 'crit' : 'good'}">${groups ? groups + '/' + total + ' nhóm cần xem' : 'Không có gì cần xử lý'}</span></h3></div>
 </div>
-    ${sysT ? `<h4 class="sub-h al-sub">Hệ thống tự phát hiện <span>tồn kho, file Ineligible, Keepa</span></h4>
-    <div class="pcards alg">${sysT}</div>${list(AL_SYS.filter(k => !quiet.some(x => x.k === k)))}` : ''}
-    ${picT ? `<h4 class="sub-h al-sub">PIC ghi nhận &amp; traffic <span>ghi chú Weekly Review 6 tuần, glance view tuần này vs tuần trước</span></h4>
-    <div class="pcards alg">${picT}</div>${list(AL_PIC)}` : ''}
+    ${tiles ? `<div class="pcards alg">${tiles}</div>${list(ORD.filter(k => !quiet.some(x => x.k === k)))}` : ''}
     ${IS.loaded ? '' : '<div class="al-wait">Đang đọc ghi chú PIC và glance view…</div>'}
     ${oks}${quietList}</div>`;
   el.querySelectorAll('[data-al]').forEach(b => b.onclick = () => { AL.tab = AL.tab === b.dataset.al ? '' : b.dataset.al; renderAlerts(); });

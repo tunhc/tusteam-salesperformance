@@ -480,7 +480,10 @@ a.it{text-decoration:none;color:inherit}
 .pc.al.neu .pv{color:var(--faint)}
 
 /* ---- Home alerts, compact: only groups with something to look at get a tile; the quiet ones are one line of chips ---- */
-.pcards.alg{grid-template-columns:repeat(auto-fill,minmax(236px,1fr))}
+.pcards.alg{grid-template-columns:repeat(auto-fit,minmax(236px,1fr))}
+.pc.al .pk{align-items:flex-start}
+.pc.al .al-nm{display:flex;flex-direction:column;gap:1px;min-width:0}
+.pc.al .al-nm small{font-size:10px;font-weight:700;letter-spacing:.4px;color:var(--faint)}
 .pc.al.warn{border-left-color:var(--line)}
 .pc.al.warn .pv{color:var(--warn)}
 .pc.al .pf,.pc.al .pn{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
