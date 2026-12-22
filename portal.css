@@ -478,3 +478,20 @@ a.it{text-decoration:none;color:inherit}
 .al-sub{margin:22px 0 10px}.al-sub:first-of-type{margin-top:4px}
 .al-foot-row{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}.al-foot-row .hint{flex:1 1 420px;margin:0}
 .pc.al.neu .pv{color:var(--faint)}
+
+/* ---- Home alerts, compact: only groups with something to look at get a tile; the quiet ones are one line of chips ---- */
+.pcards.alg{grid-template-columns:repeat(auto-fill,minmax(236px,1fr))}
+.pc.al.warn{border-left-color:var(--line)}
+.pc.al.warn .pv{color:var(--warn)}
+.pc.al .pf,.pc.al .pn{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.pc.al .pn{-webkit-line-clamp:1}
+.pc.al .pk{min-height:24px}
+.pc.al:focus-visible,.al-ok.go:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
+.al-wait{margin-top:14px;font-size:12px;color:var(--muted)}
+.al-quiet{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:18px;padding-top:14px;border-top:1px dashed var(--line)}
+.al-quiet-t{font-size:11px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);margin-right:2px}
+.al-ok{display:inline-flex;align-items:center;gap:7px;padding:4px 11px;border:1px solid var(--line);border-radius:999px;background:var(--surface-2);color:var(--muted);font:inherit;font-size:12px;font-weight:600}
+.al-ok i{font-style:normal;font-weight:800;color:var(--good)}
+.al-ok.bad{color:var(--warn);background:var(--warn-bg);border-color:transparent}.al-ok.bad i{color:var(--warn)}
+.al-ok.go{cursor:pointer;color:var(--ink)}.al-ok.go em{font-style:normal;font-weight:700;color:var(--orange-ink)}
+.al-ok.go:hover,.al-ok.go.on{border-color:var(--orange)}
