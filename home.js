@@ -644,14 +644,14 @@ function alTable(tab){
       <div class="hint al-foot">File ngày ${dmy(l[0].day)}, chỉ ASIN của team</div>`;
   }
   if(tab === 'sup'){
-    const l = alScope(AL.sup || []).sort((a, b) => (b.need_action - a.need_action) || String(a.country).localeCompare(String(b.country)) || String(a.sku).localeCompare(String(b.sku)));
+    const l = alScope(AL.sup || []).sort((a, b) => (b.need_action - a.need_action) || String(a.sku).localeCompare(String(b.sku)));
     if(!l.length) return none('File Suppression hôm nay không có offer DF nào của team bị ẩn.');
-    return `<div class="ptbl"><table>${head([['SKU / ASIN'], ['Sản phẩm'], ['PIC'], ['Market'], ['Lý do'], ['Việc cần làm'], ['Cost', 1], ['Từ ngày']])}<tbody>
-      ${l.map(r => `<tr><td>${skuCell(r)}</td><td>${prodCell(r)}</td><td>${esc(r.pic || '')}</td><td>${esc(r.country || '')}</td>
+    return `<div class="ptbl"><table>${head([['SKU / ASIN'], ['Sản phẩm'], ['PIC'], ['Lý do'], ['Việc cần làm'], ['Cost', 1], ['Từ ngày']])}<tbody>
+      ${l.map(r => `<tr><td>${skuCell(r)}</td><td>${prodCell(r)}</td><td>${esc(r.pic || '')}</td>
         <td>${(r.reasons || []).map(x => `<span class="chip ${r.need_action && x !== 'Inventory management' ? 'crit' : 'warn'}">${esc(x)}</span>`).join(' ')}</td>
         <td class="al-why" title="${esc((r.actions || []).join('\n'))}">${supTodo(r).map(x => `<small>${esc(x)}</small>`).join('')}</td>
         <td class="num">${fMoney(r.cost)}</td><td>${dmy(r.since)}</td></tr>`).join('')}</tbody></table></div>
-      <div class="hint al-foot">File ngày ${dmy(l[0].day)}, chỉ ASIN của team, bỏ SKU đã ngưng${tipI('Vendor Central, Direct Fulfillment: offer bị ẩn thì khách không mua được qua DF. Đỏ = team cần cập nhật (cost, weight) hoặc liên hệ Amazon Support. Vàng = Amazon tạm ẩn vì tồn kho, tự mở lại, không cần làm gì. Rê chuột lên cột “Việc cần làm” để xem nguyên văn của Amazon.')}</div>`;
+      <div class="hint al-foot">File ngày ${dmy(l[0].day)}, chỉ USA và ASIN của team, bỏ SKU đã ngưng${tipI('Vendor Central, Direct Fulfillment: offer bị ẩn thì khách không mua được qua DF. Đỏ = team cần cập nhật (cost, weight) hoặc liên hệ Amazon Support. Vàng = Amazon tạm ẩn vì tồn kho, tự mở lại, không cần làm gì. Rê chuột lên cột “Việc cần làm” để xem nguyên văn của Amazon.')}</div>`;
   }
   if(tab === 'price'){
     const l = alScope(AL.price).sort((a, b) => Math.abs(b.diff_pct) - Math.abs(a.diff_pct));

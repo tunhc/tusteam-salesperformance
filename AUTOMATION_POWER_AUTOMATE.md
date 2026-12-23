@@ -91,7 +91,7 @@ The home page tile "Ineligible Ads" reads `ads_ineligible_daily`, filled by the 
 The home page tile "Offer DF bị ẩn" reads `v_alert_suppression` (`supabase_df_suppression.sql`), filled by the same
 Edge Function `sku-alerts`. The function tells this file apart from the Ineligible file by its columns
 (Country, Run Date, ASIN, Cost, Suppression Reason, Suggested Action), so the file name does not matter.
-Only the team's ASINs are kept; the run days in the file replace what was stored. A separate flow from the
+Only USA rows of the team's ASINs are kept (CAN is skipped); the run days in the file replace what was stored. A separate flow from the
 Ineligible one, so one file failing does not stop the other.
 
 1. Trigger: **Recurrence** once a day, time zone (UTC+07:00) Bangkok, Hanoi, Jakarta, 30–60 min after the file's

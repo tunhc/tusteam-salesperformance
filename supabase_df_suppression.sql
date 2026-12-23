@@ -7,7 +7,7 @@
 -- calls load_df_suppression() (see AUTOMATION_POWER_AUTOMATE.md).
 --
 --   df_suppression_runs   one row per run day of the file (so a day where none of ours is suppressed still counts)
---   df_suppression_daily  one row per run day × country × ASIN of ours (reasons of that ASIN joined)
+--   df_suppression_daily  one row per run day × ASIN of ours, USA only (CAN rows of the file are skipped)
 --   v_alert_suppression   latest run day, products not discontinued, with PIC / product line and "since"
 --
 -- need_action: false when Amazon's suggested action is "From time to time, Direct Fulfillment offers are temporarily
@@ -27,7 +27,7 @@ create table if not exists df_suppression_runs (
 
 create table if not exists df_suppression_daily (
   run_day     date not null,
-  country     text not null,            -- USA / CAN
+  country     text not null,            -- always USA (CAN is skipped by the loader)
   asin        text not null,
   sku         text,
   reasons     text[],                   -- Suppression Reason(s), distinct
@@ -50,8 +50,8 @@ do $$ declare t text; begin
   end loop;
 end $$;
 
--- File rows (whole company): {run_at, country, asin, cost, reason, action}. Keeps only our ASINs (product_asins or
--- skus.asin); the run days in the file replace what was stored for them.
+-- File rows (whole company): {run_at, country, asin, cost, reason, action}. Keeps only USA rows of our ASINs
+-- (product_asins or skus.asin); the run days in the file replace what was stored for them.
 create or replace function load_df_suppression(p_rows jsonb, p_source text default null)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare n int; nf int;
@@ -60,9 +60,9 @@ begin
   select r.run_at, r.run_at::date run_day, upper(trim(coalesce(r.country, ''))) country, upper(trim(r.asin)) asin,
          r.cost, nullif(trim(r.reason), '') reason, nullif(trim(r.action), '') action
   from jsonb_to_recordset(p_rows) r(run_at timestamp, country text, asin text, cost numeric, reason text, action text)
-  where r.run_at is not null and r.asin ~* '^[A-Z0-9]{10}$';
+  where r.run_at is not null and r.asin ~* '^[A-Z0-9]{10}$' and upper(trim(coalesce(r.country, ''))) in ('USA', 'US');
   select count(*) into nf from _f;
-  if nf = 0 then raise exception 'Không có dòng nào có Run Date + ASIN'; end if;
+  if nf = 0 then raise exception 'Không có dòng USA nào có Run Date + ASIN'; end if;
 
   create temp table _o on commit drop as
   select f.run_day, f.country, f.asin,
@@ -88,6 +88,10 @@ begin
 end $$;
 revoke all on function load_df_suppression(jsonb, text) from public, anon, authenticated;
 grant execute on function load_df_suppression(jsonb, text) to service_role;
+
+-- USA only (2026-12-23): drop CAN rows loaded before the loader skipped them
+delete from df_suppression_daily where country not in ('USA', 'US');
+update df_suppression_runs r set ours = (select count(*) from df_suppression_daily d where d.run_day = r.run_day);
 
 -- Latest run day; discontinued products left out (same lifecycles as the price alert).
 -- since = first run day of the current unbroken streak of that country × ASIN in the file.
