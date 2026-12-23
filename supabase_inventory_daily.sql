@@ -14,6 +14,9 @@
 -- History before this file: rebuilt from inventory_snapshot (stock, by its as-of date) and incoming_eta_log
 -- (open incoming per file date), marked backfill = true; those days have no in-transit and no as-of dates, and
 -- their incoming can be a little high (a line removed later the same file date stays in incoming_eta_log).
+--
+-- Kept: the last 90 days (today and the 90 days before it, so the 90-day view of the tab still has the day before
+-- its first day to compare with). Every capture deletes older days.
 begin;
 
 create table if not exists public.inventory_daily (
@@ -51,6 +54,7 @@ exception when undefined_object then null; end $$;
 -- open incoming, plus every SKU already captured today or on the previous capture day: those are written as 0 with
 -- in_file = false, so a SKU that vanishes from the source shows as a drop the same day instead of keeping the numbers
 -- of an earlier load. p_load = false (the run of this file): counts as no load (loads / loaded_at untouched).
+-- Then drops the days older than 90 days.
 drop function if exists public.inventory_daily_capture();
 create or replace function public.inventory_daily_capture(p_load boolean default true)
 returns int language plpgsql security definer set search_path = public as $$
@@ -77,6 +81,7 @@ begin
     loads = case when t.backfill then 0 else t.loads end + case when p_load then 1 else 0 end,
     first_at = coalesce(t.first_at, excluded.first_at), loaded_at = coalesce(excluded.loaded_at, t.loaded_at), backfill = false;
   get diagnostics n = row_count;
+  delete from inventory_daily where capture_date < d - 90;
   return n;
 end $$;
 revoke all on function public.inventory_daily_capture(boolean) from public, anon, authenticated;
@@ -97,7 +102,7 @@ drop trigger if exists inventory_daily_capture on public.inventory_uploads;
 create trigger inventory_daily_capture after insert on public.inventory_uploads
   for each row execute function public.inventory_daily_on_upload();
 
--- History: the days before the first live capture (or before today), team SKUs that had a stock row
+-- History: the days before the first live capture (or before today), within the last 90 days, team SKUs that had a stock row
 -- (inventory_snapshot) or open incoming (incoming_eta_log) that day. Incoming per warehouse is null when that
 -- warehouse's incoming file was not logged that day. Existing rows are kept.
 with vn as (select (now() at time zone 'Asia/Ho_Chi_Minh')::date today),
@@ -117,6 +122,7 @@ left join inventory_snapshot s on s.snapshot_date = k.d and s.sku = k.sku
 left join logs l on l.log_date = k.d
 left join inc e on e.log_date = k.d and e.sku = k.sku
 where k.d < (select d from lim)
+  and k.d >= (select today from vn) - 90
   and exists (select 1 from inventory_snapshot x where x.snapshot_date = k.d)   -- only days that have a stock snapshot
 on conflict (capture_date, sku) do nothing;
 
