@@ -1035,12 +1035,8 @@ function spBuild(){
     <div class="pp-chap"><span>Kết quả</span></div>
     <section class="pp-sec" id="paOverview">
       ${head('<span id="spPeriodTitle">Tổng quan</span>', 'Kỳ này đang ra sao so với kỳ so sánh?', '', 'Ô lớn: 6 chỉ số chính, kèm đường 12 tháng gần nhất theo tháng (điểm cuối là tháng đang chạy nên thường thấp hơn). Dải bên dưới: các chỉ số phụ. Màu xanh lá / đỏ = tốt hơn / kém hơn kỳ so sánh (với chi phí, giảm là tốt).')}
-      <div class="pp-ovgrid">
-        <div class="pp-ov-main">
-          <div class="pp-kpis" id="spTiles"></div>
-          <div class="pp-strip" id="spStrip"></div>
-        </div>
-        <div class="card pp-ins-card"><h3>Đọc nhanh${tipI('Tự tổng hợp từ số liệu đang lọc. Bấm một dòng để đi tới phần chi tiết.')}</h3><div id="spInsights"></div></div>
+      <div class="pp-kpis" id="spTiles"></div>
+      <div class="pp-strip" id="spStrip"></div>
       </div>
     </section>
 
@@ -1171,13 +1167,6 @@ function spBuild(){
   $('#spShowAll').onchange = () => { SP.showAll = $('#spShowAll').checked; spSkuTable(); };
   $('#spHealth').onclick = e => { const b = e.target.closest('[data-t]'); if(!b) return; SP.health = b.dataset.t === 'clear' || SP.health === b.dataset.t ? null : b.dataset.t; spHealth(); spSkuTable(); };
   $('#spActs').onclick = e => { const b = e.target.closest('[data-a]'); if(!b) return; SP.act = b.dataset.a === 'clear' || SP.act === b.dataset.a ? null : b.dataset.a; spHealth(); spSkuTable(); };
-  const onAct = e => { const b = e.target.closest('[data-act]'); if(!b) return; const a = b.dataset.act, i = a.indexOf(':'), kind = a.slice(0, i), val = a.slice(i + 1);
-    if(kind === 'go') spGoTo(val);
-    else if(kind === 'mpl'){ SP.mpl = val; SP.spl = ''; SP.drv = 'spl'; onScope(); }
-    else if(kind === 'spl'){ SP.spl = val; SP.drv = 'sku'; onScope(); }
-    else if(kind === 'sku') openSkuDetail(val);
-    else if(kind === 'health'){ SP.health = val; SP.act = null; spHealth(); spSkuTable(); spGoTo('paSku'); } };
-  $('#spInsights').onclick = onAct;
   ['#spCx','#spCy','#spCs'].forEach(id => $(id).onchange = () => { SP.x = $('#spCx').value; SP.y = $('#spCy').value; SP.s = $('#spCs').value; spRel(); });
   $('#spExport').onclick = spExport; $('#spBExport').onclick = spBExport;
   SPbuilt = true;
@@ -1273,9 +1262,6 @@ function drawWf(id, g0, g1, D, l0, l1){
 const WF_TIP = `GMV = Glance views × CR × ASP. Mỗi cột giữa là phần GMV thay đổi do một yếu tố; các phần cộng lại đúng bằng mức thay đổi (phân rã LMDI). “Không có GV” = doanh số của SKU hoặc ngày không ghi nhận glance view (vd. kênh SPT). Trục dọc không bắt đầu từ 0.<br><br><b>Cách tính</b> (trên tổng của nhóm đang lọc, kỳ này so với kỳ so sánh)<ul><li>CR = units ÷ glance views (chỉ units của ngày có GV); ASP = GMV ÷ units; GMV có GV = GV × CR × ASP.</li><li>Mỗi cột = L × ln(chỉ số kỳ này ÷ kỳ so sánh), với L = (G₁ − G₀) ÷ ln(G₁ ÷ G₀) và G = GMV có GV. Vì ln GV + ln CR + ln ASP = ln G nên ba cột cộng lại đúng bằng G₁ − G₀, không có phần dư.</li><li>Không có GV = phần doanh số không có GV kỳ này − kỳ so sánh.</li><li>Cách đọc: “Traffic −$10K” nghĩa là nếu chỉ lượt xem thay đổi, CR và giá giữ nguyên, thì GMV đổi khoảng −$10K.</li><li>Vì tính trên tổng nhóm, CR và ASP gồm cả thay đổi cơ cấu sản phẩm (SKU rẻ bán nhiều lên thì ASP nhóm giảm dù không SKU nào giảm giá). Muốn biết SKU nào kéo số, xem bảng Đóng góp ở cấp SKU: cột Do traffic / Do CR / Do giá được tính riêng cho từng SKU.</li><li>Một kỳ có doanh số mà không có GV: không tách được. Một bên không có doanh số (listing mới hoặc đã ngừng bán): toàn bộ phần chênh tính vào Traffic.</li></ul>`;
 const ICON_DL = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>';
 const wfNote = (to) => V2.state.gvMax && to > V2.state.gvMax ? `Glance view chỉ có tới ${dm(V2.state.gvMax)}; doanh số sau ngày đó nằm ở “Không có GV”.` : '';
-const insList = out => out.length ? '<ul class="pp-ins">' + out.map(o => `<li><button type="button" class="pp-ins-i ${o.sev}" data-act="${esc(o.act)}"><span class="dot" aria-hidden="true"></span><span>${o.html}</span></button></li>`).join('') + '</ul>'
-  : '<div class="v2-note">Không có tín hiệu nổi bật trong phạm vi đang lọc.</div>';
-const decTxt = D => D.na ? '' : `: traffic ${sgn$(D.tr)}, chuyển đổi ${sgn$(D.cr)}, giá ${sgn$(D.asp)}${Math.abs(D.non) >= 1 ? `, không có GV ${sgn$(D.non)}` : ''}`;
 
 async function renderSP(refetch = true){
   if(!SPbuilt) spBuild();
@@ -1412,25 +1398,6 @@ function spWhy(scope){
   { const d = c.gmv - p.gmv, f = mainFactor(D);
     $('#spWfSum').innerHTML = p.gmv > 0 ? `GMV <b>${f$(p.gmv)}</b> → <b>${f$(c.gmv)}</b> <span class="${d < 0 ? 'pp-neg' : 'pp-pos'}"><b>${sgn$(d)}</b> (${d >= 0 ? '+' : ''}${(d / p.gmv * 100).toFixed(1)}%)</span>${f ? ` · yếu tố lớn nhất: <b>${f}</b>` : ''}` : ''; }
   drawWf('spWf', p.gmv, c.gmv, D, SP.compare === 'yoy' ? 'GMV năm trước' : 'GMV kỳ trước', 'GMV kỳ này');
-  const out = [], sum = (rs, f) => rs.reduce((t, r) => t + (f(r) || 0), 0);
-  if(p.gmv > 0){
-    const d = c.gmv - p.gmv;
-    out.push({sev: d < 0 ? 'red' : 'green', html:`GMV ${d < 0 ? 'giảm' : 'tăng'} <b>${fP(Math.abs(c.gmv / p.gmv - 1))}</b> (${sgn$(d)}) ${cmpLabel()}${decTxt(D)}`, act:'go:paTrend'});
-    const lvl = SP.spl ? 'sku' : SP.mpl ? 'spl' : 'mpl', kf = LVL[lvl][1], g = groupAgg(scope, kf, SP.cur), gp = groupAgg(scope, kf, SP.prev), z = derive(emptyAgg());
-    const ds = [...g.keys()].map(k => ({k, D: decomp(g.get(k).a, gp.get(k) ? gp.get(k).a : z)})).sort((a, b) => d < 0 ? a.D.d - b.D.d : b.D.d - a.D.d);
-    const top = ds[0];
-    if(top && Math.sign(top.D.d) === Math.sign(d)){ const f = mainFactor(top.D);
-      out.push({sev: d < 0 ? 'red' : 'green', html:`${d < 0 ? 'Giảm' : 'Tăng'} nhiều nhất ở ${LVL[lvl][0]} <b>${esc(top.k)}</b> (${sgn$(top.D.d)})${f ? ', chủ yếu do ' + f : ''}`, act: lvl + ':' + top.k}); }
-  }
-  const stopped = SP.rows.filter(r => r.prevGmv > 50 && r.gmv <= 0);
-  if(stopped.length) out.push({sev:'red', html:`<b>${stopped.length} SKU</b> không còn doanh số so với kỳ so sánh (kỳ so sánh ${f$(sum(stopped, r => r.prevGmv))})`, act:'go:paDrivers'});
-  if(SP.burn.size) out.push({sev:'amber', html:`<b>${SP.burn.size} SKU</b> chi MKT cao nhưng CM3 thấp (MKT ${f$(sum(SP.rows.filter(r => SP.burn.has(r.sku)), r => r.mkt))})`, act:'go:paProfit'});
-  const inv = invRows().rows, short = inv.filter(r => r.status === 'short').length;
-  if(short) out.push({sev:'amber', html:`<b>${short} ${inv[0].n === 1 && (SP.mpl || SP.spl || GS.sku) ? 'SKU' : 'Main PL'}</b> sẽ thiếu hàng trong ${SP.h} tuần tới theo dự phóng tồn kho`, act:'go:paInv'});
-  const risk = SP.rows.filter(HEALTH_BY.atRisk.t), dec = SP.rows.filter(HEALTH_BY.Declining.t);
-  if(risk.length) out.push({sev:'red', html:`<b>${risk.length} SKU</b> sắp hết hoặc đã hết hàng (OOS / dưới 14 ngày tồn) · lọc trong Bảng SKU`, act:'health:atRisk'});
-  if(dec.length) out.push({sev:'red', html:`<b>${dec.length} SKU</b> giảm hơn 15% trong 7 ngày gần nhất · lọc trong Bảng SKU`, act:'health:Declining'});
-  $('#spInsights').innerHTML = insList(out);
 }
 
 function spGrain(){
