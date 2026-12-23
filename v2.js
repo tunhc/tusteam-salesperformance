@@ -1805,7 +1805,7 @@ function weeklyDemand(k, weeks){
 // Tồn kho vs nhu cầu: the block of Inventory Tracking (was also a Product Performance section).
 // Tồn = salable Y4A + AMZ, incoming = incoming file by arrival week, nhu cầu = 6-month demand of the target
 // file (else 5-week sales velocity). Rows are Main PLs with their SKUs listed right under them (open by default,
-// the chevron folds one Main PL); a click on any row charts that line. When the page scope is already one
+// the chevron folds one Main PL; a Main PL row is its name only); a click on any row charts that line. When the page scope is already one
 // Main PL / Old PL / SKU, rows are the SKUs alone.
 // =====================================================================
 function invCalc(scope, h, keyFn){
@@ -1858,7 +1858,7 @@ function invBlock(o){
   const grp = (p, open, subs) => `<button type="button" class="pp-inv-tg" data-tg="${esc(p.key)}" aria-expanded="${open}" aria-label="${open ? 'Gập' : 'Mở'} các SKU của ${esc(p.key)}" title="${open ? 'Gập' : 'Mở'} các SKU">${CHEV}</button><b>${esc(p.key)}</b><span class="v2-note">${subs} SKU</span>`;
   const body = flat ? skus.map(r => row(r, r.key, '', nm(r))).join('')
     : pls.map(p => { const open = !st.closed.has(p.key), subs = skus.filter(r => plOf(r) === p.key);
-        return row(p, 'pl:' + p.key, ' pp-grp' + (open ? ' open' : ''), grp(p, open, subs.length)) + (open ? subs.map(r => row(r, r.key, ' pp-sub', nm(r))).join('') : ''); }).join('');
+        return `<tr class="clickable pp-grp${open ? ' open' : ''}${'pl:' + p.key === st.sel ? ' sel' : ''}" tabindex="0" data-k="${esc('pl:' + p.key)}"><td class="pp-inv-nm" colspan="10">${grp(p, open, subs.length)}</td></tr>` + (open ? subs.map(r => row(r, r.key, ' pp-sub', nm(r))).join('') : ''); }).join('');
   E.table.innerHTML = `<thead><tr><th>${flat ? 'SKU' : 'Main PL / SKU'}</th><th>Trạng thái</th><th class="num">Tồn</th><th class="num">Incoming</th><th class="num">Nhu cầu/tuần</th><th>Cover hiện tại</th><th class="num">Cover cuối kỳ</th><th class="num" title="Tuần đầu tiên tồn chạm 0 trong dự phóng (ngày bắt đầu tuần, Chủ nhật)">Hết hàng</th><th class="num">Units có thể mất</th><th title="Số SKU có nhu cầu từ forecast trong file target; còn lại dùng tốc độ bán">Nguồn nhu cầu</th></tr></thead><tbody>` +
     (body || '<tr><td colspan="10" class="v2-note" style="text-align:center;padding:16px">Không có tồn kho hoặc nhu cầu trong phạm vi này.</td></tr>') + '</tbody>';
   E.table.querySelectorAll('tr.clickable').forEach(tr => tr.onclick = e => { if(e.target.closest('a,button')) return; st.sel = tr.dataset.k; invBlock(o); });
