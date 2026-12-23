@@ -490,10 +490,10 @@ function build(host){
     </div>
     <div class="iv-sec"><div class="iv-sec-t">Dự phóng tồn kho</div><div class="iv-sec-d">Theo Main PL, bấm để xem từng SKU · bấm một dòng ở bảng SKU hoặc danh sách lô để mở SKU đó</div></div>
     <div class="card ivb" id="ivBlock">
-      <div class="ivb-head"><h3 style="margin:0">Tồn kho vs nhu cầu${tipI('Cùng khối với Product Performance, cùng cách tính bên đó. Tồn Y4A + AMZ (USA Inventory) + incoming theo tuần về, trừ nhu cầu dự báo (6-month demand trong file target; SKU không có thì dùng tốc độ bán 5 tuần gần nhất). Thiếu hàng = tồn chạm 0 trong horizon; khỏe = 4–16 tuần cover cuối kỳ; dư = trên 16 tuần. Thanh cover cắt ở 40 tuần, hai vạch là 4 và 16 tuần. Bấm một Main PL để xem dự phóng và từng SKU bên trong; bấm một SKU để xem dự phóng của nó.<br>Bảng Theo dõi theo SKU bên trên giữ cách tính riêng của tab này (forecast theo tuần, AMS / MOC).')}</h3>
+      <div class="ivb-head"><h3 style="margin:0">Tồn kho vs nhu cầu${tipI('Cùng khối với Product Performance, cùng cách tính bên đó. Tồn Y4A + AMZ (USA Inventory) + incoming theo tuần về, trừ nhu cầu dự báo (6-month demand trong file target; SKU không có thì dùng tốc độ bán 5 tuần gần nhất). Thiếu hàng = tồn chạm 0 trong horizon; khỏe = 4–16 tuần cover cuối kỳ; dư = trên 16 tuần. Thanh cover cắt ở 40 tuần, hai vạch là 4 và 16 tuần. Biểu đồ: 16 tuần đã bán (vùng xám) rồi dự phóng; cột = hàng về kho Amazon / Y4A; hai đường tồn = AMZ + Y4A và riêng kho Amazon (cùng nhu cầu, chỉ tính hàng về Amazon). Bấm một Main PL để xem dự phóng và từng SKU bên trong; bấm một SKU (hoặc chọn ở ô Chọn SKU) để xem dự phóng, forecast và số Vendor Central của nó.<br>Bảng Theo dõi theo SKU bên trên giữ cách tính riêng của tab này (forecast theo tuần, AMS / MOC).')}</h3>
         <div class="ivb-ctl"><span class="pp-badges" id="ivbSum"></span><div class="cv-toggle" id="ivbH"><button class="cv-btn" data-h="8" type="button">8 tuần</button><button class="cv-btn" data-h="12" type="button">12 tuần</button><button class="cv-btn" data-h="26" type="button">26 tuần</button></div></div></div>
       <div class="pp-sum" id="ivbHint"></div>
-      <div id="ivbTitle" class="pp-proj-t"></div><div id="ivbProj" class="plot pp-proj"></div>
+      <div id="ivbTitle" class="pp-proj-t"></div><div id="ivbInfo" class="ivb-info"></div><div id="ivbProj" class="plot pp-proj"></div>
       <div class="tablewrap" style="max-height:470px"><table id="ivbTable" class="pp-inv pp-tbl"></table></div>
     </div>
     <div class="iv-sec"><div class="iv-sec-t">Follow-up PO</div></div>
@@ -825,16 +825,55 @@ function paintGrid(rows, lines){
 // Same block as Product Performance: Main PL rows, a click opens that Main PL's SKUs and charts the line.
 // Scope = the SKUs this tab's filters keep; numbers are Product Performance's (salable Y4A + AMZ, incoming
 // file by week, 6-month demand else 5-week velocity). The SKU table below keeps this tab's own forecast.
-const IVB = {el: {}, st: {h: 12, pl: '', sel: null}, skuLink: s => link(s),
+const IVB = {el: {}, st: {h: 12, pl: '', sel: null}, skuLink: s => link(s), picker: true,
   scope: () => { const keep = new Set(filtered().map(r => r.sku)); return followUp().filter(k => keep.has(k.sku)); },
-  flat: () => !!(IV.pl || IV.spl || IV.sku)};
+  flat: () => !!(IV.pl || IV.spl || IV.sku),
+  // units sold per week, the 16 last complete weeks (sales_trend_by_sku), summed over the SKUs of the line
+  history: skus => { const S = IV.sales; if(!S || !S.weeks) return null; const by = new Map(IV.rows.map(r => [r.sku, r])), n = Math.min(16, S.weeks.length);
+    const y = new Array(n).fill(0); let any = false;
+    skus.forEach(k => { const r = by.get(k); if(r && r.hist){ any = true; r.hist.slice(-n).forEach((v, i) => y[i] += Math.max(0, +v || 0)); } });
+    return any ? {weeks: S.weeks.slice(-n), y} : null; },
+  info: (el, c) => skuInfo(el, c)};
 function paintInvBlock(){
   const g = id => document.getElementById(id);
   if(!root.V2 || !root.V2.invBlock || !IV.data || !g('ivbTable')) return;
-  IVB.el = {sum: g('ivbSum'), hTog: g('ivbH'), hint: g('ivbHint'), title: g('ivbTitle'), proj: g('ivbProj'), table: g('ivbTable')};
+  IVB.el = {sum: g('ivbSum'), hTog: g('ivbH'), hint: g('ivbHint'), title: g('ivbTitle'), info: g('ivbInfo'), proj: g('ivbProj'), table: g('ivbTable')};
   root.V2.invBlock(IVB);
 }
 INV.repaintBlock = paintInvBlock;   // v2.js calls it once incoming / demand have loaded
+// forecast model of one SKU, its backtest WAPE / MAPE / Bias and the runners-up (lowest score first)
+const fcPct = v => v == null ? '—' : (v * 100).toFixed(0) + '%';
+const fcSgn = v => v == null ? '—' : (v > 0 ? '+' : '') + (v * 100).toFixed(0) + '%';
+function fcInfo(r){
+  const h = H(), f = r.f, alt = Object.entries(f.scores || {}).sort((a, b) => a[1].score - b[1].score);
+  const cl = [f.nCens ? f.nCens + ' tuần nghi hết hàng' : '', f.nSpike ? f.nSpike + ' tuần sale đột biến' : ''].filter(Boolean).join(', ');
+  const tip = h.esc(INV.FC_RULE) + (f.wape != null ? '<br>MAPE <b>' + fcPct(f.mape) + '</b>' : '') +
+    (alt.length > 1 ? '<br>So sánh điểm: ' + alt.slice(0, 5).map(([m, x]) => h.esc(m) + ' ' + x.score.toFixed(2)).join(', ') : '') +
+    (cl ? '<br>Đã làm sạch ' + cl : '') + (f.runWeek && !f.temp ? '<br>Bản tuần ' + md(f.runWeek) : '');
+  return `<span>Forecast<b>${h.esc(r.model)}</b>${tipI(tip)}</span>` + (f.wape != null ? `<span>WAPE<b>${fcPct(f.wape)}</b></span><span>Bias<b>${fcSgn(f.bias)}</b></span>` : '') +
+    (f.temp ? '<span><i>tạm, tính trên trình duyệt</i></span>' : '');
+}
+// the line under the block's chart title: this tab's stock split, AMS / MOC, forecast model, Vendor Central,
+// suggestions and the lots of the SKU (a Main PL gets the sums only)
+function skuInfo(el, c){
+  const h = H(), by = new Map(IV.rows.map(r => [r.sku, r])), R = c.skus.map(k => by.get(k)).filter(Boolean), r = c.sku ? by.get(c.sku) : null;
+  if(!R.length){ el.innerHTML = ''; return; }
+  const kv = (k, v) => `<span>${k}<b>${v}</b></span>`, tot = key => R.reduce((t, x) => t + (+x[key] || 0), 0);
+  const L = R.flatMap(x => x.lines), due = L.filter(l => l.due).length;
+  let html = '<div class="ivb-kv">' + kv('Tồn AMZ', fi(tot('amz'))) + kv('AMZ in-transit', fi(tot('amzIt'))) + kv('Tồn Y4A', fi(tot('y4a')));
+  if(r) html += kv('AMS 3M', r.ams3 == null ? '—' : r.ams3.toFixed(1)) + kv('MOC 3M', f1(r.moc3)) + (r.f ? fcInfo(r) : '<span>Chưa có số bán để forecast</span>');
+  else html += kv('AMS 3M', fi(tot('ams3')));
+  html += `<span>Lô đang về<b>${L.length}</b>${L.length ? ` · ${fi(sumQ(L))} u` : ''}${due ? ` · <b class="ivb-red">${due} lô đã đến hạn</b>` : ''}</span>`;
+  if(r && L.length) html += '<button type="button" class="pp-linkbtn" data-lots="1">Xem các lô trong Danh sách lô ↓</button>';
+  html += '</div>';
+  if(r && r.asins.length) html += r.asins.map(a => `<div class="ivb-kv ivb-vc"><span class="ivb-lbl">Vendor Central · ${h.esc(a.asin)}</span>` + kv('On hand', fi(a.sellable_on_hand_units)) + kv('In transit', fi(a.sellable_in_transit_units)) +
+    kv('Open PO', fi(a.open_po_units)) + kv('Aged 90+', fi(a.aged_90_units)) + kv('Confirm', a.vendor_confirmation_rate == null ? '—' : (a.vendor_confirmation_rate * 100).toFixed(0) + '%') +
+    kv('Fill', a.receive_fill_rate == null ? '—' : (a.receive_fill_rate * 100).toFixed(0) + '%') + kv('OOS', a.procurable_oos_rate == null ? '—' : (a.procurable_oos_rate * 100).toFixed(1) + '%') + '</div>').join('');
+  if(r && r.why.length) html += `<div class="ivb-kv ivb-why"><span class="ivb-lbl">Gợi ý</span>${r.why.map(w => `<span class="badge amber">${h.esc(w)}</span>`).join('')}</div>`;
+  el.innerHTML = html;
+  const b = el.querySelector('[data-lots]');
+  if(b) b.onclick = () => { IV.lf = {...LF0(), sku: r.sku}; IV.lotWide = true; syncLotBar(); renderLots(); document.getElementById('ivLots').scrollIntoView({behavior: 'smooth', block: 'start'}); };
+}
 // a SKU clicked in the SKU table, the weekly grid or the lot list: open it in the block and scroll there
 function focusSku(sku){
   IV.sel = sku;

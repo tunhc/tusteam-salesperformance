@@ -431,6 +431,17 @@ button.pp-crumb.on{cursor:pointer}
 .ivb td.num,.ivb th.num{text-align:right;font-variant-numeric:tabular-nums}
 .ivb tr.sel td{background:#FFF3EA}
 .ivb tr.clickable{cursor:pointer}
+.ivb .pp-proj-t{justify-content:space-between}
+.ivb-tt{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}
+.ivb-pick{display:inline-flex;align-items:center;gap:6px;font-size:10.5px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.02em}
+.ivb-pick select{font:inherit;font-size:12px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink);max-width:300px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.ivb-info{margin:6px 0 2px}
+.ivb-kv{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;font-size:12px;color:var(--muted);padding:3px 0}
+.ivb-kv>span>b{color:var(--ink);font-weight:700;margin-left:5px;font-variant-numeric:tabular-nums}
+.ivb-kv .ivb-lbl{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.02em;color:var(--navy)}
+.ivb-kv b.ivb-red{color:var(--red);margin-left:0}
+.ivb-vc,.ivb-why{border-top:1px dashed var(--line)}
+.ivb-why{gap:4px 6px}
 .pp-neg{color:var(--red)}.pp-pos{color:var(--green)}
 .pp-strong{font-weight:800;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
 /* drivers */

@@ -341,7 +341,7 @@ V2.afterLoadMonth = async function(){
   try {
     const {latest, rows: inc} = await incP;
     S.incoming = new Map(); S.incomingAsOf = latest;
-    inc.forEach(r => { const a = S.incoming.get(r.sku) || []; a.push({week: r.week_start, qty: (+r.qty_y4a || 0) + (+r.qty_amz || 0)}); S.incoming.set(r.sku, a); });
+    inc.forEach(r => { const a = S.incoming.get(r.sku) || []; a.push({week: r.week_start, qty: (+r.qty_y4a || 0) + (+r.qty_amz || 0), amz: +r.qty_amz || 0}); S.incoming.set(r.sku, a); });
     const dem = await demP;
     S.demand = new Map(); dem.forEach(r => { const a = S.demand.get(r.sku) || []; a.push({month: r.month, units: +r.units || 0}); S.demand.set(r.sku, a); });
   } catch(e){ console.warn(e); }
@@ -976,11 +976,11 @@ async function askAI(scope, key, context, outEl, force){
 // =====================================================================
 let SPdirty = true, SPbuilt = false;
 const SP = { from:null, to:null, period:'mtd', compare:'yoy', pic:'', mpl:'', spl:'', ch:'', lc:'', q:'', exSpt:false,
-  grain:'auto', abs:'gmv', rates:['mktGmv','tacos','cr'], relLevel:'mpl', preset:'promoAds', x:'promo', y:'ads', s:'gmv', h:12,
+  grain:'auto', abs:'gmv', rates:['mktGmv','tacos','cr'], relLevel:'mpl', preset:'promoAds', x:'promo', y:'ads', s:'gmv',
   sortKey:'gmv', sortDir:-1, cur:new Map(), prev:new Map(), key:'', tok:0, rows:[], burn:new Set(), burnMed:null, drv:'mpl', drvSort:'auto',
   wKey:'', w1:new Map(), w2:new Map(), health:null, act:null, showAll:false, pendingGo:null };
 const PERIODS = [['mtd','MTD'],['7','7 ngày'],['30','30 ngày'],['90','90 ngày'],['lm','Tháng trước'],['qtd','QTD'],['ytd','YTD'],['12m','12 tháng']];
-const JUMPS = [['paOverview','Tổng quan'],['paTrend','Xu hướng'],['paWhy','Vì sao thay đổi'],['paDrivers','Đóng góp'],['paSku','Bảng SKU'],['paProfit','Lợi nhuận & MKT'],['paInv','Tồn kho'],['paRel','Tương quan']];
+const JUMPS = [['paOverview','Tổng quan'],['paTrend','Xu hướng'],['paWhy','Vì sao thay đổi'],['paDrivers','Đóng góp'],['paSku','Bảng SKU'],['paProfit','Lợi nhuận & MKT'],['paRel','Tương quan']];
 function periodRange(p){
   const mx = V2.state.maxDate || todayISO(); let f = mx, t = mx;
   if(p === 'mtd') f = mx.slice(0, 8) + '01';
@@ -1100,15 +1100,6 @@ function spBuild(){
         <div class="tablewrap" style="max-height:420px"><table id="pvBurnTbl" class="pp-tbl"></table></div></div>
     </section>
 
-    <section class="pp-sec" id="paInv">
-      ${head('Tồn kho vs nhu cầu', 'Nhóm nào sắp thiếu hoặc dư hàng trong vài tuần tới?', `<span class="pp-badges" id="spInvSum"></span>${tog('spH', [['8','8 tuần'],['12','12 tuần'],['26','26 tuần']], 'h')}`, 'Tồn Y4A + AMZ (USA Inventory) + incoming theo tuần về, trừ nhu cầu dự báo (6-month demand trong file target; SKU không có thì dùng tốc độ bán 5 tuần gần nhất). Thiếu hàng = tồn chạm 0 trong horizon; khỏe = 4–16 tuần cover cuối kỳ; dư = trên 16 tuần. Thanh cover cắt ở 40 tuần, hai vạch là 4 và 16 tuần. Bấm một dòng trong bảng để xem dự phóng theo tuần ở biểu đồ.')}
-      <div class="card">
-        <div class="pp-sum" id="spInvHint"></div>
-        <div id="spProjTitle" class="pp-proj-t"></div><div id="spProj" class="plot pp-proj"></div>
-        <div class="tablewrap" style="max-height:470px"><table id="spInvTable" class="pp-inv pp-tbl"></table></div>
-      </div>
-    </section>
-
     <div class="pp-chap"><span>Khám phá</span></div>
     <section class="pp-sec" id="paRel">
       ${head('Tương quan giữa các chỉ số', 'Hai chỉ số có đi cùng nhau không? (giá, MKT, CM3, traffic)', tog('spLevel', [['spl','Old PL'],['mpl','Main PL'],['sku','SKU']], 'l'), 'Mỗi chấm là một group hoặc SKU. Đường gạch là xu hướng (OLS); hai đường xám là trung vị. Đây là tương quan mô tả, không phải quan hệ nhân quả.')}
@@ -1164,7 +1155,6 @@ function spBuild(){
   $('#spJump').onclick = e => { const a = e.target.closest('a'); if(!a) return; e.preventDefault(); spGoTo(a.getAttribute('href').slice(1)); };
   $('#spGrain').onclick = e => { const b = e.target.closest('[data-g]'); if(!b) return; SP.grain = b.dataset.g; spTrend(); };
   $('#spLevel').onclick = e => { const b = e.target.closest('[data-l]'); if(!b) return; SP.relLevel = b.dataset.l; spRel(); };
-  $('#spH').onclick = e => { const b = e.target.closest('[data-h]'); if(!b) return; SP.h = +b.dataset.h; spInv(); };
   $('#spDrvLevel').onclick = e => { const b = e.target.closest('[data-l]'); if(!b) return; SP.drv = b.dataset.l; spDrivers(); spMovers(); };
   $('#spShowAll').onchange = () => { SP.showAll = $('#spShowAll').checked; spSkuTable(); };
   $('#spHealth').onclick = e => { const b = e.target.closest('[data-t]'); if(!b) return; SP.health = b.dataset.t === 'clear' || SP.health === b.dataset.t ? null : b.dataset.t; spHealth(); spSkuTable(); };
@@ -1316,7 +1306,7 @@ async function renderA(refetch, tok){
   spBurn();
   spCrumbs(scope);
   $('#spPeriodTitle').textContent = `Tổng quan · ${dm(SP.from)}/${SP.from.slice(0, 4)} → ${dm(SP.to)}/${SP.to.slice(0, 4)}`;
-  spTiles(scope); spWhy(scope); spTrend(); spDrivers(); spMovers(); spTree(); spProfit(); spRel(); spInv(); spHealth(); spSkuTable();
+  spTiles(scope); spWhy(scope); spTrend(); spDrivers(); spMovers(); spTree(); spProfit(); spRel(); spHealth(); spSkuTable();
 }
 function spEnrich(scope){
   return scope.map(k => {
@@ -1763,7 +1753,7 @@ function weeklyDemand(k, weeks){
   });
 }
 // =====================================================================
-// Tồn kho vs nhu cầu: one block shared by Product Performance (section Tồn kho) and Inventory Tracking.
+// Tồn kho vs nhu cầu: the block of Inventory Tracking (was also a Product Performance section).
 // Tồn = salable Y4A + AMZ, incoming = incoming file by arrival week, nhu cầu = 6-month demand of the target
 // file (else 5-week sales velocity). Rows are Main PLs; a click opens that Main PL's SKUs ("‹ Tất cả Main PL"
 // goes back) and charts the clicked line. When the page scope is already one Main PL / Old PL / SKU, rows
@@ -1776,19 +1766,24 @@ function invCalc(scope, h, keyFn){
   const byKey = new Map();
   scope.forEach(k => { const key = keyFn(k) || 'Unclassified'; if(!byKey.has(key)) byKey.set(key, []); byKey.get(key).push(k); });
   return {weeks, rows: [...byKey].map(([key, ks]) => {
-    let onhand = 0; const inc = new Array(h).fill(0), dem = new Array(h).fill(0); let fromForecast = 0;
-    ks.forEach(k => { onhand += stockOf(k); (V2.state.incoming.get(k.sku) || []).forEach(x => { const i = weeks.indexOf(sundayOf(x.week)); if(i >= 0) inc[i] += x.qty; }); weeklyDemand(k, weeks).forEach((v, i) => dem[i] += v); if(V2.state.demand.has(k.sku)) fromForecast++; });
-    let bal = onhand, stockout = null, lost = 0; const end = [];
-    for(let i = 0; i < h; i++){ bal += inc[i]; const sold = Math.min(bal, dem[i]); lost += dem[i] - sold; bal -= sold; end.push(bal); if(stockout === null && dem[i] > .5 && bal <= .5) stockout = i + 1; }
-    const avg = dem.reduce((x, y) => x + y, 0) / h;
-    const coverNow = avg ? onhand / avg : Infinity, coverEnd = avg ? bal / avg : Infinity;
-    const status = stockout !== null ? 'short' : coverEnd > 16 ? 'over' : coverEnd < 4 ? 'watch' : 'ok';
-    return {key, n: ks.length, onhand, inc, dem, end, totalInc: inc.reduce((x, y) => x + y, 0), avg, coverNow, coverEnd, stockout, lost, status, fromForecast,
+    let onhand = 0, onAmz = 0; const inc = new Array(h).fill(0), incA = new Array(h).fill(0), dem = new Array(h).fill(0); let fromForecast = 0;
+    ks.forEach(k => { onhand += stockOf(k); onAmz += k.salableAMZ || 0;
+      (V2.state.incoming.get(k.sku) || []).forEach(x => { const i = weeks.indexOf(sundayOf(x.week)); if(i >= 0){ inc[i] += x.qty; incA[i] += x.amz || 0; } });
+      weeklyDemand(k, weeks).forEach((v, i) => dem[i] += v); if(V2.state.demand.has(k.sku)) fromForecast++; });
+    let bal = onhand, balA = onAmz, stockout = null, lost = 0; const end = [], endAmz = [];
+    for(let i = 0; i < h; i++){ bal += inc[i]; const sold = Math.min(bal, dem[i]); lost += dem[i] - sold; bal -= sold; end.push(bal); if(stockout === null && dem[i] > .5 && bal <= .5) stockout = i + 1;
+      balA += incA[i]; balA -= Math.min(balA, dem[i]); endAmz.push(balA); }   // Tồn AMZ: the same demand served from the Amazon warehouse only
+    const avg = dem.reduce((x, y) => x + y, 0) / h, noDem = avg < .05;   // no demand: cover has no meaning (was ∞)
+    const coverNow = noDem ? null : onhand / avg, coverEnd = noDem ? null : bal / avg;
+    const status = noDem ? 'idle' : stockout !== null ? 'short' : coverEnd > 16 ? 'over' : coverEnd < 4 ? 'watch' : 'ok';
+    return {key, n: ks.length, skus: ks.map(k => k.sku), onhand, onAmz, inc, incA, dem, end, endAmz, totalInc: inc.reduce((x, y) => x + y, 0), avg, coverNow, coverEnd, stockout, lost, status, fromForecast,
       name: ks.length === 1 ? ks[0].productName || '' : '', pic: ks.length === 1 ? ks[0].pic || '' : '', pl: ks[0].mainPL || ''};
-  }).filter(r => r.onhand > 0 || r.avg > 0.1 || r.totalInc > 0).sort((x, y) => (isNum(x.coverNow) ? x.coverNow : 1e9) - (isNum(y.coverNow) ? y.coverNow : 1e9))};
+  }).filter(r => r.onhand > 0 || r.avg > 0.1 || r.totalInc > 0).sort((x, y) => (isNum(x.coverNow) ? x.coverNow : 1e9) - (isNum(y.coverNow) ? y.coverNow : 1e9) || y.onhand - x.onhand)};
 }
-const INVST = {short:['red','Thiếu hàng'], watch:['amber','Sát ngưỡng'], ok:['green','Khỏe'], over:['gray','Dư hàng']};
-// o: {el:{sum, hTog, hint, title, proj, table} (elements), scope:() => ROWS rows, flat:() => bool, st:{h, pl, sel}}
+const INVST = {short:['red','Thiếu hàng'], watch:['amber','Sát ngưỡng'], ok:['green','Khỏe'], over:['gray','Dư hàng'], idle:['gray','Không có nhu cầu']};
+// o: {el:{sum, hTog, hint, title, info?, proj, table} (elements), scope:() => ROWS rows, flat:() => bool, st:{h, pl, sel},
+//     picker? (SKU select next to the chart title), history?(skus) => {weeks, y} (weekly units sold before the projection),
+//     info?(el, {sku, skus}) (fills el under the chart title)}
 function invBlock(o){
   const st = o.st, flat = o.flat(), all = o.scope(), h = st.h, E = o.el;
   if(flat || (st.pl && !all.some(k => (k.mainPL || 'Unclassified') === st.pl))) st.pl = '';
@@ -1797,17 +1792,17 @@ function invBlock(o){
   const plRow = st.pl ? invCalc(scope, h, () => st.pl).rows[0] : null;
   if(E.hTog) E.hTog.querySelectorAll('.cv-btn').forEach(b => b.classList.toggle('active', +b.dataset.h === h));
   const n = s => rows.filter(r => r.status === s).length;
-  if(E.sum) E.sum.innerHTML = rows.length ? `<span class="badge red">${n('short')} thiếu hàng</span><span class="badge amber">${n('watch')} sát ngưỡng</span><span class="badge green">${n('ok')} khỏe</span><span class="badge gray">${n('over')} dư hàng</span>` : '';
+  if(E.sum) E.sum.innerHTML = rows.length ? `<span class="badge red">${n('short')} thiếu hàng</span><span class="badge amber">${n('watch')} sát ngưỡng</span><span class="badge green">${n('ok')} khỏe</span><span class="badge gray">${n('over')} dư hàng</span>${n('idle') ? `<span class="badge gray">${n('idle')} không có nhu cầu</span>` : ''}` : '';
   const S = V2.state, asOf = `${S.incomingAsOf ? ` · tồn kho tới ${dm(S.incomingAsOf)}` : ''} · dự phóng ${h} tuần`;
   E.hint.innerHTML = st.pl ? `<button type="button" class="pp-linkbtn" data-back="1">‹ Tất cả Main PL</button> › <b>${esc(st.pl)}</b> · ${rows.length} SKU${asOf} · bấm một SKU để xem dự phóng của nó`
     : sku ? `Mỗi dòng là một SKU${asOf} · bấm một dòng để xem dự phóng của nó`
     : `Mỗi dòng là một Main PL${asOf} · bấm một Main PL để xem dự phóng và từng SKU bên trong`;
   const back = E.hint.querySelector('[data-back]'); if(back) back.onclick = () => { st.sel = st.pl; st.pl = ''; invBlock(o); };
   if(st.sel !== '__pl' && !rows.find(r => r.key === st.sel)) st.sel = plRow ? '__pl' : rows.length ? rows[0].key : null;
-  const cap = 40, w = v => (Math.min(cap, isNum(v) ? v : cap) / cap * 100).toFixed(1), wk = v => isNum(v) ? v.toFixed(1) + ' w' : '∞';
+  const cap = 40, w = v => (Math.min(cap, isNum(v) ? v : cap) / cap * 100).toFixed(1), wk = v => isNum(v) ? v.toFixed(1) + ' w' : '<span class="v2-note" title="Không có nhu cầu dự báo: không tính được số tuần cover">—</span>';
   const row = (r, key, cls, label) => `<tr class="clickable${cls}${key === st.sel ? ' sel' : ''}" tabindex="0" data-k="${esc(key)}"><td class="pp-inv-nm">${label}</td>
       <td><span class="badge ${INVST[r.status][0]}">${INVST[r.status][1]}</span></td><td class="num">${fmtInt(r.onhand)}</td><td class="num">${fmtInt(r.totalInc)}</td><td class="num">${fN(r.avg)}</td>
-      <td><div class="pp-cov"><div class="pp-cov-bar"><span class="st-${r.status}" style="width:${w(r.coverNow)}%"></span><i style="left:10%"></i><i style="left:40%"></i></div><b>${wk(r.coverNow)}</b></div></td>
+      <td><div class="pp-cov"><div class="pp-cov-bar"><span class="st-${r.status}" style="width:${r.coverNow == null ? 0 : w(r.coverNow)}%"></span><i style="left:10%"></i><i style="left:40%"></i></div><b>${wk(r.coverNow)}</b></div></td>
       <td class="num">${wk(r.coverEnd)}</td><td class="num">${r.stockout ? 'tuần ' + r.stockout : '—'}</td><td class="num">${r.lost > .5 ? fmtInt(r.lost) : '—'}</td><td class="v2-note">${r.fromForecast ? r.fromForecast + '/' + r.n + ' SKU forecast' : 'tốc độ bán'}</td></tr>`;
   const nm = r => sku ? `<b>${o.skuLink ? o.skuLink(r.key) : esc(r.key)}</b><span class="v2-note">${esc((r.name || '').slice(0, 38))}${r.pic ? ' · ' + esc(r.pic) : ''}</span>` : `<b>${esc(r.key)}</b><span class="v2-note">${r.n} SKU</span>`;
   E.table.innerHTML = `<thead><tr><th>${sku ? 'SKU' : 'Main PL'}</th><th>Trạng thái</th><th class="num">Tồn</th><th class="num">Incoming</th><th class="num">Nhu cầu/tuần</th><th>Cover hiện tại</th><th class="num">Cover cuối kỳ</th><th class="num" title="Tuần đầu tiên tồn chạm 0 trong dự phóng">Hết hàng</th><th class="num">Units có thể mất</th><th title="Số SKU có nhu cầu từ forecast trong file target; còn lại dùng tốc độ bán">Nguồn nhu cầu</th></tr></thead><tbody>` +
@@ -1816,15 +1811,31 @@ function invBlock(o){
   E.table.querySelectorAll('tr.clickable').forEach(tr => tr.onclick = e => { if(e.target.closest('a')) return; const k = tr.dataset.k;
     if(!sku){ st.pl = k; st.sel = '__pl'; } else st.sel = k; invBlock(o); });
   const r = st.sel === '__pl' ? plRow : rows.find(x => x.key === st.sel), el = E.proj;
-  if(!r){ E.title.innerHTML = ''; if(window.Plotly && el.data) Plotly.purge(el); el.innerHTML = ''; return; }
-  const wl = weeks.map(x => 'W ' + dm(x)), label = st.sel === '__pl' ? st.pl : r.key;
-  E.title.innerHTML = `Dự phóng tồn kho · ${esc(label)} <span class="badge ${INVST[r.status][0]}">${INVST[r.status][1]}</span><span class="v2-note">${r.n === 1 && r.name ? esc(r.name.slice(0, 50)) : r.n + ' SKU'}</span>`;
-  draw(el, [
-    {type:'bar', x:wl, y:r.inc, name:'Incoming về', marker:{color:'#F2A766'}, hovertemplate:'Incoming: %{y:,.0f}<extra></extra>'},
-    {type:'scatter', mode:'lines+markers', x:wl, y:r.end, name:'Tồn cuối tuần', fill:'tozeroy', fillcolor:'rgba(0,40,89,.08)', line:{color:PAL.navy, width:2.2},
-      marker:{size:r.end.map(v => v <= .5 ? 9 : 5), color:r.end.map(v => v <= .5 ? PAL.crit : PAL.navy), line:{width:1.5, color:'#fff'}}, hovertemplate:'Tồn cuối tuần: %{y:,.0f}<extra></extra>'},
-    {type:'scatter', mode:'lines', x:wl, y:r.dem, name:'Nhu cầu dự báo / tuần', line:{color:'#2a78d6', width:1.8, dash:'dot'}, hovertemplate:'Nhu cầu: %{y:,.0f}<extra></extra>'},
-  ], lay({bargap:.45, height:300, xaxis:ax({tickfont:{size:10, color:PAL.muted}}), yaxis:ax({title:{text:'Units', font:{color:PAL.muted, size:11}}, rangemode:'tozero', tickformat:'~s'}), margin:{l:52, r:8, t:6, b:40}, legend:{orientation:'h', y:1.12, x:1, xanchor:'right', font:{color:PAL.muted, size:11}}, hovermode:'x unified'}));
+  if(!r){ E.title.innerHTML = ''; if(E.info) E.info.innerHTML = ''; if(window.Plotly && el.data) Plotly.purge(el); el.innerHTML = ''; return; }
+  const one = sku && st.sel !== '__pl' ? r.key : null, label = st.sel === '__pl' ? st.pl : r.key;
+  const pick = o.picker ? `<label class="ivb-pick"><span>Chọn SKU</span><select>${'<option value="">—</option>' + all.slice().sort((x, y) => x.sku.localeCompare(y.sku))
+    .map(k => `<option value="${esc(k.sku)}"${k.sku === one ? ' selected' : ''}>${esc(k.sku)} · ${esc((k.productName || '').slice(0, 40))}</option>`).join('')}</select></label>` : '';
+  E.title.innerHTML = `<span class="ivb-tt">Dự phóng tồn kho · ${esc(label)} <span class="badge ${INVST[r.status][0]}">${INVST[r.status][1]}</span><span class="v2-note">${r.n === 1 && r.name ? esc(r.name.slice(0, 50)) : r.n + ' SKU'}</span></span>${pick}`;
+  const sel = E.title.querySelector('.ivb-pick select'); if(sel) sel.onchange = () => { if(sel.value) invFocus(o, sel.value); };
+  if(E.info) o.info ? o.info(E.info, {sku: one, skus: r.skus}) : E.info.innerHTML = '';
+  const wl = weeks.map(x => 'W ' + dm(x)), H0 = o.history ? o.history(r.skus) : null, hl = H0 ? H0.weeks.map(x => 'W ' + dm(x)) : [];
+  const incY = r.inc.map((v, i) => Math.max(0, v - r.incA[i]));
+  const tr = [];
+  if(hl.length) tr.push({type:'scatter', mode:'lines', x:hl, y:H0.y, name:'Bán thực tế / tuần', line:{color:'#8A94A6', width:2}, hovertemplate:'Đã bán: %{y:,.0f}<extra></extra>'});
+  tr.push({type:'bar', x:wl, y:r.incA, name:'Hàng về Amazon', marker:{color:'#F2A766'}, hovertemplate:'Về Amazon: %{y:,.0f}<extra></extra>'},
+    {type:'bar', x:wl, y:incY, name:'Hàng về Y4A', marker:{color:'#F8D3AE'}, hovertemplate:'Về Y4A: %{y:,.0f}<extra></extra>'},
+    {type:'scatter', mode:'lines+markers', x:wl, y:r.end, name:'Tồn AMZ + Y4A cuối tuần', fill:'tozeroy', fillcolor:'rgba(0,40,89,.08)', line:{color:PAL.navy, width:2.2},
+      marker:{size:r.end.map(v => v <= .5 ? 9 : 5), color:r.end.map(v => v <= .5 ? PAL.crit : PAL.navy), line:{width:1.5, color:'#fff'}}, hovertemplate:'Tồn AMZ + Y4A: %{y:,.0f}<extra></extra>'},
+    {type:'scatter', mode:'lines', x:wl, y:r.endAmz, name:'Tồn AMZ cuối tuần', texttemplate:'', line:{color:PAL.navy, width:1.6, dash:'dash'}, hovertemplate:'Tồn AMZ: %{y:,.0f}<extra></extra>'},
+    {type:'scatter', mode:'lines', x:wl, y:r.dem, name:'Nhu cầu dự báo / tuần', texttemplate:'', line:{color:'#2a78d6', width:1.8, dash:'dot'}, hovertemplate:'Nhu cầu: %{y:,.0f}<extra></extra>'});
+  const cats = [...hl, ...wl.filter(x => !hl.includes(x))];
+  // history in a light band, so past and projection read apart
+  const shapes = hl.length ? [{type:'rect', xref:'x', yref:'paper', x0:-.5, x1:hl.length - .5, y0:0, y1:1, fillcolor:'rgba(138,148,166,.07)', line:{width:0}, layer:'below'}] : [];
+  const notes = hl.length ? [{xref:'x', yref:'paper', x:(hl.length - 1) / 2, y:1, yanchor:'bottom', text:'Đã bán', showarrow:false, font:{size:10, color:PAL.muted}},
+    {xref:'x', yref:'paper', x:hl.length + (wl.length - 1) / 2, y:1, yanchor:'bottom', text:'Dự phóng', showarrow:false, font:{size:10, color:PAL.muted}}] : [];
+  draw(el, tr, lay({barmode:'stack', bargap:.45, height:320, xaxis:ax({type:'category', categoryorder:'array', categoryarray:cats, tickfont:{size:10, color:PAL.muted}}),
+    yaxis:ax({title:{text:'Units', font:{color:PAL.muted, size:11}}, rangemode:'tozero', tickformat:'~s'}), shapes, annotations:notes,
+    margin:{l:52, r:8, t:18, b:40}, legend:{orientation:'h', y:-.16, x:0, traceorder:'normal', font:{color:PAL.muted, size:11}}, hovermode:'x unified'}));
 }
 // open the block on one SKU (its Main PL drilled in, the SKU charted)
 function invFocus(o, skuCode){
@@ -1833,14 +1844,6 @@ function invFocus(o, skuCode){
   o.st.sel = skuCode; invBlock(o); return true;
 }
 V2.invBlock = invBlock; V2.invFocus = invFocus;
-// Product Performance: scope and horizon of the tab, Main PL drill kept in SP.inv
-const SP_INV = {el:{}, scope:() => spScope(), flat:() => !!(SP.mpl || SP.spl || GS.sku), skuLink:s => skuLink(s), st:{h:12, pl:'', sel:null}};
-function spInv(){
-  SP_INV.st.h = SP.h;
-  SP_INV.el = {sum:$('#spInvSum'), hTog:$('#spH'), hint:$('#spInvHint'), title:$('#spProjTitle'), proj:$('#spProj'), table:$('#spInvTable')};
-  invBlock(SP_INV);
-}
-
 // ---- Bảng SKU: the old Sales Performance "SKU breakdown" plus the old Product Performance Detail columns, chips and export ----
 const SP_COLS = [
   ['sku','SKU · Product name'],['pic','PIC'],['mainPL','Main PL / Old PL'],['action','Suggested Action'],['trendPct','Trend 7 ngày'],['docDays','DOC'],['gmv','GMV'],['gmvD','So sánh'],['units','Units'],['asp','ASP'],['rrp','RRP'],
