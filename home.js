@@ -251,9 +251,11 @@ function renderProgress(){
 const DW = {loaded:false, ok:false, data:null};
 const DW_T = {amazon_deal:'Amazon deal', price_drop:'Giảm giá', lightning_deal:'Lightning', coupon:'Coupon'};
 // amazon_deal = the deal Keepa reports on the product page: its badge ("Limited time deal"), else its dealType
-const DW_KIND = {LIMITED_TIME_DEAL:'Limited time deal', COUNTDOWN_ENDS_IN:'Deal đếm ngược', PRIME_EXCLUSIVE:'Prime exclusive deal', PRIME_DAY:'Prime Day deal', APP_ONLY:'Deal chỉ trên app'};
+// short names first (BD = Limited time deal, Countdown = "Ends in …"), else the badge, else the dealType
+const DW_SHORT = {LIMITED_TIME_DEAL:'BD', COUNTDOWN_ENDS_IN:'Countdown'};
+const DW_KIND = {PRIME_EXCLUSIVE:'Prime exclusive deal', PRIME_DAY:'Prime Day deal', APP_ONLY:'Deal chỉ trên app'};
 const dwType = d => d.type !== 'amazon_deal' ? DW_T[d.type] || d.type
-  : d.badge || DW_KIND[d.dtype] || String(d.dtype || 'Amazon deal').replace(/_/g, ' ').toLowerCase().replace(/^./, c => c.toUpperCase());
+  : DW_SHORT[d.dtype] || d.badge || DW_KIND[d.dtype] || String(d.dtype || 'Amazon deal').replace(/_/g, ' ').toLowerCase().replace(/^./, c => c.toUpperCase());
 async function loadDeals(){
   try {
     const r = await S.sb.rpc('market_deal_watch', {p_weeks:13, p_top:3});
@@ -269,9 +271,9 @@ function dealInfo(ds){
   const asins = [...by].map(([asin, l]) => {
     const depth = Math.max(0, ...l.map(d => +d.drop > 0 ? +d.drop : 0)), coup = (l.find(d => d.coupon) || {}).coupon || '';
     // a price drop reads "−17%", a coupon "Cpn 10%" (so it is not mistaken for a price cut), both when the ASIN has both
-    // an Amazon deal leads with its badge: "Limited time deal · −17%"
+    // an Amazon deal leads with its name: "BD −17%"
     const amz = l.find(d => d.type === 'amazon_deal');
-    const parts = [amz ? dwType(amz) : '', depth ? '−' + Math.round(depth) + '%' : '', coup ? 'Cpn ' + coup : ''].filter(Boolean);
+    const parts = [[amz ? dwType(amz) : '', depth ? '−' + Math.round(depth) + '%' : ''].filter(Boolean).join(' '), coup ? 'Cpn ' + coup : ''].filter(Boolean);
     return {asin, deals:l, depth, label: parts.length ? parts.join(' · ') : DW_T[l[0].type] || 'Deal',
       fresh: l.some(d => Date.now() - Date.parse(String(d.start).replace(' ', 'T')) < 3 * 864e5)};
   }).sort((x, y) => y.depth - x.depth || x.asin.localeCompare(y.asin));
@@ -339,7 +341,7 @@ function dealTable(){
   const asinLink = (x, brand) => `<a class="dw-a" data-pid="${esc(x.asin)}" data-brand="${esc(brand)}" data-deals="${esc(JSON.stringify(x.deals))}" href="${amzUrl(x.asin)}" target="_blank" rel="noopener noreferrer">${x.fresh ? '<u>Mới</u>' : ''}${esc(x.asin)}<em>${esc(x.label)}</em></a>`;
   const fK = v => v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1).replace(/\.0$/, '') + 'K' : String(Math.round(v));
   const entry = b => `<div class="dw-e"><b>${esc(b.brand)}</b>${b.sold ? `<span class="dw-ms" title="Keepa: đã bán trong tháng qua, cộng các ASIN đang deal (số thấp nhất Amazon công bố)">${fK(b.sold)}+/th</span>` : ''}<span class="dw-as">${b.info.asins.map(x => asinLink(x, b.brand)).join('')}</span></div>`;
-  return `<div class="ptbl dw-t"><table><thead><tr><th>Product line</th><th>Đối thủ đang chạy deal${tipI('Deal lấy từ Keepa, cùng nguồn Deals alert tab Market. <b>1K+/th</b> = số bán trong tháng qua (“bought in past month” của Keepa), cộng các ASIN đang deal của brand (số thấp nhất Amazon công bố, có thể thiếu); brand bán nhiều nhất đứng trước. <b>Cpn</b> = coupon, <b>−17%</b> = giảm giá. Rê chuột vào ASIN để xem sản phẩm, bấm để mở Amazon.')}</th></tr></thead><tbody>
+  return `<div class="ptbl dw-t"><table><thead><tr><th>Product line</th><th>Đối thủ đang chạy deal${tipI('Deal lấy từ Keepa, cùng nguồn Deals alert tab Market. <b>1K+/th</b> = số bán trong tháng qua (“bought in past month” của Keepa), cộng các ASIN đang deal của brand (số thấp nhất Amazon công bố, có thể thiếu); brand bán nhiều nhất đứng trước. <b>BD</b> = Limited time deal, <b>Countdown</b> = deal đếm ngược (Amazon gắn badge, theo Keepa), <b>Cpn</b> = coupon, <b>−17%</b> = giảm giá. Rê chuột vào ASIN để xem sản phẩm, bấm để mở Amazon.')}</th></tr></thead><tbody>
     ${V.hit.map(v => `<tr><td class="dw-pln"><b>${esc(v.line)}</b><small>${v.brands.length} đối thủ</small></td>
         <td><div class="dw-cell">${v.brands.map(entry).join('')}</div></td></tr>`).join('')}</tbody></table></div>
     <div class="al-foot al-foot-row"><div class="hint">${upd ? upd + ' · ' : ''}<a href="${DASH_PAGE.mk}">Mở Market</a>${V.quiet.length ? ` · Không có deal: ${V.quiet.map(v => esc(v.line)).join(', ')}` : ''}</div>${canAdd ? `<div class="dw-acts">${addMain}${rmMain}</div>` : ''}</div>`;
