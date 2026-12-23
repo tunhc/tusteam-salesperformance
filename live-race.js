@@ -12,17 +12,25 @@ let sb = null, HIDDEN_SKUS = new Set(), SKU = new Map();
 const addDaysIso = (iso, n) => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 // the few dashboard helpers the race uses (v2.js V2.h), standalone
 const PCFG = {displaylogo:false, responsive:true, modeBarButtonsToRemove:['lasso2d','select2d','autoScale2d','toggleSpikelines']};
-async function fetchAllRows(makeQuery){
-  const size = 1000; let all = [], from = 0;
-  for(;;){ const {data, error} = await makeQuery().range(from, from + size - 1); if(error) throw error; all = all.concat(data || []); if(!data || data.length < size) break; from += size; }
-  return all;
+// Pages of 1000 rows. `first` pages go out together (a big table: 6), then each next round is larger, so 11 pages take 3 round
+// trips instead of 11; a small table (first = 1) stops after one request when the page is not full.
+async function fetchAllRows(makeQuery, first = 1){
+  const size = 1000, get = p => makeQuery().range(p * size, p * size + size - 1).then(({data, error}) => { if(error) throw error; return data || []; });
+  let all = [], p = 0, batch = first;
+  for(;;){
+    const res = await Promise.all(Array.from({length:batch}, (_, i) => get(p + i)));
+    let short = false;
+    for(const d of res){ all = all.concat(d); if(d.length < size){ short = true; break; } }
+    if(short) return all;
+    p += batch; batch = Math.min(batch * 2 + 2, 8);
+  }
 }
 const HELP = {
   esc: s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),
   dm: iso => iso.slice(8, 10) + '/' + iso.slice(5, 7),
   skuInfo: sku => SKU.get(sku),
   missingSchema: err => /does not exist|Could not find|schema cache|42P01|42883|PGRST20/.test(String(err && (err.message || err.code || err))),
-  selectPar: (table, build, keys) => fetchAllRows(() => { let q = sb.from(table).select('*'); if(build) q = build(q); keys.forEach(k => { q = q.order(k, {ascending:true}); }); return q; }),
+  selectPar: (table, build, keys, cols = '*', first = 1) => fetchAllRows(() => { let q = sb.from(table).select(cols); if(build) q = build(q); keys.forEach(k => { q = q.order(k, {ascending:true}); }); return q; }, first),
   draw(el, data, layout){
     const g = typeof el === 'string' ? document.getElementById(el) : el; if(!g) return;
     if(typeof Plotly === 'undefined'){ g.innerHTML = '<div class="live-empty">Không tải được thư viện biểu đồ (Plotly).</div>'; return; }
@@ -139,8 +147,8 @@ async function liveIngestId(){
   catch(e){ return null; }
 }
 async function liveUid(){ try { return ((await sb.auth.getSession()).data.session || {user:{}}).user.id || ''; } catch(e){ return ''; } }
-async function liveCached(slot, key, fetcher){
-  const [ing, uid] = await Promise.all([liveIngestId(), liveUid()]), ok = ing !== null && !!uid;
+async function liveCached(slot, key, fetcher, pre){
+  const [ing, uid] = await Promise.all([pre ? pre.ing : liveIngestId(), pre ? pre.uid : liveUid()]), ok = ing !== null && !!uid;
   const c = ok ? await LvCache.get(slot) : null;
   if(c && c.key === key && c.ing === ing && c.uid === uid && Date.now() - c.at < 24 * 3600e3) return c.rows;
   const rows = await fetcher();
@@ -149,8 +157,10 @@ async function liveCached(slot, key, fetcher){
 }
 async function liveLoad(){
   const h = H();
+  // warm() (called when the home page mounts) already started the latest-day lookup, the ingest id and the session: use them once
+  const pre = LV.pre; LV.pre = null;
   if(!LV.dates.length){
-    const r = await sb.from('sales_hourly').select('date').order('date', {ascending:false}).limit(1);
+    const r = await (pre ? pre.last : sb.from('sales_hourly').select('date').order('date', {ascending:false}).limit(1));
     if(r.error) throw r.error;
     const last = r.data && r.data[0] && r.data[0].date; if(!last) return false;
     LV.dates = Array.from({length:14}, (_, i) => addDaysIso(last, -i));
@@ -164,14 +174,14 @@ async function liveLoad(){
   if(LV.mode === 'mtd'){
     const key = 'mtd|' + d0;
     if(LV.key !== key){
-      LV.rows = (await liveCached('mtd', key, () => h.selectPar('sales_daily', q => q.gte('date', liveMonthStart(d0)).lte('date', d0), ['id'])))
+      LV.rows = (await liveCached('mtd', key, () => h.selectPar('sales_daily', q => q.gte('date', liveMonthStart(d0)).lte('date', d0), ['id'], 'id,sku,date,units,gmv,ads,promo,total_clicks,glance_views', 6), pre))
         .filter(r => !HIDDEN_SKUS.has(r.sku))
         .map(r => ({sku:r.sku, date:r.date, units:r.units, gmv:r.gmv, ads:r.ads, promo:r.promo, clicks:r.total_clicks, glance_views:r.glance_views}));
       LV.key = key;
     }
   } else {
     const want = [d0, addDaysIso(d0, -1), addDaysIso(d0, -7)], key = 'day|' + want.join('|');
-    if(LV.key !== key){ LV.rows = (await liveCached('day', key, () => h.selectPar('sales_hourly', q => q.in('date', want), ['sku', 'ts']))).filter(r => !HIDDEN_SKUS.has(r.sku)); LV.key = key; }
+    if(LV.key !== key){ LV.rows = (await liveCached('day', key, () => h.selectPar('sales_hourly', q => q.in('date', want), ['sku', 'ts'], 'sku,ts,date,hour,units,gmv,ads,promo,clicks,glance_views', 6), pre)).filter(r => !HIDDEN_SKUS.has(r.sku)); LV.key = key; }
   }
   await liveLastHour(d0);
   return true;
@@ -233,7 +243,7 @@ function liveSettle(){
   const box = host.parentElement;
   setTimeout(() => {   // after Plotly has drawn
     const hh = host.offsetHeight; if(hh > 240){ try { localStorage.setItem(LV_H, String(hh)); } catch(e){} }
-    if(box) box.style.minHeight = '';
+    if(box){ box.style.minHeight = ''; box.classList.remove('hm-hold'); }
   }, 600);
 }
 async function renderLive(){ try { return await renderLive0(); } finally { liveSettle(); } }
@@ -283,6 +293,8 @@ async function renderLive0(){
   const lastHour = LV.lastHour[d0] ?? -1, hh = x => String(x).padStart(2, '0');
   host.querySelector('#lvSub').textContent = (mtd ? `Từ ${h.dm(liveMonthStart(d0))} tới ${h.dm(d0)}` : `Ngày ${h.dm(d0)}`) +
     (lastHour >= 0 ? ` · số tới ${hh(lastHour)}:59 ngày ${h.dm(d0)} (giờ trong file hourly)` : ' · chưa có số theo giờ cho ngày này') + ' · tự làm mới khi có dữ liệu mới (kiểm tra mỗi 5 phút)';
+  // Plotly loads beside the page (index.html, ttPlotlyP): wait for it here, after the shell is up and the rows are in
+  if(typeof Plotly === 'undefined' && window.ttPlotlyP) await window.ttPlotlyP.catch(() => {});
   if(mtd) liveRenderMtd(d0, lastHour, T); else liveRenderDay(d0, lastHour, T);
 }
 
@@ -413,6 +425,14 @@ function liveReplay(){
 }
 
 window.LiveRace = {
+  // start what does not need the month rows (latest hourly day + its last hour, latest load id, session) as the page mounts
+  warm(client){
+    sb = client;
+    const last = Promise.resolve(sb.from('sales_hourly').select('date').order('date', {ascending:false}).limit(1))
+      .then(async r => { if(!r.error && r.data && r.data[0]) await liveLastHour(r.data[0].date); return r; });
+    last.catch(() => {});
+    LV.pre = {ing: liveIngestId(), uid: liveUid(), last};
+  },
   mount(host, ctx){
     CTX = Object.assign({rows:[], hidden:new Set()}, ctx || {});
     sb = CTX.sb; HIDDEN_SKUS = CTX.hidden || new Set();

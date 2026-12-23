@@ -13,18 +13,25 @@
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <meta name="theme-color" content="#002859">
-<link rel="stylesheet" href="portal.css?v=31">
+<link rel="preconnect" href="https://zlksfonvnxqxdumwlysf.supabase.co" crossorigin>
+<script>
+// Plotly (3.5 MB) loads without holding up the page: the data requests start meanwhile, and the live race waits for it
+// (ttPlotlyP) before it draws. cdn.plot.ly if jsDelivr fails.
+window.ttPlotlyP = new Promise(function(ok, fail){
+  function add(src, next){ var s = document.createElement('script'); s.src = src; s.onload = function(){ ok(window.Plotly); }; s.onerror = next; document.head.appendChild(s); }
+  add('https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js', function(){ add('https://cdn.plot.ly/plotly-2.35.2.min.js', function(){ fail(new Error('Plotly')); }); });
+});
+window.ttPlotlyP.catch(function(){});
+</script>
+<link rel="stylesheet" href="portal.css?v=32">
 </head>
 <body data-page="home">
 <!-- Portal home: greeting + US clock, month progress per PIC, live race, product line ranking, Amazon news.
      Shell and login come from portal.js / auth.js, the data parts from home.js and live-race.js -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="auth.js?v=5"></script>
-<!-- charts of the live race -->
-<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
-<script>window.Plotly || document.write('<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"><\/script>');</script>
-<script src="live-race.js?v=2"></script>
-<script src="home.js?v=35"></script>
+<script src="live-race.js?v=3"></script>
+<script src="home.js?v=36"></script>
 <script src="portal.js?v=18"></script>
 <script src="ai-chat.js?v=4"></script>
 </body>

@@ -600,3 +600,9 @@ a.it{text-decoration:none;color:inherit}
 .al-ok i{display:inline-flex}
 .al-ok.go em{display:inline-flex;color:var(--muted)}
 .al-ok.go:hover em,.al-ok.go.on em{color:var(--navy)}
+
+/* ---- Home: a part that is still loading holds the height it will have (home.js holdSpace), so nothing below jumps ---- */
+.hm-hold{position:relative;isolation:isolate}
+.hm-hold::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:16px;background:linear-gradient(100deg,var(--surface-2) 30%,var(--line) 50%,var(--surface-2) 70%) 0 0/300% 100%;opacity:.7;animation:hmHold 1.6s linear infinite}
+@keyframes hmHold{to{background-position:-300% 0}}
+@media (prefers-reduced-motion:reduce){.hm-hold::before{animation:none}}

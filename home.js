@@ -17,7 +17,7 @@
 'use strict';
 const HOME = window.HOME = {};
 const S = {sb:null, month:'', asOf:'', day:0, dim:30, rows:[], hidden:new Set(), keepa:new Map(), hist:new Map(), keepaAt:'', histOk:false,
-  news:[], newsOk:true, scanLast:null, scanOk:null, scanning:false, newsCat:'', lead:false, mine:'', scope:'', open:new Set(), sort:'gmv', dir:-1, newsForm:false, loading:false, err:''};
+  news:[], newsOk:true, scanLast:null, scanOk:null, scanning:false, newsCat:'', lead:false, mine:'', scope:'', open:new Set(), sort:'gmv', dir:-1, newsForm:false, loading:false, err:'', retDone:false};
 
 // ---------------------------------------------------------------- helpers
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -32,10 +32,18 @@ const dimOf = iso => new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7), 0)).g
 // today in the US (Pacific), the day the sales files are on
 const usToday = () => new Intl.DateTimeFormat('en-CA', {timeZone:'America/Los_Angeles', year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date());
 const amz = asin => 'https://www.amazon.com/dp/' + encodeURIComponent(asin);
-async function pageAll(make){
-  const size = 1000; let all = [], from = 0;
-  for(;;){ const {data, error} = await make().range(from, from + size - 1); if(error) throw error; all = all.concat(data || []); if(!data || data.length < size) break; from += size; }
-  return all;
+// Pages of 1000 rows. `first` pages go out together (big tables: 6), each next round is larger, so 11 pages take 3 round trips
+// instead of 11. A small table (first = 1) stops after one request when the page is not full.
+async function pageAll(make, first = 1){
+  const size = 1000, get = p => make().range(p * size, p * size + size - 1).then(({data, error}) => { if(error) throw error; return data || []; });
+  let all = [], p = 0, batch = first;
+  for(;;){
+    const res = await Promise.all(Array.from({length:batch}, (_, i) => get(p + i)));
+    let short = false;
+    for(const d of res){ all = all.concat(d); if(d.length < size){ short = true; break; } }
+    if(short) return all;
+    p += batch; batch = Math.min(batch * 2 + 2, 8);
+  }
 }
 const missing = e => /does not exist|Could not find|schema cache|42P01|42883|42703|PGRST20/.test(String(e && (e.message || e.code || e)));
 
@@ -64,15 +72,16 @@ async function load(){
   S.month = mr.data && mr.data[0] ? mr.data[0].month : '';
   if(!S.month) throw new Error('Chưa có file target nào trong Supabase.');
   const next = addDays(S.month, dimOf(S.month));
-  const [skus, targets, sales] = await Promise.all([
+  // the page only needs each SKU's total for the month (sales_by_sku: ~330 rows, one request) and the last day with data
+  const [skus, targets, sums, asOf] = await Promise.all([
     pageAll(() => sb.from('skus').select('*').order('sku')),
     pageAll(() => sb.from('targets_monthly').select('*').eq('month', S.month).order('sku')),
-    pageAll(() => sb.from('sales_daily').select('sku,date,units,gmv,ads,promo').gte('date', S.month).lt('date', next).order('id')),
+    sb.rpc('sales_by_sku', {p_from:S.month, p_to:addDays(next, -1)}).then(r => { if(r.error) throw r.error; return r.data || []; }),
+    sb.from('sales_daily').select('date').gte('date', S.month).lt('date', next).order('date', {ascending:false}).limit(1)
+      .then(r => { if(r.error) throw r.error; return r.data && r.data[0] ? r.data[0].date : ''; }),
   ]);
   const tBy = new Map(targets.map(t => [t.sku, t]));
-  const aBy = new Map();
-  let asOf = '';
-  sales.forEach(r => { const a = aBy.get(r.sku) || {units:0, gmv:0, ads:0, promo:0}; a.units += +r.units || 0; a.gmv += +r.gmv || 0; a.ads += +r.ads || 0; a.promo += +r.promo || 0; aBy.set(r.sku, a); if(r.date > asOf) asOf = r.date; });
+  const aBy = new Map(sums.map(r => [r.sku, {units:+r.units || 0, gmv:+r.gmv || 0, ads:+r.ads || 0, promo:+r.promo || 0}]));
   S.asOf = asOf; S.dim = dimOf(S.month); S.day = asOf ? +asOf.slice(8, 10) : 0;
   // SKUs "Inactived" in the follow-up stay off, as on the dashboard (R9SH kept: it still has a target)
   const inactive = k => /^inactiv/i.test(String(k.lifecycle || '').trim()) && k.sku !== 'R9SH';
@@ -96,7 +105,9 @@ async function load(){
   // the PIC-note / glance view block only needs the month, as-of day and S.rows (all set above): start it now so it runs
   // next to the Keepa / news / returns pages below instead of after everything
   S.issuesP = loadIssues().catch(e => { console.warn('issues', e); Object.assign(IS.ok, {notes:false, tw:false, gv:false, gvp:false}); IS.loaded = true; }).then(() => renderAlerts());
-  await Promise.all([loadKeepa(), loadNews(), loadReturns()]);
+  // Keepa ranks (Ranking card) and returns (Return tile) carry on after this returns, so the race and the first screen
+  // do not wait for them
+  S.retP = loadReturns(); S.keepaP = loadKeepa();
 }
 // Customer returns (daily export only), rolling 30 days ending at the latest day with data, by SKU. Returns are by return
 // date; the hourly export has none. If sales_daily has no customer_returns column yet, S.retOk = false and the tile says so.
@@ -105,11 +116,11 @@ async function loadReturns(){
   // built aside and swapped in at the end: a refresh behind the cached paint must not show an empty Return tile meanwhile
   const ret = new Map(), retTo = S.asOf || usToday(), retFrom = addDays(retTo, 1 - RET_DAYS); let ok = true;
   try {
-    const d = await pageAll(() => S.sb.from('sales_daily').select('sku,date,units,gmv,customer_returns').gte('date', retFrom).lte('date', retTo).order('id'));
+    const d = await pageAll(() => S.sb.from('sales_daily').select('sku,date,units,gmv,customer_returns').gte('date', retFrom).lte('date', retTo).order('id'), 6);
     d.forEach(r => { const a = ret.get(r.sku) || {ret:0, retG:0, units:0, gmv:0}, q = +r.customer_returns || 0;
       a.ret += q; a.units += +r.units || 0; a.gmv += +r.gmv || 0; if(q > 0 && +r.units > 0) a.retG += q * (+r.gmv || 0) / +r.units; ret.set(r.sku, a); });
   } catch(e){ if(!missing(e)) console.warn('returns', e); ok = false; }
-  S.ret = ret; S.retOk = ok; S.retFrom = retFrom; S.retTo = retTo;
+  S.ret = ret; S.retOk = ok; S.retFrom = retFrom; S.retTo = retTo; S.retDone = true;
 }
 async function loadKeepa(){
   const asins = [...new Set(S.rows.map(r => r.asin).filter(Boolean))];
@@ -676,7 +687,7 @@ const ICO = {
 };
 function renderAlerts(){
   const el = document.getElementById('hmAlerts'); if(!el) return;
-  if(!AL.loaded){ el.innerHTML = `<div class="card"><h3>Cảnh báo SKU</h3><div class="hint">Đang tải…</div></div>`; return; }
+  if(!AL.loaded || !S.retDone){ el.innerHTML = `<div class="card"><h3>Cảnh báo SKU</h3><div class="hint">Đang tải…</div></div>`; return; }
   const oos = alScope(AL.oos), ads = alScope(AL.ads), price = alScope(AL.price), lst = alScope(AL.listing);
   const zero = oos.filter(r => r.level === 'OOS').length, inel = ads.filter(r => r.ineligible).length;
   const hi = price.filter(r => +r.diff > 0).length, lo = price.length - hi;
@@ -810,7 +821,7 @@ const HomeCache = (() => {
       try { await within(run('readwrite', st => st.put({v:HC_V, uid, at:Date.now(), S:pick(S, HC_KEYS.S), AL:pick(AL, HC_KEYS.AL), IS:pick(IS, HC_KEYS.IS), DW:pick(DW, HC_KEYS.DW)}, 'snap')), 5000); } catch(_){}
     },
     clear(){ return within(run('readwrite', st => st.clear()), 1500).catch(() => {}); },
-    apply(e){ Object.assign(S, e.S); Object.assign(AL, e.AL, {loaded:true}); Object.assign(IS, e.IS, {loaded:true}); Object.assign(DW, e.DW, {loaded:true}); },
+    apply(e){ Object.assign(S, e.S, {retDone:true}); Object.assign(AL, e.AL, {loaded:true}); Object.assign(IS, e.IS, {loaded:true}); Object.assign(DW, e.DW, {loaded:true}); },
   };
 })();
 // a load worth keeping: the page data and every alert source came back, nothing reported as unreadable
@@ -818,22 +829,48 @@ const cacheable = () => !S.err && S.rows.length && IS.loaded && DW.ok && S.retOk
   && ['oos', 'ads', 'price', 'listing'].every(k => AL.ok[k] === true) && ['notes', 'tw', 'gv', 'gvp', 'res'].every(k => IS.ok[k] === true);
 
 // ---------------------------------------------------------------- mount
+// Each part is drawn as soon as its own data is in, not after the slowest one:
+//   month rows → live race starts, progress;  alert views + returns → alerts;  news → news;  Keepa ranks (slowest) → ranking.
 async function refresh(quiet){
   if(S.loading) return; S.loading = true;
   const al = loadAlerts().catch(e => console.warn('alerts', e)).then(() => { AL.loaded = true; });
-  try { await load(); S.err = ''; if(!quiet) renderRace(); }   // the race only needs the month rows: start it before the alerts finish
-  catch(e){ S.err = e.message || String(e); console.warn(e); }
-  await al;
+  const newsP = loadNews().then(() => renderNews());
+  S.retP = S.keepaP = null;
+  try { await load(); S.err = ''; if(!quiet) renderRace(); }   // the race only needs the month rows: start it before anything else finishes
+  catch(e){ S.err = e.message || String(e); S.retDone = true; console.warn(e); }
+  renderProgress();
+  await Promise.all([al, S.retP]);
   S.loading = false;
-  renderAlerts(); renderProgress(); renderRank(); renderNews();
+  renderAlerts();
+  await Promise.all([S.keepaP, newsP]);
+  renderRank(); renderNews();
   if(quiet && raceMounted && window.LiveRace) LiveRace.update({rows:S.rows, month:S.month, hasStretch:S.hasStretch, hidden:S.hidden});
   // the PIC notes and deal watch finish on their own: once they are in, the screen is no longer a cached copy
   await Promise.all([S.issuesP, S.dealsP]).catch(() => {});
   if(S.stale){ S.stale = false; renderAlerts(); renderProgress(); renderRank(); renderNews(); }
+  settleSpace();
   if(S.uid && cacheable()) HomeCache.write(S.uid);
+}
+// Space for the parts that are still loading: each keeps the height it had last time (browser storage), or a typical one on the
+// first visit, so what sits below does not jump when it fills. settleSpace() stores the real heights once everything has drawn.
+const HOLD = {hmAlerts:600, hmProgress:250, hmLive:1020, hmRank:420, hmNews:810}, HOLD_KEY = 'hmHeights';
+function holdSpace(){
+  let saved = {}; try { saved = JSON.parse(localStorage.getItem(HOLD_KEY) || '{}') || {}; saved.hmLive = +localStorage.getItem('lvHeight') || 0; } catch(_){}
+  Object.keys(HOLD).forEach(id => { const el = document.getElementById(id); if(!el) return; const h = +saved[id]; el.style.minHeight = (h > 120 && h < 2400 ? h : HOLD[id]) + 'px'; el.classList.add('hm-hold'); });
+}
+function settleSpace(){
+  const out = {};
+  Object.keys(HOLD).forEach(id => {
+    const el = document.getElementById(id); if(!el || id === 'hmLive') return;   // the race settles itself (live-race.js)
+    el.style.minHeight = ''; el.classList.remove('hm-hold');
+    const h = Math.round(el.getBoundingClientRect().height); if(h > 120) out[id] = h;
+  });
+  try { localStorage.setItem(HOLD_KEY, JSON.stringify(out)); } catch(_){}
 }
 HOME.mount = async function(sb){
   S.sb = sb;
+  holdSpace();   // first thing, before any await: the page is laid out at its usual height from the start
+  if(window.LiveRace && LiveRace.warm) LiveRace.warm(sb);
   S.lead = !!(window.ttIsLead && ttIsLead());
   S.mine = window.ttMyPic ? ttMyPic() : '';
   // a PIC sees only their products; manager / leader (or an account not yet in team_members) the whole team
@@ -844,8 +881,7 @@ HOME.mount = async function(sb){
   const hit = S.uid ? await HomeCache.read(S.uid) : null;
   if(hit){ HomeCache.apply(hit); S.stale = true; }
   // hold the space the race took last time, so what sits below it does not jump when it appears (live-race.js clears this once drawn)
-  try { const lh = +localStorage.getItem('lvHeight'), box = document.getElementById('hmLive'); if(box && lh > 240 && lh < 1600) box.style.minHeight = lh + 'px'; } catch(_){}
-  renderAlerts(); renderProgress(); renderNews(); if(hit){ renderRank(); renderRace(); }
+  renderAlerts(); renderProgress(); if(hit){ renderNews(); renderRank(); renderRace(); }
   S.dealsP = loadDeals().then(() => renderAlerts());
   return refresh(false);
 };
