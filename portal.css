@@ -588,6 +588,7 @@ a.it{text-decoration:none;color:inherit}
 .pc.al.warn{border-left:3px solid var(--warn)}.pc.al.good{border-left:3px solid var(--good)}.pc.al.neu{border-left:1px solid var(--line)}
 .pc.al.crit .pv{color:var(--crit)}
 .pc.al.warn .pv{color:var(--warn)}
+.pc.al.good .pv{color:var(--good)}
 .pc.al .pk{min-height:0;font-size:12px}
 .pc.al .pv{margin:6px 0 4px;display:flex;align-items:baseline;gap:2px}
 .pc.al .pv small{font-size:12.5px}
