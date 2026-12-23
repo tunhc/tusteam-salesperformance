@@ -94,7 +94,7 @@ Deno.serve(async req => {
 
   const run = crypto.randomUUID();
   const limit = Math.min(ASINS_PER_RUN, budget);
-  let claimed = false, requested = 0, written = 0, dailyRows = 0, deals = 0, tokens = 0, failures = 0;
+  let claimed = false, requested = 0, written = 0, dailyRows = 0, deals = 0, amazonOn = 0, tokens = 0, failures = 0;
   let status = "error";
   try {
     const result = await rpc("market_keepa_claim", {p_run:run, p_slot:slot, p_asins:asins, p_limit:limit});
@@ -134,16 +134,19 @@ Deno.serve(async req => {
         failures += batch.length - rows.length;
         const daily = rows.flatMap(r => r.daily), episodes = rows.flatMap(r => r.deals);
         const dealScope = rows.flatMap(r => (r.dealScope ? [r.dealScope] : []));
+        const amazonDeals = rows.flatMap(r => (r.amazonDeal ? [r.amazonDeal] : []));
         if (rows.length && mode !== "dry_run") {
-          await rpc("market_keepa_apply", {p_run:run, p_products:rows.map(r => r.product), p_daily:daily, p_deals:episodes, p_deal_scope:dealScope});
+          await rpc("market_keepa_apply", {p_run:run, p_products:rows.map(r => r.product), p_daily:daily, p_deals:episodes,
+            p_deal_scope:dealScope, p_amazon_deals:amazonDeals});
         }
         written += rows.length;
         dailyRows += daily.length;
         deals += episodes.length;
+        amazonOn += amazonDeals.filter(d => d.deal).length;
       }
     }
     status = failures || written < requested ? "partial" : requested ? "ok" : "skipped";
-    return json({status, mode, ...(hourly ? {hour, step} : {}), requested, processed:written, dailyRows, deals, tokens, failures});
+    return json({status, mode, ...(hourly ? {hour, step} : {}), requested, processed:written, dailyRows, deals, amazonDeals:amazonOn, tokens, failures});
   } catch (error) {
     console.error(error instanceof Error ? error.message : "Keepa batch failed");
     return json({status, requested, processed:written, dailyRows, deals, tokens, failures}, 500);
@@ -152,7 +155,7 @@ Deno.serve(async req => {
       try {
         await rpc("market_keepa_finish", {p_run:run, p_status:mode === "dry_run" && status !== "error" ? "dry_run" : status,
           p_requested:requested, p_written:mode === "dry_run" ? 0 : written,
-          p_message:`mode=${mode}; ${hourly ? `hour=${hour}; step=${step + 1}; ` : ""}processed=${written}; daily=${dailyRows}; deals=${deals}; tokens=${tokens}; failures=${failures}`});
+          p_message:`mode=${mode}; ${hourly ? `hour=${hour}; step=${step + 1}; ` : ""}processed=${written}; daily=${dailyRows}; deals=${deals}; amazon_deals=${amazonOn}; tokens=${tokens}; failures=${failures}`});
         // A partial batch that still wrote rows (a Keepa hiccup on one request) keeps the hour going;
         // nothing written means Keepa is down or out of tokens, so the hour stops there.
         const progressed = status === "ok" || (status === "partial" && written > 0);

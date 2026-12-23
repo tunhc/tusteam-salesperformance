@@ -143,6 +143,21 @@ export function dealState(S, days, dd, fromDay, now, { dealPct = 10 } = {}) {
   }));
   const carry = eps.filter(e => e.t < from && (e.end == null || e.end > from))
     .map(e => ({type: e.type, end_utc: e.end ? iso(e.end) : null, low: e.low, coupon: e.coupon || null}));
-  return {episodes, carry};
+  // the price now and the 30-day median of today, for the Amazon deal running now (amazonDeal)
+  const live = {ref: refAt(now), price: pts.length ? pts[pts.length - 1].v : null};
+  return {episodes, carry, live};
 }
 export const dealEpisodes = (...args) => dealState(...args).episodes;
+
+// The Amazon deal running now, from Keepa's product.deals (only there while a deal runs, no history): dealType is the
+// kind (LIMITED_TIME_DEAL, PRIME_DAY, PRIME_EXCLUSIVE…, new ones can appear), badge the text on the product page.
+// One per ASIN: the first Keepa lists. start = Keepa's startTime when it gives one, else null (the fetch time).
+export function amazonDeal(p, now){
+  const d = Array.isArray(p.deals) ? p.deals.find(x => x && (x.dealType || x.badge)) : null;
+  if(!d) return null;
+  const at = t => Number.isInteger(t) && t > 0 ? iso(kt(t)) : null;
+  return {deal_type: String(d.dealType || 'UNKNOWN').slice(0, 60), badge: d.badge ? String(d.badge).slice(0, 120) : null,
+    access_type: d.accessType ? String(d.accessType).slice(0, 60) : null,
+    percent_claimed: Number.isFinite(d.percentClaimed) ? d.percentClaimed : null,
+    start_utc: d.startTime && kt(d.startTime) <= now ? at(d.startTime) : null, ends_utc: at(d.endTime)};
+}

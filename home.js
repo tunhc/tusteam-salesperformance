@@ -249,7 +249,10 @@ function renderProgress(){
 // revenue (the "key" ones) and every competitor brand with a deal running now. A deal = keepa_deals row of a competitor
 // ASIN with end_utc null and not hidden, the same rule as the Market tab's Deals alert. Shown as one tile of the alerts grid.
 const DW = {loaded:false, ok:false, data:null};
-const DW_T = {price_drop:'Giảm giá', lightning_deal:'Lightning', coupon:'Coupon'};
+const DW_T = {amazon_deal:'Amazon deal', price_drop:'Giảm giá', lightning_deal:'Lightning', coupon:'Coupon'};
+// amazon_deal = the deal Keepa reports on the product page: its badge ("Limited time deal"), else its dealType
+const dwType = d => d.type !== 'amazon_deal' ? DW_T[d.type] || d.type
+  : d.badge || String(d.dtype || 'Amazon deal').replace(/_/g, ' ').toLowerCase().replace(/^./, c => c.toUpperCase());
 async function loadDeals(){
   try {
     const r = await S.sb.rpc('market_deal_watch', {p_weeks:13, p_top:3});
@@ -265,7 +268,9 @@ function dealInfo(ds){
   const asins = [...by].map(([asin, l]) => {
     const depth = Math.max(0, ...l.map(d => +d.drop > 0 ? +d.drop : 0)), coup = (l.find(d => d.coupon) || {}).coupon || '';
     // a price drop reads "−17%", a coupon "Cpn 10%" (so it is not mistaken for a price cut), both when the ASIN has both
-    const parts = [depth ? '−' + Math.round(depth) + '%' : '', coup ? 'Cpn ' + coup : ''].filter(Boolean);
+    // an Amazon deal leads with its badge: "Limited time deal · −17%"
+    const amz = l.find(d => d.type === 'amazon_deal');
+    const parts = [amz ? dwType(amz) : '', depth ? '−' + Math.round(depth) + '%' : '', coup ? 'Cpn ' + coup : ''].filter(Boolean);
     return {asin, deals:l, depth, label: parts.length ? parts.join(' · ') : DW_T[l[0].type] || 'Deal',
       fresh: l.some(d => Date.now() - Date.parse(String(d.start).replace(' ', 'T')) < 3 * 864e5)};
   }).sort((x, y) => y.depth - x.depth || x.asin.localeCompare(y.asin));
@@ -288,7 +293,7 @@ function pidShow(e){
   const price = isNum(+k.b) && k.b !== null ? +k.b : isNum(+k.n) && k.n !== null ? +k.n : NaN;
   const img = keepaImg(k.i);
   const meta = [isNum(price) ? `${f$(price)}${k.b !== null ? '' : ' <span>New</span>'}` : '', k.r != null ? `★ ${(+k.r).toFixed(1)} <span>(${fN(k.rv || 0)})</span>` : '', +k.ms > 0 ? `${fN(+k.ms)}+ <span>/ tháng</span>` : ''].filter(Boolean);
-  const dl = ds.map(d => `<div>${esc(DW_T[d.type] || d.type)}${dealPct(d) ? ' <b>' + esc(dealPct(d)) + '</b>' : ''}${+d.ref > 0 && +d.price > 0 ? ` · ${f$(+d.ref)} → <b>${f$(+d.price)}</b>` : ''} · từ ${String(d.start).slice(8, 10)}/${String(d.start).slice(5, 7)}</div>`).join('');
+  const dl = ds.map(d => `<div>${esc(dwType(d))}${dealPct(d) ? ' <b>' + esc(dealPct(d)) + '</b>' : ''}${+d.ref > 0 && +d.price > 0 ? ` · ${f$(+d.ref)} → <b>${f$(+d.price)}</b>` : ''} · từ ${String(d.start).slice(8, 10)}/${String(d.start).slice(5, 7)}</div>`).join('');
   if(!PIDC){ PIDC = document.createElement('div'); PIDC.className = 'hm-pid'; PIDC.setAttribute('role', 'tooltip'); document.body.appendChild(PIDC); }
   PIDC.innerHTML = `${img ? `<img src="${img}" alt="" referrerpolicy="no-referrer">` : '<div class="nb">Chưa có ảnh</div>'}<div class="bd"><div class="br">${esc(a.dataset.brand || k.br || '—')} · ${esc(asin)}</div>
     <div class="tt">${esc(k.t || 'Chưa có tiêu đề')}</div>${meta.length ? `<div class="mt">${meta.map(x => `<b>${x}</b>`).join('')}</div>` : ''}<div class="dl">${dl}</div></div>`;

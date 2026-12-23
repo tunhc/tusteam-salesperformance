@@ -1378,7 +1378,16 @@ function dailyCtx(l){
 }
 // keepa_deals → deal signals of competitor ASINs: running now, or ended in the last 30 days.
 // status: new = started in the last 3 days and still on · active = still on · ended = over
-const DEAL_T = {price_drop:'Giảm giá', lightning_deal:'Lightning deal', coupon:'Coupon'};
+// amazon_deal = the deal Keepa reports on the product page (dealType + badge): shown by its badge, e.g. "Limited time deal"
+const DEAL_T = {amazon_deal:'Amazon deal', price_drop:'Giảm giá', lightning_deal:'Lightning deal', coupon:'Coupon'};
+const DEAL_KIND = {LIMITED_TIME_DEAL:'Limited time deal', PRIME_DAY:'Prime Day deal', PRIME_DAY_EARLY:'Early Prime Day deal', EARLY_ACCESS_WITH_PRIME:'Early access với Prime',
+  PRIME_EXCLUSIVE:'Prime exclusive deal', SELLING_FAST:'Selling fast', PRIME_SELLING_FAST:'Selling fast (Prime)', COUNTDOWN_ENDS_IN:'Deal đếm ngược', APP_ONLY:'Deal chỉ trên app',
+  CLEARANCE_NO_RETURNS:'Clearance', SPECIAL_EVENT_SALE:'Special event sale', GENERIC_OFFER_PROMO:'Promo'};
+function dealLabel(x){
+  if(x.type !== 'amazon_deal') return DEAL_T[x.type] || x.type;
+  const t = x.badge || DEAL_KIND[x.deal_type] || String(x.deal_type || 'Amazon deal').replace(/_/g, ' ').toLowerCase().replace(/^./, c => c.toUpperCase());
+  return /PRIME/.test(x.access_type || '') && !/prime/i.test(t) ? t + ' · Prime' : t;
+}
 function utcMs(s){
   if(!s) return NaN;
   const iso = String(s).replace(' ', 'T');
@@ -1386,13 +1395,19 @@ function utcMs(s){
 }
 function dealSignals(items){
   const by = new Map(items.filter(it => !it.y4a).map(it => [it.asin, it])), now = Date.now();
-  return D.kx.deals.filter(x => by.has(x.asin)).map(x => {
+  // a price drop / lightning deal overlapping an Amazon deal of the same ASIN is that deal: only the Amazon deal is shown
+  const amz = D.kx.deals.filter(x => x.type === 'amazon_deal' && by.has(x.asin)).map(x => ({asin:x.asin, t0:utcMs(x.start_utc), t1:x.end_utc ? utcMs(x.end_utc) : now}));
+  const absorbed = x => (x.type === 'price_drop' || x.type === 'lightning_deal') && amz.some(a => {
+    const t0 = utcMs(x.start_utc), t1 = x.end_utc ? utcMs(x.end_utc) : now;
+    return a.asin === x.asin && t0 <= a.t1 && t1 >= a.t0;
+  });
+  return D.kx.deals.filter(x => by.has(x.asin) && !absorbed(x)).map(x => {
     const t0 = utcMs(x.start_utc), t1 = utcMs(x.end_utc), on = x.end_utc == null || x.end_utc === '';
     if(!isNum(t0) || (!on && !isNum(t1))) return null;
     if(!on && now - t1 > 30 * 864e5) return null;
     const pct = x.coupon && /%$/.test(x.coupon) ? -parseFloat(x.coupon) / 100 : NaN;
     return {it:by.get(x.asin), deal:x, type:x.type, cur:+x.deal_price, ref:+x.ref_price, a30:NaN, d: isNum(x.drop_pct) ? -x.drop_pct / 100 : pct,
-      status: on ? (now - t0 < 3 * 864e5 ? 'new' : 'active') : 'ended', upd:x.start_utc, t0, t1, hours:x.hours, coupon:x.coupon};
+      status: on ? (now - t0 < 3 * 864e5 ? 'new' : 'active') : 'ended', upd:x.start_utc, t0, t1, hours:x.hours, coupon:x.coupon, label:dealLabel(x)};
   }).filter(Boolean);
 }
 // Keepa snapshot → price-drop signals of competitor ASINs (current Buy Box vs the 30 / 90 day averages)
@@ -1879,7 +1894,7 @@ function sortedDeals(l, rows, api){
     brand: s => s.it.brand + ' ' + s.it.asin,
     ams: s => dealAms(s.it.asin) || null,
     spec: s => specSummary(l, s.it),
-    type: s => DEAL_T[s.type] || s.type,
+    type: s => s.label || DEAL_T[s.type] || s.type,
     ref: s => s.ref > 0 ? s.ref : null,
     avg: s => s.a30 > 0 ? s.a30 : null,
     price: s => s.cur > 0 ? s.cur : null,
@@ -1995,7 +2010,7 @@ function drawDealsApi(l, c){
   // the latest Keepa fetch over the line's competitor ASINs (not one time per ASIN), shown under the table
   const lastAt = comp.map(it => D.kx.prod.get(it.asin)?.fetched_at).filter(Boolean).sort().pop();
   el('mkDealUpd').innerHTML = lastAt && root.ttLastUpdate ? root.ttLastUpdate(lastAt) : '';
-  setInfo('mkDealHint', `Từ lịch sử giá Keepa của ${inK}/${comp.length} ASIN đối thủ. Giảm giá = giá Buy Box (hoặc New thấp nhất) thấp hơn trung vị 30 ngày trước đó từ ${D.kx.meta ? D.kx.meta.deal_pct : 10}%; deal kết thúc khi trung vị 30 ngày bắt kịp giá mới (~2 tuần). Gồm cả lightning deal và coupon. Giờ theo máy bạn · Keepa tải lúc ${D.kx.meta ? fTime(Date.parse(D.kx.meta.built_at)) : '—'}.`);
+  setInfo('mkDealHint', `Từ lịch sử giá Keepa của ${inK}/${comp.length} ASIN đối thủ. Giảm giá = giá Buy Box (hoặc New thấp nhất) thấp hơn trung vị 30 ngày trước đó từ ${D.kx.meta ? D.kx.meta.deal_pct : 10}%; deal kết thúc khi trung vị 30 ngày bắt kịp giá mới (~2 tuần). Gồm cả lightning deal và coupon. Amazon deal = deal Amazon đang gắn badge trên trang sản phẩm (Limited time deal, Prime Day, Prime exclusive…), theo Keepa ghi nhận ở mỗi lần tải; một đợt giảm giá trùng thời gian với Amazon deal của cùng ASIN được gộp vào Amazon deal. Giờ theo máy bạn · Keepa tải lúc ${D.kx.meta ? fTime(Date.parse(D.kx.meta.built_at)) : '—'}.`);
   const ended = all.filter(s => s.status === 'ended');
   el('mkDealStrip').innerHTML = [['Đang có deal', actA, types || `/${inK} ASIN đối thủ có lịch sử Keepa`], ['Mới bắt đầu', act.filter(s => s.status === 'new').length, 'trong 3 ngày qua'],
     ['Giảm sâu nhất', act.some(s => isNum(s.d)) ? pc(Math.min(...act.map(s => s.d).filter(isNum))) : '—', 'trong các deal đang chạy'], ['Đã kết thúc', ended.length, `trong 30 ngày${ended.length ? ' · TB ' + fDur(sum(ended, s => s.hours || 0) / ended.length) : ''}`]]
@@ -2004,7 +2019,7 @@ function drawDealsApi(l, c){
   const table = el('mkDeals'), colCount = dealTableHead(table, true, canEdit);
   table.tBodies[0].innerHTML = list.slice(0, 300).map(s => { const bc = colorOf(l, s.it.brand) === C.other ? C.ink : colorOf(l, s.it.brand);
     return `<tr><td><b style="color:${bc}">${esc(s.it.brand)}</b> <small style="color:var(--muted)">${amz(s.it.asin)}</small></td>${dealAmsCell(s.it.asin)}<td>${esc(specSummary(l, s.it)) || '<span class="mk-mut">—</span>'}</td>
-      <td>${esc(DEAL_T[s.type] || s.type)}${s.coupon ? ' <b>' + esc(s.coupon) + '</b>' : ''}</td><td class="num">${isNum(s.ref) && s.ref > 0 ? f$2(s.ref) : '—'}</td><td class="num"><b>${isNum(s.cur) && s.cur > 0 ? f$2(s.cur) : '—'}</b></td>
+      <td>${s.type === 'amazon_deal' ? `<b title="Badge Amazon đang gắn trên trang sản phẩm (Keepa${s.deal.deal_type ? ': ' + esc(s.deal.deal_type) : ''})">${esc(s.label)}</b>` : esc(s.label || DEAL_T[s.type] || s.type)}${s.coupon ? ' <b>' + esc(s.coupon) + '</b>' : ''}${isNum(+s.deal.percent_claimed) && s.deal.percent_claimed != null ? ` <small class="mk-mut">đã bán ${+s.deal.percent_claimed}%</small>` : ''}</td><td class="num">${isNum(s.ref) && s.ref > 0 ? f$2(s.ref) : '—'}</td><td class="num"><b>${isNum(s.cur) && s.cur > 0 ? f$2(s.cur) : '—'}</b></td>
       <td class="num" style="font-weight:800;color:${isNum(s.d) && s.d <= -.1 ? '#B84E00' : 'var(--muted)'}">${isNum(s.d) ? pc(s.d) : '—'}</td><td>${fTime(s.t0)}</td>
       <td>${s.status === 'ended' ? fTime(s.t1) + ` <small class="mk-mut">${fDur(s.hours)}</small>` : `<small class="mk-mut">đã ${fDur((now - s.t0) / 36e5)}</small>`}</td><td><span class="mk-pill ${st[s.status][0]}">${st[s.status][1]}</span></td>
       ${canEdit ? `<td><button type="button" class="mk-link" data-act="toggle-deal" data-deal-at="${D.kx.deals.indexOf(s.deal)}"${dealWrites.has(s.deal) ? ' disabled' : ''}>${s.deal.hidden ? 'Hiện lại' : 'Ẩn deal'}</button></td>` : ''}</tr>`; }).join('')

@@ -6,7 +6,7 @@
 --   market_asins     1 row per ASIN in a product line: role, SKU, specs                    (edited in the tab)
 --   keepa_products   1 row per ASIN: what Keepa shows now                                  (pull-keepa)
 --   keepa_daily      1 row per ASIN per US Pacific day: price, BSR, Sub Rank, rating       (pull-keepa)
---   keepa_deals      1 row per deal: price drop, lightning deal, coupon; PIC can hide one  (pull-keepa)
+--   keepa_deals      1 row per deal: price drop, lightning deal, coupon, Amazon deal; PIC can hide one  (pull-keepa)
 --   h10_asin_weekly  1 row per ASIN per week: Helium 10 units and revenue                  (Helium 10 upload)
 -- Run log: the shared ingest_runs table (source 'market: …').
 --
@@ -93,11 +93,12 @@ create table if not exists keepa_daily (
 );
 
 -- Deals found in the price history: price_drop (>= 10 % under the 30-day median for >= 2 h, drops
--- less than 6 h apart are one deal), lightning_deal, coupon. end_utc null = still running.
+-- less than 6 h apart are one deal), lightning_deal, coupon, and amazon_deal = the deal Keepa reports on the product
+-- page (supabase_market_amazon_deal.sql). end_utc null = still running.
 -- hidden: a PIC hid it in Deals alert; the row stays and later fetches keep the flag.
 create table if not exists keepa_deals (
   asin        text not null,
-  type        text not null check (type in ('price_drop', 'lightning_deal', 'coupon')),
+  type        text not null check (type in ('price_drop', 'lightning_deal', 'coupon', 'amazon_deal')),
   metric      text,                     -- price series used: buybox | new | lightning_deal | coupon
   start_utc   timestamptz not null,
   end_utc     timestamptz,
@@ -106,6 +107,11 @@ create table if not exists keepa_deals (
   deal_price  numeric,                  -- lowest price during the deal
   drop_pct    numeric,
   coupon      text,                     -- '15%' or '$5.00'
+  deal_type   text,                     -- amazon_deal: Keepa dealType, e.g. LIMITED_TIME_DEAL
+  badge       text,                     -- amazon_deal: the badge on the product page
+  access_type text,                     -- amazon_deal: ALL | PRIME_EARLY_ACCESS | PRIME_EXCLUSIVE
+  percent_claimed smallint,             -- amazon_deal: % claimed (lightning deals)
+  ends_utc    timestamptz,              -- amazon_deal: the end Keepa announces, when it gives one
   updated_at  timestamptz not null default now(),
   hidden      boolean not null default false,
   hidden_by   text,

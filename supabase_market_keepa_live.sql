@@ -1,4 +1,4 @@
--- Apply after supabase_market_ingest.sql. The schedule is installed separately
+-- Apply after supabase_market_ingest.sql and supabase_market_amazon_deal.sql. The schedule is installed separately
 -- after the Edge Function passes a live smoke test.
 begin;
 
@@ -83,9 +83,13 @@ $$;
 -- p_deal_scope (one object per competitor whose deals were recomputed): {asin, from, carry: [{type, end_utc, low,
 -- coupon}]}. The deals from `from` on are what this fetch computed; carry = the deals that began earlier and were
 -- still running at `from`. Without it (an older pull-keepa) the deals are only upserted, as before.
+-- p_amazon_deals (one object per competitor fetched): {asin, at (fetch time), deal: null | {deal_type, badge,
+-- access_type, percent_claimed, start_utc, ends_utc, ref_price, price}} = the Amazon deal Keepa shows running now
+-- (supabase_market_amazon_deal.sql). amazon_deal rows are kept from these alone, never by the window above.
 drop function if exists public.market_keepa_apply(uuid, jsonb, jsonb, jsonb);
+drop function if exists public.market_keepa_apply(uuid, jsonb, jsonb, jsonb, jsonb);
 create or replace function public.market_keepa_apply(p_run uuid, p_products jsonb, p_daily jsonb, p_deals jsonb,
-  p_deal_scope jsonb default null)
+  p_deal_scope jsonb default null, p_amazon_deals jsonb default null)
 returns void language plpgsql security definer set search_path = public set timezone = 'UTC' as $$
 begin
   perform 1 from market_keepa_run_state
@@ -141,6 +145,57 @@ begin
   where (current.metric, current.end_utc, current.hours, current.ref_price, current.deal_price, current.drop_pct, current.coupon)
     is distinct from (excluded.metric, excluded.end_utc, excluded.hours, excluded.ref_price, excluded.deal_price, excluded.drop_pct, excluded.coupon);
 
+  -- 0. The Amazon deal running now, one per fetched competitor: an open amazon_deal row of the same deal type goes
+  --    on (its lowest price kept); any other open one ends at this fetch, or at the end Keepa announced if earlier;
+  --    a new one starts at Keepa's startTime, else at this fetch. Seen again with the same start, it opens again.
+  if p_amazon_deals is not null and jsonb_array_length(p_amazon_deals) > 0 then
+    with x as (
+      select y.asin, y.at, case when jsonb_typeof(y.deal) = 'object' then y.deal end as deal
+      from jsonb_to_recordset(p_amazon_deals) y(asin text, at timestamptz, deal jsonb)
+    ), e as (
+      select d.asin, d.start_utc, greatest(d.start_utc, least(x.at, coalesce(d.ends_utc, x.at))) as stop
+      from keepa_deals d join x on x.asin = d.asin
+      where d.type = 'amazon_deal' and d.end_utc is null
+        and (x.deal is null or d.deal_type is distinct from x.deal->>'deal_type')
+    )
+    update keepa_deals d set end_utc = e.stop,
+      hours = round((extract(epoch from e.stop - d.start_utc) / 3600)::numeric, 1), updated_at = now()
+    from e
+    where d.asin = e.asin and d.type = 'amazon_deal' and d.start_utc = e.start_utc;
+
+    insert into keepa_deals as current
+      (asin, type, metric, start_utc, end_utc, hours, ref_price, deal_price, drop_pct,
+       deal_type, badge, access_type, percent_claimed, ends_utc)
+    select n.asin, 'amazon_deal', 'amazon_deal', n.start_utc, null, null, n.ref, n.price,
+      case when n.ref > 0 and n.price is not null then round((1 - n.price / n.ref) * 100, 1) end,
+      n.deal_type, n.badge, n.access_type, n.percent_claimed, n.ends_utc
+    from (
+      select distinct on (x.asin) x.asin,
+        coalesce(o.start_utc, (x.deal->>'start_utc')::timestamptz, date_trunc('minute', x.at)) as start_utc,
+        (x.deal->>'ref_price')::numeric as ref, (x.deal->>'price')::numeric as price,
+        x.deal->>'deal_type' as deal_type, x.deal->>'badge' as badge, x.deal->>'access_type' as access_type,
+        (x.deal->>'percent_claimed')::smallint as percent_claimed, (x.deal->>'ends_utc')::timestamptz as ends_utc
+      from (
+        select y.asin, y.at, y.deal
+        from jsonb_to_recordset(p_amazon_deals) y(asin text, at timestamptz, deal jsonb)
+        where jsonb_typeof(y.deal) = 'object'
+      ) x
+      left join keepa_deals o on o.asin = x.asin and o.type = 'amazon_deal' and o.end_utc is null
+        and o.deal_type = x.deal->>'deal_type'
+      order by x.asin, x.at desc
+    ) n
+    on conflict (asin, type, start_utc) do update set
+      end_utc = null, hours = null,
+      ref_price = coalesce(current.ref_price, excluded.ref_price),
+      deal_price = least(current.deal_price, excluded.deal_price),
+      drop_pct = case when coalesce(current.ref_price, excluded.ref_price) > 0
+                       and least(current.deal_price, excluded.deal_price) is not null
+        then round((1 - least(current.deal_price, excluded.deal_price) / coalesce(current.ref_price, excluded.ref_price)) * 100, 1)
+        end,
+      deal_type = excluded.deal_type, badge = excluded.badge, access_type = excluded.access_type,
+      percent_claimed = excluded.percent_claimed, ends_utc = excluded.ends_utc, updated_at = now();
+  end if;
+
   if p_deal_scope is null or jsonb_array_length(p_deal_scope) = 0 then
     return;
   end if;
@@ -154,7 +209,7 @@ begin
   ), gone as (
     select d.asin, d.type, d.start_utc, d.hidden
     from keepa_deals d join s on s.asin = d.asin
-    where d.start_utc >= s.w
+    where d.start_utc >= s.w and d.type <> 'amazon_deal'
       and not exists (select 1 from k where k.asin = d.asin and k.type = d.type and k.start_utc = d.start_utc)
   ), del as (
     delete from keepa_deals d using gone g
@@ -181,7 +236,7 @@ begin
              row_number() over (partition by d.asin, d.type order by d.start_utc desc) as rn
       from keepa_deals d
       join (select x.asin, x."from"::timestamptz as w from jsonb_to_recordset(p_deal_scope) x(asin text, "from" text)) s on s.asin = d.asin
-      where d.end_utc is null and d.start_utc < s.w
+      where d.end_utc is null and d.start_utc < s.w and d.type <> 'amazon_deal'
     ) o
     left join (
       select x.asin, y.type, y.end_utc, y.low, y.coupon
@@ -206,10 +261,10 @@ end
 $$;
 
 revoke all on function public.market_keepa_config(), public.market_keepa_claim(uuid,bigint,text[],int),
-  public.market_keepa_apply(uuid,jsonb,jsonb,jsonb,jsonb), public.market_keepa_finish(uuid,text,int,int,text)
+  public.market_keepa_apply(uuid,jsonb,jsonb,jsonb,jsonb,jsonb), public.market_keepa_finish(uuid,text,int,int,text)
   from public, anon, authenticated;
 grant execute on function public.market_keepa_config(), public.market_keepa_claim(uuid,bigint,text[],int),
-  public.market_keepa_apply(uuid,jsonb,jsonb,jsonb,jsonb), public.market_keepa_finish(uuid,text,int,int,text)
+  public.market_keepa_apply(uuid,jsonb,jsonb,jsonb,jsonb,jsonb), public.market_keepa_finish(uuid,text,int,int,text)
   to service_role;
 
 notify pgrst, 'reload schema';

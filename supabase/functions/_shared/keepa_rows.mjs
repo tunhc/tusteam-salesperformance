@@ -1,4 +1,4 @@
-import { AMAZON_SELLER, dailyOf, dayRange, dealState, last, mainSub, productSnapshot, ptDay, seriesOf } from './keepa_parse.mjs';
+import { AMAZON_SELLER, amazonDeal, dailyOf, dayRange, dealState, last, mainSub, productSnapshot, ptDay, seriesOf } from './keepa_parse.mjs';
 
 const dayShift = (day, n) => new Date(Date.parse(day + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 const dailyFields = [
@@ -68,6 +68,10 @@ export function keepaRows(p, mode, now, trackDeals) {
   // dealScope: the deals from `from` on are recomputed here, so market_keepa_apply drops the rows of that window
   // this fetch does not produce, and closes (or carries on) the deals that began earlier and are still open
   const state = dealState(series, days, histories, from, now);
+  // amazonDeal: what Keepa shows running now (null = none), so market_keepa_apply opens, goes on with or closes the
+  // ASIN's amazon_deal row; ref / price give its depth against the same 30-day median as a price drop
+  const deal = amazonDeal(p, now);
   return { product, daily, deals:state.episodes.map(deal => ({asin:p.asin, ...deal})),
-    dealScope:{asin:p.asin, from:from + ' 00:00', carry:state.carry} };
+    dealScope:{asin:p.asin, from:from + ' 00:00', carry:state.carry},
+    amazonDeal:{asin:p.asin, at:fetchedAt, deal: deal && {...deal, ref_price:state.live.ref, price:state.live.price}} };
 }
