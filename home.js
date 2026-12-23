@@ -310,7 +310,7 @@ function dealView(){
     const soldOf = info => info.asins.reduce((t, x) => t + (+((DW.data.asins || {})[x.asin] || {}).ms || 0), 0);
     const bs = l.brands.map(b => { const info = b.deals.length ? dealInfo(b.deals) : null; return {...b, info, sold: info ? soldOf(info) : 0}; });
     // every competitor brand with a deal running in the line, best sellers first (units sold last month), then most ASINs on deal, then name
-    return {line:l.line, brands:bs.filter(b => b.info).sort((a, b) => b.sold - a.sold || b.info.n - a.info.n || a.brand.localeCompare(b.brand))};
+    return {line:l.line, at:l.at || null, brands:bs.filter(b => b.info).sort((a, b) => b.sold - a.sold || b.info.n - a.info.n || a.brand.localeCompare(b.brand))};
   });
   const hit = view.filter(v => v.brands.length), all = new Set();
   view.forEach(v => v.brands.forEach(b => all.add(b.brand.toLowerCase())));
@@ -320,15 +320,27 @@ function dealView(){
 function dealTable(){
   const V = DW.view || dealView();
   if(!V) return '<div class="muted al-none">Chưa đọc được dữ liệu deal đối thủ từ Market.</div>';
-  if(!V.hit.length) return '<div class="muted al-none">Không đối thủ nào đang chạy deal trong các product line này.</div>';
+  // the latest Keepa fetch over the competitor ASINs of the lines shown (not one time per ASIN)
+  const lastAt = V.view.map(v => v.at).filter(Boolean).sort().pop(), upd = lastAt && window.ttLastUpdate ? ttLastUpdate(lastAt) : '';
+  // "Thiếu ASIN?" (asin-track.js): a PIC adds competitor ASINs a line is missing, tracked for price only
+  const canAdd = !!(window.ttCanTrackAsins && ttCanTrackAsins() && V.view.length);
+  const addBtn = line => canAdd ? `<button type="button" class="atk-btn" data-atk="${esc(line)}" aria-label="Thêm ASIN đối thủ còn thiếu cho ${esc(line)}">${window.ttAsinPlus || ''}Thiếu ASIN?</button>` : '';
+  const addMain = canAdd ? `<button type="button" class="btn" data-atk="">${window.ttAsinPlus || ''}Thiếu ASIN đối thủ?</button>` : '';
+  if(!V.hit.length) return `<div class="muted al-none">Không đối thủ nào đang chạy deal trong các product line này.</div>${canAdd ? `<div class="al-foot al-foot-row"><div class="hint">${upd ? upd + ' · ' : ''}Thêm ASIN đối thủ còn thiếu để theo dõi giá và deal.</div>${addMain}</div>` : upd ? `<div class="hint al-foot">${upd}</div>` : ''}`;
   const asinLink = (x, brand) => `<a class="dw-a" data-pid="${esc(x.asin)}" data-brand="${esc(brand)}" data-deals="${esc(JSON.stringify(x.deals))}" href="${amzUrl(x.asin)}" target="_blank" rel="noopener noreferrer">${x.fresh ? '<u>Mới</u>' : ''}${esc(x.asin)}<em>${esc(x.label)}</em></a>`;
   const fK = v => v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1).replace(/\.0$/, '') + 'K' : String(Math.round(v));
   const entry = b => `<div class="dw-e"><b>${esc(b.brand)}</b>${b.sold ? `<span class="dw-ms" title="Keepa: đã bán trong tháng qua, cộng các ASIN đang deal (số thấp nhất Amazon công bố)">${fK(b.sold)}+/th</span>` : ''}<span class="dw-as">${b.info.asins.map(x => asinLink(x, b.brand)).join('')}</span></div>`;
   return `<div class="ptbl dw-t"><table><thead><tr><th>Product line</th><th>Đối thủ đang chạy deal${tipI('Deal lấy từ Keepa, cùng nguồn Deals alert tab Market. <b>1K+/th</b> = số bán trong tháng qua (“bought in past month” của Keepa), cộng các ASIN đang deal của brand (số thấp nhất Amazon công bố, có thể thiếu); brand bán nhiều nhất đứng trước. <b>Cpn</b> = coupon, <b>−17%</b> = giảm giá. Rê chuột vào ASIN để xem sản phẩm, bấm để mở Amazon.')}</th></tr></thead><tbody>
-    ${V.hit.map(v => `<tr><td class="dw-pln"><b>${esc(v.line)}</b><small>${v.brands.length} đối thủ</small></td>
+    ${V.hit.map(v => `<tr><td class="dw-pln"><b>${esc(v.line)}</b><small>${v.brands.length} đối thủ</small>${addBtn(v.line)}</td>
         <td><div class="dw-cell">${v.brands.map(entry).join('')}</div></td></tr>`).join('')}</tbody></table></div>
-    <div class="hint al-foot"><a href="${DASH_PAGE.mk}">Mở Market</a>${V.quiet.length ? ` · Không có deal: ${V.quiet.map(v => esc(v.line)).join(', ')}` : ''}</div>`;
+    <div class="al-foot al-foot-row"><div class="hint">${upd ? upd + ' · ' : ''}<a href="${DASH_PAGE.mk}">Mở Market</a>${V.quiet.length ? ` · Không có deal: ${V.quiet.map(v => esc(v.line)).join(', ')}` : ''}</div>${addMain}</div>`;
 }
+// the lines offered are those of the card (a PIC's own lines when scoped); after a save the deal watch is read again
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-atk]'); if(!b || !window.ttTrackAsins) return;
+  const V = DW.view || dealView(); if(!V) return;
+  ttTrackAsins({sb:S.sb, lines:V.view.map(v => v.line), line:b.dataset.atk || '', onDone: r => { if((r.added || []).length) loadDeals().then(() => renderAlerts()); }});
+});
 
 // ---------------------------------------------------------------- ranking (Keepa)
 // rank at least 6 days ago (closest to 7) from the daily history, else Keepa's 30-day average

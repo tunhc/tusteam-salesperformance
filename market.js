@@ -208,6 +208,8 @@ css.textContent = `
 .mk-ctl select{border:1px solid var(--line);border-radius:8px;padding:5px 8px;font:12px inherit;font-family:inherit;background:#fff;color:var(--ink)}
 .mk-ctl label{font-size:11px;color:var(--muted);font-weight:700}
 .mk-ctl .cv-btn:disabled{opacity:.5;cursor:not-allowed;border-style:dashed}
+#mkDealAdd .btn{display:inline-flex;align-items:center;gap:4px}
+.mk-upd:empty{display:none}.mk-upd{margin-top:8px;text-align:right}
 .mk-strip{display:flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:10px;margin:6px 0 8px;background:#FAFBFC}
 .mk-strip>div{flex:1 1 120px;padding:6px 12px;border-right:1px solid var(--line);min-width:0}
 .mk-strip>div:last-child{border-right:0}
@@ -1258,9 +1260,10 @@ function buildDaily(){
     <div class="card">
       <div class="mk-head"><div class="mk-tt"><h3 id="mkDealTitle">Competitor price-drop alerts</h3><span class="mk-ib" id="mkDealHint"></span></div>
         <div class="mk-ctl"><label for="mkDealF">Status</label><select id="mkDealF"><option value="active">Đang giảm</option><option value="new">Mới giảm</option><option value="ended">Đã về giá cũ</option><option value="all">Tất cả</option></select>
-          <label for="mkDealS">Sort</label><select id="mkDealS"><option value="disc">Mức giảm</option><option value="upd">Keepa mới cập nhật</option><option value="ams">AMS cao nhất</option><option value="column" disabled hidden>Theo cột</option></select><span id="mkDealHidden"></span></div></div>
+          <label for="mkDealS">Sort</label><select id="mkDealS"><option value="disc">Mức giảm</option><option value="upd">Keepa mới cập nhật</option><option value="ams">AMS cao nhất</option><option value="column" disabled hidden>Theo cột</option></select><span id="mkDealHidden"></span><span id="mkDealAdd"></span></div></div>
       <div class="mk-strip" id="mkDealStrip"></div>
       <div class="tablewrap" style="max-height:330px"><table id="mkDeals"><thead></thead><tbody></tbody></table></div>
+      <div class="mk-upd" id="mkDealUpd"></div>
     </div>`;
 }
 // What the Daily blocks read: the visible ASINs, the buckets of the period and one observation per entity × bucket.
@@ -1845,6 +1848,8 @@ function dealTableHead(table, api, canEdit){
   return cols.length;
 }
 function drawDeals(l, c){
+  el('mkDealUpd').innerHTML = '';
+  el('mkDealAdd').innerHTML = canTrackAsins(l) ? '<button type="button" class="btn small" data-act="track-asins" title="Thêm ASIN đối thủ còn thiếu để theo dõi giá (giá, ảnh, số bán/tháng, deal)">' + (root.ttAsinPlus || '') + 'Thiếu ASIN?</button>' : '';
   if(D.kx.ok) return drawDealsApi(l, c);
   el('mkDealHidden').innerHTML = '';
   const F = S.deal, all = c.signals, act = all.filter(s => s.status !== 'ended');
@@ -1862,6 +1867,26 @@ function drawDeals(l, c){
     || `<tr><td colspan="${colCount}" class="v2-note" style="text-align:center;padding:18px">${!comp.length ? 'Danh sách ASIN của Market chưa có ASIN đối thủ cho line này.' : !inK ? 'Chưa có ASIN đối thủ nào của line này trong file Keepa.' : 'Không có ASIN đối thủ nào khớp trạng thái này.'}</td></tr>`;
 }
 
+// "Thiếu ASIN?" (asin-track.js, RPC market_track_asins): a PIC adds competitor ASINs the line is missing, as
+// competitors fetched by Keepa for price only (fetch_mode 'lite'). They join the line's ASIN list right away; their
+// price, image and deals arrive with the Keepa fetch the RPC asks for (a few minutes), seen after a reload.
+const marketLineOn = cat => !!cat && !!D.marketLines.get(cat) && D.marketLines.get(cat).active !== false;
+const canTrackAsins = l => !!(MARKET_REMOTE && root.ttTrackAsins && canEditMarket() && marketLineOn(l.cat));
+function trackAsins(l){
+  if(!canTrackAsins(l)) return;
+  const lines = [...new Set(D.lines.map(x => x.cat).filter(marketLineOn))].sort((a, b) => a.localeCompare(b, undefined, {numeric:true}));
+  root.ttTrackAsins({sb, lines, line:l.cat, onDone: async (r, cat) => {
+    const added = r.added || [];
+    if(!added.length) return;
+    if(!D.marketAsins.has(cat)) D.marketAsins.set(cat, new Map());
+    added.forEach(asin => {
+      D.marketAsinRemovals?.get(cat)?.delete(asin);
+      D.marketAsins.get(cat).set(asin, {product_line:cat, asin, role:'competitor', fetch_mode:'lite', active:true, attrs:{}, specs:{}});
+    });
+    try { buildLines(); if(root.V2.activeTab === 'mk') await refresh(); }
+    catch(e){ console.warn('Market: refresh after adding ASINs', e); }
+  }});
+}
 // deals from keepa_deals: what kind, from when to when, how deep
 const fTime = ms => { if(!isNum(ms)) return '—'; const d = new Date(ms); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const fDur = h => !isNum(h) ? '' : h < 48 ? Math.round(h) + ' giờ' : Math.round(h / 24) + ' ngày';
@@ -1893,6 +1918,9 @@ function drawDealsApi(l, c){
   const comp = c.vis.filter(it => !it.y4a), inK = comp.filter(it => D.kx.prod.has(it.asin)).length, actA = new Set(act.map(s => s.it.asin)).size;
   const types = Object.keys(DEAL_T).map(t => [t, act.filter(s => s.type === t).length]).filter(x => x[1]).map(([t, n]) => `${n} ${DEAL_T[t].toLowerCase()}`).join(' · ');
   el('mkDealTitle').innerHTML = act.length ? `${actA} ASIN đối thủ đang có deal` : 'Không ASIN đối thủ nào đang có deal';
+  // the latest Keepa fetch over the line's competitor ASINs (not one time per ASIN), shown under the table
+  const lastAt = comp.map(it => D.kx.prod.get(it.asin)?.fetched_at).filter(Boolean).sort().pop();
+  el('mkDealUpd').innerHTML = lastAt && root.ttLastUpdate ? root.ttLastUpdate(lastAt) : '';
   setInfo('mkDealHint', `Từ lịch sử giá Keepa của ${inK}/${comp.length} ASIN đối thủ. Giảm giá = giá Buy Box (hoặc New thấp nhất) thấp hơn trung vị 30 ngày trước đó từ ${D.kx.meta ? D.kx.meta.deal_pct : 10}%; deal kết thúc khi trung vị 30 ngày bắt kịp giá mới (~2 tuần). Gồm cả lightning deal và coupon. Giờ theo máy bạn · Keepa tải lúc ${D.kx.meta ? fTime(Date.parse(D.kx.meta.built_at)) : '—'}.`);
   const ended = all.filter(s => s.status === 'ended');
   el('mkDealStrip').innerHTML = [['Đang có deal', actA, types || `/${inK} ASIN đối thủ có lịch sử Keepa`], ['Mới bắt đầu', act.filter(s => s.status === 'new').length, 'trong 3 ngày qua'],
@@ -2895,6 +2923,7 @@ function act(name, b){
     case 'todaily': return setView('daily');
     case 'show-hidden-deals': S.deal.hidden = !S.deal.hidden; return renderDaily();
     case 'toggle-deal': return toggleDeal(b);
+    case 'track-asins': return l && trackAsins(l);
     case 'optprice': if(isNum(CALC.opt)){ el('mkcPrice').value = CALC.opt.toFixed(2); el('mkcSlide').value = CALC.opt; if(el('mkcScale').value === '1') calcSetRev(); calcCompute(); } return;
     case 'calcreset': return calcReset();
     case 'dr-close': return closeDrawer();

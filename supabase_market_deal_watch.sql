@@ -4,7 +4,9 @@
 -- market_deal_watch(p_weeks, p_top): per Market product line, the top-N competitor brands by Helium 10
 -- revenue over the last p_weeks weeks of the import (the "key" competitors; Yes4All excluded), plus every
 -- competitor brand that has a deal running now. A deal is a keepa_deals row of a competitor ASIN of the line
--- with end_utc null and not hidden, i.e. the same rule as the Market tab's "Deals alert".
+-- with end_utc null and not hidden, i.e. the same rule as the Market tab's "Deals alert". `lines` has every active
+-- line, with brands [] when none is key or on deal, and `at` = the latest Keepa fetch of the line's competitor ASINs
+-- (the "Cập nhật lần cuối" note of the Home card: the most recent fetch, not one per ASIN).
 -- Returns null for a non-member. Read only: creates one function, touches no data.
 -- Safe to run again.
 -- =====================================================================
@@ -48,15 +50,20 @@ language sql stable security definer set search_path = public as $$
                                          'key', coalesce(rk.rn <= p_top, false), 'deals', coalesce(dl.deals, '[]'::jsonb)) as b
       from br left join rk on rk.line = br.line and rk.k = br.k left join dl on dl.line = br.line and dl.k = br.k
       where rk.rn <= p_top or dl.deals is not null
+    ), x as (             -- every active line, brands [] when no competitor is key or on deal (Home: "Thiếu ASIN?")
+      select l.product_line as line,
+             (select max(p.fetched_at) from cb join public.keepa_products p on p.asin = cb.asin where cb.line = l.product_line) as at,
+             coalesce((select jsonb_agg(p.b order by (p.b->>'rank')::int nulls last, p.b->>'brand') from pick p where p.line = l.product_line), '[]'::jsonb) as bs
+      from public.market_lines l where l.active
     )
     select jsonb_build_object(
       'asins', coalesce((select jsonb_object_agg(p.asin, jsonb_build_object('t', left(p.title, 160), 'i', p.image, 'b', p.buybox, 'n', p.new, 'r', p.rating,
                                                                              'rv', p.reviews, 'ms', p.monthly_sold, 'br', p.brand))
                          from public.keepa_products p where p.asin in (select asin from da)), '{}'::jsonb),
       'period_from', (select w_from from win), 'period_to', (select w_to from win) + 6, 'weeks', p_weeks, 'top', p_top,
-      'lines', coalesce((select jsonb_agg(jsonb_build_object('line', line, 'brands', bs,
-          'skus', (select coalesce(jsonb_agg(distinct y.sku), '[]'::jsonb) from public.market_asins y where y.product_line = x.line and y.role = 'Yes4All' and y.active and y.sku is not null)) order by line)
-        from (select line, jsonb_agg(b order by (b->>'rank')::int nulls last, b->>'brand') as bs from pick group by line) x), '[]'::jsonb)
+      'lines', coalesce((select jsonb_agg(jsonb_build_object('line', x.line, 'at', x.at, 'brands', x.bs,
+          'skus', (select coalesce(jsonb_agg(distinct y.sku), '[]'::jsonb) from public.market_asins y where y.product_line = x.line and y.role = 'Yes4All' and y.active and y.sku is not null)) order by x.line)
+        from x), '[]'::jsonb)
     )
   ) end
 $$;

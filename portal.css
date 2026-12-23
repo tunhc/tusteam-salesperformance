@@ -516,7 +516,7 @@ a.it{text-decoration:none;color:inherit}
 .dw-t td{vertical-align:top}
 .dw-t td:nth-child(2){min-width:300px}
 .dw-t tr.hot td:first-child{box-shadow:inset 3px 0 0 var(--warn)}
-.dw-pln{width:200px;min-width:160px}.dw-pln b{display:block;font-size:13px}.dw-pln small{margin-top:4px}
+.dw-pln{width:200px;min-width:160px}.dw-pln b{display:block;font-size:13px}.dw-pln small{margin-top:4px}.dw-pln .atk-btn{margin-top:4px}
 .dw-cell{max-height:120px;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-wrap:wrap;align-content:flex-start;align-items:flex-start;gap:8px 22px;padding-right:2px}
 .dw-e{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;font-size:12.5px;max-width:100%}
 .dw-ms{font-size:11.5px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
