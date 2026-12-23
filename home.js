@@ -264,7 +264,9 @@ function dealInfo(ds){
   const by = new Map(); ds.forEach(d => (by.get(d.asin) || by.set(d.asin, []).get(d.asin)).push(d));
   const asins = [...by].map(([asin, l]) => {
     const depth = Math.max(0, ...l.map(d => +d.drop > 0 ? +d.drop : 0)), coup = (l.find(d => d.coupon) || {}).coupon || '';
-    return {asin, deals:l, depth, label: depth ? '−' + Math.round(depth) + '%' : coup || DW_T[l[0].type] || 'Deal',
+    // a price drop reads "−17%", a coupon "Coupon 10%" (so it is not mistaken for a price cut), both when the ASIN has both
+    const parts = [depth ? '−' + Math.round(depth) + '%' : '', coup ? 'Coupon ' + coup : ''].filter(Boolean);
+    return {asin, deals:l, depth, label: parts.length ? parts.join(' · ') : DW_T[l[0].type] || 'Deal',
       fresh: l.some(d => Date.now() - Date.parse(String(d.start).replace(' ', 'T')) < 3 * 864e5)};
   }).sort((x, y) => y.depth - x.depth || x.asin.localeCompare(y.asin));
   return {n:asins.length, asins, depth:asins.length ? asins[0].depth : 0, fresh:asins.some(x => x.fresh)};
