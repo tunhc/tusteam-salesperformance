@@ -1634,17 +1634,24 @@ function spBurnMap(){
   // %MKT/GMV × CM3 %, split at the scope's medians into four labelled quadrants; the bottom-right one
   // ("đốt tiền": MKT above the median, CM3 below) is red and its biggest spenders are named on the chart.
   const b = SP.rows.filter(r => isNum(r.cm3Pct) && isNum(r.mktGmv) && r.gmv >= 100), {mM, mC} = SP.burnMed || {mM:0, mC:0}, el = $('#pvBurn');
-  $('#pvBurnHint').innerHTML = b.length ? `${b.length} SKU · trung vị %MKT/GMV <b>${fP(mM)}</b>, CM3 <b>${fP(mC)}</b> · <span class="pp-neg"><b>${SP.burn.size} SKU</b> ở góc “đốt tiền”</span>` : '';
+  $('#pvBurnHint').innerHTML = b.length ? `${b.length} SKU · trung vị %MKT/GMV <b>${fP(mM)}</b>, CM3 <b>${fP(mC)}</b> · <span class="pp-neg"><b>${SP.burn.size} SKU</b> ở góc “đốt tiền”</span> · ▶ ▼ = nằm ngoài trục, rê chuột để xem số` : '';
   if(!b.length){ if(window.Plotly && el.data) Plotly.purge(el); el.innerHTML = '<div class="v2-note pp-empty">Không có SKU nào có cost stack và GMV ≥ $100.</div>'; return; }
   const mxG = Math.max(1, ...b.map(p => p.gmv)), size = p => 7 + 24 * Math.sqrt(p.gmv / mxG);
+  // a few extreme SKUs (tiny GMV, huge %MKT) would squeeze everyone else into a corner: the axes stop a bit past
+  // the 95th percentile and those SKUs sit on the edge as an arrow (the hover keeps their real values)
+  const qt = (arr, f) => { const v = [...arr].sort((m, n) => m - n); return v[Math.min(v.length - 1, Math.floor(f * (v.length - 1)))]; };
   const xsA = b.map(p => p.mktGmv), ysA = b.map(p => p.cm3Pct);
+  const xCap = Math.max(mM * 2, qt(xsA, .95) * 1.15, .05), yFloor = Math.min(mC - .05, qt(ysA, .05) - .05), yCeil = Math.max(mC + .05, qt(ysA, .95) + .05);
+  const px = p => Math.min(p.mktGmv, xCap), py = p => Math.max(yFloor, Math.min(yCeil, p.cm3Pct));
+  const sym = p => p.mktGmv > xCap ? 'triangle-right' : p.cm3Pct < yFloor ? 'triangle-down' : p.cm3Pct > yCeil ? 'triangle-up' : 'circle';
   const pad = (lo, hi) => { const d = Math.max(hi - lo, .02) * .08; return [lo - d, hi + d]; };
-  const xr = pad(Math.min(0, ...xsA), Math.max(mM + .01, ...xsA)), yr = pad(Math.min(mC - .01, ...ysA), Math.max(mC + .01, ...ysA));
-  const named = new Set([...b].filter(p => SP.burn.has(p.sku)).sort((p, q) => q.mkt - p.mkt).slice(0, 5).map(p => p.sku));
-  const trace = (rs, name, color, op) => ({type:'scatter', mode:'markers+text', name, x:rs.map(p => p.mktGmv), y:rs.map(p => p.cm3Pct),
-    text:rs.map(p => named.has(p.sku) ? p.sku : ''), textposition:'top center', textfont:{size:10, color:PAL.crit},
-    marker:{size:rs.map(size), color, opacity:op, line:{width:1.2, color:'#fff'}},
-    customdata:rs.map(p => [p.sku, (p.productName || '').slice(0, 55), p.gmv, p.mkt]), hovertemplate:'<b>%{customdata[0]}</b> %{customdata[1]}<br>%MKT/GMV %{x:.1%} · CM3 %{y:.1%}<br>GMV %{customdata[2]:$,.0f} · MKT %{customdata[3]:$,.0f}<extra></extra>'});
+  const xr = pad(Math.min(0, ...b.map(px)), Math.max(mM + .01, ...b.map(px))), yr = pad(Math.min(mC - .01, ...b.map(py)), Math.max(mC + .01, ...b.map(py)));
+  const namedL = [...b].filter(p => SP.burn.has(p.sku)).sort((p, q) => q.mkt - p.mkt).slice(0, 5).map(p => p.sku), named = new Set(namedL);
+  const POS = ['top center', 'bottom center', 'middle right', 'middle left', 'top right'];   // staggered, so close dots do not print over each other
+  const trace = (rs, name, color, op) => ({type:'scatter', mode:'markers+text', name, x:rs.map(px), y:rs.map(py),
+    text:rs.map(p => named.has(p.sku) ? p.sku : ''), textposition:rs.map(p => named.has(p.sku) ? POS[namedL.indexOf(p.sku)] : 'top center'), textfont:{size:10, color:PAL.crit},
+    marker:{size:rs.map(size), symbol:rs.map(sym), color, opacity:op, line:{width:1.2, color:'#fff'}},
+    customdata:rs.map(p => [p.sku, (p.productName || '').slice(0, 55), p.gmv, p.mkt, p.mktGmv, p.cm3Pct]), hovertemplate:'<b>%{customdata[0]}</b> %{customdata[1]}<br>%MKT/GMV %{customdata[4]:.1%} · CM3 %{customdata[5]:.1%}<br>GMV %{customdata[2]:$,.0f} · MKT %{customdata[3]:$,.0f}<extra></extra>'});
   const q = (x, y, t, xa, ya, c) => ({xref:'paper', yref:'paper', x, y, xanchor:xa, yanchor:ya, text:t, showarrow:false, font:{size:10.5, color:c || PAL.muted}});
   const shapes = [{type:'rect', xref:'x', yref:'y', x0:mM, x1:xr[1], y0:yr[0], y1:mC, fillcolor:'rgba(214,69,69,.08)', line:{width:0}, layer:'below'},
     {type:'line', xref:'x', yref:'paper', x0:mM, x1:mM, y0:0, y1:1, line:{color:'#C9CED6', width:1.2}}, {type:'line', xref:'paper', yref:'y', x0:0, x1:1, y0:mC, y1:mC, line:{color:'#C9CED6', width:1.2}}];
