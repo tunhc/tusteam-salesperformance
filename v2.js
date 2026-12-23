@@ -1064,7 +1064,7 @@ function spBuild(){
       ${head('Đóng góp theo nhóm và SKU', 'Product line và SKU nào kéo GMV lên hoặc xuống, và vì sao?', tog('spDrvLevel', [['mpl','Main PL'],['spl','Old PL'],['sku','SKU']], 'l'))}
       <div class="pp-drvgrid">
       <div class="card">
-        <h3><span id="spDrvTitle">Theo product line</span>${tipI('Δ GMV = thay đổi so với kỳ so sánh (thanh trái giảm, phải tăng), tách thành phần do traffic (glance views), chuyển đổi (CR), giá bán (ASP) và doanh số không có GV; yếu tố lớn nhất của mỗi dòng in đậm. Mặc định xếp theo mức đóng góp vào thay đổi; bấm tiêu đề cột để sắp xếp khác. Bấm một dòng để đi sâu một cấp (Main PL → Old PL → SKU); ở cấp SKU, bấm để mở chi tiết.')}</h3>
+        <h3><span id="spDrvTitle">Theo product line</span>${tipI('Thay đổi GMV so với kỳ so sánh, tách thành phần do traffic (glance views), chuyển đổi (CR), giá bán (ASP) và doanh số không có GV; yếu tố lớn nhất của mỗi dòng in đậm. Mặc định xếp theo mức đóng góp vào thay đổi; bấm tiêu đề cột để sắp xếp khác. Bấm một dòng để đi sâu một cấp (Main PL → Old PL → SKU); ở cấp SKU, bấm để mở chi tiết.')}</h3>
         <div class="pp-sum" id="spDrvHint"></div>
         <div class="tablewrap" style="max-height:520px"><table id="spDrv" class="pp-drv pp-tbl"></table></div>
       </div>
@@ -1463,20 +1463,18 @@ function spDrivers(){
     tr:by(x => x.D.tr), cr:by(x => x.D.cr), asp:by(x => x.D.asp), non:by(x => x.D.non)}[sk] || ((a, b) => b.a.gmv - a.a.gmv);
   items.sort(srt);
   const total = items.length, cut = SP.drv === 'sku' ? 60 : 999; items = items.slice(0, cut);
-  const maxD = Math.max(1, ...items.map(x => Math.abs(x.d)));
   $('#spDrvTitle').textContent = 'Theo ' + lname + (SP.spl ? ' trong ' + SP.spl : SP.mpl ? ' trong ' + SP.mpl : '');
   $('#spDrvHint').innerHTML = `${total} ${lname} · so ${SP.compare === 'yoy' ? 'với cùng kỳ năm trước' : 'với kỳ liền trước'} · ${SP.drv === 'sku' ? 'bấm một SKU để mở chi tiết' : 'bấm một dòng để đi sâu một cấp'}${total > cut ? ` · hiện ${cut}/${total} SKU theo thứ tự đang chọn (đủ danh sách ở Bảng SKU)` : ''}`;
   const arrow = k => sk === k ? ' ▾' : (k === 'd' && sk === 'dr') ? ' ▴' : '';
-  const dcell = (d, pg) => `<div class="pp-dcell"><div class="pp-div"><span class="bar ${d < 0 ? 'neg' : 'pos'}" style="width:${(Math.abs(d) / maxD * 50).toFixed(1)}%"></span></div><span class="pp-dv ${d < 0 ? 'neg' : d > 0 ? 'pos' : ''}">${pg || d ? sgn$(d) : '—'}</span></div>`;
   const pct = x => isNum(x.dp) ? `<span class="${x.dp < 0 ? 'pp-neg' : 'pp-pos'}">${x.dp >= 0 ? '+' : ''}${(x.dp * 100).toFixed(1)}%</span>` : (x.a.gmv > 0 ? '<span class="v2-note">mới</span>' : '—');
   const fcells = D => { if(D.na) return '<td class="num v2-note" colspan="3" title="Một trong hai kỳ có doanh số nhưng không có glance view">không tách được</td>' + `<td class="num">${sgn$(D.non)}</td>`;
     const big = mainFactor(D); return FACT.map(([k, l]) => { const v = D[k]; return `<td class="num"><span class="${v < -.5 ? 'pp-neg' : v > .5 ? 'pp-pos' : 'v2-note'}${l === big && Math.abs(v) >= 1 ? ' pp-strong' : ''}">${Math.abs(v) < .5 ? '0' : sgn$(v)}</span></td>`; }).join('') + `<td class="num v2-note">${Math.abs(D.non) < .5 ? '0' : sgn$(D.non)}</td>`; };
   const th = (k, l, cls, tip) => `<th${k ? ` data-s="${k}"` : ''} class="${cls || ''}"${tip ? ` title="${esc(tip)}"` : ''}>${l}${k ? arrow(k) : ''}</th>`;
-  $('#spDrv').innerHTML = `<thead><tr>${th('name', lname)}${th('gmv', 'GMV', 'num')}${th('d', 'Δ GMV ' + cmpLabel(), '', 'Bấm lần nữa để đảo chiều')}${th('dp', 'Δ %', 'num')}${th('tr', 'Do traffic', 'num', 'Phần Δ GMV do glance views thay đổi')}${th('cr', 'Do CR', 'num', 'Phần Δ GMV do tỷ lệ chuyển đổi (units/GV) thay đổi')}${th('asp', 'Do giá', 'num', 'Phần Δ GMV do ASP thay đổi')}${th('non', 'Không có GV', 'num', 'Thay đổi của doanh số không ghi nhận glance view (vd. SPT)')}${th('', '%MKT/GMV', 'num')}${th('', 'CM3 %', 'num')}</tr></thead><tbody>
-    <tr class="pp-tot"><td><b>Tổng</b> <span class="v2-note">${scope.length} SKU</span></td><td class="num"><b>${f$(c.gmv)}</b></td><td><div class="pp-dcell"><span class="v2-note">tổng</span><span class="pp-dv ${totD < 0 ? 'neg' : totD > 0 ? 'pos' : ''}">${p.gmv || totD ? sgn$(totD) : '—'}</span></div></td><td class="num">${pct({dp: p.gmv ? c.gmv / p.gmv - 1 : NaN, a:c})}</td>${fcells(T)}<td class="num">${fP(c.mktGmv)}</td><td class="num">${fP(c.cm3Pct)}</td></tr>` +
+  $('#spDrv').innerHTML = `<thead><tr>${th('name', lname)}${th('gmv', 'GMV', 'num')}${th('dp', 'Δ % ' + cmpLabel(), 'num')}${th('tr', 'Do traffic', 'num', 'Phần Δ GMV do glance views thay đổi')}${th('cr', 'Do CR', 'num', 'Phần Δ GMV do tỷ lệ chuyển đổi (units/GV) thay đổi')}${th('asp', 'Do giá', 'num', 'Phần Δ GMV do ASP thay đổi')}${th('non', 'Không có GV', 'num', 'Thay đổi của doanh số không ghi nhận glance view (vd. SPT)')}${th('', '%MKT/GMV', 'num')}${th('', 'CM3 %', 'num')}</tr></thead><tbody>
+    <tr class="pp-tot"><td><b>Tổng</b> <span class="v2-note">${scope.length} SKU</span></td><td class="num"><b>${f$(c.gmv)}</b></td><td class="num">${pct({dp: p.gmv ? c.gmv / p.gmv - 1 : NaN, a:c})}</td>${fcells(T)}<td class="num">${fP(c.mktGmv)}</td><td class="num">${fP(c.cm3Pct)}</td></tr>` +
     items.map(x => `<tr class="clickable${x.k === SP.mpl || x.k === SP.spl ? ' sel' : ''}" tabindex="0" data-k="${esc(x.k)}" title="${esc(isNum(totD) && totD ? `Đóng góp ${fP(x.d / totD, 0)} vào tổng thay đổi ${sgn$(totD)}` : '')}">
       <td class="pp-drv-nm"><span class="t">${esc(x.k)}</span>${x.name ? `<span class="v2-note">${esc(x.name.slice(0, 44))}</span>` : `<span class="v2-note">${x.n} SKU</span>`}<div class="pp-share"><span style="width:${(c.gmv ? Math.max(0, x.a.gmv) / c.gmv * 100 : 0).toFixed(1)}%"></span></div></td>
-      <td class="num">${f$(x.a.gmv)}</td><td>${dcell(x.d, x.pg)}</td><td class="num">${pct(x)}</td>${fcells(x.D)}<td class="num">${fP(x.a.mktGmv)}</td><td class="num">${fP(x.a.cm3Pct)}</td></tr>`).join('') + '</tbody>';
+      <td class="num">${f$(x.a.gmv)}</td><td class="num">${pct(x)}</td>${fcells(x.D)}<td class="num">${fP(x.a.mktGmv)}</td><td class="num">${fP(x.a.cm3Pct)}</td></tr>`).join('') + '</tbody>';
   $$('#spDrv th[data-s]').forEach(t => t.onclick = () => { const s = t.dataset.s; SP.drvSort = s === 'd' && sk === 'd' ? 'dr' : s; spDrivers(); });
   $$('#spDrv tr.clickable').forEach(tr => tr.onclick = () => { const k = tr.dataset.k;
     if(SP.drv === 'mpl'){ SP.mpl = k; SP.spl = ''; SP.drv = 'spl'; }

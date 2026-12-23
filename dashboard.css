@@ -431,23 +431,12 @@ button.pp-crumb.on{cursor:pointer}
 .pp-drv-nm .t{font-weight:700;margin-right:6px}
 .pp-share{height:3px;background:#EEF1F5;border-radius:2px;margin-top:4px;max-width:220px}
 .pp-share span{display:block;height:100%;background:var(--pp-cur);border-radius:2px}
-.pp-dcell{display:grid;grid-template-columns:minmax(110px,1fr) 74px;gap:8px;align-items:center;min-width:200px}
-.pp-div{position:relative;height:12px;background:linear-gradient(#C9CED6,#C9CED6) center/1px 100% no-repeat}
-.pp-div .bar{position:absolute;top:1px;bottom:1px;border-radius:2px}
-.pp-div .bar.neg{right:50%;background:var(--red)}
-.pp-div .bar.pos{left:50%;background:var(--pp-cur)}
-.pp-dv{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
-.pp-dv.neg{color:var(--red)}.pp-dv.pos{color:var(--green)}
 tr.pp-tot td{background:#F7F8FA;border-bottom:2px solid var(--line)}
 .pp-drv thead th[data-s]{cursor:pointer}
 .pp-drv thead th:not([data-s]){cursor:default}
 /* top movers */
 .pp-mv-h{font-size:12.5px;font-weight:800;margin:2px 0 6px}
 .pp-mv-h.neg{color:var(--red)}.pp-mv-h.pos{color:var(--green)}
-.pp-dbar{display:inline-block;vertical-align:middle;width:56px;height:8px;background:#F1F3F6;border-radius:2px;overflow:hidden;margin-right:8px}
-.pp-dbar span{display:block;height:100%;border-radius:2px}
-.pp-dbar .neg{background:var(--red);margin-left:auto}
-.pp-dbar .pos{background:var(--pp-cur)}
 /* inventory */
 .pp-inv-nm{white-space:normal;min-width:150px}
 .pp-inv-nm b{margin-right:6px}
