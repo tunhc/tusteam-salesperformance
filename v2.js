@@ -1813,10 +1813,10 @@ function invBlock(o){
   const r = st.sel === '__pl' ? plRow : rows.find(x => x.key === st.sel), el = E.proj;
   if(!r){ E.title.innerHTML = ''; if(E.info) E.info.innerHTML = ''; if(window.Plotly && el.data) Plotly.purge(el); el.innerHTML = ''; return; }
   const one = sku && st.sel !== '__pl' ? r.key : null, label = st.sel === '__pl' ? st.pl : r.key;
-  const pick = o.picker ? `<label class="ivb-pick"><span>Chọn SKU</span><select>${'<option value="">—</option>' + all.slice().sort((x, y) => x.sku.localeCompare(y.sku))
+  const pick = o.picker ? `<label class="ivb-pick"><span>Chọn SKU</span><select>${`<option value="">${flat ? 'Tất cả SKU' : 'Tất cả (theo Main PL)'}</option>` + all.slice().sort((x, y) => x.sku.localeCompare(y.sku))
     .map(k => `<option value="${esc(k.sku)}"${k.sku === one ? ' selected' : ''}>${esc(k.sku)} · ${esc((k.productName || '').slice(0, 40))}</option>`).join('')}</select></label>` : '';
   E.title.innerHTML = `<span class="ivb-tt">Dự phóng tồn kho · ${esc(label)} <span class="badge ${INVST[r.status][0]}">${INVST[r.status][1]}</span><span class="v2-note">${r.n === 1 && r.name ? esc(r.name.slice(0, 50)) : r.n + ' SKU'}</span></span>${pick}`;
-  const sel = E.title.querySelector('.ivb-pick select'); if(sel) sel.onchange = () => { if(sel.value) invFocus(o, sel.value); };
+  const sel = E.title.querySelector('.ivb-pick select'); if(sel) sel.onchange = () => { if(sel.value) invFocus(o, sel.value); else { st.pl = ''; st.sel = null; invBlock(o); } };   // one SKU at a time; Tất cả = back to the Main PL rows
   if(E.info) o.info ? o.info(E.info, {sku: one, skus: r.skus}) : E.info.innerHTML = '';
   const wl = weeks.map(x => 'W ' + dm(x)), H0 = o.history ? o.history(r.skus) : null, hl = H0 ? H0.weeks.map(x => 'W ' + dm(x)) : [];
   const incY = r.inc.map((v, i) => Math.max(0, v - r.incA[i]));
