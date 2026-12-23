@@ -272,6 +272,7 @@ function dealInfo(ds){
   return {n:asins.length, asins, depth:asins.length ? asins[0].depth : 0, fresh:asins.some(x => x.fresh)};
 }
 const amzUrl = asin => 'https://www.amazon.com/dp/' + encodeURIComponent(asin);
+const keepaImg = i => i ? `https://m.media-amazon.com/images/I/${encodeURIComponent(String(i).replace(/\.[a-z]+$/i, ''))}._SL200_.jpg` : '';
 // hover card of an ASIN, same content as the Market tab's (Keepa image, brand, title, Buy Box, rating, bought last month) plus the deal
 let PIDC = null;
 function pidMove(e){
@@ -285,7 +286,7 @@ function pidShow(e){
   const asin = a.dataset.pid, k = (DW.data.asins || {})[asin] || {};
   const ds = JSON.parse(a.dataset.deals || '[]');
   const price = isNum(+k.b) && k.b !== null ? +k.b : isNum(+k.n) && k.n !== null ? +k.n : NaN;
-  const img = k.i ? `https://m.media-amazon.com/images/I/${encodeURIComponent(String(k.i).replace(/\.[a-z]+$/i, ''))}._SL200_.jpg` : '';
+  const img = keepaImg(k.i);
   const meta = [isNum(price) ? `${f$(price)}${k.b !== null ? '' : ' <span>New</span>'}` : '', k.r != null ? `★ ${(+k.r).toFixed(1)} <span>(${fN(k.rv || 0)})</span>` : '', +k.ms > 0 ? `${fN(+k.ms)}+ <span>/ tháng</span>` : ''].filter(Boolean);
   const dl = ds.map(d => `<div>${esc(DW_T[d.type] || d.type)}${dealPct(d) ? ' <b>' + esc(dealPct(d)) + '</b>' : ''}${+d.ref > 0 && +d.price > 0 ? ` · ${f$(+d.ref)} → <b>${f$(+d.price)}</b>` : ''} · từ ${String(d.start).slice(8, 10)}/${String(d.start).slice(5, 7)}</div>`).join('');
   if(!PIDC){ PIDC = document.createElement('div'); PIDC.className = 'hm-pid'; PIDC.setAttribute('role', 'tooltip'); document.body.appendChild(PIDC); }
@@ -324,22 +325,34 @@ function dealTable(){
   const lastAt = V.view.map(v => v.at).filter(Boolean).sort().pop(), upd = lastAt && window.ttLastUpdate ? ttLastUpdate(lastAt) : '';
   // "Thiếu ASIN?" (asin-track.js): a PIC adds competitor ASINs a line is missing, tracked for price only
   const canAdd = !!(window.ttCanTrackAsins && ttCanTrackAsins() && V.view.length);
-  const addBtn = line => canAdd ? `<button type="button" class="atk-btn" data-atk="${esc(line)}" aria-label="Thêm ASIN đối thủ còn thiếu cho ${esc(line)}">${window.ttAsinPlus || ''}Thiếu ASIN?</button>` : '';
   const addMain = canAdd ? `<button type="button" class="btn" data-atk="">${window.ttAsinPlus || ''}Thiếu ASIN đối thủ?</button>` : '';
   if(!V.hit.length) return `<div class="muted al-none">Không đối thủ nào đang chạy deal trong các product line này.</div>${canAdd ? `<div class="al-foot al-foot-row"><div class="hint">${upd ? upd + ' · ' : ''}Thêm ASIN đối thủ còn thiếu để theo dõi giá và deal.</div>${addMain}</div>` : upd ? `<div class="hint al-foot">${upd}</div>` : ''}`;
+  // "Sai đối thủ?" (asin-track.js): the same people remove ASINs that are not competitors of a line, picked from a list.
+  // Both buttons sit once in the footer (each dialog has its own product line picker), not on every row.
+  const rmMain = canAdd && window.ttRemoveAsins ? `<button type="button" class="btn dw-rm" data-atk-rm="">${window.ttAsinMinus || ''}Sai đối thủ?</button>` : '';
   const asinLink = (x, brand) => `<a class="dw-a" data-pid="${esc(x.asin)}" data-brand="${esc(brand)}" data-deals="${esc(JSON.stringify(x.deals))}" href="${amzUrl(x.asin)}" target="_blank" rel="noopener noreferrer">${x.fresh ? '<u>Mới</u>' : ''}${esc(x.asin)}<em>${esc(x.label)}</em></a>`;
   const fK = v => v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1).replace(/\.0$/, '') + 'K' : String(Math.round(v));
   const entry = b => `<div class="dw-e"><b>${esc(b.brand)}</b>${b.sold ? `<span class="dw-ms" title="Keepa: đã bán trong tháng qua, cộng các ASIN đang deal (số thấp nhất Amazon công bố)">${fK(b.sold)}+/th</span>` : ''}<span class="dw-as">${b.info.asins.map(x => asinLink(x, b.brand)).join('')}</span></div>`;
   return `<div class="ptbl dw-t"><table><thead><tr><th>Product line</th><th>Đối thủ đang chạy deal${tipI('Deal lấy từ Keepa, cùng nguồn Deals alert tab Market. <b>1K+/th</b> = số bán trong tháng qua (“bought in past month” của Keepa), cộng các ASIN đang deal của brand (số thấp nhất Amazon công bố, có thể thiếu); brand bán nhiều nhất đứng trước. <b>Cpn</b> = coupon, <b>−17%</b> = giảm giá. Rê chuột vào ASIN để xem sản phẩm, bấm để mở Amazon.')}</th></tr></thead><tbody>
-    ${V.hit.map(v => `<tr><td class="dw-pln"><b>${esc(v.line)}</b><small>${v.brands.length} đối thủ</small>${addBtn(v.line)}</td>
+    ${V.hit.map(v => `<tr><td class="dw-pln"><b>${esc(v.line)}</b><small>${v.brands.length} đối thủ</small></td>
         <td><div class="dw-cell">${v.brands.map(entry).join('')}</div></td></tr>`).join('')}</tbody></table></div>
-    <div class="al-foot al-foot-row"><div class="hint">${upd ? upd + ' · ' : ''}<a href="${DASH_PAGE.mk}">Mở Market</a>${V.quiet.length ? ` · Không có deal: ${V.quiet.map(v => esc(v.line)).join(', ')}` : ''}</div>${addMain}</div>`;
+    <div class="al-foot al-foot-row"><div class="hint">${upd ? upd + ' · ' : ''}<a href="${DASH_PAGE.mk}">Mở Market</a>${V.quiet.length ? ` · Không có deal: ${V.quiet.map(v => esc(v.line)).join(', ')}` : ''}</div>${canAdd ? `<div class="dw-acts">${addMain}${rmMain}</div>` : ''}</div>`;
 }
 // the lines offered are those of the card (a PIC's own lines when scoped); after a save the deal watch is read again
 document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('[data-atk]'); if(!b || !window.ttTrackAsins) return;
   const V = DW.view || dealView(); if(!V) return;
   ttTrackAsins({sb:S.sb, lines:V.view.map(v => v.line), line:b.dataset.atk || '', onDone: r => { if((r.added || []).length) loadDeals().then(() => renderAlerts()); }});
+});
+// "Sai đối thủ?": the lines of the table, each with its ASINs on deal as shown (Keepa image and title, deal label), to
+// pick a line, tick and remove (asin-track.js, RPC market_remove_competitor); then the deal watch is read again
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-atk-rm]'); if(!b || !window.ttRemoveAsins) return;
+  const V = DW.view || dealView(); if(!V) return;
+  const K = DW.data.asins || {};
+  const groups = V.hit.map(v => ({line:v.line, items:v.brands.flatMap(br => br.info.asins.map(x => ({asin:x.asin, brand:br.brand, label:x.label, title:(K[x.asin] || {}).t, img:keepaImg((K[x.asin] || {}).i)})))}));
+  ttRemoveAsins({sb:S.sb, groups, line:b.dataset.atkRm || '', note:'ASIN đang chạy deal của line. ASIN khác: xóa ở bảng ASIN tab Market.',
+    onDone: () => loadDeals().then(() => renderAlerts())});
 });
 
 // ---------------------------------------------------------------- ranking (Keepa)
@@ -719,7 +732,7 @@ function renderAlerts(){
   const el = document.getElementById('hmAlerts'); if(!el) return;
   if(!AL.loaded || !S.retDone){ el.innerHTML = `<div class="card"><h3>Cảnh báo SKU</h3><div class="hint">Đang tải…</div></div>`; return; }
   const oos = alScope(AL.oos), ads = alScope(AL.ads), price = alScope(AL.price), lst = alScope(AL.listing);
-  const sup = alScope(AL.sup || []), supAct = sup.filter(r => r.need_action), supTmp = sup.length - supAct.length, supWhy = {};
+  const sup = alScope(AL.sup || []), supAct = sup.filter(r => r.need_action), supWhy = {};
   supAct.forEach(r => (r.reasons || []).forEach(x => { if(x !== 'Inventory management') supWhy[x] = (supWhy[x] || 0) + 1; }));
   const supDay = (AL.sup || [])[0] ? AL.sup[0].day : '';
   const zero = oos.filter(r => r.level === 'OOS').length, inel = ads.filter(r => r.ineligible).length;
@@ -742,7 +755,7 @@ function renderAlerts(){
     shown.push({k, tone, html: `<button type="button" class="pc al ${tone}${AL.tab === k ? ' on' : ''}" data-al="${k}" aria-expanded="${AL.tab === k}"${tip ? ` title="${esc(tip)}"` : ''}>
       <div class="pk"><span class="al-nm">${label}</span></div>
       <div class="pv">${fN(n)}<small> ${unitOf(k)}</small><span class="al-go">${ICO.go}</span></div>
-      <div class="pf">${miss(k) || foot}</div></button>`});
+      <div class="pf" title="${esc(strip(miss(k) || foot))}">${miss(k) || foot}</div></button>`});
     return '';
   };
   const rr = alScope(S.rows).map(r => S.ret && S.ret.get(r.sku)).filter(Boolean), rU = rr.reduce((t, r) => t + r.ret, 0), rG = rr.reduce((t, r) => t + r.retG, 0), rUnits = rr.reduce((t, r) => t + r.units, 0), rGmv = rr.reduce((t, r) => t + r.gmv, 0);
@@ -767,7 +780,7 @@ function renderAlerts(){
   [
     tile('oos', oos.length, 'crit', 'Sắp hết hàng', 'MOC < 1', `${zero ? `<b>${zero}</b> đã hết · ` : ''}hết hàng trong 4 tuần`, 'Lifecycle Normal / Introduction / Turnkey', null, false),
     tile('ads', inel, 'crit', 'Ineligible Ads', 'Ads không chạy', Object.entries(others).map(([s, n]) => `+ <b>${n}</b> ${esc(s)}`).join(' · ') || '', adsDay ? `File ngày ${dmy(adsDay)}` : 'Chưa có file', null, false),
-    tile('sup', supAct.length, 'crit', 'Block DS', 'Suppressed, cần cập nhật', [...Object.entries(supWhy).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([x, n]) => `<b>${n}</b> ${esc(x)}`), supTmp ? `+ <b>${supTmp}</b> Amazon tạm ẩn` : ''].filter(Boolean).join(' · ') || (supDay ? 'Không ASIN nào bị block' : 'Chưa có file'), supDay ? `File ngày ${dmy(supDay)}` : 'Chưa có file', null, false, 'Vendor Central DS'),
+    tile('sup', supAct.length, 'crit', 'Block DS', 'Suppressed, cần cập nhật', [...Object.entries(supWhy).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([x, n]) => `<b>${n}</b> ${esc(x)}`)].join(' · ') || (supDay ? 'Không ASIN nào bị block' : 'Chưa có file'), supDay ? `File ngày ${dmy(supDay)}` : 'Chưa có file', null, false, 'Vendor Central DS'),
     tile('price', price.length, 'warn', 'Giá lệch OPR', 'Ngoài khoảng', `<span class="up">▲ ${hi}</span> cao hơn · <span class="dn">▼ ${lo}</span> thấp hơn`, `So với Buy Box Keepa${AL.oprN !== null ? ` · ${AL.oprN} SKU có OPR` : ''}`, null, false),
     tile('ret', retHi.red + retHi.amber, retHi.red ? 'crit' : 'warn', 'Return', retHi.red ? 'Return ≥ 8%' : 'Return ≥ 5%', `<b>${f$(rG)}</b> GMV${rUnits > 0 ? ' · ' + fP(rU / rUnits) + ' units đặt' : ''}`, `${retHi.red ? `<b>${retHi.red}</b> ASIN từ 8%` : ''}${retHi.red && retHi.amber ? ' · ' : ''}${retHi.amber ? `<b>${retHi.amber}</b> ASIN từ 5% – 8%` : ''}${retHi.red + retHi.amber ? ' · ' : ''}30 ngày gần nhất (${dm(S.retFrom)} – ${dm(S.retTo)}), GMV ước tính theo ngày return`, null, false),
     tile('listing', lst.length, 'crit', 'Bung listing', 'Đổi parent', '', '', null, false),

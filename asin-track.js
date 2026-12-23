@@ -4,7 +4,7 @@
 // fetch_mode 'lite', so Keepa reads their price, image, title, brand, bought last month, BSR, coupon and deals
 // (no Buy Box / rating history), and is asked to fetch them right away.
 //   ttTrackAsins({lines:['Ab Roller', …], line:'Ab Roller', sb, onDone(result, line)})
-//   ttCanTrackAsins()  true for a pic, leader or manager
+//   ttCanTrackAsins()  true for a pic, leader or manager (also who may remove a competitor: ttRemoveAsins below)
 (function(){
   'use strict';
   var RX = /^B0[A-Z0-9]{8}$/;
@@ -61,11 +61,43 @@
       '.atk-btn:focus-visible{outline:2px solid var(--orange);outline-offset:1px}',
       // the "Keepa cập nhật lần cuối" note
       '.atk-upd{color:var(--muted);font-size:12px;white-space:nowrap}.atk-upd b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}',
-      '.atk-upd.old,.atk-upd.old b{color:var(--warn,var(--amber))}'
+      '.atk-upd.old,.atk-upd.old b{color:var(--warn,var(--amber))}',
+      // "Sai đối thủ?" (ttRemoveAsins): the same box, a checklist of the line's ASINs, red header icon and red confirm button
+      '.atk-hd i.del{background:var(--atk-crit-bg);color:var(--atk-crit)}',
+      '.atk-hd small{display:block;font-size:12px;font-weight:600;color:var(--muted)}',
+      '.atk-ls{display:grid;max-height:min(320px,42vh);overflow-y:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:10px}',
+      '.atk-it{display:flex;gap:10px;align-items:center;padding:7px 10px;cursor:pointer;border-top:1px solid var(--line)}',
+      '.atk-it:first-child{border-top:0}',
+      '.atk-it:hover{background:var(--surface-2,var(--bg))}',
+      '.atk-it:has(input:checked){background:var(--atk-crit-bg)}',
+      '.atk-it input{flex:none;width:16px;height:16px;margin:0;accent-color:var(--atk-crit);cursor:pointer}',
+      '.atk-it img,.atk-it .nb{flex:none;width:36px;height:36px;border-radius:6px;object-fit:contain;background:#fff;border:1px solid var(--line)}',
+      '.atk-it .nb{display:grid;place-items:center;font-size:9px;line-height:1.1;color:var(--muted);text-align:center}',
+      '.atk-it>div{min-width:0;flex:1;display:grid;gap:1px}',
+      '.atk-it .br{font-size:12px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}',
+      '.atk-it .br em{font-style:normal;font-size:11px;font-weight:800;color:var(--warn,var(--amber));margin-left:6px}',
+      '.atk-it .tt{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      '.atk-sel{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted)}',
+      '.atk-sel button{border:0;background:none;padding:2px 0;font:inherit;font-weight:600;color:var(--muted);cursor:pointer;text-decoration:underline;text-underline-offset:2px}',
+      '.atk-sel button:hover{color:var(--ink)}',
+      '.atk-ul{margin:0;padding-left:18px;display:grid;gap:4px;color:var(--muted);font-size:12.5px}',
+      '.atk-ul b{color:var(--ink);font-weight:600}',
+      '.atk-act .btn.atk-del{background:var(--atk-crit);border-color:var(--atk-crit);color:#fff}',
+      '.atk-act .btn.atk-del:hover:not(:disabled){filter:brightness(.92)}',
+      '.atk-act .btn:focus-visible{outline:2px solid var(--orange);outline-offset:2px}',
+      '.atk-act .btn.atk-del:focus-visible{outline-color:var(--atk-crit)}',
+      // the note after a removal (bottom centre, gone after 4 s)
+      '.atk-toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:310;max-width:min(520px,calc(100% - 32px));padding:9px 14px;border-radius:10px;',
+      '  background:var(--navy,#002859);color:#fff;font-size:12.5px;font-weight:600;box-shadow:0 10px 30px rgba(0,40,89,.25);animation:atkIn .16s ease-out}',
+      '@media (prefers-reduced-motion:reduce){.atk-toast{animation:none}}'
     ].join('\n');
     document.head.appendChild(s);
   }
   window.ttAsinPlus = PLUS;
+  // the trash icon of the Market tab's "Xóa" column (market.js), so the same action looks the same everywhere
+  function trash(px){ return '<svg width="' + px + '" height="' + px + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M5 6l1 14h12l1-14M10 10v6m4-6v6"/></svg>'; }
+  // the "−" of the "Sai đối thủ?" link, the twin of the "+" of "Thiếu ASIN?"
+  window.ttAsinMinus = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>';
   // "Keepa cập nhật lần cuối 14:32 23/12 · 12 phút trước": the latest fetch time given (ISO or ms), in the viewer's
   // local time. Past 4 hours (a price fetch is due every ~2 h) it is shown in the warning colour.
   window.ttLastUpdate = function(at){
@@ -134,6 +166,100 @@
       } catch(err){
         msg.className = 'atk-msg bad'; msg.textContent = 'Không thêm được ASIN: ' + (err.message || err);
       } finally { busy = false; go.innerHTML = 'Thêm &amp; theo dõi giá'; go.disabled = !parse(ta.value).ok.length; }
+    };
+  };
+  function toast(text){
+    var t = document.querySelector('.atk-toast');
+    if(!t){ t = document.createElement('div'); t.className = 'atk-toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+    t.textContent = text; clearTimeout(t._h); t._h = setTimeout(function(){ t.remove(); }, 4000);
+  }
+  // "Sai đối thủ?": a product line picker and its ASINs as a checklist; the ticked ones go through RPC
+  // market_remove_competitor (supabase_market_asin_removal.sql), the same action as the trash button of the Market
+  // tab's ASIN table, one call per ASIN. Only that line loses them; "Thiếu ASIN?" adds one back.
+  //   ttRemoveAsins({sb, groups:[{line, items:[{asin, brand, label, title, img}]}], line, note, onDone(line, removedAsins)})
+  window.ttRemoveAsins = function(o){
+    o = o || {};
+    var sb = o.sb || (window.TT_AUTH && window.TT_AUTH.sb);
+    var groups = (o.groups || []).filter(function(g){ return g && g.line && (g.items || []).length; });
+    if(!sb || !groups.length || document.querySelector('.atk')) return;
+    css();
+    var cur = groups.filter(function(g){ return g.line === o.line; })[0] || groups[0];
+    var d = document.createElement('div'); d.className = 'atk';
+    var row = function(x){
+      return '<label class="atk-it" data-asin="' + esc(x.asin) + '"><input type="checkbox" name="asin" value="' + esc(x.asin) + '">'
+        + (x.img ? '<img src="' + esc(x.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '<span class="nb">Chưa có ảnh</span>')
+        + '<div><span class="br">' + esc(x.brand || 'Chưa rõ brand') + ' · ' + esc(x.asin) + (x.label ? '<em>' + esc(x.label) + '</em>' : '') + '</span>'
+        + (x.title ? '<span class="tt" title="' + esc(x.title) + '">' + esc(x.title) + '</span>' : '') + '</div></label>';
+    };
+    d.innerHTML = '<form class="atk-box" role="dialog" aria-modal="true" aria-labelledby="atkH" aria-describedby="atkD">'
+      + '<div class="atk-hd"><i class="del">' + trash(16) + '</i><h3 id="atkH">Bỏ ASIN không phải đối thủ</h3></div>'
+      + '<label class="atk-f"><span>Product line</span><select name="line">' + groups.map(function(g){ return '<option value="' + esc(g.line) + '"' + (g === cur ? ' selected' : '') + '>' + esc(g.line) + ' (' + g.items.length + ' ASIN)</option>'; }).join('') + '</select></label>'
+      + '<div class="atk-sel"><span>' + esc(o.note || 'Chọn ASIN cần bỏ khỏi product line này.') + '</span><button type="button" data-none hidden>Bỏ chọn</button></div>'
+      + '<div class="atk-ls" role="group" aria-label="ASIN của product line"></div>'
+      + '<ul class="atk-ul" id="atkD"><li>ASIN <b>không còn được tính cho <span class="atk-ln"></span></b> ở cả 2 tab Market (Daily · PIC view và Managerial view): bảng ASIN, số bán, thị phần và Deals alert.</li>'
+      + '<li>Deal của ASIN biến khỏi <b>Deal đối thủ</b> ở trang chủ.</li>'
+      + '<li>Xóa nhầm? Thêm lại bằng <b>Thiếu ASIN đối thủ?</b>.</li></ul>'
+      + '<div class="atk-msg" role="status"></div>'
+      + '<div class="atk-act"><button type="button" class="btn" data-x>Hủy</button><button type="submit" class="btn atk-del" disabled></button></div></form>';
+    document.body.appendChild(d);
+    var f = d.querySelector('form'), sel = f.elements.line, ls = d.querySelector('.atk-ls'), msg = d.querySelector('.atk-msg');
+    var go = f.querySelector('[type=submit]'), none = f.querySelector('[data-none]');
+    var back = document.activeElement, busy = false;
+    var picked = function(){ return [].slice.call(f.querySelectorAll('input[name=asin]:checked')).map(function(i){ return i.value; }); };
+    function sync(){
+      var n = picked().length;
+      go.disabled = busy || !n; none.hidden = !n; sel.disabled = busy;
+      go.innerHTML = trash(14) + (busy ? 'Đang xóa…' : n ? 'Xóa ' + n + ' ASIN' : 'Chọn ASIN để xóa');
+    }
+    function draw(){
+      ls.innerHTML = cur.items.map(row).join('');
+      ls.setAttribute('aria-label', 'ASIN của ' + cur.line);
+      d.querySelectorAll('.atk-ln').forEach(function(s){ s.textContent = cur.line; });
+      msg.className = 'atk-msg'; msg.textContent = '';
+      sync();
+    }
+    function close(){ if(busy) return; d.remove(); if(back && back.isConnected && back.focus) try { back.focus({preventScroll:true}); } catch(e){} }
+    d.onclick = function(e){ if(e.target === d || e.target.closest('[data-x]')) close(); };
+    d.onkeydown = function(e){
+      if(e.key === 'Escape') return close();
+      if(e.key !== 'Tab') return;   // keep the focus inside the dialog
+      var fs = [].slice.call(f.querySelectorAll('select:not(:disabled),button:not(:disabled):not([hidden]),input:not(:disabled)')), first = fs[0], last = fs[fs.length - 1];
+      if(e.shiftKey && document.activeElement === first){ e.preventDefault(); last.focus(); }
+      else if(!e.shiftKey && document.activeElement === last){ e.preventDefault(); first.focus(); }
+    };
+    f.onchange = function(e){
+      if(e.target === sel){ cur = groups.filter(function(g){ return g.line === sel.value; })[0] || cur; draw(); }
+      else sync();
+    };
+    none.onclick = function(){ f.querySelectorAll('input[name=asin]').forEach(function(i){ i.checked = false; }); sync(); };
+    draw();
+    (groups.length > 1 ? sel : f.querySelector('input[name=asin]') || sel).focus();   // nothing is removed until the red button
+    f.onsubmit = async function(e){
+      e.preventDefault();
+      var list = picked(), line = cur.line; if(busy || !list.length) return;
+      busy = true; sync(); msg.className = 'atk-msg'; msg.textContent = '';
+      f.querySelectorAll('input[name=asin]').forEach(function(i){ i.disabled = true; });
+      var ok = [], bad = [];
+      for(var i = 0; i < list.length; i++){
+        try {
+          var res = await sb.rpc('market_remove_competitor', {p_line:line, p_asin:list[i]});
+          if(res.error) throw res.error;
+          ok.push(list[i]);
+        } catch(err){ bad.push(list[i] + ': ' + (err.message || err)); }
+      }
+      busy = false;
+      if(ok.length && o.onDone) try { o.onDone(line, ok); } catch(err){ console.warn('ttRemoveAsins onDone', err); }
+      if(!bad.length){
+        d.remove();
+        toast('Đã xóa ' + (ok.length === 1 ? 'ASIN ' + ok[0] : ok.length + ' ASIN') + ' khỏi ' + line + '.');
+        return;
+      }
+      cur.items = cur.items.filter(function(x){ return ok.indexOf(x.asin) < 0; });
+      ok.forEach(function(a){ var r = f.querySelector('.atk-it[data-asin="' + a + '"]'); if(r) r.remove(); });
+      f.querySelectorAll('input[name=asin]').forEach(function(i){ i.disabled = false; });
+      msg.className = 'atk-msg bad';
+      msg.textContent = (ok.length ? 'Đã xóa ' + ok.length + ' ASIN. ' : '') + 'Không xóa được:\n' + bad.join('\n');
+      sync();
     };
   };
 })();
