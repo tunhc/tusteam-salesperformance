@@ -265,6 +265,12 @@ async function loadDeals(){
   DW.loaded = true;
 }
 const dealPct = d => +d.drop > 0 ? '−' + Math.round(d.drop) + '%' : d.coupon || '';
+// colour group of a deal (portal.css .dw-k-*): bd = BD / Countdown / lightning deal, prime = a Prime deal, amz = another
+// Amazon deal, drop = the seller cut the price (no Amazon badge), cpn = coupon. DW_KINDS: strongest first, with the legend
+const DW_KINDS = [['bd', 'BD / Countdown'], ['prime', 'Prime deal'], ['amz', 'Deal Amazon khác'], ['drop', 'Seller giảm giá'], ['cpn', 'Coupon']];
+const dwKind = d => d.type === 'coupon' ? 'cpn' : d.type === 'price_drop' ? 'drop' : d.type === 'lightning_deal' ? 'bd'
+  : ['LIMITED_TIME_DEAL', 'COUNTDOWN_ENDS_IN'].includes(d.dtype) ? 'bd' : /PRIME/.test((d.dtype || '') + ' ' + (d.access || '')) ? 'prime' : 'amz';
+const dwRank = k => DW_KINDS.findIndex(x => x[0] === k);
 // one entry per ASIN that has a deal (an ASIN can have several: price drop + coupon…), deepest first
 function dealInfo(ds){
   const by = new Map(); ds.forEach(d => (by.get(d.asin) || by.set(d.asin, []).get(d.asin)).push(d));
@@ -273,8 +279,11 @@ function dealInfo(ds){
     // a price drop reads "−17%", a coupon "Cpn 10%" (so it is not mistaken for a price cut), both when the ASIN has both
     // an Amazon deal leads with its name: "BD −17%"
     const amz = l.find(d => d.type === 'amazon_deal');
-    const parts = [[amz ? dwType(amz) : '', depth ? '−' + Math.round(depth) + '%' : ''].filter(Boolean).join(' '), coup ? 'Cpn ' + coup : ''].filter(Boolean);
-    return {asin, deals:l, depth, label: parts.length ? parts.join(' · ') : DW_T[l[0].type] || 'Deal',
+    const main = [amz ? dwType(amz) : '', depth ? '−' + Math.round(depth) + '%' : ''].filter(Boolean).join(' ');
+    const parts = [main, coup ? 'Cpn ' + coup : ''].filter(Boolean);
+    // the chip takes the colour of the strongest deal of the ASIN; its coupon part stays coupon-green
+    const kind = l.map(dwKind).sort((a, b) => dwRank(a) - dwRank(b))[0];
+    return {asin, deals:l, depth, kind, main, coup, label: parts.length ? parts.join(' · ') : DW_T[l[0].type] || 'Deal',
       fresh: l.some(d => Date.now() - Date.parse(String(d.start).replace(' ', 'T')) < 3 * 864e5)};
   }).sort((x, y) => y.depth - x.depth || x.asin.localeCompare(y.asin));
   return {n:asins.length, asins, depth:asins.length ? asins[0].depth : 0, fresh:asins.some(x => x.fresh)};
@@ -338,10 +347,14 @@ function dealTable(){
   // "Sai đối thủ?" (asin-track.js): the same people remove ASINs that are not competitors of a line, picked from a list.
   // Both buttons sit once in the footer (each dialog has its own product line picker), not on every row.
   const rmMain = canAdd && window.ttRemoveAsins ? `<button type="button" class="btn dw-rm" data-atk-rm="">${window.ttAsinMinus || ''}Sai đối thủ?</button>` : '';
-  const asinLink = (x, brand) => `<a class="dw-a" data-pid="${esc(x.asin)}" data-brand="${esc(brand)}" data-deals="${esc(JSON.stringify(x.deals))}" href="${amzUrl(x.asin)}" target="_blank" rel="noopener noreferrer">${x.fresh ? '<u>Mới</u>' : ''}${esc(x.asin)}<em>${esc(x.label)}</em></a>`;
+  const chipText = x => x.main || x.coup ? `${esc(x.main)}${x.coup ? `${x.main ? ' · ' : ''}<span class="dw-cp">Cpn ${esc(x.coup)}</span>` : ''}` : esc(x.label);
+  const asinLink = (x, brand) => `<a class="dw-a dw-k-${x.kind}" data-pid="${esc(x.asin)}" data-brand="${esc(brand)}" data-deals="${esc(JSON.stringify(x.deals))}" href="${amzUrl(x.asin)}" target="_blank" rel="noopener noreferrer">${x.fresh ? '<u>Mới</u>' : ''}${esc(x.asin)}<em>${chipText(x)}</em></a>`;
+  // legend: only the colour groups the table shows
+  const shown = new Set(V.hit.flatMap(v => v.brands.flatMap(b => b.info.asins.flatMap(x => [x.kind, x.coup ? 'cpn' : '']))));
+  const legend = `<span class="dw-lg">${DW_KINDS.filter(([k]) => shown.has(k)).map(([k, t]) => `<span class="dw-k-${k}"><i></i>${t}</span>`).join('')}</span>`;
   const fK = v => v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1).replace(/\.0$/, '') + 'K' : String(Math.round(v));
   const entry = b => `<div class="dw-e"><b>${esc(b.brand)}</b>${b.sold ? `<span class="dw-ms" title="Keepa: đã bán trong tháng qua, cộng các ASIN đang deal (số thấp nhất Amazon công bố)">${fK(b.sold)}+/th</span>` : ''}<span class="dw-as">${b.info.asins.map(x => asinLink(x, b.brand)).join('')}</span></div>`;
-  return `<div class="ptbl dw-t"><table><thead><tr><th>Product line</th><th>Đối thủ đang chạy deal${tipI('Deal lấy từ Keepa, cùng nguồn Deals alert tab Market. <b>1K+/th</b> = số bán trong tháng qua (“bought in past month” của Keepa), cộng các ASIN đang deal của brand (số thấp nhất Amazon công bố, có thể thiếu); brand bán nhiều nhất đứng trước. <b>BD</b> = Limited time deal, <b>Countdown</b> = deal đếm ngược (Amazon gắn badge, theo Keepa), <b>Cpn</b> = coupon, <b>−17%</b> = giảm giá. Rê chuột vào ASIN để xem sản phẩm, bấm để mở Amazon.')}</th></tr></thead><tbody>
+  return `<div class="ptbl dw-t"><table><thead><tr><th>Product line</th><th>Đối thủ đang chạy deal${tipI('Deal lấy từ Keepa, cùng nguồn Deals alert tab Market. <b>1K+/th</b> = số bán trong tháng qua (“bought in past month” của Keepa), cộng các ASIN đang deal của brand (số thấp nhất Amazon công bố, có thể thiếu); brand bán nhiều nhất đứng trước. Màu chip = loại deal mạnh nhất của ASIN (chú thích bên cạnh). <b>BD</b> = Limited time deal, <b>Countdown</b> = deal đếm ngược (Amazon gắn badge, theo Keepa), <b>Cpn</b> = coupon, <b>−17%</b> = giảm giá. Rê chuột vào ASIN để xem sản phẩm, bấm để mở Amazon.')}${legend}</th></tr></thead><tbody>
     ${V.hit.map(v => `<tr><td class="dw-pln"><b>${esc(v.line)}</b><small>${v.brands.length} đối thủ</small></td>
         <td><div class="dw-cell">${v.brands.map(entry).join('')}</div></td></tr>`).join('')}</tbody></table></div>
     <div class="al-foot al-foot-row"><div class="hint">${upd ? upd + ' · ' : ''}<a href="${DASH_PAGE.mk}">Mở Market</a>${V.quiet.length ? ` · Không có deal: ${V.quiet.map(v => esc(v.line)).join(', ')}` : ''}</div>${canAdd ? `<div class="dw-acts">${addMain}${rmMain}</div>` : ''}</div>`;

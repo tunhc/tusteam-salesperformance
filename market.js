@@ -246,6 +246,10 @@ css.textContent = `
 .mk-pill{display:inline-block;font-size:10.5px;font-weight:800;border-radius:6px;padding:1px 7px;white-space:nowrap}
 .mk-pill.pend{background:#EEF1F5;color:var(--muted);border:1px dashed #B9C2CE}
 .mk-pill.new{background:var(--green-bg);color:var(--green)} .mk-pill.act{background:#FFF0E2;color:#B84E00} .mk-pill.end{background:#EEF1F5;color:var(--muted)}
+/* deal colour groups, as on the Home card (dealKind): BD / Countdown red, Prime blue, other Amazon deal purple, seller cut amber, coupon green */
+.mk-dk{display:inline-block;padding:1px 8px;border-radius:999px;font-weight:700;white-space:nowrap;color:var(--dk);background:var(--dk-bg)}
+.mk-dk.k-bd{--dk:#C53030;--dk-bg:#FBE8E8} .mk-dk.k-prime{--dk:#1F5FA8;--dk-bg:#E3EEFB} .mk-dk.k-amz{--dk:#6B3FB5;--dk-bg:#EFE8FB} .mk-dk.k-drop{--dk:#A16700;--dk-bg:#FBF1DA} .mk-dk.k-cpn{--dk:#16804F;--dk-bg:#E4F4EB}
+:root[data-theme="dark"] .mk-dk.k-bd{--dk:#EB6263;--dk-bg:#3A1B1B} :root[data-theme="dark"] .mk-dk.k-prime{--dk:#6FA8E8;--dk-bg:#132A45} :root[data-theme="dark"] .mk-dk.k-amz{--dk:#B394EA;--dk-bg:#2A1F42} :root[data-theme="dark"] .mk-dk.k-drop{--dk:#E0A63A;--dk-bg:#33270E} :root[data-theme="dark"] .mk-dk.k-cpn{--dk:#3DB27A;--dk-bg:#12301F}
 .mk-legend{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;margin-top:4px}
 #mkBarLegend{justify-content:flex-start;margin:2px 0 0}
 .mk-lg{border:1px solid var(--line);border-left:5px solid;border-radius:5px;background:#fff;font:600 11.5px inherit;font-family:inherit;padding:2px 8px;cursor:pointer;color:var(--ink)}
@@ -1384,6 +1388,8 @@ const DEAL_SHORT = {LIMITED_TIME_DEAL:'BD', COUNTDOWN_ENDS_IN:'Countdown'};   //
 const DEAL_KIND = {LIMITED_TIME_DEAL:'Limited time deal', PRIME_DAY:'Prime Day deal', PRIME_DAY_EARLY:'Early Prime Day deal', EARLY_ACCESS_WITH_PRIME:'Early access với Prime',
   PRIME_EXCLUSIVE:'Prime exclusive deal', SELLING_FAST:'Selling fast', PRIME_SELLING_FAST:'Selling fast (Prime)', COUNTDOWN_ENDS_IN:'Deal đếm ngược', APP_ONLY:'Deal chỉ trên app',
   CLEARANCE_NO_RETURNS:'Clearance', SPECIAL_EVENT_SALE:'Special event sale', GENERIC_OFFER_PROMO:'Promo'};
+const dealKind = x => x.type === 'coupon' ? 'cpn' : x.type === 'price_drop' ? 'drop' : x.type === 'lightning_deal' ? 'bd'
+  : ['LIMITED_TIME_DEAL', 'COUNTDOWN_ENDS_IN'].includes(x.deal_type) ? 'bd' : /PRIME/.test((x.deal_type || '') + ' ' + (x.access_type || '')) ? 'prime' : 'amz';
 function dealLabel(x){
   if(x.type !== 'amazon_deal') return DEAL_T[x.type] || x.type;
   const t = DEAL_SHORT[x.deal_type] || x.badge || DEAL_KIND[x.deal_type] || String(x.deal_type || 'Amazon deal').replace(/_/g, ' ').toLowerCase().replace(/^./, c => c.toUpperCase());
@@ -2020,7 +2026,7 @@ function drawDealsApi(l, c){
   const table = el('mkDeals'), colCount = dealTableHead(table, true, canEdit);
   table.tBodies[0].innerHTML = list.slice(0, 300).map(s => { const bc = colorOf(l, s.it.brand) === C.other ? C.ink : colorOf(l, s.it.brand);
     return `<tr><td><b style="color:${bc}">${esc(s.it.brand)}</b> <small style="color:var(--muted)">${amz(s.it.asin)}</small></td>${dealAmsCell(s.it.asin)}<td>${esc(specSummary(l, s.it)) || '<span class="mk-mut">—</span>'}</td>
-      <td>${s.type === 'amazon_deal' ? `<b title="Badge Amazon đang gắn trên trang sản phẩm (Keepa${s.deal.deal_type ? ': ' + esc(s.deal.deal_type) : ''})">${esc(s.label)}</b>` : esc(s.label || DEAL_T[s.type] || s.type)}${s.coupon ? ' <b>' + esc(s.coupon) + '</b>' : ''}${isNum(+s.deal.percent_claimed) && s.deal.percent_claimed != null ? ` <small class="mk-mut">đã bán ${+s.deal.percent_claimed}%</small>` : ''}${s.deal.ends_utc && s.status !== 'ended' ? ` <small class="mk-mut">hết ${fTime(utcMs(s.deal.ends_utc))}</small>` : ''}</td><td class="num">${isNum(s.ref) && s.ref > 0 ? f$2(s.ref) : '—'}</td><td class="num"><b>${isNum(s.cur) && s.cur > 0 ? f$2(s.cur) : '—'}</b></td>
+      <td><span class="mk-dk k-${dealKind(s.deal)}"${s.type === 'amazon_deal' ? ` title="Badge Amazon đang gắn trên trang sản phẩm: ${esc(s.deal.badge || s.deal.deal_type || '')} (Keepa ${esc(s.deal.deal_type || '')})"` : ''}>${esc(s.label || DEAL_T[s.type] || s.type)}${s.coupon ? ' ' + esc(s.coupon) : ''}</span>${isNum(+s.deal.percent_claimed) && s.deal.percent_claimed != null ? ` <small class="mk-mut">đã bán ${+s.deal.percent_claimed}%</small>` : ''}${s.deal.ends_utc && s.status !== 'ended' ? ` <small class="mk-mut">hết ${fTime(utcMs(s.deal.ends_utc))}</small>` : ''}</td><td class="num">${isNum(s.ref) && s.ref > 0 ? f$2(s.ref) : '—'}</td><td class="num"><b>${isNum(s.cur) && s.cur > 0 ? f$2(s.cur) : '—'}</b></td>
       <td class="num" style="font-weight:800;color:${isNum(s.d) && s.d <= -.1 ? '#B84E00' : 'var(--muted)'}">${isNum(s.d) ? pc(s.d) : '—'}</td><td>${fTime(s.t0)}</td>
       <td>${s.status === 'ended' ? fTime(s.t1) + ` <small class="mk-mut">${fDur(s.hours)}</small>` : `<small class="mk-mut">đã ${fDur((now - s.t0) / 36e5)}</small>`}</td><td><span class="mk-pill ${st[s.status][0]}">${st[s.status][1]}</span></td>
       ${canEdit ? `<td><button type="button" class="mk-link" data-act="toggle-deal" data-deal-at="${D.kx.deals.indexOf(s.deal)}"${dealWrites.has(s.deal) ? ' disabled' : ''}>${s.deal.hidden ? 'Hiện lại' : 'Ẩn deal'}</button></td>` : ''}</tr>`; }).join('')
