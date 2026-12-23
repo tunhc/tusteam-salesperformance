@@ -93,6 +93,9 @@ async function load(){
     };
   });
   S.hasStretch = targets.some(t => t.stretch_gmv !== null && t.stretch_gmv !== undefined);
+  // the PIC-note / glance view block only needs the month, as-of day and S.rows (all set above): start it now so it runs
+  // next to the Keepa / news / returns pages below instead of after everything
+  S.issuesP = loadIssues().catch(e => { console.warn('issues', e); Object.assign(IS.ok, {notes:false, tw:false, gv:false, gvp:false}); IS.loaded = true; }).then(() => renderAlerts());
   await Promise.all([loadKeepa(), loadNews(), loadReturns()]);
 }
 // Customer returns (daily export only), rolling 30 days ending at the latest day with data, by SKU. Returns are by return
@@ -774,7 +777,6 @@ async function refresh(quiet){
   await al;
   S.loading = false;
   renderAlerts(); renderProgress(); renderRank(); renderNews();
-  if(!S.err) loadIssues().catch(e => { console.warn('issues', e); Object.assign(IS.ok, {notes:false, tw:false, gv:false, gvp:false}); IS.loaded = true; }).then(() => renderAlerts());
   if(!quiet) renderRace(); else if(raceMounted && window.LiveRace) LiveRace.update({rows:S.rows, month:S.month, hasStretch:S.hasStretch, hidden:S.hidden});
 }
 HOME.mount = function(sb){
