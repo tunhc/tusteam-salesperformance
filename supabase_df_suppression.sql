@@ -1,5 +1,5 @@
 -- =====================================================================
--- Vendor Direct Fulfillment offer suppression → home page alert "Offer DF bị ẩn"
+-- Vendor DS (dropship; Amazon calls it Direct Fulfillment) offer suppression → home page alert "Offer DS bị ẩn"
 --
 -- Source: SharePoint (Data Sciences - Data Analytics Partner) file "SUPPRESSION DATA", sheet "Data", one snapshot a
 -- day of the whole company: Country (USA / CAN), Run Date, ASIN, Cost, Suppression Reason, Suggested Action.

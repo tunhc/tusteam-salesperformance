@@ -86,9 +86,9 @@ The home page tile "Ineligible Ads" reads `ads_ineligible_daily`, filled by the 
    - Body: the **File Content** of step 2 (raw, base64 or the `{"$content": …}` object all work).
 4. A good run answers `{"job":"ineligible", "days": …, "ours": …}`. An error answers 500 with the reason in `error`.
 
-## Daily: Vendor DF suppression file -> "Offer DF bị ẩn" (home page)
+## Daily: Vendor DS (dropship) suppression file -> "Offer DS bị ẩn" (home page)
 
-The home page tile "Offer DF bị ẩn" reads `v_alert_suppression` (`supabase_df_suppression.sql`), filled by the same
+The home page tile "Offer DS bị ẩn" reads `v_alert_suppression` (`supabase_df_suppression.sql`), filled by the same
 Edge Function `sku-alerts`. The function tells this file apart from the Ineligible file by its columns
 (Country, Run Date, ASIN, Cost, Suppression Reason, Suggested Action), so the file name does not matter.
 Only USA rows of the team's ASINs are kept (CAN is skipped); the run days in the file replace what was stored. A separate flow from the

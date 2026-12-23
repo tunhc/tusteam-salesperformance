@@ -614,7 +614,7 @@ const prodCell = r => `<b>${esc(r.product_name || '—')}</b><small>${esc([r.mai
 const skuCell = r => `<b>${esc(r.sku || '—')}</b><small>${r.asin ? `<a href="${amz(r.asin)}" target="_blank" rel="noopener noreferrer">${esc(r.asin)} ↗</a>` : ''}</small>`;
 const fMoney = v => v === null || v === undefined || v === '' ? '—' : '$' + (+v).toFixed(2);
 const dmy = d => d ? dm(String(d).slice(0, 10)) : '';
-// Amazon's suggested action for a suppressed DF offer, in short (the full English text stays in the tooltip)
+// Amazon's suggested action for a suppressed DS (dropship) offer, in short (the full English text stays in the tooltip)
 const supTodo = r => [...new Set((r.actions || []).map(a => /^From time to time/i.test(a) ? 'Amazon tạm ẩn, tự mở lại' : /contact Amazon Support/i.test(a) ? 'Liên hệ Amazon Support'
   : /cost of this offer/i.test(a) ? 'Cost cao: cập nhật cost để Amazon đánh giá lại' : /cost information/i.test(a) ? 'Nhập cost: Items › Edit Item Costs'
   : /weight/i.test(a) ? 'Nhập weight: multi-box feed / Edit Item' : a))];
@@ -645,13 +645,13 @@ function alTable(tab){
   }
   if(tab === 'sup'){
     const l = alScope(AL.sup || []).sort((a, b) => (b.need_action - a.need_action) || String(a.sku).localeCompare(String(b.sku)));
-    if(!l.length) return none('File Suppression hôm nay không có offer DF nào của team bị ẩn.');
+    if(!l.length) return none('File Suppression hôm nay không có offer DS nào của team bị ẩn.');
     return `<div class="ptbl"><table>${head([['SKU / ASIN'], ['Sản phẩm'], ['PIC'], ['Lý do'], ['Việc cần làm'], ['Cost', 1], ['Từ ngày']])}<tbody>
       ${l.map(r => `<tr><td>${skuCell(r)}</td><td>${prodCell(r)}</td><td>${esc(r.pic || '')}</td>
         <td>${(r.reasons || []).map(x => `<span class="chip ${r.need_action && x !== 'Inventory management' ? 'crit' : 'warn'}">${esc(x)}</span>`).join(' ')}</td>
         <td class="al-why" title="${esc((r.actions || []).join('\n'))}">${supTodo(r).map(x => `<small>${esc(x)}</small>`).join('')}</td>
         <td class="num">${fMoney(r.cost)}</td><td>${dmy(r.since)}</td></tr>`).join('')}</tbody></table></div>
-      <div class="hint al-foot">File ngày ${dmy(l[0].day)}, chỉ USA và ASIN của team, bỏ SKU đã ngưng${tipI('Vendor Central, Direct Fulfillment: offer bị ẩn thì khách không mua được qua DF. Đỏ = team cần cập nhật (cost, weight) hoặc liên hệ Amazon Support. Vàng = Amazon tạm ẩn vì tồn kho, tự mở lại, không cần làm gì. Rê chuột lên cột “Việc cần làm” để xem nguyên văn của Amazon.')}</div>`;
+      <div class="hint al-foot">File ngày ${dmy(l[0].day)}, chỉ USA và ASIN của team, bỏ SKU đã ngưng${tipI('Vendor Central, DS (dropship, Amazon gọi là Direct Fulfillment): offer bị ẩn thì khách không mua được qua DS. Đỏ = team cần cập nhật (cost, weight) hoặc liên hệ Amazon Support. Vàng = Amazon tạm ẩn vì tồn kho, tự mở lại, không cần làm gì. Rê chuột lên cột “Việc cần làm” để xem nguyên văn của Amazon.')}</div>`;
   }
   if(tab === 'price'){
     const l = alScope(AL.price).sort((a, b) => Math.abs(b.diff_pct) - Math.abs(a.diff_pct));
@@ -691,7 +691,7 @@ function alTable(tab){
 // two blocks on the home page: what the system detects by itself vs what the PICs wrote in their Weekly Review notes
 const AL_SYS = ['oos', 'ads', 'sup', 'price', 'ret', 'listing', 'deal', 'gv'], AL_PIC = ISSUE_TILES.filter(t => t.src === 'Ghi chú PIC').map(t => t.tab);
 const AL_GRP = [
-  {id:'sys', title:'Hệ thống auto', keys:AL_SYS, sub:'Tự tính từ tồn kho, Ads, offer DF bị ẩn, Keepa, return, glance view, deal đối thủ; cập nhật mỗi ngày.',
+  {id:'sys', title:'Hệ thống auto', keys:AL_SYS, sub:'Tự tính từ tồn kho, Ads, offer DS bị ẩn, Keepa, return, glance view, deal đối thủ; cập nhật mỗi ngày.',
    icon:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg>'},
   {id:'pic', title:'PIC note', keys:AL_PIC, sub:'PIC ghi trong Weekly Review (6 tuần gần nhất). Bấm “Đã xử lý” để ẩn SKU tới khi tuần sau nhắc lại.',
    icon:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>'},
@@ -755,7 +755,7 @@ function renderAlerts(){
   [
     tile('oos', oos.length, 'crit', 'Sắp hết hàng', 'MOC < 1', `${zero ? `<b>${zero}</b> đã hết · ` : ''}hết hàng trong 4 tuần`, 'Lifecycle Normal / Introduction / Turnkey', null, false),
     tile('ads', inel, 'crit', 'Ineligible Ads', 'Ads không chạy', Object.entries(others).map(([s, n]) => `+ <b>${n}</b> ${esc(s)}`).join(' · ') || '', adsDay ? `File ngày ${dmy(adsDay)}` : 'Chưa có file', null, false),
-    tile('sup', supAct.length, 'crit', 'Offer DF bị ẩn', 'Suppressed, cần cập nhật', [...Object.entries(supWhy).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([x, n]) => `<b>${n}</b> ${esc(x)}`), supTmp ? `+ <b>${supTmp}</b> Amazon tạm ẩn` : ''].filter(Boolean).join(' · ') || (supDay ? 'Không offer nào bị ẩn' : 'Chưa có file'), supDay ? `File ngày ${dmy(supDay)}` : 'Chưa có file', null, false, 'Vendor Central DF'),
+    tile('sup', supAct.length, 'crit', 'Offer DS bị ẩn', 'Suppressed, cần cập nhật', [...Object.entries(supWhy).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([x, n]) => `<b>${n}</b> ${esc(x)}`), supTmp ? `+ <b>${supTmp}</b> Amazon tạm ẩn` : ''].filter(Boolean).join(' · ') || (supDay ? 'Không offer nào bị ẩn' : 'Chưa có file'), supDay ? `File ngày ${dmy(supDay)}` : 'Chưa có file', null, false, 'Vendor Central DS'),
     tile('price', price.length, 'warn', 'Giá lệch OPR', 'Ngoài khoảng', `<span class="up">▲ ${hi}</span> cao hơn · <span class="dn">▼ ${lo}</span> thấp hơn`, `So với Buy Box Keepa${AL.oprN !== null ? ` · ${AL.oprN} SKU có OPR` : ''}`, null, false),
     tile('ret', retHi.red + retHi.amber, retHi.red ? 'crit' : 'warn', 'Return', retHi.red ? 'Return ≥ 8%' : 'Return ≥ 5%', `<b>${f$(rG)}</b> GMV${rUnits > 0 ? ' · ' + fP(rU / rUnits) + ' units đặt' : ''}`, `${retHi.red ? `<b>${retHi.red}</b> ASIN từ 8%` : ''}${retHi.red && retHi.amber ? ' · ' : ''}${retHi.amber ? `<b>${retHi.amber}</b> ASIN từ 5% – 8%` : ''}${retHi.red + retHi.amber ? ' · ' : ''}30 ngày gần nhất (${dm(S.retFrom)} – ${dm(S.retTo)}), GMV ước tính theo ngày return`, null, false),
     tile('listing', lst.length, 'crit', 'Bung listing', 'Đổi parent', '', '', null, false),
