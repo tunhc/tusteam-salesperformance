@@ -1471,8 +1471,15 @@ function spDrivers(){
   $$('#spDrvLevel .cv-btn').forEach(b => b.classList.toggle('active', b.dataset.l === SP.drv));
   const [lname, kf] = LVL[SP.drv], scope = spScope(), z = derive(emptyAgg());
   const cur = groupAgg(scope, kf, SP.cur), prev = groupAgg(scope, kf, SP.prev), c = aggFor(scope, SP.cur), p = aggFor(scope, SP.prev);
-  let items = [...cur].map(([k, e]) => { const pe = prev.get(k), pa = pe ? pe.a : z, pg = pa.gmv; return {k, n:e.rows.length, name: SP.drv === 'sku' ? e.rows[0].productName || '' : '', a:e.a, pg, d:e.a.gmv - pg, dp: pg ? e.a.gmv / pg - 1 : NaN, D:decomp(e.a, pa)}; })
-    .filter(x => x.a.gmv > 0 || x.pg > 0);
+  const mk = (k, e, pmap, nm) => { const pe = pmap.get(k), pa = pe ? pe.a : z, pg = pa.gmv; return {k, n:e.rows.length, name: nm ? e.rows[0].productName || '' : '', a:e.a, pg, d:e.a.gmv - pg, dp: pg ? e.a.gmv / pg - 1 : NaN, D:decomp(e.a, pa)}; };
+  let items = [...cur].map(([k, e]) => mk(k, e, prev, SP.drv === 'sku')).filter(x => x.a.gmv > 0 || x.pg > 0);
+  // No Main PL / Old PL filter: a click on a group opens its SKUs right under it (several can be open);
+  // with a PL filter set, a click drills down a level as before
+  const inline = SP.drv !== 'sku' && !SP.mpl && !SP.spl;
+  if(!SP.drvOpen) SP.drvOpen = new Set();
+  const isOpen = k => inline && SP.drvOpen.has(SP.drv + '|' + k);
+  const subsOf = x => { const rs = cur.get(x.k).rows, sc = groupAgg(rs, r => r.sku, SP.cur), sp = groupAgg(rs, r => r.sku, SP.prev);
+    return [...sc].map(([k, e]) => mk(k, e, sp, true)).filter(y => y.a.gmv > 0 || y.pg > 0).sort(srt); };
   const T = decomp(c, p), totD = c.gmv - p.gmv;
   const sk = SP.drvSort === 'auto' ? (totD < 0 ? 'd' : 'dr') : SP.drvSort, by = f => (a, b) => f(a) - f(b);
   const srt = {gmv:(a, b) => b.a.gmv - a.a.gmv, d:by(x => x.d), dr:(a, b) => b.d - a.d, dp:by(x => isNum(x.dp) ? x.dp : 1e9), name:(a, b) => String(a.k).localeCompare(String(b.k)),
@@ -1480,23 +1487,43 @@ function spDrivers(){
   items.sort(srt);
   const total = items.length, cut = SP.drv === 'sku' ? 60 : 999; items = items.slice(0, cut);
   $('#spDrvTitle').textContent = 'Theo ' + lname + (SP.spl ? ' trong ' + SP.spl : SP.mpl ? ' trong ' + SP.mpl : '');
-  $('#spDrvHint').innerHTML = `${total} ${lname} · so ${SP.compare === 'yoy' ? 'với cùng kỳ năm trước' : 'với kỳ liền trước'} · ${SP.drv === 'sku' ? 'bấm một SKU để mở chi tiết' : 'bấm một dòng để đi sâu một cấp'}${total > cut ? ` · hiện ${cut}/${total} SKU theo thứ tự đang chọn (đủ danh sách ở Bảng SKU)` : ''}`;
+  $('#spDrvHint').innerHTML = `${total} ${lname} · so ${SP.compare === 'yoy' ? 'với cùng kỳ năm trước' : 'với kỳ liền trước'} · ${SP.drv === 'sku' ? 'bấm một SKU để mở chi tiết' : inline ? 'bấm một dòng để xem các SKU bên trong' : 'bấm một dòng để đi sâu một cấp'}${total > cut ? ` · hiện ${cut}/${total} SKU theo thứ tự đang chọn (đủ danh sách ở Bảng SKU)` : ''}`;
   const arrow = k => sk === k ? ' ▾' : (k === 'd' && sk === 'dr') ? ' ▴' : '';
   const pct = x => isNum(x.dp) ? `<span class="${x.dp < 0 ? 'pp-neg' : 'pp-pos'}">${x.dp >= 0 ? '+' : ''}${(x.dp * 100).toFixed(1)}%</span>` : (x.a.gmv > 0 ? '<span class="v2-note">mới</span>' : '—');
   const fcells = D => { if(D.na) return '<td class="num v2-note" colspan="3" title="Một trong hai kỳ có doanh số nhưng không có glance view">không tách được</td>';
     const big = mainFactor(D); return FACT.map(([k, l]) => { const v = D[k]; return `<td class="num"><span class="${v < -.5 ? 'pp-neg' : v > .5 ? 'pp-pos' : 'v2-note'}${l === big && Math.abs(v) >= 1 ? ' pp-strong' : ''}">${Math.abs(v) < .5 ? '0' : sgn$(v)}</span></td>`; }).join(''); };
+  const CHEV = '<svg class="pp-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const row = (x, sub, base, open) => `<tr class="clickable${sub ? ' pp-sub' : ''}${!sub && (x.k === SP.mpl || x.k === SP.spl) ? ' sel' : ''}${open ? ' open' : ''}" tabindex="0" data-k="${esc(x.k)}"${sub ? ' data-sub="1"' : ''}${inline && !sub ? ` aria-expanded="${!!open}"` : ''} title="${esc(sub ? 'Bấm để mở chi tiết SKU' : isNum(totD) && totD ? `Đóng góp ${fP(x.d / totD, 0)} vào tổng thay đổi ${sgn$(totD)}` : '')}">
+      <td class="pp-drv-nm">${inline && !sub ? CHEV : ''}<span class="t">${esc(x.k)}</span>${x.name ? `<span class="v2-note">${esc(x.name.slice(0, 44))}</span>` : `<span class="v2-note">${x.n} SKU</span>`}<div class="pp-share"><span style="width:${(base ? Math.max(0, x.a.gmv) / base * 100 : 0).toFixed(1)}%"></span></div></td>
+      <td class="num">${f$(x.a.gmv)}</td><td class="num">${pct(x)}</td>${fcells(x.D)}<td class="num">${fP(x.a.mktGmv)}</td><td class="num">${fP(x.a.cm3Pct)}</td></tr>`;
   const th = (k, l, cls, tip) => `<th${k ? ` data-s="${k}"` : ''} class="${cls || ''}"${tip ? ` title="${esc(tip)}"` : ''}>${l}${k ? arrow(k) : ''}</th>`;
   $('#spDrv').innerHTML = `<thead><tr>${th('name', lname)}${th('gmv', 'GMV', 'num')}${th('dp', 'Δ % ' + cmpLabel(), 'num')}${th('tr', 'Do traffic', 'num', 'Phần Δ GMV do glance views thay đổi')}${th('cr', 'Do CR', 'num', 'Phần Δ GMV do tỷ lệ chuyển đổi (units/GV) thay đổi')}${th('asp', 'Do giá', 'num', 'Phần Δ GMV do ASP thay đổi')}${th('', '%MKT/GMV', 'num')}${th('', 'CM3 %', 'num')}</tr></thead><tbody>
     <tr class="pp-tot"><td><b>Tổng</b> <span class="v2-note">${scope.length} SKU</span></td><td class="num"><b>${f$(c.gmv)}</b></td><td class="num">${pct({dp: p.gmv ? c.gmv / p.gmv - 1 : NaN, a:c})}</td>${fcells(T)}<td class="num">${fP(c.mktGmv)}</td><td class="num">${fP(c.cm3Pct)}</td></tr>` +
-    items.map(x => `<tr class="clickable${x.k === SP.mpl || x.k === SP.spl ? ' sel' : ''}" tabindex="0" data-k="${esc(x.k)}" title="${esc(isNum(totD) && totD ? `Đóng góp ${fP(x.d / totD, 0)} vào tổng thay đổi ${sgn$(totD)}` : '')}">
-      <td class="pp-drv-nm"><span class="t">${esc(x.k)}</span>${x.name ? `<span class="v2-note">${esc(x.name.slice(0, 44))}</span>` : `<span class="v2-note">${x.n} SKU</span>`}<div class="pp-share"><span style="width:${(c.gmv ? Math.max(0, x.a.gmv) / c.gmv * 100 : 0).toFixed(1)}%"></span></div></td>
-      <td class="num">${f$(x.a.gmv)}</td><td class="num">${pct(x)}</td>${fcells(x.D)}<td class="num">${fP(x.a.mktGmv)}</td><td class="num">${fP(x.a.cm3Pct)}</td></tr>`).join('') + '</tbody>';
+    items.map(x => { const open = isOpen(x.k), subs = open ? subsOf(x) : [], SUB_MAX = 30;
+      return row(x, false, c.gmv, open) + (open ? subs.slice(0, SUB_MAX).map(y => row(y, true, x.a.gmv)).join('') +
+        `<tr class="pp-sub pp-more"><td colspan="8">${subs.length > SUB_MAX ? `Hiện ${SUB_MAX}/${subs.length} SKU theo thứ tự đang chọn · ` : subs.length ? '' : 'Không có SKU nào có GMV trong hai kỳ · '}<button type="button" class="pp-linkbtn" data-drill="${esc(x.k)}">Lọc trang theo ${esc(x.k)} ›</button></td></tr>` : ''); }).join('') + '</tbody>';
   $$('#spDrv th[data-s]').forEach(t => t.onclick = () => { const s = t.dataset.s; SP.drvSort = s === 'd' && sk === 'd' ? 'dr' : s; spDrivers(); });
-  $$('#spDrv tr.clickable').forEach(tr => tr.onclick = () => { const k = tr.dataset.k;
-    if(SP.drv === 'mpl'){ SP.mpl = k; SP.spl = ''; SP.drv = 'spl'; }
-    else if(SP.drv === 'spl'){ SP.spl = k; SP.drv = 'sku'; }
-    else { openSkuDetail(k); return; }
-    renderSP(false); });
+  $$('#spDrv tr.clickable').forEach(tr => { const go = () => { const k = tr.dataset.k;
+      if(tr.dataset.sub){ openSkuDetail(k); return; }
+      if(inline){ spDrvToggle(k); return; }
+      spDrill(SP.drv, k); };
+    tr.onclick = e => { if(e.target.closest('a,button')) return; go(); }; });   // Enter / Space: the view's keydown handler clicks tr.clickable
+  $$('#spDrv [data-drill]').forEach(b => b.onclick = () => spDrill(SP.drv, b.dataset.drill));
+}
+// open / close a group's SKUs in the Đóng góp table, keeping keyboard focus on its row
+function spDrvToggle(k, keepOpen){
+  const o = SP.drv + '|' + k; if(!SP.drvOpen) SP.drvOpen = new Set();
+  if(SP.drvOpen.has(o) && !keepOpen) SP.drvOpen.delete(o); else SP.drvOpen.add(o);
+  spDrivers();
+  const tr = $$('#spDrv tr.clickable:not([data-sub])').find(t => t.dataset.k === k); if(tr) tr.focus({preventScroll:true});
+  return tr;
+}
+// the old behaviour: filter the page to the group and go one level down (Main PL → Old PL → SKU)
+function spDrill(lvl, k){
+  if(lvl === 'mpl'){ SP.mpl = k; SP.spl = ''; SP.drv = 'spl'; }
+  else if(lvl === 'spl'){ SP.spl = k; SP.drv = 'sku'; }
+  else { openSkuDetail(k); return; }
+  renderSP(false);
 }
 // ---- Product mix (treemap of the old Sales Performance tab) ----
 // ---- Kéo giảm / kéo tăng: top 10 each way, period vs comparison. Follows the level picked in the
@@ -1526,13 +1553,12 @@ function spMovers(){
     <div class="num ${x.d < 0 ? 'pp-neg' : 'pp-pos'}">${sgn$(x.d)}</div><div class="num pc">${x.was > 0 ? (x.d >= 0 ? '+' : '') + (x.d / x.was * 100).toFixed(0) + '%' : 'mới'}</div></div>`;
   $('#spMovers').innerHTML = `<div class="pp-mvcol"><div class="pp-mv-h neg">Kéo giảm</div>${dn.map(item).join('') || `<div class="v2-note pp-mv-empty">Không có ${lname} giảm trong phạm vi này.</div>`}</div>
     <div class="pp-mvcol"><div class="pp-mv-h pos">Kéo tăng</div>${up.map(item).join('') || `<div class="v2-note pp-mv-empty">Không có ${lname} tăng trong phạm vi này.</div>`}</div>`;
+  // no PL filter: open the group's SKUs in the Đóng góp table and bring it into view; with a filter, drill down as before
   const go = k => {
-    if(lvl === 'mpl'){ SP.mpl = k; SP.spl = ''; SP.drv = 'spl'; }
-    else if(lvl === 'spl'){ SP.spl = k; SP.drv = 'sku'; }
-    else { openSkuDetail(k); return; }
-    renderSP(false);
+    if(!isSku && !SP.mpl && !SP.spl){ const tr = spDrvToggle(k, true); if(tr) tr.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center'}); return; }
+    spDrill(lvl, k);
   };
-  $$('#spMovers .pp-mv').forEach(el => { el.onclick = () => go(el.dataset.k); el.onkeydown = e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); go(el.dataset.k); } }; });
+  $$('#spMovers .pp-mv').forEach(el => { el.onclick = () => go(el.dataset.k); });   // Enter / Space: the view's keydown handler clicks [role=button]
 }
 function spTree(){
   // Treemap of GMV by Main PL, one hue: the darker the tile, the bigger its share of GMV (5 steps of the

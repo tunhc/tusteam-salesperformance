@@ -471,6 +471,18 @@ button.pp-crumb.on{cursor:pointer}
 .pp-drv-nm .t{font-weight:700;margin-right:6px}
 .pp-share{height:3px;background:#EEF1F5;border-radius:2px;margin-top:4px;max-width:220px}
 .pp-share span{display:block;height:100%;background:var(--pp-cur);border-radius:2px}
+.pp-chev{width:12px;height:12px;vertical-align:-1px;margin-right:6px;color:var(--muted);transition:transform .15s ease-out}
+#spDrv tr.open .pp-chev{transform:rotate(90deg);color:var(--navy)}
+#spDrv tr.open>td,#spDrv tr.open>td:first-child{background:#F4F7FB}
+#spDrv tr.pp-sub>td,#spDrv tr.pp-sub>td:first-child{background:#FAFBFD;font-size:12px}
+#spDrv tr.pp-sub:hover>td,#spDrv tr.pp-sub:hover>td:first-child{background:#FFF3EA}
+#spDrv tr.pp-sub td.pp-drv-nm{padding-left:32px}
+#spDrv tr.pp-sub .t{font-weight:600}
+#spDrv tr.pp-sub .pp-share{max-width:160px}
+#spDrv tr.pp-more>td{padding:4px 10px 10px 32px;font-size:11.5px;color:var(--muted);cursor:default}
+#spDrv tr.pp-more:hover>td,#spDrv tr.pp-more:hover>td:first-child{background:#FAFBFD}
+#spDrv tr.clickable:focus-visible{outline:2px solid var(--orange);outline-offset:-2px}
+@media (prefers-reduced-motion:reduce){.pp-chev{transition:none}}
 tr.pp-tot td{background:#F7F8FA;border-bottom:2px solid var(--line)}
 .pp-drv thead th[data-s]{cursor:pointer}
 .pp-drv thead th:not([data-s]){cursor:default}
