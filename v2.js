@@ -1089,12 +1089,13 @@ function spBuild(){
     </section>
 
     <section class="pp-sec" id="paProfit">
-      ${head('Lợi nhuận và chi phí marketing', 'Nhóm nào có lãi, SKU nào đang “đốt tiền”?')}
+      ${head('Lợi nhuận và chi phí marketing', 'Main PL nào có lãi, SKU nào đang “đốt tiền”?')}
+      <div class="pp-sum" id="pvNav"></div>
       <div class="grid-5-7">
-        <div class="card"><h3><span id="pvCm3Title">CM3 theo nhóm</span>${tipI('CM3 ước tính (sau marketing) của kỳ đang chọn, chỉ trên SKU có cost stack. Cột xanh = lãi, đỏ = lỗ; nhãn ghi CM3 $ và CM3 %. Hiện tối đa 8 nhóm lãi nhiều nhất và 8 nhóm lỗ nhiều nhất; đi theo cấp đang chọn ở phần Đóng góp. Bấm một cột để đi sâu.')}</h3><div class="pp-sum" id="pvCm3Hint"></div><div id="pvCm3" class="plot tall"></div></div>
-        <div class="card"><h3>Ma trận MKT × CM3${tipI('Mỗi chấm là một SKU có GMV ≥ $100 và cost stack; kích thước = GMV. Hai đường chia là trung vị %MKT/GMV và CM3 % của phạm vi đang lọc. Góc dưới-phải (đỏ) = chi MKT trên trung vị nhưng CM3 dưới trung vị: “đốt tiền”. Bấm một chấm để mở chi tiết SKU.')}</h3><div class="pp-sum" id="pvBurnHint"></div><div id="pvBurn" class="plot tall"></div></div>
+        <div class="card"><h3><span id="pvCm3Title">CM3 theo Main PL</span>${tipI('CM3 ước tính (sau marketing) của kỳ đang chọn, chỉ trên SKU có cost stack. Cột xanh = lãi, đỏ = lỗ; nhãn ghi CM3 $ và CM3 %. Hiện tối đa 8 cột lãi nhiều nhất và 8 cột lỗ nhiều nhất. Khi bộ lọc Main PL / Old PL để All: mỗi cột là một Main PL, bấm để xem từng SKU của Main PL đó. Khi đã lọc một PL: mỗi cột là một SKU (GMV ≥ $50), bấm để mở chi tiết SKU.')}</h3><div class="pp-sum" id="pvCm3Hint"></div><div id="pvCm3" class="plot tall"></div></div>
+        <div class="card"><h3><span id="pvBurnMapTitle">Ma trận MKT × CM3</span>${tipI('Trục ngang %MKT/GMV, trục dọc CM3 %, kích thước = GMV; chỉ tính phần có cost stack và GMV ≥ $100. Theo Main PL: hai đường chia là trung vị của các Main PL, bấm một chấm để xem SKU bên trong. Theo SKU: đường chia là trung vị của mọi SKU trong phạm vi đang lọc, nên “đốt tiền” ở đây khớp với bảng bên dưới; bấm một chấm để mở chi tiết SKU. Góc dưới-phải (đỏ) = chi MKT trên trung vị nhưng CM3 dưới trung vị.')}</h3><div class="pp-sum" id="pvBurnHint"></div><div id="pvBurn" class="plot tall"></div></div>
       </div>
-      <div class="card pp-g"><h3><span id="pvBurnTitle">SKU chi MKT cao, CM3 thấp</span>${tipI('Các SKU ở góc đỏ của ma trận, xếp theo MKT fee. Đề xuất xem lại bid/deal hoặc giá. Bấm một dòng để mở chi tiết SKU.')}</h3>
+      <div class="card pp-g"><h3><span id="pvBurnTitle">SKU chi MKT cao, CM3 thấp</span>${tipI('SKU có %MKT/GMV trên trung vị và CM3 % dưới trung vị của mọi SKU trong phạm vi đang lọc (GMV ≥ $100, có cost stack), xếp theo MKT fee; khi đang mở một Main PL thì chỉ còn SKU của Main PL đó. Đề xuất xem lại bid/deal hoặc giá. Bấm một dòng để mở chi tiết SKU.')}</h3>
         <div class="tablewrap" style="max-height:420px"><table id="pvBurnTbl" class="pp-tbl"></table></div></div>
     </section>
 
@@ -1163,7 +1164,7 @@ function spBuild(){
   $('#spGrain').onclick = e => { const b = e.target.closest('[data-g]'); if(!b) return; SP.grain = b.dataset.g; spTrend(); };
   $('#spLevel').onclick = e => { const b = e.target.closest('[data-l]'); if(!b) return; SP.relLevel = b.dataset.l; spRel(); };
   $('#spH').onclick = e => { const b = e.target.closest('[data-h]'); if(!b) return; SP.h = +b.dataset.h; spInv(); };
-  $('#spDrvLevel').onclick = e => { const b = e.target.closest('[data-l]'); if(!b) return; SP.drv = b.dataset.l; spDrivers(); spMovers(); spCm3(); };
+  $('#spDrvLevel').onclick = e => { const b = e.target.closest('[data-l]'); if(!b) return; SP.drv = b.dataset.l; spDrivers(); spMovers(); };
   $('#spShowAll').onchange = () => { SP.showAll = $('#spShowAll').checked; spSkuTable(); };
   $('#spHealth').onclick = e => { const b = e.target.closest('[data-t]'); if(!b) return; SP.health = b.dataset.t === 'clear' || SP.health === b.dataset.t ? null : b.dataset.t; spHealth(); spSkuTable(); };
   $('#spActs').onclick = e => { const b = e.target.closest('[data-a]'); if(!b) return; SP.act = b.dataset.a === 'clear' || SP.act === b.dataset.a ? null : b.dataset.a; spHealth(); spSkuTable(); };
@@ -1313,7 +1314,7 @@ async function renderA(refetch, tok){
   spBurn();
   spCrumbs(scope);
   $('#spPeriodTitle').textContent = `Tổng quan · ${dm(SP.from)}/${SP.from.slice(0, 4)} → ${dm(SP.to)}/${SP.to.slice(0, 4)}`;
-  spTiles(scope); spWhy(scope); spTrend(); spDrivers(); spMovers(); spTree(); spCm3(); spBurnMap(); spBurnTable(); spRel(); spInv(); spHealth(); spSkuTable();
+  spTiles(scope); spWhy(scope); spTrend(); spDrivers(); spMovers(); spTree(); spProfit(); spRel(); spInv(); spHealth(); spSkuTable();
 }
 function spEnrich(scope){
   return scope.map(k => {
@@ -1586,18 +1587,34 @@ function spTree(){
     if(kids.some(x => x.k === m)) SP.treeOther = true;
     SP.mpl = SP.mpl === m ? '' : m; SP.spl = ''; SP.drv = SP.mpl ? 'spl' : 'mpl'; SP.invSel = null; renderSP(false); return false; });
 }
-function spClick(id, skuOf){ const el = $('#' + id); if(el.removeAllListeners) el.removeAllListeners('plotly_click'); if(el.on) el.on('plotly_click', ev => { const s = skuOf(ev); if(s) openSkuDetail(s); }); }
-// ---- CM3 vs GMV and the burn map (old Product Performance charts) ----
-function spCm3(){
-  // CM3 $ per group at the Đóng góp level: the 8 biggest earners on top, the 8 biggest losses below, so
-  // "who makes money and who loses it" reads in one glance (was a log-scale CM3 vs GMV bubble chart).
-  const lvl = SP.drv, [lname, kf] = LVL[lvl], isSku = lvl === 'sku', el = $('#pvCm3');
-  $('#pvCm3Title').textContent = 'CM3 theo ' + lname + (SP.spl ? ' trong ' + SP.spl : SP.mpl ? ' trong ' + SP.mpl : '');
-  const xs = [...groupAgg(spScope(), kf, SP.cur)].map(([k, e]) => ({k, a:e.a, n:e.rows.length, name: isSku ? e.rows[0].productName || '' : ''}))
+// ---- Lợi nhuận & MKT: by Main PL while the tab's Main PL / Old PL filters are on All; a click on a Main PL
+//      (bar or dot) opens its SKUs here only, without touching the tab filters; with a PL filtered, SKUs directly ----
+function pfState(){
+  if(SP.mpl || SP.spl) return {sku:true, pick:'', rows:SP.rows};
+  const kf = r => r.mainPL || 'Unclassified';
+  let pick = SP.pf || '';
+  if(pick && !SP.rows.some(r => kf(r) === pick)) pick = '';
+  return {kf, sku:!!pick, pick, rows: pick ? SP.rows.filter(r => kf(r) === pick) : SP.rows};
+}
+function pfOpen(k){ SP.pf = k || ''; spProfit(); }
+function spProfit(){
+  const st = pfState();
+  $('#pvNav').innerHTML = SP.mpl || SP.spl ? `Đang xem từng SKU trong <b>${esc(SP.spl || SP.mpl)}</b> (theo bộ lọc của tab) · bấm một SKU để mở chi tiết.`
+    : st.pick ? `<button type="button" class="pp-linkbtn" id="pvBack">‹ Tất cả Main PL</button> › <b>${esc(st.pick)}</b> · ${st.rows.length} SKU · bấm một SKU để mở chi tiết.`
+    : 'Đang xem theo <b>Main PL</b> · bấm một Main PL (cột hoặc chấm) để xem từng SKU bên trong.';
+  if(st.pick) $('#pvBack').onclick = () => pfOpen('');
+  spCm3(st); spBurnMap(st); spBurnTable(st);
+}
+function spCm3(st){
+  // CM3 $ per Main PL (or per SKU once opened): the 8 biggest earners on top, the 8 biggest losses below
+  const isSku = st.sku, lname = isSku ? 'SKU' : 'Main PL', el = $('#pvCm3');
+  $('#pvCm3Title').textContent = 'CM3 theo ' + lname + (st.pick ? ' · ' + st.pick : '');
+  const xs = (isSku ? st.rows.map(r => ({k:r.sku, a:r, n:1, name:r.productName || ''}))
+    : [...groupAgg(spScope(), st.kf, SP.cur)].map(([k, e]) => ({k, a:e.a, n:e.rows.length, name:''})))
     .filter(x => isNum(x.a.cm3Pct) && isNum(x.a.cm3) && x.a.gmv >= (isSku ? 50 : 1));
   const pos = xs.filter(x => x.a.cm3 > 0).sort((a, b) => b.a.cm3 - a.a.cm3), neg = xs.filter(x => x.a.cm3 < 0).sort((a, b) => b.a.cm3 - a.a.cm3);
   const loss = neg.reduce((t, x) => t + x.a.cm3, 0);
-  $('#pvCm3Hint').innerHTML = xs.length ? `${pos.length} ${lname} lãi · ${neg.length ? `<span class="pp-neg"><b>${neg.length} ${lname} lỗ</b> (${f$(loss)})</span>` : 'không nhóm nào lỗ'}${pos.length > 8 || neg.length > 8 ? ' · hiện 8 lãi nhất và 8 lỗ nhất' : ''}` : '';
+  $('#pvCm3Hint').innerHTML = xs.length ? `${pos.length} ${lname} lãi · ${neg.length ? `<span class="pp-neg"><b>${neg.length} ${lname} lỗ</b> (${f$(loss)})</span>` : 'không ' + lname + ' nào lỗ'}${pos.length > 8 || neg.length > 8 ? ' · hiện 8 lãi nhất và 8 lỗ nhất' : ''}${isSku ? '' : ' · bấm một cột để xem SKU'}` : '';
   if(!xs.length){ if(window.Plotly && el.data) Plotly.purge(el); el.innerHTML = `<div class="v2-note pp-empty">Không có ${lname} nào có cost stack${isSku ? ' và GMV ≥ $50' : ''}.</div>`; return; }
   const shown = [...pos.slice(0, 8), ...neg.slice(-8)];                // top to bottom: biggest profit … biggest loss
   const cut = (t, n) => t.length > n ? t.slice(0, n - 1) + '…' : t;
@@ -1605,52 +1622,69 @@ function spCm3(){
   const mx = Math.max(1, ...shown.map(x => Math.abs(x.a.cm3)));
   draw('pvCm3', [{type:'bar', orientation:'h', y:lab, x:shown.map(x => x.a.cm3), marker:{color:shown.map(x => x.a.cm3 < 0 ? PAL.crit : PAL.pos)},
     text:shown.map(x => `${f$(x.a.cm3)} · ${fP(x.a.cm3Pct)}`), textposition:'outside', cliponaxis:false, textfont:{size:10.5, color:PAL.ink},
-    customdata:shown.map(x => [x.k, isSku ? x.name.slice(0, 55) : x.n + ' SKU', f$(x.a.gmv), fP(x.a.mktGmv)]),
-    hovertemplate:'<b>%{customdata[0]}</b> · %{customdata[1]}<br>CM3 %{x:$,.0f} · %{text}<br>GMV %{customdata[2]} · %MKT/GMV %{customdata[3]}<extra></extra>'}],
+    customdata:shown.map(x => [x.k, isSku ? x.name.slice(0, 55) : x.n + ' SKU', f$(x.a.gmv), fP(x.a.mktGmv), isSku ? 'Bấm để mở chi tiết SKU' : 'Bấm để xem SKU của Main PL này']),
+    hovertemplate:'<b>%{customdata[0]}</b> · %{customdata[1]}<br>CM3 %{x:$,.0f} · %{text}<br>GMV %{customdata[2]} · %MKT/GMV %{customdata[3]}<br><i>%{customdata[4]}</i><extra></extra>'}],
     lay({height:Math.max(260, shown.length * 26 + 56), bargap:.32, showlegend:false, margin:{l:8, r:12, t:8, b:34},
       xaxis:ax({tickprefix:'$', tickformat:'~s', range:[Math.min(0, ...shown.map(x => x.a.cm3)) - mx * .45, Math.max(0, ...shown.map(x => x.a.cm3)) + mx * .45], fixedrange:true}),
       yaxis:ax({automargin:true, autorange:'reversed', tickfont:{size:11, color:PAL.ink}, fixedrange:true}),
       shapes:[{type:'line', xref:'x', yref:'paper', x0:0, x1:0, y0:0, y1:1, line:{color:PAL.muted, width:1}}]}));
   if(el.removeAllListeners) el.removeAllListeners('plotly_click');
-  if(el.on) el.on('plotly_click', ev => { const k = shown[ev.points[0].pointIndex] && shown[ev.points[0].pointIndex].k; if(!k) return;
-    if(lvl === 'mpl'){ SP.mpl = k; SP.spl = ''; SP.drv = 'spl'; } else if(lvl === 'spl'){ SP.spl = k; SP.drv = 'sku'; } else { openSkuDetail(k); return; }
-    SP.invSel = null; renderSP(false); });
+  if(el.on) el.on('plotly_click', ev => { const x = shown[ev.points[0].pointIndex]; if(!x) return; if(isSku) openSkuDetail(x.k); else pfOpen(x.k); });
 }
-function spBurnMap(){
-  // %MKT/GMV × CM3 %, split at the scope's medians into four labelled quadrants; the bottom-right one
-  // ("đốt tiền": MKT above the median, CM3 below) is red and its biggest spenders are named on the chart.
-  const b = SP.rows.filter(r => isNum(r.cm3Pct) && isNum(r.mktGmv) && r.gmv >= 100), {mM, mC} = SP.burnMed || {mM:0, mC:0}, el = $('#pvBurn');
-  $('#pvBurnHint').innerHTML = b.length ? `${b.length} SKU · trung vị %MKT/GMV <b>${fP(mM)}</b>, CM3 <b>${fP(mC)}</b> · <span class="pp-neg"><b>${SP.burn.size} SKU</b> ở góc “đốt tiền”</span> · ▶ ▼ = nằm ngoài trục, rê chuột để xem số` : '';
-  if(!b.length){ if(window.Plotly && el.data) Plotly.purge(el); el.innerHTML = '<div class="v2-note pp-empty">Không có SKU nào có cost stack và GMV ≥ $100.</div>'; return; }
-  const mxG = Math.max(1, ...b.map(p => p.gmv)), size = p => 7 + 24 * Math.sqrt(p.gmv / mxG);
-  // a few extreme SKUs (tiny GMV, huge %MKT) would squeeze everyone else into a corner: the axes stop a bit past
-  // the 95th percentile and those SKUs sit on the edge as an arrow (the hover keeps their real values)
+function spBurnMap(st){
+  // %MKT/GMV × CM3 %, split at the medians into four labelled quadrants; the bottom-right one ("đốt tiền":
+  // MKT above the median, CM3 below) is red and its biggest spenders are named on the chart.
+  // Main PL view: medians of the Main PLs. SKU view: medians of every SKU in the tab scope (SP.burn), so the
+  // red corner matches the table below even with one Main PL opened.
+  const isSku = st.sku, lname = isSku ? 'SKU' : 'Main PL', el = $('#pvBurn');
+  $('#pvBurnMapTitle').textContent = 'Ma trận MKT × CM3 · ' + (st.pick ? st.pick : 'theo ' + lname);
+  let b, mM, mC, burn;
+  if(isSku){
+    b = st.rows.filter(r => isNum(r.cm3Pct) && isNum(r.mktGmv) && r.gmv >= 100).map(r => ({key:r.sku, sub:(r.productName || '').slice(0, 55), gmv:r.gmv, mkt:r.mkt, mktGmv:r.mktGmv, cm3Pct:r.cm3Pct}));
+    ({mM, mC} = SP.burnMed || {mM:0, mC:0}); burn = new Set(b.filter(p => SP.burn.has(p.key)).map(p => p.key));
+  } else {
+    b = [...groupAgg(spScope(), st.kf, SP.cur)].map(([k, e]) => ({key:k, sub:e.rows.length + ' SKU', gmv:e.a.gmv, mkt:e.a.mkt, mktGmv:e.a.mktGmv, cm3Pct:e.a.cm3Pct}))
+      .filter(p => isNum(p.cm3Pct) && isNum(p.mktGmv) && p.gmv >= 100);
+    const med = arr => { const s = [...arr].sort((p, q) => p - q); return s[Math.floor(s.length / 2)] || 0; };
+    mM = med(b.map(p => p.mktGmv)); mC = med(b.map(p => p.cm3Pct));
+    burn = new Set(b.filter(p => p.mktGmv > mM && p.cm3Pct < mC).map(p => p.key));
+  }
+  if(!b.length){ $('#pvBurnHint').innerHTML = ''; if(window.Plotly && el.data) Plotly.purge(el); el.innerHTML = `<div class="v2-note pp-empty">Không có ${lname} nào có cost stack và GMV ≥ $100.</div>`; return; }
+  const mxG = Math.max(1, ...b.map(p => p.gmv)), size = p => (isSku ? 7 : 10) + (isSku ? 24 : 30) * Math.sqrt(p.gmv / mxG);
+  // a few extreme points (tiny GMV, huge %MKT) would squeeze everyone else into a corner: the axes stop a bit past
+  // the 95th percentile and those points sit on the edge as an arrow (the hover keeps their real values)
   const qt = (arr, f) => { const v = [...arr].sort((m, n) => m - n); return v[Math.min(v.length - 1, Math.floor(f * (v.length - 1)))]; };
   const xsA = b.map(p => p.mktGmv), ysA = b.map(p => p.cm3Pct);
   const xCap = Math.max(mM * 2, qt(xsA, .95) * 1.15, .05), yFloor = Math.min(mC - .05, qt(ysA, .05) - .05), yCeil = Math.max(mC + .05, qt(ysA, .95) + .05);
   const px = p => Math.min(p.mktGmv, xCap), py = p => Math.max(yFloor, Math.min(yCeil, p.cm3Pct));
   const sym = p => p.mktGmv > xCap ? 'triangle-right' : p.cm3Pct < yFloor ? 'triangle-down' : p.cm3Pct > yCeil ? 'triangle-up' : 'circle';
+  const clipped = b.some(p => sym(p) !== 'circle');
+  $('#pvBurnHint').innerHTML = `${b.length} ${lname}${st.pick ? ` trong <b>${esc(st.pick)}</b>` : ''} · ${isSku ? 'trung vị mọi SKU đang lọc' : 'trung vị'} %MKT/GMV <b>${fP(mM)}</b>, CM3 <b>${fP(mC)}</b> · <span class="pp-neg"><b>${burn.size} ${lname}</b> ở góc “đốt tiền”</span>${isSku ? '' : ' · bấm một chấm để xem SKU'}${clipped ? ' · ▶ ▼ = nằm ngoài trục, rê chuột để xem số' : ''}`;
   const pad = (lo, hi) => { const d = Math.max(hi - lo, .02) * .08; return [lo - d, hi + d]; };
   const xr = pad(Math.min(0, ...b.map(px)), Math.max(mM + .01, ...b.map(px))), yr = pad(Math.min(mC - .01, ...b.map(py)), Math.max(mC + .01, ...b.map(py)));
-  const namedL = [...b].filter(p => SP.burn.has(p.sku)).sort((p, q) => q.mkt - p.mkt).slice(0, 5).map(p => p.sku), named = new Set(namedL);
-  const POS = ['top center', 'bottom center', 'middle right', 'middle left', 'top right'];   // staggered, so close dots do not print over each other
+  // names on the chart: the 5 biggest spenders of the red corner
+  const namedL = [...b].filter(p => burn.has(p.key)).sort((p, q) => q.mkt - p.mkt).slice(0, 5).map(p => p.key);
+  const named = new Set(namedL), short = t => t.length > 18 ? t.slice(0, 17) + '…' : t;
+  const POS = ['top center', 'bottom center', 'middle right', 'middle left', 'top right', 'bottom right', 'top left', 'bottom left'];   // staggered, so close dots do not print over each other
   const trace = (rs, name, color, op) => ({type:'scatter', mode:'markers+text', name, x:rs.map(px), y:rs.map(py),
-    text:rs.map(p => named.has(p.sku) ? p.sku : ''), textposition:rs.map(p => named.has(p.sku) ? POS[namedL.indexOf(p.sku)] : 'top center'), textfont:{size:10, color:PAL.crit},
+    text:rs.map(p => named.has(p.key) ? short(p.key) : ''), textposition:rs.map(p => named.has(p.key) ? POS[namedL.indexOf(p.key) % POS.length] : 'top center'), textfont:{size:10, color: color === PAL.crit ? PAL.crit : PAL.muted},
     marker:{size:rs.map(size), symbol:rs.map(sym), color, opacity:op, line:{width:1.2, color:'#fff'}},
-    customdata:rs.map(p => [p.sku, (p.productName || '').slice(0, 55), p.gmv, p.mkt, p.mktGmv, p.cm3Pct]), hovertemplate:'<b>%{customdata[0]}</b> %{customdata[1]}<br>%MKT/GMV %{customdata[4]:.1%} · CM3 %{customdata[5]:.1%}<br>GMV %{customdata[2]:$,.0f} · MKT %{customdata[3]:$,.0f}<extra></extra>'});
+    customdata:rs.map(p => [p.key, p.sub, p.gmv, p.mkt, p.mktGmv, p.cm3Pct, isSku ? 'Bấm để mở chi tiết SKU' : 'Bấm để xem SKU của Main PL này']),
+    hovertemplate:'<b>%{customdata[0]}</b> · %{customdata[1]}<br>%MKT/GMV %{customdata[4]:.1%} · CM3 %{customdata[5]:.1%}<br>GMV %{customdata[2]:$,.0f} · MKT %{customdata[3]:$,.0f}<br><i>%{customdata[6]}</i><extra></extra>'});
   const q = (x, y, t, xa, ya, c) => ({xref:'paper', yref:'paper', x, y, xanchor:xa, yanchor:ya, text:t, showarrow:false, font:{size:10.5, color:c || PAL.muted}});
   const shapes = [{type:'rect', xref:'x', yref:'y', x0:mM, x1:xr[1], y0:yr[0], y1:mC, fillcolor:'rgba(214,69,69,.08)', line:{width:0}, layer:'below'},
     {type:'line', xref:'x', yref:'paper', x0:mM, x1:mM, y0:0, y1:1, line:{color:'#C9CED6', width:1.2}}, {type:'line', xref:'paper', yref:'y', x0:0, x1:1, y0:mC, y1:mC, line:{color:'#C9CED6', width:1.2}}];
   if(yr[0] < 0 && yr[1] > 0) shapes.push({type:'line', xref:'paper', yref:'y', x0:0, x1:1, y0:0, y1:0, line:{color:PAL.crit, width:1, dash:'dot'}});
-  draw('pvBurn', [trace(b.filter(p => !SP.burn.has(p.sku)), 'SKU khác', PAL.pos, .55), trace(b.filter(p => SP.burn.has(p.sku)), 'Đốt tiền', PAL.crit, .85)],
+  draw('pvBurn', [trace(b.filter(p => !burn.has(p.key)), lname + ' khác', PAL.pos, .55), trace(b.filter(p => burn.has(p.key)), 'Đốt tiền', PAL.crit, .85)],
     lay({xaxis:ax({tickformat:'.0%', range:xr, title:{text:'%MKT/GMV →', font:{size:11, color:PAL.muted}}}), yaxis:ax({tickformat:'.0%', range:yr, title:{text:'CM3 % →', font:{size:11, color:PAL.muted}}}),
       legend:{orientation:'h', x:0, y:1.02, yanchor:'bottom', font:{size:11, color:PAL.muted}}, margin:{l:56, r:10, t:30, b:46}, hovermode:'closest', shapes,
       annotations:[q(.01, .99, 'MKT thấp · CM3 cao', 'left', 'top'), q(.99, .99, 'MKT cao · CM3 cao', 'right', 'top'), q(.01, .01, 'MKT thấp · CM3 thấp', 'left', 'bottom'), q(.99, .01, '<b>Đốt tiền</b>: MKT cao · CM3 thấp', 'right', 'bottom', PAL.crit)]}));
-  spClick('pvBurn', ev => ev.points[0].customdata[0]);
+  if(el.removeAllListeners) el.removeAllListeners('plotly_click');
+  if(el.on) el.on('plotly_click', ev => { const k = ev.points[0].customdata[0]; if(!k) return; if(isSku) openSkuDetail(k); else pfOpen(k); });
 }
-function spBurnTable(){
-  const rs = SP.rows.filter(r => SP.burn.has(r.sku)).sort((a, b) => b.mkt - a.mkt);
-  $('#pvBurnTitle').textContent = `SKU chi MKT cao, CM3 thấp · ${rs.length} SKU`;
+function spBurnTable(st){
+  const rs = st.rows.filter(r => SP.burn.has(r.sku)).sort((a, b) => b.mkt - a.mkt);
+  $('#pvBurnTitle').textContent = `SKU chi MKT cao, CM3 thấp${st.pick ? ' trong ' + st.pick : ''} · ${rs.length} SKU`;
   $('#pvBurnTbl').innerHTML = '<thead><tr><th>SKU</th><th>Tên</th><th>PIC</th><th>Main PL</th><th class="num">GMV</th><th class="num">MKT fee</th><th class="num">%MKT/GMV</th><th class="num">CM3 %</th><th class="num">CM3 $</th></tr></thead><tbody>' +
     (rs.map(p => `<tr class="clickable" tabindex="0" data-sku="${esc(p.sku)}"><td><b>${esc(p.sku)}</b></td><td><span class="name-cell" title="${esc(p.productName)}">${esc((p.productName || '').slice(0, 60))}</span></td><td>${esc(p.pic || '')}</td><td>${esc(p.mainPL || '')}</td><td class="num">${f$(p.gmv)}</td><td class="num">${f$(p.mkt)}</td><td class="num pp-neg"><b>${fP(p.mktGmv)}</b></td><td class="num"><b style="color:${p.cm3Pct < 0 ? 'var(--red)' : 'var(--amber)'}">${fP(p.cm3Pct)}</b></td><td class="num">${f$(p.cm3)}</td></tr>`).join('')
       || '<tr><td colspan="9" class="v2-note" style="text-align:center;padding:16px">Không có SKU nào trong vùng này.</td></tr>') + '</tbody>';
