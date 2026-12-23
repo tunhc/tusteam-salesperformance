@@ -657,7 +657,7 @@ function alTable(tab){
   }
   if(tab === 'sup'){
     const l = alScope(AL.sup || []).sort((a, b) => (b.need_action - a.need_action) || String(a.sku).localeCompare(String(b.sku)));
-    if(!l.length) return none('File Suppression hôm nay không có offer DS nào của team bị ẩn.');
+    if(!l.length) return none('File Suppression hôm nay không có ASIN DS nào của team bị block.');
     return `<div class="ptbl"><table>${head([['SKU / ASIN'], ['Sản phẩm'], ['PIC'], ['Lý do'], ['Việc cần làm'], ['Cost', 1], ['Từ ngày']])}<tbody>
       ${l.map(r => `<tr><td>${skuCell(r)}</td><td>${prodCell(r)}</td><td>${esc(r.pic || '')}</td>
         <td>${(r.reasons || []).map(x => `<span class="chip ${r.need_action && x !== 'Inventory management' ? 'crit' : 'warn'}">${esc(x)}</span>`).join(' ')}</td>
@@ -703,7 +703,7 @@ function alTable(tab){
 // two blocks on the home page: what the system detects by itself vs what the PICs wrote in their Weekly Review notes
 const AL_SYS = ['oos', 'ads', 'sup', 'price', 'ret', 'listing', 'deal', 'gv'], AL_PIC = ISSUE_TILES.filter(t => t.src === 'Ghi chú PIC').map(t => t.tab);
 const AL_GRP = [
-  {id:'sys', title:'Hệ thống auto', keys:AL_SYS, sub:'Tự tính từ tồn kho, Ads, offer DS bị ẩn, Keepa, return, glance view, deal đối thủ; cập nhật mỗi ngày.',
+  {id:'sys', title:'Hệ thống auto', keys:AL_SYS, sub:'Tự tính từ tồn kho, Ads, Block DS, Keepa, return, glance view, deal đối thủ; cập nhật mỗi ngày.',
    icon:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg>'},
   {id:'pic', title:'PIC note', keys:AL_PIC, sub:'PIC ghi trong Weekly Review (6 tuần gần nhất). Bấm “Đã xử lý” để ẩn SKU tới khi tuần sau nhắc lại.',
    icon:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>'},
@@ -767,7 +767,7 @@ function renderAlerts(){
   [
     tile('oos', oos.length, 'crit', 'Sắp hết hàng', 'MOC < 1', `${zero ? `<b>${zero}</b> đã hết · ` : ''}hết hàng trong 4 tuần`, 'Lifecycle Normal / Introduction / Turnkey', null, false),
     tile('ads', inel, 'crit', 'Ineligible Ads', 'Ads không chạy', Object.entries(others).map(([s, n]) => `+ <b>${n}</b> ${esc(s)}`).join(' · ') || '', adsDay ? `File ngày ${dmy(adsDay)}` : 'Chưa có file', null, false),
-    tile('sup', supAct.length, 'crit', 'Offer DS bị ẩn', 'Suppressed, cần cập nhật', [...Object.entries(supWhy).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([x, n]) => `<b>${n}</b> ${esc(x)}`), supTmp ? `+ <b>${supTmp}</b> Amazon tạm ẩn` : ''].filter(Boolean).join(' · ') || (supDay ? 'Không offer nào bị ẩn' : 'Chưa có file'), supDay ? `File ngày ${dmy(supDay)}` : 'Chưa có file', null, false, 'Vendor Central DS'),
+    tile('sup', supAct.length, 'crit', 'Block DS', 'Suppressed, cần cập nhật', [...Object.entries(supWhy).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([x, n]) => `<b>${n}</b> ${esc(x)}`), supTmp ? `+ <b>${supTmp}</b> Amazon tạm ẩn` : ''].filter(Boolean).join(' · ') || (supDay ? 'Không ASIN nào bị block' : 'Chưa có file'), supDay ? `File ngày ${dmy(supDay)}` : 'Chưa có file', null, false, 'Vendor Central DS'),
     tile('price', price.length, 'warn', 'Giá lệch OPR', 'Ngoài khoảng', `<span class="up">▲ ${hi}</span> cao hơn · <span class="dn">▼ ${lo}</span> thấp hơn`, `So với Buy Box Keepa${AL.oprN !== null ? ` · ${AL.oprN} SKU có OPR` : ''}`, null, false),
     tile('ret', retHi.red + retHi.amber, retHi.red ? 'crit' : 'warn', 'Return', retHi.red ? 'Return ≥ 8%' : 'Return ≥ 5%', `<b>${f$(rG)}</b> GMV${rUnits > 0 ? ' · ' + fP(rU / rUnits) + ' units đặt' : ''}`, `${retHi.red ? `<b>${retHi.red}</b> ASIN từ 8%` : ''}${retHi.red && retHi.amber ? ' · ' : ''}${retHi.amber ? `<b>${retHi.amber}</b> ASIN từ 5% – 8%` : ''}${retHi.red + retHi.amber ? ' · ' : ''}30 ngày gần nhất (${dm(S.retFrom)} – ${dm(S.retTo)}), GMV ước tính theo ngày return`, null, false),
     tile('listing', lst.length, 'crit', 'Bung listing', 'Đổi parent', '', '', null, false),
