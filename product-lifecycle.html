@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<script>
+// This page belongs to the Knowledge Hub (Channels handbook, topic Lifecycle) and is shown inside it.
+// Opened on its own (old links, chat answers) it goes to the hub, keeping the #section.
+(function(){ if (window.top === window) location.replace('handbooks.html?id=channels&cat=lifecycle&doc=lifecycle' + location.hash);
+  else document.documentElement.className += ' embed'; })();
+</script>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Product Lifecycle &amp; Withdrawal · Yes4All</title>
+<meta name="description" content="5 trạng thái lifecycle sản phẩm (NPD, Normal, Decline, Withdrawal, Obsoleted), quy trình đề xuất Withdrawal theo phòng ban và Inventory Scenario Matrix theo kênh DS / WH / DI / INT (DI).">
+<link rel="icon" href="assets/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+<meta name="theme-color" content="#002859">
+<style>
+:root{
+  --navy:#002859; --navy-2:#0B3E7A; --orange:#FF7000; --orange-dark:#E06400; --orange-bg:#FFF3EA;
+  --ink:#1B2733; --muted:#66707C; --line:#E4E5E6; --bg:#F6F7F8; --card:#FFFFFF;
+  --green:#1E8E5A; --green-bg:#E7F5EE; --red:#D64545; --red-bg:#FBEAEA; --amber:#8A6508; --amber-bg:#FBF3DF;
+  --shadow:0 2px 10px rgba(0,40,89,.07);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Calibri, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif;font-size:15px;line-height:1.6}
+header.top{background:linear-gradient(120deg,var(--navy) 0%,var(--navy-2) 100%);color:#fff;padding:22px 16px}
+header.top .in{max-width:1040px;margin:0 auto}
+header.top a.back{color:#FFD2AE;text-decoration:none;font-size:13px;font-weight:700}
+header.top h1{margin:6px 0 4px;font-size:28px;line-height:1.2}
+header.top p{margin:0;color:#D6E0EE;max-width:760px}
+.src{margin-top:12px;font-size:13px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.22);border-radius:10px;padding:8px 12px;display:inline-block;max-width:100%;overflow-wrap:anywhere}
+.src a{color:#fff;font-weight:700}
+.wrap{max-width:1040px;margin:0 auto;padding:20px 16px 40px;display:grid;grid-template-columns:220px minmax(0,1fr);gap:24px}
+nav.toc{position:sticky;top:16px;align-self:start;font-size:13.5px}
+html.embed header.top a.back{display:none}
+html.embed header.top{border-radius:0}
+html.embed body{background:#F6F7F8}
+nav.toc b{display:block;color:var(--muted);font-size:11px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:6px}
+nav.toc a{display:block;color:var(--navy);text-decoration:none;padding:4px 0 4px 10px;border-left:2px solid var(--line)}
+nav.toc a:hover{border-left-color:var(--orange);color:var(--orange-dark)}
+main section{background:var(--card);border-radius:14px;box-shadow:var(--shadow);padding:20px 22px;margin-bottom:16px;scroll-margin-top:12px}
+h2{margin:0 0 10px;color:var(--navy);font-size:20px}
+h3{margin:16px 0 6px;color:var(--navy);font-size:16px}
+p{margin:6px 0}
+ul,ol{margin:6px 0;padding-left:22px}
+li{margin:3px 0}
+code,.f{font-family:Consolas, "SFMono-Regular", Menlo, monospace;font-size:13px;background:#EEF1F5;border-radius:6px;padding:1px 6px}
+pre.f{display:block;padding:12px 14px;white-space:pre-wrap;line-height:1.55;overflow-x:auto;border-left:3px solid var(--orange)}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:8px 0}
+th,td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}
+th{background:#F2F4F7;color:var(--navy);font-weight:700}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.tw{overflow-x:auto}
+.note{border-radius:10px;padding:10px 14px;margin:10px 0;font-size:14px}
+.note.warn{background:var(--amber-bg);border-left:4px solid #B8860B}
+.note.info{background:#EAF2FB;border-left:4px solid var(--navy-2)}
+.note.ok{background:var(--green-bg);border-left:4px solid var(--green)}
+.note.bad{background:var(--red-bg);border-left:4px solid var(--red)}
+.pill{display:inline-block;font-size:12px;font-weight:800;padding:1px 8px;border-radius:10px;background:var(--orange-bg);color:var(--orange-dark)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.box{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.box h3{margin-top:0}
+.timeline{display:flex;gap:0;margin:10px 0;font-size:13px;flex-wrap:wrap}
+.timeline div{flex:1 1 120px;padding:8px 10px;border-top:4px solid var(--navy-2);background:#F7F9FC}
+.timeline div:nth-child(2){border-top-color:var(--orange)}
+.timeline div:nth-child(3){border-top-color:#B8860B}
+.timeline div:nth-child(4){border-top-color:#1E8E5A}
+.timeline div:nth-child(5){border-top-color:var(--green);background:var(--green-bg)}
+.st{display:inline-block;font-size:12px;font-weight:800;padding:1px 8px;border-radius:10px}
+.st.g{background:var(--green-bg);color:var(--green)}.st.a{background:var(--amber-bg);color:var(--amber)}.st.r{background:var(--red-bg);color:var(--red)}
+.timeline b{display:block;color:var(--navy)}
+footer{max-width:1040px;margin:0 auto;padding:0 16px 30px;color:var(--muted);font-size:13px}
+footer a{color:var(--navy);font-weight:700;overflow-wrap:anywhere}
+@media (max-width:820px){
+  .wrap{grid-template-columns:minmax(0,1fr)}
+  nav.toc{position:static;background:var(--card);border-radius:14px;padding:12px 14px;box-shadow:var(--shadow)}
+  .grid2{grid-template-columns:1fr}
+      main section{padding:16px}
+}
+.muted{color:var(--muted)}
+.lcb{display:inline-block;font-size:12.5px;font-weight:800;padding:1px 9px;border-radius:10px;border:1px solid transparent}
+.lcb.npd,.lc.npd{--c:#257DE0;--cb:#EAF2FC}.lcb.normal,.lc.normal{--c:#1E8E5A;--cb:#E7F5EE}.lcb.decline,.lc.decline{--c:#B8860B;--cb:#FBF3DF}
+.lcb.withdrawal,.lc.withdrawal{--c:#E06400;--cb:#FFF3EA}.lcb.obsoleted,.lc.obsoleted{--c:#D64545;--cb:#FBEAEA}
+.lcb{background:var(--cb);color:var(--c);border-color:color-mix(in srgb,var(--c) 30%,transparent)}
+.lc-detail.npd{--c:#257DE0}.lc-detail.normal{--c:#1E8E5A}.lc-detail.decline{--c:#B8860B}.lc-detail.withdrawal{--c:#E06400}.lc-detail.obsoleted{--c:#D64545}
+.lc-flow{display:flex;align-items:stretch;gap:6px;margin:12px 0 8px;flex-wrap:wrap}
+.lc-flow .arr{align-self:center;color:var(--muted);font-weight:800;font-size:18px}
+.lc-flow .arr.sep{margin:0 6px}
+.lc{flex:1 1 120px;min-width:110px;text-align:left;font:inherit;cursor:pointer;border:1px solid var(--line);border-top:4px solid var(--c);background:var(--card);border-radius:10px;padding:8px 10px;color:var(--ink);display:flex;flex-direction:column;gap:1px}
+.lc small{color:var(--muted);font-size:11px;font-weight:700}
+.lc b{color:var(--c);font-size:16px}
+.lc em{font-style:normal;font-size:11px;font-weight:800;color:var(--red)}
+.lc[aria-selected=true]{background:var(--cb);box-shadow:0 0 0 2px var(--c) inset}
+.lc:focus-visible,.paths button:focus-visible,.seg button:focus-visible,.mx-scen button:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
+.lc-detail{border-left:4px solid var(--c,var(--navy));background:#F7F9FC;border-radius:10px;padding:10px 14px;margin-bottom:10px}
+.lc-detail h3{margin:0 0 4px}
+.paths{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.paths button,.seg button{font:inherit;font-size:13px;font-weight:700;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--navy);border-radius:999px;padding:5px 12px}
+.paths button.on,.seg button[aria-selected=true]{background:var(--navy);border-color:var(--navy);color:#fff}
+.pool{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:#fff}
+.pool svg{display:block;width:100%;min-width:640px;max-width:900px;margin:0 auto;height:auto;font-family:inherit}
+.pool .lanesep{stroke:#E4E5E6;stroke-width:1}
+.pool .lane{fill:#fff}.pool .lane.alt{fill:#FAFBFC}
+.pool .lanehd{fill:#002859}.pool .lanet{fill:#fff;font-size:15px;font-weight:800;letter-spacing:.02em}
+.pool .edge{fill:none;stroke:#8A95A3;stroke-width:1.8;transition:opacity .2s}
+.pool .elab{font-size:12px;font-weight:800}.pool .elab.yes{fill:var(--green)}.pool .elab.no{fill:var(--red)}
+.pool .forkt{font-size:11px;font-weight:800;fill:#163D64;letter-spacing:.04em}
+.pool .node{cursor:pointer;transition:opacity .2s}
+.pool .node rect,.pool .node polygon{stroke-width:1.5}
+.pool .node.kr rect{fill:#E8F2FC;stroke:#7AA7D6}
+.pool .node.kd polygon{fill:#FFF2CC;stroke:#D6B656}
+.pool .node.kp rect{fill:#E5F3EA;stroke:#82B795}
+.pool .node.kf rect{fill:#163D64;stroke:#163D64}
+.pool .node text{font-size:13px;fill:#1B2733;pointer-events:none}
+.pool .node.kp text{font-weight:800;font-size:12px}
+.pool .node:hover rect,.pool .node:hover polygon,.pool .node:focus rect,.pool .node:focus polygon{stroke:var(--orange);stroke-width:2.5}
+.pool .node:focus{outline:none}
+.pool .node.sel rect,.pool .node.sel polygon{stroke:var(--orange);stroke-width:3}
+.pool svg.dim .node:not(.hi),.pool svg.dim .edge:not(.hi){opacity:.18}
+.pool svg.dim .edge.hi{stroke:var(--orange);stroke-width:2.6}
+.wf-detail{margin-top:10px;background:#F7F9FC;border-left:4px solid var(--orange);border-radius:10px;padding:10px 14px;min-height:48px}
+.wf-detail p{margin:4px 0 0}
+.who{display:inline-block;font-size:11.5px;font-weight:800;color:var(--navy);background:#EAF2FB;border-radius:8px;padding:0 7px;margin-left:4px}
+ul.steps{list-style:none;padding-left:0}
+ul.steps li{margin:8px 0;padding-left:12px;border-left:3px solid var(--line)}
+.mx-tool{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.mx-q{margin:12px 0 6px;font-weight:800;color:var(--navy);font-size:14px}
+.mx-scen{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px}
+.mx-scen button{font:inherit;font-size:13px;text-align:left;cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:7px 10px;color:var(--ink);line-height:1.35}
+.mx-scen button b{display:block;color:var(--navy)}
+.mx-scen button[aria-checked=true]{border-color:var(--orange);box-shadow:0 0 0 1px var(--orange) inset;background:var(--orange-bg)}
+.mx-out{margin-top:12px;background:#F7F9FC;border-radius:10px;padding:10px 12px}
+.mx-id{font-size:13px;color:var(--muted);margin-bottom:6px}
+.mx-cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.mx-c{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.mx-c small{font-weight:800;color:var(--navy);font-size:12px}
+.ch{display:inline-block;font-size:12px;font-weight:800;padding:2px 8px;border-radius:10px;line-height:1.3}
+.ch.sm{font-size:13px;min-width:30px;text-align:center}
+.mx-table td:nth-child(n+5),.mx-table th:nth-child(n+5){text-align:center}
+.mx-table{font-size:13px}.mx-table th,.mx-table td{padding:6px}
+.mx-table td:nth-child(3){min-width:220px}
+.ch.on{background:var(--green-bg);color:var(--green)}.ch.off{background:var(--red-bg);color:var(--red)}
+.legend{font-size:13px;color:var(--muted)}
+.mx-table td{vertical-align:middle}
+.mx-table tbody tr{cursor:pointer}
+.mx-table tbody tr:hover td{background:#FAFBFC}
+.mx-table tbody tr.sel td{background:var(--orange-bg)}
+details.qa{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:6px 0}
+details.qa summary{font-weight:700;color:var(--navy);cursor:pointer}
+@media (max-width:820px){.mx-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media print{.paths,.mx-tool{display:none}.pool{overflow:visible}.pool svg{min-width:0}}
+</style>
+</head>
+<body>
+<header class="top"><div class="in">
+  <a class="back" href="handbooks.html?id=channels&amp;cat=lifecycle">← Về Channels handbook</a>
+  <h1>Product Lifecycle &amp; Withdrawal</h1>
+  <p>5 trạng thái lifecycle mới của sản phẩm, quy trình đề xuất Withdrawal giữa các phòng ban, và Inventory Scenario Matrix: còn hàng ở đâu thì listing và từng kênh DS / WH / DI / INT (DI) được bật hay khóa.</p>
+  <div class="src">Nguồn: file <b>Withdrawal_Workflow_05_10_v2.xlsx</b> (tab Withdrawal Workflow, Inventory Matrix, New Product Lifecycle, Open Question)</div>
+</div></header>
+
+<div class="wrap">
+<nav class="toc" aria-label="Mục lục">
+  <b>Mục lục</b>
+  <a href="#lifecycle">1. 5 trạng thái lifecycle</a>
+  <a href="#thay-doi">2. Trạng thái cũ → mới</a>
+  <a href="#workflow">3. Quy trình Withdrawal</a>
+  <a href="#matrix">4. Inventory Scenario Matrix</a>
+  <a href="#hoi-dap">5. Hỏi đáp</a>
+  <a href="#thuat-ngu">6. Thuật ngữ</a>
+</nav>
+
+<main>
+<section id="lifecycle">
+  <h2>1. 5 trạng thái lifecycle</h2>
+  <p>Lifecycle tổng thể của sản phẩm rút gọn còn <b>5 trạng thái</b>. Bấm vào từng trạng thái để xem định nghĩa và hướng xử lý.</p>
+  <div class="lc-flow" id="lcFlow" role="tablist" aria-label="Lifecycle"></div>
+  <div class="lc-detail" id="lcDetail" aria-live="polite"></div>
+  <div class="note info"><b>Quản lý theo cặp Country × Platform:</b> cùng một sản phẩm có thể mang lifecycle khác nhau ở từng cặp, ví dụ <code>US _ Amazon</code> và <code>US _ Spreetail</code>.</div>
+  <div class="tw"><table>
+    <thead><tr><th>ID</th><th>Lifecycle</th><th>Định nghĩa</th><th>End status</th><th>Label CCO tham chiếu</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td><span class="lcb npd">NPD</span></td><td>Sản phẩm mới kinh doanh dưới 1 năm.</td><td></td><td>—</td></tr>
+      <tr><td>2</td><td><span class="lcb normal">Normal</span></td><td>Sản phẩm đang kinh doanh từ 1 năm trở lên.</td><td></td><td>Keep</td></tr>
+      <tr><td>3</td><td><span class="lcb decline">Decline</span></td><td>Sản phẩm Normal có hiệu quả kinh doanh diễn biến theo chiều hướng đi xuống, cần review và kịp thời đưa ra quyết định.</td><td></td><td>Freeze / Kill AVC Only</td></tr>
+      <tr><td>4</td><td><span class="lcb withdrawal">Withdrawal</span></td><td>Sản phẩm mất khả năng kinh doanh và sinh lợi như kỳ vọng, nhưng vẫn còn hàng trong kho cần xả, ngưng kinh doanh.</td><td>Có</td><td>Kill</td></tr>
+      <tr><td>5</td><td><span class="lcb obsoleted">Obsoleted</span></td><td>Sản phẩm vi phạm patent hoặc chất lượng kém, không thể lưu thông kinh doanh trên thị trường.</td><td>Có</td><td>Kill</td></tr>
+    </tbody></table></div>
+</section>
+
+<section id="thay-doi">
+  <h2>2. Trạng thái cũ → mới</h2>
+  <p>Hệ cũ có 11 trạng thái (ID 0–10). Bảng dưới cho biết mỗi trạng thái cũ đi đâu trong hệ 5 trạng thái.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Trạng thái cũ</th><th>Định nghĩa cũ</th><th>Hệ mới</th><th>Ghi chú</th></tr></thead>
+    <tbody>
+      <tr><td>Unknown</td><td>Không xác định</td><td><span class="st r">Bỏ</span></td><td>Không cần thiết.</td></tr>
+      <tr><td>Turnkey</td><td>Sản phẩm đã được Turnkey, chờ hàng về</td><td><span class="st a">Ngoài 5 trạng thái</span></td><td>Bản đề xuất giữ lại cho SFO (nhóm Core SKUs); không nằm trong danh sách 5 trạng thái chốt.</td></tr>
+      <tr><td>Introduction</td><td>3 tháng kể từ ngày phát sinh tồn trong kho</td><td><span class="lcb npd">NPD</span></td><td>Đổi tên thành NPD.</td></tr>
+      <tr><td>1st year Growth</td><td>Trong 1 năm kể từ ngày pass Introduction</td><td><span class="lcb npd">NPD</span></td><td>Gộp vào NPD để tinh gọn status nhóm sản phẩm mới.</td></tr>
+      <tr><td>Normal</td><td>Sau khi pass 1st year Growth</td><td><span class="lcb normal">Normal</span></td><td>Giữ; định nghĩa mới: kinh doanh từ 1 năm trở lên.</td></tr>
+      <tr><td>Decline</td><td>(như hệ mới)</td><td><span class="lcb decline">Decline</span></td><td>Giữ.</td></tr>
+      <tr><td>Withdrawal</td><td>(như hệ mới)</td><td><span class="lcb withdrawal">Withdrawal</span></td><td>Giữ.</td></tr>
+      <tr><td>Obsoleted</td><td>(như hệ mới)</td><td><span class="lcb obsoleted">Obsoleted</span></td><td>Giữ.</td></tr>
+      <tr><td>Inactived</td><td>Đã ngừng kinh doanh và hết hàng trong kho</td><td><span class="lcb withdrawal">Withdrawal</span> + tồn = 0</td><td>Không cần status riêng: nhận biết bằng status Withdrawal kèm tồn kho bằng 0.</td></tr>
+      <tr><td>WH Supply - Temp</td><td></td><td><span class="st r">Bỏ</span></td><td>Không cần thiết.</td></tr>
+      <tr><td>Local Only - Temp</td><td>Sản phẩm chỉ bán Local</td><td><span class="st r">Bỏ</span></td><td>Không cần thiết.</td></tr>
+    </tbody></table></div>
+  <div class="note warn"><b>Trên dashboard:</b> cột lifecycle của SKU lấy từ file follow-up. Một số SKU vẫn có thể còn nhãn cũ (Inactived, Turnkey) cho tới khi file nguồn cập nhật hết sang hệ mới.</div>
+</section>
+
+<section id="workflow">
+  <h2>3. Quy trình Withdrawal (Proposal workflow)</h2>
+  <div class="grid2">
+    <div class="box"><h3>Mục tiêu</h3><p>Ngừng nhập bổ sung cho SKU Withdrawal; đảm bảo listing <b>Active</b> để tiếp tục bán lượng inventory còn lại.</p></div>
+    <div class="box"><h3>Phạm vi</h3><p>Không bao gồm các trường hợp ngừng kinh doanh vì không còn khả năng thương mại, vi phạm bản quyền sản phẩm, chất lượng sản phẩm kém (nhóm này đi theo Obsoleted).</p></div>
+  </div>
+  <p style="margin-top:12px">Sơ đồ chia theo 5 phòng ban, mỗi cột một phòng ban, đọc từ trên xuống. Bấm một bước để xem chi tiết, hoặc chọn một tình huống để tô sáng đường đi.</p>
+  <div class="paths" id="wfPaths" role="group" aria-label="Tình huống"></div>
+  <div class="pool"><svg id="wfSvg" viewBox="0 0 900 1300" role="img" aria-label="Sơ đồ quy trình Withdrawal theo phòng ban"></svg></div>
+  <div class="wf-detail" id="wfDetail" aria-live="polite"></div>
+  <h3>Các bước</h3>
+  <ul class="steps" id="wfSteps"></ul>
+</section>
+
+<section id="matrix">
+  <h2>4. Inventory Scenario Matrix</h2>
+  <p>Các scenario đã chốt cho Amazon US, theo kênh DS / WH / DI, áp dụng cho nhóm SKU Withdrawal <b>đã được phê duyệt</b>. Bước 9 của quy trình cập nhật status ASIN × Vendor Code theo bảng này.</p>
+  <div class="note info"><b>Hai lớp riêng:</b> trạng thái listing (Active / Inactive) và quyền nhận PO của từng kênh là hai chuyện khác nhau. Ví dụ chỉ còn tồn ở Amazon thì listing vẫn <b>Active</b> để bán tiếp, nhưng cả DS / WH / DI đều <b>Permanently unavailable</b> (không nhận PO mới).</div>
+  <div class="mx-tool">
+    <div class="seg" id="mxDecision" role="tablist" aria-label="Commercial decision"></div>
+    <div class="mx-q">Còn inventory ở đâu?</div>
+    <div class="mx-scen" id="mxScen" role="radiogroup" aria-label="Scenario"></div>
+    <div class="mx-out" id="mxOut" aria-live="polite"></div>
+  </div>
+  <p class="legend"><span class="ch on">✓ Available</span> kênh mở, nhận PO / bán theo tồn &nbsp; <span class="ch off">✕ Permanently unavailable</span> (trong bảng: ✓ / ✕) kênh khóa vĩnh viễn trên vendor code &nbsp; DS: tự động book tồn · WH: tự động bật / tắt theo tồn.</p>
+  <h3>Toàn bộ bảng</h3>
+  <div class="tw"><table class="mx-table" id="mxTable"></table></div>
+</section>
+
+<section id="hoi-dap">
+  <h2>5. Hỏi đáp</h2>
+  <p>Các câu đã có phản hồi trong tab Open Question (phản hồi của SGD). Các đề xuất còn đang bàn (tự động hóa đổi status, thứ tự bước 10–13) chưa đưa vào đây.</p>
+  <details class="qa"><summary>Status SKU lấy ở đâu? Product line, ASIN, SKU định nghĩa theo nguồn nào?</summary><p>SKU status lấy trên <b>PIMS</b> (product life cycle info). Thông tin product line, ASIN, SKU theo data table đã quy ước với DAP.</p></details>
+  <details class="qa"><summary>Status có thống nhất giữa SSO, SFO, US và Inter không?</summary><p>Có, đã thống nhất (Agreed).</p></details>
+  <details class="qa"><summary>Inventory của Y4A ở đâu thì ASIN available ở channel (vendor code) đó?</summary><p>Đúng như SOP đang quy định; xem bảng <a href="#matrix">Inventory Scenario Matrix</a> để biết từng trường hợp.</p></details>
+  <details class="qa"><summary>Clearance, ngưng nhập hàng, ads / promo khi Withdrawal xử lý thế nào?</summary><p>Ngưng nhập hàng mới đã nằm trong SOP. Quy trình giá sell-in và sell-out đang được SGD xây dựng (phần tiếp theo). Ads / promo là một phần của kế hoạch bán hàng giải tồn mà SGD chốt với CCO trong Final Plan.</p></details>
+</section>
+
+<section id="thuat-ngu">
+  <h2>6. Thuật ngữ</h2>
+  <div class="tw"><table>
+    <tbody>
+      <tr><td><b>Lifecycle</b></td><td>Trạng thái vòng đời của sản phẩm: NPD, Normal, Decline, Withdrawal, Obsoleted; quản lý theo cặp Country × Platform.</td></tr>
+      <tr><td><b>End status</b></td><td>Trạng thái kết thúc: Withdrawal và Obsoleted.</td></tr>
+      <tr><td><b>Final Plan</b></td><td>Kế hoạch Withdrawal SGD trình CCO duyệt (bước 3) và phát hành cho các đầu mối (bước 4).</td></tr>
+      <tr><td><b>ASIN × Vendor Code</b></td><td>Trạng thái của một ASIN trên từng vendor code (kênh) DS / WH / DI / INT (DI).</td></tr>
+      <tr><td><b>Available / Permanently unavailable</b></td><td>Kênh mở / khóa vĩnh viễn việc nhận PO cho ASIN trên vendor code đó.</td></tr>
+      <tr><td><b>Listing Active / Inactive</b></td><td>Listing còn bán được hay đã tắt. Listing tắt (Inactive) khi hết inventory ở mọi nơi.</td></tr>
+      <tr><td><b>DS · WH · DI · INT (DI)</b></td><td>Các kênh vendor code trên Amazon. DS: tự động book tồn; WH: tự động bật / tắt theo tồn; DI: Direct Import; INT (DI): kênh DI cho thị trường quốc tế.</td></tr>
+      <tr><td><b>Inventory by location</b></td><td>Tồn theo nơi: Amazon, Y4A (kho US), VN / CN (Vendor, BWH), MTS, WIP, Open PO, in-transit.</td></tr>
+      <tr><td><b>Withdrawal US / Worldwide / INT Only</b></td><td>Phạm vi quyết định Withdrawal: chỉ US, toàn cầu, hoặc chỉ thị trường quốc tế.</td></tr>
+    </tbody></table></div>
+</section>
+</main>
+</div>
+<footer>Trang tham khảo nội bộ, tóm tắt từ file Withdrawal Workflow (05/10, v2). Khi quy trình hoặc bảng thay đổi, cập nhật file <code>product-lifecycle.html</code> trong repo rồi chạy lại <code>tools/build_kb.py</code> để AI chat đọc bản mới.</footer>
+
+<script type="application/json" id="lcData">
+{"lifecycle":[{"id":"npd","t":"NPD","d":"Sản phẩm mới kinh doanh dưới 1 năm.","go":"Sau 1 năm kinh doanh → Normal.","label":"—"},{"id":"normal","t":"Normal","d":"Sản phẩm đang kinh doanh từ 1 năm trở lên.","go":"Hiệu quả đi xuống → Decline. Khi đề xuất Withdrawal không được duyệt, sản phẩm giữ quyết định hiện hành (lần đầu: Normal).","label":"Keep"},{"id":"decline","t":"Decline","d":"Sản phẩm Normal có hiệu quả kinh doanh diễn biến theo chiều hướng đi xuống, cần review và kịp thời đưa ra quyết định.","go":"Review và ra quyết định; đề xuất Withdrawal đi theo quy trình ở mục 3.","label":"Freeze / Kill AVC Only"},{"id":"withdrawal","t":"Withdrawal","d":"Sản phẩm mất khả năng kinh doanh và sinh lợi như kỳ vọng, nhưng vẫn còn hàng trong kho cần xả, ngưng kinh doanh.","go":"End status. Ngừng nhập bổ sung, giữ listing Active để bán hết tồn; từng kênh bật / khóa theo Inventory Scenario Matrix. Withdrawal + tồn = 0 tương đương Inactived cũ.","label":"Kill","end":true},{"id":"obsoleted","t":"Obsoleted","d":"Sản phẩm vi phạm patent hoặc chất lượng kém, không thể lưu thông kinh doanh trên thị trường.","go":"End status. Không đi theo quy trình Withdrawal (nằm ngoài phạm vi).","label":"Kill","end":true}],"lanes":[["Planning",0,180],
+["SGD",180,360],
+["CCO",360,540],
+["T&I",540,720],
+["Sale Head",720,900]],"nodes":{"start":{"k":"p","x":270,"y":80,"t":"START","lane":"SGD","d":"Mở đợt review Withdrawal."},
+"s1":{"k":"r","x":270,"y":175,"t":"1. Yêu cầu input\ncho đợt review /\ncập nhật plan","lane":"SGD","d":"SGD yêu cầu input cho đợt review hoặc khi cập nhật plan."},
+"s1a":{"k":"r","x":90,"y":175,"t":"1.a Cung cấp\ninventory theo\nlocation cho SGD","lane":"Planning","d":"Planning cung cấp inventory theo nơi: Amazon, Y4A, MTS, WIP, Open PO, in-transit."},
+"s2":{"k":"r","x":270,"y":275,"t":"2. Tổng hợp input &\nchuẩn bị proposal","lane":"SGD","d":"SGD tổng hợp và chuẩn bị proposal gồm: Sale performance & CM3 · ASIN × Vendor Code status · Inventory Scenario Matrix (mục 4)."},
+"s3":{"k":"d","x":450,"y":385,"t":"3. CCO phê duyệt\nFINAL PLAN?","lane":"CCO","d":"CCO duyệt Final Plan. YES → bước 4. NO → không duyệt đề xuất mới."},
+"rej":{"k":"r","x":450,"y":505,"t":"Không duyệt đề xuất\nGiữ quyết định\nhiện hành (lần đầu:\nSKU Normal)","lane":"CCO","d":"Không duyệt đề xuất mới, giữ quyết định hiện hành. Lần đầu review thì SKU giữ Normal.","h":80},
+"endR":{"k":"p","x":450,"y":600,"t":"END: ĐỢT REVIEW","lane":"CCO","d":"Kết thúc đợt review, chờ đợt sau."},
+"s4":{"k":"r","x":270,"y":385,"t":"4. SGD phát hành\nFINAL PLAN cho các\nđầu mối liên quan","lane":"SGD","d":"SGD phát hành Final Plan đã duyệt cho các đầu mối liên quan."},
+"s5":{"k":"d","x":270,"y":660,"t":"5. Còn\ninventory?","lane":"SGD","d":"Còn inventory không? YES → triển khai song song bước 6a và 6. NO → bước 10."},
+"s10":{"k":"r","x":630,"y":660,"t":"10. Update Permanent\nUnavailable kênh DI\ntheo ASIN × VC","lane":"T&I","d":"Hết inventory: T&I cập nhật Permanently unavailable cho kênh DI theo ASIN × Vendor Code."},
+"endD":{"k":"p","x":630,"y":755,"t":"END: HOÀN TẤT\nWITHDRAWAL","lane":"T&I","d":"Hoàn tất Withdrawal."},
+"fork":{"k":"f","x":720,"y":830,"t":"","lane":"T&I","d":"Triển khai song song: Sale Head giữ listing Active (6a) và T&I kiểm tra inventory Non-US (6)."},
+"s6":{"k":"d","x":630,"y":925,"t":"6. Còn inventory\nở Non-US\n(Vendor / BWH)?","lane":"T&I","d":"Còn inventory ở Non-US (Vendor / BWH) không? YES → bước 7. NO → bước 9."},
+"s6a":{"k":"r","x":810,"y":925,"t":"6a. Đảm bảo listing\nActive trong thời\ngian còn inventory","lane":"Sale Head","d":"Sale Head đảm bảo listing Active trong suốt thời gian còn inventory."},
+"s7":{"k":"r","x":90,"y":925,"t":"7. Lên kế hoạch ship\nhàng từ Vendor / BWH","lane":"Planning","d":"Planning lên kế hoạch ship hàng còn ở Vendor / BWH."},
+"s8":{"k":"r","x":630,"y":1170,"t":"8. Turn on kênh DS &\nWH theo inventory\nsellable (Auto)","lane":"T&I","d":"Kênh DS và WH tự động bật theo inventory sellable."},
+"s9":{"k":"r","x":630,"y":1055,"t":"9. Update status\nASIN × Vendor Code\ntheo Inventory Matrix","lane":"T&I","d":"T&I cập nhật status ASIN × Vendor Code theo Inventory Scenario Matrix (mục 4)."},
+"endT":{"k":"p","x":630,"y":1265,"t":"END: theo dõi\nactual vs plan","lane":"T&I","d":"Theo dõi actual vs plan ở kỳ review tiếp theo."}},
+"paths":[{"t":"CCO không duyệt","n":["start","s1","s1a","s2","s3","rej","endR"],"e":["e1","e2","e3","e4","e5","e6","e7"]},{"t":"Duyệt · hết inventory","n":["start","s1","s1a","s2","s3","s4","s5","s10","endD"],"e":["e1","e2","e3","e4","e5","e8","e9","e10","e11"]},{"t":"Duyệt · còn tồn ở Vendor / BWH","n":["start","s1","s1a","s2","s3","s4","s5","fork","s6","s6a","s7","s8","endT"],"e":["e1","e2","e3","e4","e5","e8","e9","e12","e13","e14","e15","e16","e18"]},{"t":"Duyệt · còn tồn, không ở Non-US","n":["start","s1","s1a","s2","s3","s4","s5","fork","s6","s6a","s9","endT"],"e":["e1","e2","e3","e4","e5","e8","e9","e12","e13","e14","e17","e19"]}],"matrix":[{"k":"us","t":"Withdrawal US","rows":[["US1","Chỉ còn inventory tại Amazon","Active",0,0,0,1],
+["US2","Chỉ còn inventory tại Y4A US","Active",1,1,0,1],
+["US3.a","Chỉ còn inventory tại VN hoặc CN · duyệt clear tồn bằng kênh Non-DI và DI","Active",1,1,1,1],
+["US3.b","Chỉ còn inventory tại VN hoặc CN · duyệt clear tồn bằng kênh DI only","Active",0,0,1,1],
+["US3.c","Chỉ còn inventory tại VN hoặc CN · duyệt clear tồn bằng kênh DS only","Active",1,0,0,1],
+["US4","Còn inventory tại Y4A US và VN hoặc CN (tương ứng ngành hàng của SKU)","Active",1,1,1,1],
+["US5","Hết inventory ở mọi nơi (MTS / WIP / in-transit và hàng ở kho khác đã hết)","Inactive",0,0,0,1]]},{"k":"ww","t":"Withdrawal Worldwide","rows":[["WW1","Chỉ còn inventory tại Amazon","Active",0,0,0,0],
+["WW2","Chỉ còn inventory tại Y4A US","Active",1,1,0,0],
+["WW3.a","Chỉ còn inventory tại VN hoặc CN · duyệt clear tồn bằng kênh Non-DI và DI","Active",1,1,1,1],
+["WW3.b","Chỉ còn inventory tại VN hoặc CN · duyệt clear tồn bằng kênh DI only","Active",0,0,1,1],
+["WW3.c","Chỉ còn inventory tại VN hoặc CN · duyệt clear tồn bằng kênh DS only","Active",1,0,0,0],
+["WW4","Còn inventory tại Y4A US và VN hoặc CN (tương ứng ngành hàng của SKU)","Active",1,1,1,1],
+["WW5","Hết inventory ở mọi nơi (MTS / WIP / in-transit và hàng ở kho khác đã hết)","Inactive",0,0,0,0]]},{"k":"int","t":"Withdrawal INT Only","rows":[["INT1","Còn inventory tại Amazon","Active",1,1,1,0],
+["INT1","Hết inventory tại Amazon","Inactive",1,1,1,0]]}],"channels":["DS","WH","DI","INT (DI)"]}
+</script>
+<script>
+(function(){
+const $ = id => document.getElementById(id);
+// all content (lifecycle, workflow steps, matrix) lives in #lcData; tools/build_kb.py reads it too
+const DATA = JSON.parse($('lcData').textContent);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ---------- 1. Lifecycle ---------- */
+const LC = DATA.lifecycle;
+const flow = $('lcFlow');
+flow.innerHTML = LC.map((s, i) => `<button type="button" role="tab" class="lc ${s.id}" data-i="${i}"><small>${i + 1}</small><b>${s.t}</b>${s.end ? '<em>End status</em>' : ''}</button>` + (i < 3 ? '<span class="arr" aria-hidden="true">→</span>' : i === 3 ? '<span class="arr sep" aria-hidden="true">·</span>' : '')).join('');
+function showLc(i){
+  const s = LC[i];
+  flow.querySelectorAll('.lc').forEach(b => b.setAttribute('aria-selected', b.dataset.i == i));
+  $('lcDetail').className = 'lc-detail ' + s.id;
+  $('lcDetail').innerHTML = `<h3><span class="lcb ${s.id}">${s.t}</span>${s.end ? ' <span class="st r">End status</span>' : ''}</h3><p>${esc(s.d)}</p><p><b>Tiếp theo:</b> ${esc(s.go)}</p><p class="muted">Label CCO tham chiếu: <b>${esc(s.label)}</b></p>`;
+}
+flow.onclick = e => { const b = e.target.closest('.lc'); if (b) showLc(+b.dataset.i); };
+showLc(0);
+
+/* ---------- 3. Workflow (pool with 5 lanes) ---------- */
+const LANES = DATA.lanes;
+// k: r = process, d = decision, p = start/end, f = fork (parallel split); lanes are columns, the flow runs down
+const N = DATA.nodes;
+const W = {r:[150, 66], d:[176, 92], p:[120, 44], f:[350, 10]};
+const size = id => { const n = N[id], [w, h] = W[n.k]; return [n.w || w, n.h || h]; };
+const box = id => { const n = N[id], [w, h] = size(id); return {l:n.x - w / 2, r:n.x + w / 2, t:n.y - h / 2, b:n.y + h / 2, x:n.x, y:n.y}; };
+// edges: [id, from, to, points, label, label position]
+const E = [
+  ['e1', 'start', 's1', () => [[270, box('start').b], [270, box('s1').t]]],
+  ['e2', 's1', 's1a', () => [[box('s1').l, 175], [box('s1a').r, 175]]],
+  ['e3', 's1', 's2', () => [[270, box('s1').b], [270, box('s2').t]]],
+  ['e4', 's1a', 's2', () => [[90, box('s1a').b], [90, 275], [box('s2').l, 275]]],
+  ['e5', 's2', 's3', () => [[box('s2').r, 275], [450, 275], [450, box('s3').t]]],
+  ['e6', 's3', 'rej', () => [[450, box('s3').b], [450, box('rej').t]], 'NO', [460, 450]],
+  ['e7', 'rej', 'endR', () => [[450, box('rej').b], [450, box('endR').t]]],
+  ['e8', 's3', 's4', () => [[box('s3').l, 385], [box('s4').r, 385]], 'YES', [346, 375]],
+  ['e9', 's4', 's5', () => [[270, box('s4').b], [270, box('s5').t]]],
+  ['e10', 's5', 's10', () => [[box('s5').r, 660], [box('s10').l, 660]], 'NO', [372, 650]],
+  ['e11', 's10', 'endD', () => [[630, box('s10').b], [630, box('endD').t]]],
+  ['e12', 's5', 'fork', () => [[270, box('s5').b], [270, 830], [box('fork').l, 830]], 'YES', [280, 730]],
+  ['e13', 'fork', 's6', () => [[630, box('fork').b], [630, box('s6').t]]],
+  ['e14', 'fork', 's6a', () => [[810, box('fork').b], [810, box('s6a').t]]],
+  ['e15', 's6', 's7', () => [[box('s6').l, 925], [box('s7').r, 925]], 'YES', [500, 915]],
+  ['e16', 's7', 's8', () => [[90, box('s7').b], [90, 1170], [box('s8').l, 1170]]],
+  ['e17', 's6', 's9', () => [[630, box('s6').b], [630, box('s9').t]], 'NO', [640, 995]],
+  ['e18', 's8', 'endT', () => [[630, box('s8').b], [630, box('endT').t]]],
+  ['e19', 's9', 'endT', () => [[box('s9').r, 1055], [765, 1055], [765, 1265], [box('endT').r, 1265]]],
+];
+const PATHS = DATA.paths;
+const svg = $('wfSvg');
+const lines = (t, x, y) => { const ls = t.split('\n'), lh = 15, y0 = y - (ls.length - 1) * lh / 2 + 4;
+  return `<text x="${x}" y="${y0}" text-anchor="middle">${ls.map((l, i) => `<tspan x="${x}" dy="${i ? lh : 0}">${esc(l)}</tspan>`).join('')}</text>`; };
+let g = `<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker></defs>`;
+LANES.forEach(([t, x0, x1], i) => { g += `<rect class="lane ${i % 2 ? 'alt' : ''}" x="${x0}" y="0" width="${x1 - x0}" height="1300"/><rect class="lanehd" x="${x0}" y="0" width="${x1 - x0}" height="40"/><text class="lanet" x="${(x0 + x1) / 2}" y="26" text-anchor="middle">${esc(t)}</text>`; });
+LANES.slice(1).forEach(([, x0]) => { g += `<line class="lanesep" x1="${x0}" y1="0" x2="${x0}" y2="1300"/>`; });
+E.forEach(([id, a, b, pts, lab, lp]) => { const p = pts();
+  g += `<path class="edge" id="${id}" d="M${p.map(q => q.join(' ')).join(' L')}" marker-end="url(#ah)"/>`;
+  if (lab) g += `<text class="elab ${lab === 'YES' ? 'yes' : 'no'}" x="${lp[0]}" y="${lp[1]}">${lab}</text>`; });
+Object.entries(N).forEach(([id, n]) => { const [w, h] = size(id); let shape;
+  if (n.k === 'd') shape = `<polygon points="${n.x},${n.y - h / 2} ${n.x + w / 2},${n.y} ${n.x},${n.y + h / 2} ${n.x - w / 2},${n.y}"/>`;
+  else if (n.k === 'f') shape = `<rect x="${n.x - w / 2}" y="${n.y - h / 2}" width="${w}" height="${h}" rx="3"/>`;
+  else shape = `<rect x="${n.x - w / 2}" y="${n.y - h / 2}" width="${w}" height="${h}" rx="${n.k === 'p' ? h / 2 : 8}"/>`;
+  g += `<g class="node k${n.k}" id="n-${id}" data-id="${id}" tabindex="0" role="button" aria-label="${esc(n.t.replace(/\n/g, ' ') || 'Triển khai song song')}">${shape}${n.t ? lines(n.t, n.x, n.y) : ''}</g>`; });
+g += `<text class="forkt" x="720" y="818" text-anchor="middle">TRIỂN KHAI SONG SONG</text>`;
+svg.innerHTML = g;
+const det = $('wfDetail');
+function pick(id){
+  svg.querySelectorAll('.node').forEach(x => x.classList.toggle('sel', x.dataset.id === id));
+  const n = N[id]; det.innerHTML = `<b>${esc(n.t.replace(/\n/g, ' ') || 'Triển khai song song')}</b> <span class="who">${esc(n.lane)}</span><p>${esc(n.d)}</p>`;
+}
+svg.onclick = e => { const n = e.target.closest('.node'); if (n) pick(n.dataset.id); };
+svg.onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('.node')){ e.preventDefault(); pick(e.target.closest('.node').dataset.id); } };
+const pb = $('wfPaths');
+pb.innerHTML = `<button type="button" class="on" data-p="-1">Toàn bộ quy trình</button>` + PATHS.map((p, i) => `<button type="button" data-p="${i}">${esc(p.t)}</button>`).join('');
+pb.onclick = e => { const b = e.target.closest('button'); if (!b) return; const p = PATHS[+b.dataset.p];
+  pb.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  svg.classList.toggle('dim', !!p);
+  svg.querySelectorAll('.node').forEach(x => x.classList.toggle('hi', !!p && p.n.includes(x.dataset.id)));
+  svg.querySelectorAll('.edge').forEach(x => x.classList.toggle('hi', !!p && p.e.includes(x.id)));
+  if (p) det.innerHTML = `<b>${esc(p.t)}</b><p>${p.n.filter(id => N[id].t && N[id].k !== 'p').map(id => esc(N[id].t.replace(/\n/g, ' '))).join(' → ')}</p>`; };
+$('wfSteps').innerHTML = ['s1','s1a','s2','s3','s4','s5','s6a','s6','s7','s8','s9','s10'].map(id => `<li><b>${esc(N[id].t.replace(/\n/g, ' '))}</b> <span class="who">${esc(N[id].lane)}</span><br>${esc(N[id].d)}</li>`).join('');
+pick('s2');
+
+/* ---------- 4. Inventory Scenario Matrix ---------- */
+const MX = DATA.matrix;
+const CH = DATA.channels;
+const chip = v => `<span class="ch ${v ? 'on' : 'off'}">${v ? '✓ Available' : '✕ Permanently unavailable'}</span>`;
+const cell = v => `<td><span class="ch sm ${v ? 'on' : 'off'}" title="${v ? 'Available' : 'Permanently unavailable'}">${v ? '✓' : '✕'}</span></td>`;
+const lst = v => `<span class="ch ${v === 'Active' ? 'on' : 'off'}">${v}</span>`;
+let dec = 0, sc = 0;
+function drawMx(){
+  const D = MX[dec], r = D.rows[sc];
+  $('mxDecision').querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-selected', i === dec));
+  $('mxScen').innerHTML = D.rows.map((x, i) => `<button type="button" role="radio" aria-checked="${i === sc}" data-i="${i}"><b>${x[0]}</b>${esc(x[1])}</button>`).join('');
+  $('mxOut').innerHTML = `<div class="mx-id">${esc(D.t)} · <b>${r[0]}</b></div><div class="mx-cards"><div class="mx-c"><small>Listing</small>${lst(r[2])}</div>${CH.map((c, i) => `<div class="mx-c"><small>${c}</small>${chip(r[3 + i])}</div>`).join('')}</div>`;
+  $('mxTable').querySelectorAll('tbody tr').forEach(tr => tr.classList.toggle('sel', tr.dataset.k === `${dec}-${sc}`));
+}
+$('mxDecision').innerHTML = MX.map((d, i) => `<button type="button" role="tab" data-i="${i}">${esc(d.t)}</button>`).join('');
+$('mxDecision').onclick = e => { const b = e.target.closest('button'); if (b){ dec = +b.dataset.i; sc = 0; drawMx(); } };
+$('mxScen').onclick = e => { const b = e.target.closest('button'); if (b){ sc = +b.dataset.i; drawMx(); } };
+$('mxTable').innerHTML = `<thead><tr><th>ID</th><th>Commercial decision</th><th>Inventory by location</th><th>Listing</th>${CH.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>` +
+  MX.map((d, di) => d.rows.map((r, ri) => `<tr data-k="${di}-${ri}"><td><b>${r[0]}</b></td><td>${ri ? '' : esc(d.t)}</td><td>${esc(r[1])}</td><td>${lst(r[2])}</td>${r.slice(3).map(cell).join('')}</tr>`).join('')).join('') + '</tbody>';
+$('mxTable').onclick = e => { const tr = e.target.closest('tr[data-k]'); if (!tr) return; [dec, sc] = tr.dataset.k.split('-').map(Number); drawMx(); $('mxDecision').scrollIntoView({block:'nearest'}); };
+drawMx();
+})();
+</script>
+</body>
+</html>

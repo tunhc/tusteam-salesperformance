@@ -1,7 +1,7 @@
 // =====================================================================
 // Yes4All Sales Dashboard — v3 modules (loaded after v2.js)
-//   · AI chat box (bottom-right): name/team gate, every question stored
-//   · Market: price → CM3 calculator with history of price vs units
+//   · AI chat box: moved to ai-chat.js (shared by every portal page)
+//   · Market: CM3 cost cascade (cm3Calc) and the research library, used by market.js
 //   · Projects: one-block quick entry, parsed into a status table
 // =====================================================================
 (function(){
@@ -12,38 +12,10 @@ const H = () => window.V2.h;
 // ------------------------------------------------------------------ CSS
 const css = document.createElement('style');
 css.textContent = `
-.chat-fab{position:fixed;right:20px;bottom:calc(20px + env(safe-area-inset-bottom,0px));z-index:250;background:var(--navy);color:#fff;border:0;border-radius:999px;padding:12px 18px;font:700 13px Calibri, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif;box-shadow:0 10px 26px rgba(0,40,89,.35);cursor:pointer;display:flex;gap:8px;align-items:center}
 [hidden]{display:none !important}
-.chat-fab .dot{width:9px;height:9px;border-radius:50%;background:var(--orange)}
-.chat-panel{position:fixed;right:20px;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:251;width:410px;max-width:calc(100vw - 32px);height:600px;max-height:calc(100vh - 120px);background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 18px 48px rgba(0,40,89,.28);display:flex;flex-direction:column;overflow:hidden}
-.chat-panel header{background:var(--navy);color:#fff;padding:11px 14px;display:flex;align-items:center;gap:8px;box-shadow:none}
-.chat-panel header b{font-size:13.5px}.chat-panel header .who{font-size:11px;color:#B9C6D6;margin-left:auto}
-.chat-panel header button{border:0;background:rgba(255,255,255,.15);color:#fff;border-radius:8px;padding:4px 8px;cursor:pointer;font-size:12px}
-.chat-body{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:9px;background:#F6F7F8}
-.chat-msg{max-width:88%;padding:8px 11px;border-radius:12px;font-size:12.6px;line-height:1.5;word-wrap:break-word}
-.chat-msg.user{align-self:flex-end;background:var(--orange);color:#fff;border-bottom-right-radius:4px;white-space:pre-wrap}
-.chat-msg.ai{align-self:flex-start;background:#fff;border:1px solid var(--line);border-bottom-left-radius:4px}
-.chat-msg.ai table{border-collapse:collapse;margin:6px 0;font-size:11.5px}.chat-msg.ai th,.chat-msg.ai td{border:1px solid var(--line);padding:3px 6px;position:static;background:#fff;color:var(--ink);white-space:nowrap;text-transform:none;letter-spacing:0;font-size:11.5px}
-.chat-msg.ai th{background:#F1F3F6;font-weight:700}
-.chat-msg.ai a{color:var(--navy);font-weight:700;text-decoration:underline}
-.chat-msg.ai ul{margin:4px 0;padding-left:18px}.chat-msg.ai code{background:#F1F3F6;border-radius:4px;padding:0 4px;font-size:11px}
-.chat-msg details{margin-top:6px;font-size:11px;color:var(--muted)}.chat-msg details pre{white-space:pre-wrap;background:#F6F7F8;border-radius:6px;padding:6px;font-size:10.5px;max-height:160px;overflow:auto}
-.chat-suggest{display:flex;flex-wrap:wrap;gap:6px}.chat-suggest button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 10px;font-size:11.5px;cursor:pointer;font-family:inherit;text-align:left}
-.chat-suggest button:hover{border-color:var(--orange)}
-.chat-input{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line);background:#fff}
-.chat-input textarea{flex:1;resize:none;height:44px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:12.6px Calibri, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif}
-.chat-input button{border:0;background:var(--orange);color:#fff;border-radius:10px;padding:0 14px;font-weight:700;cursor:pointer}
-.chat-gate{padding:18px;display:flex;flex-direction:column;gap:10px;font-size:12.5px}
-.chat-gate input,.chat-gate select{border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:13px Calibri, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif;width:100%}
 .typing{align-self:flex-start;color:var(--muted);font-size:12px;font-style:italic}
 .wf-note{font-size:11.5px;color:var(--muted)}
-.calc-grid{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:14px}
-@media (max-width:1000px){.calc-grid{grid-template-columns:minmax(0,1fr)}}
-.calc-in{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.calc-in .fld{display:flex;flex-direction:column;gap:3px}.calc-in label{font-size:10.5px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
-.calc-in input,.calc-in select{border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:12.5px Calibri, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif;width:100%}
-.cost-tbl td{padding:4px 8px;font-size:12px}.cost-tbl td.n{text-align:right;font-variant-numeric:tabular-nums}
-.proj-quick textarea{width:100%;min-height:110px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:12.8px Calibri, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif;resize:vertical}
+.proj-quick textarea{margin-top:10px;width:100%;min-height:110px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:12.8px Calibri, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif;resize:vertical}
 .pparse{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.pparse span{background:#F1F3F6;border-radius:8px;padding:4px 9px;font-size:11.8px}.pparse span b{color:var(--navy)}
 .pst{font-size:10.5px;font-weight:800;border-radius:20px;padding:2px 9px;white-space:nowrap}
 .pst.Done{background:var(--green-bg);color:var(--green)}.pst.Issue{background:var(--red-bg);color:var(--red)}.pst.Pending{background:var(--amber-bg);color:var(--amber)}.pst.Planned{background:#EEF1F5;color:var(--muted)}.pst.In-progress{background:#E6EEFB;color:#1F5FBF}.rs-src{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px}.rs-src .s{background:#F4F6F9;border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:11.8px;line-height:1.35}.rs-src .s b{color:var(--navy)}
@@ -57,51 +29,6 @@ css.textContent = `
 .rs-tw{overflow:auto;max-height:440px;border-top:1px solid var(--line)}.rs-tw table{border-collapse:collapse;width:100%;font-size:12px}.rs-tw th{position:sticky;top:0;background:#F4F6F9;text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap;font-weight:800;color:var(--navy)}
 .rs-tw td{padding:5px 8px;border-bottom:1px solid #EEF0F3;vertical-align:top;white-space:normal;min-width:56px;max-width:340px;overflow-wrap:anywhere}.rs-tw td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.rs-empty{color:var(--muted);padding:10px 2px}
 
-.live{--bg:#0B1220;--bg2:#121B2E;--ink:#E8EEF7;--mute:#8A97AD;--line:#223049;--gmv:#d95926;--gmv2:#FF8A3D;--mkt:#3987e5;--ok:#199e70;
-  background:radial-gradient(120% 140% at 0% 0%,#16223B 0%,var(--bg) 55%,#070C16 100%);color:var(--ink);border-radius:18px;padding:18px 20px 16px;margin:0 0 18px;box-shadow:0 18px 40px rgba(7,12,22,.35);border:1px solid #1C2840;position:relative;overflow:hidden}
-.live:before{content:'';position:absolute;inset:0;background:repeating-linear-gradient(90deg,rgba(255,255,255,.018) 0 1px,transparent 1px 64px);pointer-events:none}
-.live-h{display:flex;align-items:center;gap:12px;flex-wrap:wrap;position:relative}
-.live-h h2{margin:0;font-size:17px;letter-spacing:.6px;font-weight:900;text-transform:uppercase}
-.live-h h2 em{font-style:normal;color:var(--gmv2)}
-.live-dot{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:800;color:#FF6B5B;letter-spacing:1px}
-.live-dot:before{content:'';width:8px;height:8px;border-radius:50%;background:#FF4D3A;box-shadow:0 0 0 0 rgba(255,77,58,.7);animation:livePulse 1.6s infinite}
-@keyframes livePulse{0%{box-shadow:0 0 0 0 rgba(255,77,58,.6)}70%{box-shadow:0 0 0 9px rgba(255,77,58,0)}100%{box-shadow:0 0 0 0 rgba(255,77,58,0)}}
-.live-sub{color:var(--mute);font-size:12px}
-.live-ctl{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.live-ctl select,.live-ctl button{background:#16213A;color:var(--ink);border:1px solid #2A3A5A;border-radius:9px;padding:6px 10px;font-family:inherit;font-size:12px;cursor:pointer}
-.live-ctl button.on{background:var(--gmv);border-color:var(--gmv);color:#fff}
-.live-ctl button:focus-visible,.live-ctl select:focus-visible{outline:2px solid var(--gmv2);outline-offset:2px}
-.live-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:14px 0 6px;position:relative}
-.live-k{background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
-.live-k .k{font-size:10.5px;color:var(--mute);font-weight:800;letter-spacing:.6px;text-transform:uppercase}
-.live-k .v{font-size:22px;font-weight:900;margin-top:2px;font-variant-numeric:tabular-nums}
-.live-k .v.gmv{color:var(--gmv2);font-size:28px;text-shadow:0 0 18px rgba(255,138,61,.35)}
-.live-k .d{font-size:11.5px;color:var(--mute);margin-top:2px}.live-k .d b.up{color:#3FD39B}.live-k .d b.dn{color:#FF7A6B}
-.live-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;position:relative}
-.live-card{background:rgba(255,255,255,.025);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
-.live-card h3{margin:0 0 2px;font-size:13px;font-weight:800;color:var(--ink)}.live-card .hint{color:var(--mute);font-size:11.5px;margin-bottom:8px}
-.lane{display:grid;grid-template-columns:150px minmax(0,1fr) 128px;gap:10px;align-items:center;padding:7px 0;border-bottom:1px dashed #1E2B44}
-.lane:last-child{border-bottom:0}
-.lane .nm{font-weight:800;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lane .nm small{display:block;color:var(--mute);font-weight:600;font-size:10.5px}
-.track{position:relative;height:26px;border-radius:13px;background:linear-gradient(90deg,#0F1729,#152038);border:1px solid #22314F;overflow:visible}
-.track .fill{position:absolute;left:0;top:0;bottom:0;border-radius:13px;background:linear-gradient(90deg,rgba(217,89,38,.25),var(--gmv) 70%,var(--gmv2));transition:width .55s cubic-bezier(.2,.8,.2,1);max-width:100%}
-.track .runner{position:absolute;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;background:#fff;color:#0B1220;font-weight:900;font-size:11px;display:grid;place-items:center;box-shadow:0 0 0 3px var(--gmv),0 0 16px rgba(255,138,61,.65);transition:left .55s cubic-bezier(.2,.8,.2,1);z-index:2}
-.lane.lead .runner{box-shadow:0 0 0 3px #F5C542,0 0 22px rgba(245,197,66,.85)}
-.track .pace{position:absolute;top:-4px;bottom:-4px;width:2px;background:#9FB3D1;opacity:.75;border-radius:2px;z-index:1}
-.track .flag{position:absolute;right:-2px;top:-9px;font-size:13px}
-.lane .num{text-align:right;font-variant-numeric:tabular-nums}.lane .num b{font-size:14px}.lane .num small{display:block;color:var(--mute);font-size:10.5px}
-.live-row{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px;position:relative}
-.live .plot{height:300px}.live .plot.sm{height:330px}
-.live-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--mute);margin-top:6px}.live-legend span:before{content:'';display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle;background:var(--c)}
-.live-empty{color:var(--mute);padding:18px 4px}
-.live-clock{display:flex;flex-direction:column;align-items:flex-start;line-height:1.1;padding:4px 12px;border-left:1px solid #2A3A5A;margin-left:4px}
-.live-clock .ck-t{font-size:20px;font-weight:900;font-variant-numeric:tabular-nums;color:#fff;letter-spacing:.5px}.live-clock .ck-t small{font-size:12px;color:var(--mute);font-weight:700}
-.live-clock .ck-z{font-size:10.5px;color:#7FB2F0;font-weight:800;letter-spacing:.4px}.live-clock .ck-s{font-size:10px;color:var(--mute)}
-.live-clock .ck-t:before{content:'🇺🇸 ';font-size:13px}
-.live .seg{display:inline-flex;border:1px solid #2A3A5A;border-radius:9px;overflow:hidden}.live .seg button{border:0;border-radius:0;background:#16213A}.live .seg button+button{border-left:1px solid #2A3A5A}
-.live .seg button.on{background:var(--gmv);color:#fff}
-.live .seg button:disabled{opacity:.4;cursor:not-allowed}
-.live>.live-sub{margin-top:6px;position:relative}
 .btr-kpis{grid-template-columns:repeat(6,minmax(0,1fr))}
 .btr-src{font-size:11.5px;color:var(--muted);margin:-4px 0 12px;display:flex;gap:6px 16px;flex-wrap:wrap}
 .btr-src b{color:var(--ink)}
@@ -121,98 +48,10 @@ css.textContent = `
 #btrTable .asin-tag.off{background:#EEF1F5;color:var(--muted)}
 #btrTable .vs{font-size:10.5px;color:var(--muted);display:block}
 @media (max-width:1100px){.btr-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.btr-grid{grid-template-columns:1fr}}
-@media (max-width:900px){.live-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.live-grid,.live-row{grid-template-columns:1fr}.lane{grid-template-columns:96px minmax(0,1fr) 92px}}
-@media (prefers-reduced-motion:reduce){.track .fill,.track .runner{transition:none}.live-dot:before{animation:none}}
 `;
 document.head.appendChild(css);
 
-// =====================================================================
-// AI chat box
-// =====================================================================
-const CHAT_KEY = 'y4a_chat_session_v1';
-const loadSession = () => { try { return JSON.parse(localStorage.getItem(CHAT_KEY) || 'null'); } catch(e){ return null; } };
-const saveSession = s => { try { s ? localStorage.setItem(CHAT_KEY, JSON.stringify(s)) : localStorage.removeItem(CHAT_KEY); } catch(e){} };
-const SUGGEST = ['Tháng 9 năm ngoái Dumbbell Neoprene bán được bao nhiêu units?', 'Chỉ số nào đang có vấn đề cho Standard Dumbbells tuần này?', 'Top 5 SKU giảm GMV mạnh nhất 7 ngày qua so với 7 ngày trước', 'SKU nào sắp hết hàng trong 2 tuần tới?', 'Nên chạy deal hay tăng ads cho Tricep Ropes?', 'Born to Run tính retention fee thế nào?'];
-function md(text){
-  const esc = H().esc;
-  const lines = String(text || '').split('\n'); const out = []; let i = 0;
-  const link = (label, url) => /^(https?:\/\/|[\w-]+\.html(#[\w-]*)?$)/.test(url) ? `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>` : label;
-  const inline = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>')
-    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, label, url) => link(label, url));
-  while(i < lines.length){
-    const l = lines[i];
-    if(/^\s*\|.*\|\s*$/.test(l) && i + 1 < lines.length && /^\s*\|[\s:\-|]+\|\s*$/.test(lines[i + 1])){
-      const row = s => s.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
-      const head = row(l); i += 2; const body = [];
-      while(i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) body.push(row(lines[i++]));
-      out.push(`<div style="overflow-x:auto"><table><thead><tr>${head.map(h => `<th>${inline(h)}</th>`).join('')}</tr></thead><tbody>${body.map(r => `<tr>${r.map(c => `<td>${inline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
-      continue;
-    }
-    if(/^\s*[-*•]\s+/.test(l)){ const items = []; while(i < lines.length && /^\s*[-*•]\s+/.test(lines[i])) items.push(lines[i++].replace(/^\s*[-*•]\s+/, '')); out.push('<ul>' + items.map(t => `<li>${inline(t)}</li>`).join('') + '</ul>'); continue; }
-    if(/^#{1,4}\s+/.test(l)){ out.push(`<div style="font-weight:800;color:var(--navy);margin-top:4px">${inline(l.replace(/^#{1,4}\s+/, ''))}</div>`); i++; continue; }
-    out.push(l.trim() ? `<div>${inline(l)}</div>` : '<div style="height:6px"></div>'); i++;
-  }
-  return out.join('');
-}
-function buildChat(){
-  const fab = document.createElement('button'); fab.className = 'chat-fab'; fab.type = 'button'; fab.innerHTML = '<span class="dot"></span>Hỏi AI'; fab.setAttribute('aria-label', 'Mở chat với AI');
-  const panel = document.createElement('div'); panel.className = 'chat-panel'; panel.hidden = true; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Chat với AI');
-  document.body.append(fab, panel);
-  fab.onclick = () => { panel.hidden = !panel.hidden; if(!panel.hidden) renderPanel(); };
-  function renderPanel(){
-    const s = loadSession();
-    if(!s){
-      const teams = ['Team Cẩm Tú', 'Team Đồng Dinh', 'Spreetail', 'Khác'];
-      panel.innerHTML = `<header><b>Trợ lý dữ liệu & Amazon</b><button type="button" data-close>✕</button></header>
-        <div class="chat-gate"><div>Nhập tên và team trước khi bắt đầu. Mọi câu hỏi được lưu lại để team tra cứu sau.</div>
-          <label class="lbl2" for="cgName">Tên</label><input id="cgName" list="cgNames" placeholder="VD: Thư Lâm"><datalist id="cgNames">${(window.V2.PIC_LIST || []).map(n => `<option value="${H().esc(n)}">`).join('')}</datalist>
-          <label class="lbl2" for="cgTeam">Team</label><select id="cgTeam">${teams.map(t => `<option>${t}</option>`).join('')}</select>
-          <button class="btn primary" type="button" id="cgStart">Bắt đầu</button><div class="wf-note" id="cgErr"></div></div>`;
-      panel.querySelector('[data-close]').onclick = () => { panel.hidden = true; };
-      panel.querySelector('#cgStart').onclick = async () => {
-        const name = panel.querySelector('#cgName').value.trim(), team = panel.querySelector('#cgTeam').value;
-        if(!name){ panel.querySelector('#cgErr').textContent = 'Nhập tên để bắt đầu.'; return; }
-        const {data, error} = await sb.from('chat_sessions').insert({user_name: name, team}).select().single();
-        if(error){ panel.querySelector('#cgErr').textContent = H().missingSchema(error) ? 'Cần chạy supabase_schema_v3.sql trước.' : 'Không tạo được phiên: ' + error.message; return; }
-        saveSession({id: data.id, name, team}); renderPanel();
-      };
-      return;
-    }
-    panel.innerHTML = `<header><b>Trợ lý dữ liệu & Amazon</b><span class="who">${H().esc(s.name)} · ${H().esc(s.team || '')}</span><button type="button" data-new title="Phiên mới / đổi người">Đổi</button><button type="button" data-close>✕</button></header>
-      <div class="chat-body" id="chatBody"></div>
-      <div class="chat-input"><textarea id="chatIn" placeholder="Hỏi số liệu hoặc xin tư vấn Amazon… (Enter để gửi)"></textarea><button type="button" id="chatSend">Gửi</button></div>`;
-    panel.querySelector('[data-close]').onclick = () => { panel.hidden = true; };
-    panel.querySelector('[data-new]').onclick = () => { saveSession(null); renderPanel(); };
-    const body = panel.querySelector('#chatBody'), inp = panel.querySelector('#chatIn');
-    const add = (role, html) => { const d = document.createElement('div'); d.className = 'chat-msg ' + (role === 'user' ? 'user' : 'ai'); if(role === 'user') d.textContent = html; else d.innerHTML = html; body.appendChild(d); body.scrollTop = body.scrollHeight; return d; };
-    const aiHtml = (text, sql) => md(text) + (sql && sql.length ? `<details><summary>SQL đã chạy (${sql.length})</summary>${sql.map(q => `<pre>${H().esc(q)}</pre>`).join('')}</details>` : '');
-    (async () => {
-      const {data} = await sb.from('chat_messages').select('role, content, sql_used').eq('session_id', s.id).order('id', {ascending:true});
-      (data || []).forEach(m => add(m.role, m.role === 'user' ? m.content : aiHtml(m.content, m.sql_used)));
-      if(!(data || []).length){
-        add('ai', md(`Chào **${s.name}**. Mình tra được dữ liệu sales (2023 → nay), target, tồn kho, incoming, weekly review, action tracker và market. Ví dụ:`));
-        const sug = document.createElement('div'); sug.className = 'chat-suggest'; sug.innerHTML = SUGGEST.map(q => `<button type="button">${H().esc(q)}</button>`).join(''); body.appendChild(sug);
-        sug.querySelectorAll('button').forEach(b => b.onclick = () => { inp.value = b.textContent; send(); });
-      }
-    })();
-    async function send(){
-      const msg = inp.value.trim(); if(!msg) return;
-      inp.value = ''; add('user', msg);
-      const t = document.createElement('div'); t.className = 'typing'; t.textContent = 'AI đang tra dữ liệu…'; body.appendChild(t); body.scrollTop = body.scrollHeight;
-      try {
-        const {data, error} = await sb.functions.invoke('ai-chat', {body: {session_id: s.id, message: msg}});
-        if(error){ let m2 = error.message; try { const j = await error.context.json(); m2 = j.error || (j.code === 'WORKER_RESOURCE_LIMIT' ? 'Server hết thời gian xử lý (giới hạn 150 giây), câu hỏi cần quá nhiều bước truy vấn. Thử tách nhỏ câu hỏi.' : j.message) || m2; } catch(_){} throw new Error(m2); }
-        if(data && data.error) throw new Error(data.error);
-        t.remove(); add('ai', aiHtml(data.answer, data.sql));
-      } catch(e){
-        const em = String(e.message || e), setup = /ANTHROPIC_API_KEY|API key|not found|404|Failed to send/i.test(em);
-        t.remove(); add('ai', `<b>Chưa trả lời được:</b> ${H().esc(em)}<div class="wf-note">${setup ? 'Kiểm tra Edge Function <code>ai-chat</code> đã deploy và secret <code>ANTHROPIC_API_KEY</code> (xem README). ' : ''}Câu hỏi của bạn đã được lưu.</div>`); }
-    }
-    panel.querySelector('#chatSend').onclick = send;
-    inp.addEventListener('keydown', e => { if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); send(); } });
-    setTimeout(() => inp.focus(), 50);
-  }
-}
+// AI chat box: ai-chat.js (the same "Hỏi AI" box on every portal page)
 
 // =====================================================================
 // Market: price → CM3 calculator
@@ -234,91 +73,7 @@ function cm3Calc(k, lane, price, revenue, adsR, promoR){
   if((lane === 'DI' || lane === 'DS') && nmv > 0){ const csa = lane === 'DI' ? .505 : .40; const netPpm = (nmv - revenue + Math.abs(c.vt) + Math.abs(c.perf) + price * .25 * promoR) / nmv; tu = Math.max(0, csa - netPpm) * nmv; }
   return {c, fin, tu, revenue, cm3: pre - tu};
 }
-const CALC = {sku:null, k:null, hist:null};
-V3.renderCalc = async function(host){
-  const h = H(); if(!host) return;
-  if(!host.dataset.built){
-    host.dataset.built = '1';
-    host.innerHTML = `<div class="card"><h3 style="margin:0 0 3px">Máy tính giá → CM3</h3><div class="hint">Chọn SKU, nhập giá bán muốn thử. Chi phí theo cost stack CM3 by Lane V9.8; Ads % và Promo % mặc định lấy theo 90 ngày gần nhất của SKU. Chart bên phải: giá bán và số bán theo tuần trong 2 năm qua, đường gạch là xu hướng (log-log), vạch cam là giá đang thử.</div>
-      <div class="calc-grid" style="margin-top:8px"><div>
-        <div class="calc-in">
-          <div class="fld" style="grid-column:1/-1"><label for="ccSku">SKU</label><input id="ccSku" list="ccSkus" placeholder="Gõ SKU hoặc tên"><datalist id="ccSkus"></datalist></div>
-          <div class="fld"><label for="ccPrice">Giá bán (ASP) $</label><input id="ccPrice" type="number" step="0.01" min="0"></div>
-          <div class="fld"><label for="ccLane">Lane</label><select id="ccLane"><option>DI</option><option>DS</option><option>SPT</option></select></div>
-          <div class="fld"><label for="ccAds">Ads % GMV</label><input id="ccAds" type="number" step="0.1" min="0"></div>
-          <div class="fld"><label for="ccPromo">Promo % GMV</label><input id="ccPromo" type="number" step="0.1" min="0"></div>
-          <div class="fld"><label for="ccRev">Sell-in / unit $</label><input id="ccRev" type="number" step="0.01" min="0"></div>
-          <div class="fld"><label for="ccScale">Sell-in theo giá</label><select id="ccScale"><option value="1">Tỷ lệ theo giá (đổi list price)</option><option value="0">Giữ nguyên (chỉ giảm giá/deal)</option></select></div>
-        </div>
-        <div class="tiles" id="ccTiles" style="margin-top:10px"></div>
-        <table class="cost-tbl" id="ccCosts" style="width:100%"></table>
-        <div class="wf-note" id="ccNote"></div></div>
-        <div><div id="ccHist" class="plot tall"></div><div class="readout" id="ccRead"></div></div></div></div>`;
-    document.getElementById('ccSkus').innerHTML = ROWS.filter(r => h.isNum(r.cm3Base)).map(r => `<option value="${h.esc(r.sku)}">${h.esc(r.sku)} · ${h.esc((r.productName || '').slice(0, 60))}</option>`).join('');
-    const pick = () => { const v = document.getElementById('ccSku').value.trim().toUpperCase().split(' ')[0]; if(v && v !== CALC.sku && h.skuInfo(v)) loadSku(v); };
-    document.getElementById('ccSku').addEventListener('change', pick); document.getElementById('ccSku').addEventListener('keydown', e => { if(e.key === 'Enter') pick(); });
-    ['ccPrice','ccLane','ccAds','ccPromo','ccRev'].forEach(id => document.getElementById(id).addEventListener('input', compute));
-    document.getElementById('ccScale').addEventListener('change', () => { setRevDefault(); compute(); });
-    document.getElementById('ccLane').addEventListener('change', () => { setRevDefault(); compute(); });
-    document.getElementById('ccPrice').addEventListener('change', () => { if(document.getElementById('ccScale').value === '1') setRevDefault(); compute(); });
-  }
-  const want = (window.GS && GS.sku && h.skuInfo(GS.sku)) ? GS.sku : (CALC.sku || (ROWS.filter(r => h.isNum(r.cm3Base)).sort((a, b) => (b.actualGMV || 0) - (a.actualGMV || 0))[0] || {}).sku);
-  if(want && want !== CALC.sku) loadSku(want);
-};
-function setRevDefault(){
-  const k = CALC.k; if(!k) return; const lane = document.getElementById('ccLane').value;
-  const base = lane === 'DI' ? k.rev_di : lane === 'DS' ? k.rev_ds : k.rev_spt;
-  const price = +document.getElementById('ccPrice').value || k.asp_canon;
-  const scale = document.getElementById('ccScale').value === '1' && k.asp_canon > 0 ? price / k.asp_canon : 1;
-  document.getElementById('ccRev').value = (base * scale).toFixed(2);
-}
-async function loadSku(sku){
-  const h = H(); CALC.sku = sku; document.getElementById('ccSku').value = sku;
-  const {data, error} = await sb.rpc('cm3_inputs', {p_sku: sku});
-  if(error || !data || !data.length){ CALC.k = null; document.getElementById('ccNote').innerHTML = error && h.missingSchema(error) ? 'Cần chạy supabase_schema_v3.sql và 08_cm3_cost_stack.sql.' : 'SKU này chưa có cost stack trong file CM3 V9.8.'; document.getElementById('ccCosts').innerHTML = ''; document.getElementById('ccTiles').innerHTML = ''; return; }
-  const k = data[0]; ['fob','duty','weight_lb','cbm','asp_canon','rev_di','rev_ds','rev_spt'].forEach(f => k[f] = +k[f] || 0); CALC.k = k;
-  const mx = window.V2.state.maxDate || todayISO();
-  const [r90] = await Promise.all([h.rpcAll('sales_trend', {p_from: addDaysIso(mx, -89), p_to: mx, p_grain: 'month', p_skus: [sku]})]);
-  const a = r90.reduce((t, r) => ({gmv:t.gmv + (+r.gmv || 0), ads:t.ads + (+r.ads || 0), promo:t.promo + (+r.promo || 0), units:t.units + (+r.units || 0)}), {gmv:0, ads:0, promo:0, units:0});
-  const info = h.skuInfo(sku) || {};
-  const asp = a.units ? a.gmv / a.units : k.asp_canon;
-  document.getElementById('ccPrice').value = (asp || k.asp_canon).toFixed(2);
-  document.getElementById('ccLane').value = ['DI','DS','SPT'].includes(k.lane) ? k.lane : 'DI';
-  document.getElementById('ccAds').value = a.gmv ? (a.ads / a.gmv * 100).toFixed(1) : '7.0';
-  document.getElementById('ccPromo').value = a.gmv ? (a.promo / a.gmv * 100).toFixed(1) : '0.0';
-  setRevDefault();
-  document.getElementById('ccNote').innerHTML = `${h.esc(info.productName || '')} · cost stack ${h.esc(k.source || '')}. 90 ngày gần nhất: ASP ${h.f$2(asp)}, ${h.fN(a.units)} units, TACOS ${h.fP(h.div(a.ads, a.gmv))}, Promo ${h.fP(h.div(a.promo, a.gmv))}.`;
-  CALC.hist = await h.rpcAll('sales_trend_by_sku', {p_from: addDaysIso(mx, -728), p_to: mx, p_grain: 'week', p_skus: [sku]});
-  compute();
-}
-function compute(){
-  const h = H(), k = CALC.k; if(!k) return;
-  const price = +document.getElementById('ccPrice').value || 0, lane = document.getElementById('ccLane').value;
-  const adsR = (+document.getElementById('ccAds').value || 0) / 100, promoR = (+document.getElementById('ccPromo').value || 0) / 100, rev = +document.getElementById('ccRev').value || 0;
-  const r = cm3Calc(k, lane, price, rev, adsR, promoR);
-  // demand at this price from weekly history (log-log fit)
-  const pts = (CALC.hist || []).filter(w => +w.units > 0 && +w.gmv > 0).map(w => ({p:+w.gmv / +w.units, u:+w.units, d:w.period}));
-  let est = NaN, fit = null;
-  if(pts.length >= 6){ fit = h.ols(pts.map(p => Math.log(p.p)), pts.map(p => Math.log(p.u))); if(price > 0) est = Math.exp(fit.a + fit.b * Math.log(price)); }
-  const mktUnit = lane === 'SPT' ? 0 : price * (adsR + promoR);
-  const monthUnits = h.isNum(est) ? est * 30 / 7 : NaN;
-  document.getElementById('ccTiles').innerHTML = [['CM3 / unit', h.f$2(r.cm3), `<span>${h.fP(price ? r.cm3 / price : NaN)} giá bán</span>`], ['MKT fee / unit', h.f$2(mktUnit), `<span>Ads ${h.fP(adsR)} + Promo ${h.fP(promoR)}</span>`],
-    ['Units / tháng (ước tính)', h.fN(monthUnits), '<span>theo xu hướng giá–số bán</span>'], ['CM3 / tháng (ước tính)', h.f$(monthUnits * r.cm3), `<span>GMV ≈ ${h.f$(monthUnits * price)}</span>`]]
-    .map(([a, b, d]) => `<div class="tile"><div class="k">${a}</div><div class="v">${b}</div><div class="d">${d}</div></div>`).join('');
-  const L = {fob:'FOB', tariff:'Thuế nhập khẩu', inb:'Inbound logistics', cirro:'Cirro unload', vt:'VT / Co-op', perf:'Performance 0.5%', stor:'Storage', pp:'Pick & pack', promo:'Promo', ads:'Ads', amex:'Amex hoàn ads'};
-  const rowsC = [['Doanh thu sell-in', r.revenue], ...Object.entries(r.c).filter(([, v]) => Math.abs(v) > 1e-4).map(([q, v]) => [L[q] || q, v]), ['Chi phí vốn (financing)', r.fin], ['True-up', -r.tu]];
-  document.getElementById('ccCosts').innerHTML = '<tbody>' + rowsC.map(([l, v]) => `<tr><td>${l}</td><td class="n" style="color:${v < 0 ? 'var(--red)' : 'var(--ink)'}">${v < 0 ? '−' : ''}$${Math.abs(v).toFixed(2)}</td><td class="n wf-note">${price ? (v / price * 100).toFixed(1) + '%' : ''}</td></tr>`).join('') +
-    `<tr style="border-top:2px solid var(--line);font-weight:800"><td>CM3 / unit</td><td class="n" style="color:${r.cm3 < 0 ? 'var(--red)' : 'var(--green)'}">${r.cm3 < 0 ? '−' : ''}$${Math.abs(r.cm3).toFixed(2)}</td><td class="n">${price ? (r.cm3 / price * 100).toFixed(1) + '%' : ''}</td></tr></tbody>`;
-  // history chart
-  const now = Date.now();
-  const age = pts.map(p => (now - new Date(p.d + 'T00:00:00')) / 864e5);
-  const data = [{type:'scatter', mode:'markers', x:pts.map(p => p.p), y:pts.map(p => p.u), name:'Tuần đã bán', marker:{size:9, color:age, colorscale:[[0, '#002859'], [1, '#C9D6EA']], cmin:0, cmax:730, line:{width:1, color:'#fff'}, colorbar:{title:{text:'Ngày trước', font:{size:10}}, thickness:8, len:.6, outlinewidth:0}},
-    customdata:pts.map(p => p.d), hovertemplate:'Tuần %{customdata}<br>ASP %{x:$.2f} · %{y:,.0f} units<extra></extra>'}];
-  if(fit){ const ps = pts.map(p => p.p); const lo = Math.min(...ps, price || Infinity) * .95, hi = Math.max(...ps, price || 0) * 1.05; const xs = Array.from({length:30}, (_, i) => lo * Math.pow(hi / lo, i / 29)); data.push({type:'scatter', mode:'lines', x:xs, y:xs.map(x => Math.exp(fit.a + fit.b * Math.log(x))), name:'Xu hướng', line:{color:h.PAL.ink, width:1.4, dash:'dash'}, hoverinfo:'skip'}); }
-  h.draw('ccHist', data, h.lay({xaxis:h.ax({type:'log', tickprefix:'$', title:{text:'Giá bán trung bình tuần (log)', font:{size:11}}}), yaxis:h.ax({type:'log', tickformat:'~s', title:{text:'Units / tuần (log)', font:{size:11}}}), showlegend:false, margin:{l:56, r:8, t:8, b:46}, hovermode:'closest',
-    shapes: price ? [{type:'line', xref:'x', yref:'paper', x0:price, x1:price, y0:0, y1:1, line:{color:'#FF7000', width:2}}] : [], annotations: price && h.isNum(est) ? [{x:Math.log10(price), y:Math.log10(est), xref:'x', yref:'y', text:`${h.f$2(price)} → ~${h.fN(est)} units/tuần`, showarrow:true, arrowcolor:'#FF7000', ax:40, ay:-30, font:{size:11, color:'#7A3A00'}, bgcolor:'#FFF3EA'}] : []}));
-  document.getElementById('ccRead').innerHTML = fit ? `<b>Độ co giãn ≈ ${fit.b.toFixed(2)}</b> (từ ${pts.length} tuần): giá tăng 10% thì số bán thay đổi khoảng ${(fit.b * 10).toFixed(0)}%. Ước tính chỉ dựa trên lịch sử giá–số bán của SKU này, chưa tách ảnh hưởng của mùa vụ, deal và ads.` : 'Chưa đủ tuần có bán hàng để ước tính xu hướng giá–số bán.';
-}
+V3.cm3Calc = cm3Calc;   // the calculator UI is in market.js (Market tab → deep dive)
 
 // =====================================================================
 // Projects: quick entry
@@ -347,21 +102,20 @@ function parseProject(text){
   const now = new Date();
   if(dm){ const y = dm[3] ? (dm[3].length === 2 ? 2000 + +dm[3] : +dm[3]) : now.getFullYear(); out.date = y + '-' + String(+dm[2]).padStart(2, '0') + '-' + String(+dm[1]).padStart(2, '0'); } else out.date = todayISO();
   if(!out.group){ const names = [...new Set(ROWS.flatMap(r => [r.mainPL, r.subPL]).filter(n => n && n !== 'Unclassified'))].sort((a, b) => b.length - a.length); const hit = names.find(n => all.toLowerCase().includes(n.toLowerCase())); out.group = hit || ''; }
-  if(!out.author){ try { const s = JSON.parse(localStorage.getItem('y4a_chat_session_v1') || 'null'); if(s) out.author = s.name; } catch(e){} }
+  if(!out.author && window.TT_AUTH) out.author = (TT_AUTH.profile && TT_AUTH.profile.pic_name) || TT_AUTH.name || '';
   return out;
 }
 async function renderProjects(){
   const h = H(); const host = document.getElementById('projV3'); if(!host) return;
   if(!host.dataset.built){
     host.dataset.built = '1';
-    host.innerHTML = `<div class="card proj-quick"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h3 style="margin:0">Cập nhật nhanh dự án / sản phẩm mới</h3><button class="btn small" type="button" id="pjTpl">Chèn mẫu</button></div>
-      <div class="hint">Gõ một khối như tin nhắn chat. Có thể dùng mẫu “Topic / Nhóm / Trạng thái / Ngày / Nội dung”, hoặc gõ tự do (VD: <i>Soft KB launch - đang chờ listing live, 05/10 chạy coupon</i>); hệ thống tự tách topic, nhóm sản phẩm, trạng thái, ngày. Ctrl+Enter để lưu.</div>
+    host.innerHTML = `<div class="card proj-quick"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h3 style="margin:0">Cập nhật nhanh dự án / sản phẩm mới${tipI('Gõ như tin nhắn chat, theo mẫu Topic / Nhóm / Trạng thái / Ngày / Nội dung hoặc gõ tự do (VD: <i>Soft KB launch - đang chờ listing live, 05/10 chạy coupon</i>); hệ thống tự tách topic, nhóm, trạng thái, ngày.<br>Trạng thái nhận diện: Done · In progress · Issue · Pending · Planned.<br>Ctrl+Enter để lưu.')}</h3><button class="btn small" type="button" id="pjTpl">Chèn mẫu</button></div>
       <textarea id="pjText" placeholder="${h.esc(TEMPLATE)}"></textarea>
       <div class="pparse" id="pjParsed"></div>
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn primary" type="button" id="pjSave">Lưu cập nhật</button><span class="wf-note">Trạng thái nhận diện: Done · In progress · Issue · Pending · Planned</span></div></div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn primary" type="button" id="pjSave">Lưu cập nhật</button></div></div>
       <div class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><h3 style="margin:0">Trạng thái dự án</h3>
         <div class="cv-toggle" id="pjFilter"><button class="cv-btn active" data-s="" type="button">Tất cả</button>${['In progress','Issue','Pending','Planned','Done'].map(s => `<button class="cv-btn" data-s="${s}" type="button">${s}</button>`).join('')}</div></div>
-        <div class="hint">Mỗi topic lấy cập nhật mới nhất. Bấm ▸ để xem lịch sử.</div><div class="tablewrap"><table id="pjTable"></table></div></div>`;
+        <div class="tablewrap" style="margin-top:10px"><table id="pjTable"></table></div></div>`;
     const ta = document.getElementById('pjText');
     const preview = () => { const p = parseProject(ta.value); document.getElementById('pjParsed').innerHTML = ta.value.trim() ? [['Topic', p.topic], ['Nhóm', p.group || '—'], ['Trạng thái', p.status], ['Ngày', p.date.split('-').reverse().join('/')], ['Người', p.author || '—'], ['Nội dung', (p.content || '—').slice(0, 120)]].map(([k, v]) => `<span><b>${k}:</b> ${h.esc(v)}</span>`).join('') : ''; };
     ta.addEventListener('input', preview);
@@ -426,6 +180,7 @@ async function rsLoad(cat){
   RS.cache.set(cat, d);
   return d;
 }
+V3.rsLoad = rsLoad;
 V3.researchCategories = async function(){
   try { const rp = await H().selectAll('market_reports', q => q); return [...new Set(rp.map(r => r.category))]; } catch(e){ return []; }
 };
@@ -441,7 +196,6 @@ V3.renderResearch = async function(host, cat){
   if(!d.tbl.length){ host.innerHTML = ''; return; }
   if(!RS.openG){ RS.openG = new Set(); d.tbl.slice(0, 3).forEach(t => RS.open.add(String(t.id))); }
   host.innerHTML = `<div class="card"><h3 style="margin:0 0 3px">Dữ liệu thị trường & đối thủ — ${h.esc(cat)}</h3>
-    <div class="hint">Bảng market size, giá theo brand/variation, danh sách đối thủ (ASIN, giá, rating), keyword, buy box — trích từ file nghiên cứu.</div>
     <div class="rs-src">${srcs.map(r => `<div class="s"><b>${h.esc(r.title && !/^STRATEGY PLAN/i.test(r.title) ? r.title : r.source)}</b><br>${[r.kind, r.product_line, r.pic ? 'PIC ' + r.pic : '', r.plan_date ? 'Plan ' + r.plan_date : ''].filter(Boolean).map(h.esc).join(' · ')}</div>`).join('')}</div>
     <div class="rs-bar"><span class="result-count" style="margin:0">${d.tbl.length} bảng</span>
       <select id="rsSrc"><option value="">Tất cả file (${srcs.length})</option>${srcs.map(r => `<option value="${h.esc(r.source)}">${h.esc(r.source)}</option>`).join('')}</select>
@@ -467,7 +221,7 @@ function rsDraw(host, d){
   const openG = k => q ? true : RS.openG ? RS.openG.has(k) : false;
   if(!RS.openG || !RS.openG.size) RS.openG = new Set(groups.map(g => g.k));
   let n = 0;
-  body.innerHTML = `<div class="hint" style="margin:0 0 4px">${groups.length} mục · bấm tiêu đề để mở/đóng · <a href="#" id="rsAll">mở tất cả</a> · <a href="#" id="rsNone">đóng tất cả</a></div>` + groups.map(g => {
+  body.innerHTML = `<div class="hint" style="margin:0 0 4px">${groups.length} mục · <a href="#" id="rsAll">mở tất cả</a> · <a href="#" id="rsNone">đóng tất cả</a></div>` + groups.map(g => {
     const inner = RS.view === 'ins'
       ? g.list.map(x => { const i = n++; const long = x.content.length > 600;
           return `<div class="rs-ins">${x.label ? `<div class="lb">${h.esc(x.label)}</div>` : ''}<div class="tx${long ? ' clip' : ''}" id="rsi${i}">${h.esc(x.content)}</div>${long ? `<button class="rs-more" type="button" data-i="${i}">Xem thêm</button>` : ''}</div>`; }).join('')
@@ -491,285 +245,6 @@ function rsDraw(host, d){
 }
 
 
-// =====================================================================
-// Tracking: live race (hour-level sales, dark panel)
-//  - Ngày: one day by hour (sales_hourly), vs the day before / same day last week
-//  - MTD:  month start → chosen day by day (sales_daily), vs target pace
-//  - checks ingest_runs every 5 min and reloads when a new hourly load has landed (the source file is often
-//    refreshed after the :05 flow run, so a fixed :07 refresh kept showing the previous hour), US Pacific clock
-// =====================================================================
-const LV = {date:null, dates:[], follow:true, by:'pic', mode:'day', rows:null, key:'', lastHour:{}, cur:null, playing:false, timer:null, clock:null, lastRefresh:0,
-  // Base / Stretch target of the race (targets_monthly.stretch_*), remembered in this browser, separate from the Target section's switch
-  target:(() => { try { return localStorage.getItem('lvTarget') === 'stretch' ? 'stretch' : 'base'; } catch(e){ return 'base'; } })()};
-// stretch data loaded for the month on screen (index.html sets HAS_STRETCH in loadMonth)
-const liveHasStretch = () => typeof HAS_STRETCH !== 'undefined' && HAS_STRETCH;
-const LIVE_C = {gmv:'#d95926', gmv2:'#FF8A3D', mkt:'#3987e5', ok:'#199e70', ink:'#E8EEF7', mute:'#8A97AD', grid:'#1E2B44', y:'#7C8BA6', w:'#5A6A86'};
-const LIVE_POLL_MS = 5 * 60 * 1000;
-const liveLay = extra => Object.assign({paper_bgcolor:'rgba(0,0,0,0)', plot_bgcolor:'rgba(0,0,0,0)', font:{family:'Calibri, Segoe UI, Roboto, Arial, sans-serif', color:LIVE_C.ink, size:11.5},
-  margin:{l:48, r:14, t:8, b:34}, hoverlabel:{bgcolor:'#0F1729', bordercolor:'#2A3A5A', font:{color:LIVE_C.ink, size:12}}, showlegend:false}, extra || {});
-const liveAx = extra => Object.assign({gridcolor:LIVE_C.grid, zeroline:false, linecolor:'#2A3A5A', tickfont:{color:LIVE_C.mute, size:10.5}}, extra || {});
-const liveMoney = v => '$' + Math.round(v).toLocaleString('en-US');
-const liveDay = iso => +iso.slice(8, 10);
-const liveMonthStart = iso => iso.slice(0, 8) + '01';
-const liveDim = iso => new Date(+iso.slice(0, 4), +iso.slice(5, 7), 0).getDate();
-async function liveLastHour(d){
-  if(d in LV.lastHour) return LV.lastHour[d];
-  const r = await sb.from('sales_hourly').select('hour').eq('date', d).order('hour', {ascending:false}).limit(1);
-  return (LV.lastHour[d] = !r.error && r.data && r.data[0] ? +r.data[0].hour : -1);
-}
-async function liveLoad(){
-  const h = H();
-  if(!LV.dates.length){
-    const r = await sb.from('sales_hourly').select('date').order('date', {ascending:false}).limit(1);
-    if(r.error) throw r.error;
-    const last = r.data && r.data[0] && r.data[0].date; if(!last) return false;
-    LV.dates = Array.from({length:14}, (_, i) => addDaysIso(last, -i));
-    if(LV.follow || !LV.dates.includes(LV.date)){
-      LV.date = last; LV.follow = true;
-      // just past midnight (US) the new day is nearly empty: open the previous day until 05h is in
-      if(LV.mode === 'day' && await liveLastHour(last) < 5) LV.date = addDaysIso(last, -1);
-    }
-  }
-  const d0 = LV.date;
-  if(LV.mode === 'mtd'){
-    const key = 'mtd|' + d0;
-    if(LV.key !== key){
-      LV.rows = (await h.selectPar('sales_daily', q => q.gte('date', liveMonthStart(d0)).lte('date', d0), ['id']))
-        .filter(r => !HIDDEN_SKUS.has(r.sku))
-        .map(r => ({sku:r.sku, date:r.date, units:r.units, gmv:r.gmv, ads:r.ads, promo:r.promo, clicks:r.total_clicks, glance_views:r.glance_views}));
-      LV.key = key;
-    }
-  } else {
-    const want = [d0, addDaysIso(d0, -1), addDaysIso(d0, -7)], key = 'day|' + want.join('|');
-    if(LV.key !== key){ LV.rows = (await h.selectPar('sales_hourly', q => q.in('date', want), ['sku', 'ts'])).filter(r => !HIDDEN_SKUS.has(r.sku)); LV.key = key; }
-  }
-  await liveLastHour(d0);
-  return true;
-}
-function liveAgg(rows){ const a = {units:0, gmv:0, ads:0, promo:0, clicks:0, gv:0}; rows.forEach(r => { a.units += +r.units || 0; a.gmv += +r.gmv || 0; a.ads += +r.ads || 0; a.promo += +r.promo || 0; a.clicks += +r.clicks || 0; a.gv += +r.glance_views || 0; }); a.mkt = a.ads + a.promo; return a; }
-function liveCum(rows, upto){ const by = Array(24).fill(0); rows.forEach(r => { by[+r.hour] += +r.gmv || 0; }); let c = 0; return by.map((v, i) => i <= upto ? (c += v) : null); }
-// targets of the month being raced (only when the loaded month is that month)
-function liveTargets(d0){
-  const month = (document.getElementById('fMonth') || {}).value || '';
-  const ok = month.slice(0, 7) === d0.slice(0, 7) && typeof ROWS !== 'undefined';
-  const stretch = LV.target === 'stretch' && liveHasStretch();
-  const t = {ok, gmv:0, units:0, mkt:0, by:new Map(), stretch, lbl: stretch ? 'stretch target' : 'target'};
-  if(!ok) return t;
-  // ROWS always carry the base target; stretch per SKU in r.tStretch (base when a SKU has none)
-  ROWS.forEach(r => {
-    const s = stretch ? (r.tStretch || r.tBase) : null;
-    const gmv = s ? s.gmv : (r.targetGMV || 0);
-    t.gmv += gmv; t.units += s ? s.units : (r.targetUnits || 0); t.mkt += s ? s.ads + s.promo : (r.mktTarget || 0);
-    const g = LV.by === 'pic' ? (r.pic || 'Unassigned') : (r.mainPL || 'Unclassified'); t.by.set(g, (t.by.get(g) || 0) + gmv); });
-  t.ok = t.gmv > 0; return t;
-}
-function liveClock(){
-  const el = document.getElementById('lvClock'); if(!el) return;
-  const now = new Date();
-  const parts = new Intl.DateTimeFormat('en-US', {timeZone:'America/Los_Angeles', hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false, weekday:'short', month:'2-digit', day:'2-digit', timeZoneName:'short'}).formatToParts(now);
-  const g = k => (parts.find(p => p.type === k) || {}).value || '';
-  const vn = new Intl.DateTimeFormat('en-GB', {timeZone:'Asia/Ho_Chi_Minh', hour:'2-digit', minute:'2-digit', hour12:false}).format(now);
-  const mins = LV.lastLoad ? Math.max(0, Math.round((now - new Date(LV.lastLoad)) / 60000)) : null;
-  el.innerHTML = `<span class="ck-t">${g('hour') === '24' ? '00' : g('hour')}:${g('minute')}<small>:${g('second')}</small></span><span class="ck-z">${g('timeZoneName')} · ${g('weekday')} ${g('day')}/${g('month')}</span><span class="ck-s">VN ${vn}${mins === null ? '' : ' · dữ liệu nạp ' + mins + '′ trước'}</span>`;
-}
-// latest successful hourly load (ingest_runs is publicly readable)
-async function liveLatestLoad(){
-  try {
-    const r = await sb.from('ingest_runs').select('id, ran_at').eq('status', 'ok').like('source', '%hourly%').order('ran_at', {ascending:false}).limit(1);
-    return r.data && r.data[0] ? r.data[0] : null;
-  } catch(e){ return null; }
-}
-function liveSchedule(){
-  clearTimeout(LV.timer);
-  LV.timer = setTimeout(async () => {
-    const last = await liveLatestLoad();
-    if(last && LV.lastLoadId != null && last.id !== LV.lastLoadId) liveRefreshAll();
-    if(last){ LV.lastLoadId = last.id; LV.lastLoad = last.ran_at; }
-    liveSchedule();
-  }, LIVE_POLL_MS);
-}
-// reload the live race and, when it is safe, the month data behind the other Tracking cards
-async function liveRefreshAll(){
-  if(document.visibilityState !== 'visible'){ LV.pending = true; return; }
-  LV.pending = false; LV.lastRefresh = Date.now();
-  if(!LV.playing){ LV.key = ''; LV.dates = []; LV.lastHour = {}; LV.cur = null; V3.renderLive().catch(e => console.warn(e)); }
-  const ae = document.activeElement, typing = ae && (ae.tagName === 'TEXTAREA' || (ae.tagName === 'INPUT' && /text|search|number|date/.test(ae.type)));
-  const sel = document.getElementById('fMonth');
-  if(V2.activeTab === 'sales' && !typing && sel && sel.value && sel.value.slice(0, 7) === (LV.date || '').slice(0, 7)) sel.dispatchEvent(new Event('change'));
-}
-V3.renderLive = async function(){
-  const host = document.getElementById('liveRace'); if(!host) return;
-  const h = H();
-  try { if(!(await liveLoad())){ host.innerHTML = ''; return; } }
-  catch(e){ host.innerHTML = h.missingSchema(e) ? '' : `<div class="live"><div class="live-empty">Không tải được số theo giờ: ${h.esc(e.message || e)}</div></div>`; return; }
-  if(!host.dataset.built){
-    host.dataset.built = '1';
-    host.innerHTML = `<div class="live" role="region" aria-label="Live race">
-      <div class="live-h"><span class="live-dot">LIVE</span><h2>Prime Big Deal Days · <em>Live race</em></h2>
-        <div class="live-clock" id="lvClock" title="Giờ Mỹ (Los Angeles, Pacific Time). Dashboard kiểm tra mỗi 5 phút và tự làm mới ngay khi có lần nạp dữ liệu mới."></div>
-        <div class="live-ctl"><div class="seg" role="group" aria-label="Khoảng thời gian"><button type="button" data-mode="day">Ngày</button><button type="button" data-mode="mtd">MTD</button></div>
-          <select id="lvDate" aria-label="Ngày"></select>
-          <div class="seg" role="group" aria-label="Nhóm theo"><button type="button" data-by="pic">PIC</button><button type="button" data-by="pl">Product line</button></div>
-          <div class="seg" role="group" aria-label="Target"><button type="button" data-tg="base">Base</button><button type="button" data-tg="stretch">Stretch</button></div>
-          <button type="button" id="lvPlay" title="Phát lại cuộc đua">▶ Replay</button></div></div>
-      <div class="live-sub" id="lvSub"></div>
-      <div class="live-kpis" id="lvKpis"></div>
-      <div class="live-grid"><div class="live-card"><h3>Đường đua GMV</h3><div class="hint" id="lvLaneHint"></div><div id="lvLanes"></div></div>
-        <div class="live-card"><h3 id="lvCumT"></h3><div class="hint" id="lvCumH"></div><div id="lvCum" class="plot"></div><div class="live-legend" id="lvLeg"></div></div></div>
-      <div class="live-row"><div class="live-card"><h3>Top Product line · GMV</h3><div class="hint" id="lvTopGH"></div><div id="lvTopG" class="plot sm"></div></div>
-        <div class="live-card"><h3>Top Product line · MKT spend</h3><div class="hint">Ads + promo; nhãn là %MKT/GMV — cao là đang đốt tiền. Rê chuột để xem SKU tốn nhất.</div><div id="lvTopM" class="plot sm"></div></div></div></div>`;
-    host.querySelector('#lvDate').onchange = e => { LV.date = e.target.value; LV.follow = e.target.selectedIndex === 0; LV.cur = null; V3.renderLive(); };
-    host.querySelectorAll('[data-by]').forEach(b => b.onclick = () => { LV.by = b.dataset.by; V3.renderLive(); });
-    host.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { if(LV.mode === b.dataset.mode || LV.playing) return; LV.mode = b.dataset.mode; LV.cur = null; V3.renderLive(); });
-    host.querySelectorAll('[data-tg]').forEach(b => b.onclick = () => { if(b.disabled || LV.target === b.dataset.tg) return;
-      LV.target = b.dataset.tg; try { localStorage.setItem('lvTarget', LV.target); } catch(e){} V3.renderLive(); });
-    host.querySelector('#lvPlay').onclick = () => liveReplay();
-    liveClock(); clearInterval(LV.clock); LV.clock = setInterval(liveClock, 1000);
-    liveLatestLoad().then(l => { if(l){ LV.lastLoadId = l.id; LV.lastLoad = l.ran_at; } });
-    liveSchedule();
-    document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible' && (LV.pending || Date.now() - LV.lastRefresh > 65 * 60 * 1000 && LV.lastRefresh)) liveRefreshAll(); });
-    LV.lastRefresh = Date.now();
-  }
-  const d0 = LV.date, mtd = LV.mode === 'mtd';
-  const sel = host.querySelector('#lvDate');
-  sel.innerHTML = LV.dates.map(d => `<option value="${d}" ${d === d0 ? 'selected' : ''}>${mtd ? 'MTD tới ' : ''}${['CN','T2','T3','T4','T5','T6','T7'][new Date(d + 'T00:00:00').getDay()]} ${h.dm(d)}</option>`).join('');
-  host.querySelectorAll('[data-by]').forEach(b => b.classList.toggle('on', b.dataset.by === LV.by));
-  host.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === LV.mode));
-  const T = liveTargets(d0);
-  host.querySelectorAll('[data-tg]').forEach(b => {
-    b.classList.toggle('on', (b.dataset.tg === 'stretch') === T.stretch);
-    if(b.dataset.tg === 'stretch'){ b.disabled = !liveHasStretch(); b.title = b.disabled ? 'Tháng này chưa có stretch target' : 'Đua theo stretch target'; }
-  });
-  const lastHour = LV.lastHour[d0] ?? -1, hh = x => String(x).padStart(2, '0');
-  host.querySelector('#lvSub').textContent = (mtd ? `Từ ${h.dm(liveMonthStart(d0))} tới ${h.dm(d0)}` : `Ngày ${h.dm(d0)}`) +
-    (lastHour >= 0 ? ` · số tới ${hh(lastHour)}:59 ngày ${h.dm(d0)} (giờ trong file hourly)` : ' · chưa có số theo giờ cho ngày này') + ' · tự làm mới khi có dữ liệu mới (kiểm tra mỗi 5 phút)';
-  if(mtd) liveRenderMtd(d0, lastHour, T); else liveRenderDay(d0, lastHour, T);
-};
-function liveRenderDay(d0, lastHour, T){
-  const h = H(), d1 = addDaysIso(d0, -1), d7 = addDaysIso(d0, -7);
-  const today = LV.rows.filter(r => r.date === d0), yday = LV.rows.filter(r => r.date === d1), lw = LV.rows.filter(r => r.date === d7);
-  const last = today.length ? Math.max(...today.map(r => +r.hour)) : -1;
-  const upto = LV.cur === null ? last : LV.cur, hh = String(Math.max(upto, 0)).padStart(2, '0');
-  const cur = today.filter(r => +r.hour <= upto);
-  const t = liveAgg(cur), y = liveAgg(yday.filter(r => +r.hour <= upto));
-  const dl = (a, b, inv) => { if(!b) return ''; const p = a / b - 1; const good = inv ? p < 0 : p > 0; return `<b class="${good ? 'up' : 'dn'}">${p > 0 ? '▲' : '▼'} ${Math.abs(p * 100).toFixed(1)}%</b> vs cùng giờ hôm trước`; };
-  liveKpiHtml([
-    ['GMV tới ' + hh + 'h', liveMoney(t.gmv), dl(t.gmv, y.gmv), 'gmv'],
-    ['Units', Math.round(t.units).toLocaleString('en-US'), dl(t.units, y.units)],
-    ['MKT spend', liveMoney(t.mkt), dl(t.mkt, y.mkt, true)],
-    ['%MKT / GMV', t.gmv ? (t.mkt / t.gmv * 100).toFixed(1) + '%' : '—', y.gmv ? 'hôm trước ' + (y.mkt / y.gmv * 100).toFixed(1) + '%' : ''],
-    ['CR (units/GV)', t.gv ? (t.units / t.gv * 100).toFixed(2) + '%' : '—', t.gv ? Math.round(t.gv).toLocaleString('en-US') + ' glance views' : ''],
-  ]);
-  // lanes: GMV of the day ÷ daily target (month target ÷ days); pace from yesterday's hourly curve
-  const dim = liveDim(d0);
-  const yc = liveCum(yday, 23), ytot = yc[23] || 0, pace = ytot ? (yc[Math.max(upto, 0)] || 0) / ytot : (upto + 1) / 24;
-  liveLanes(cur, T, 1 / dim, pace, T.ok ? `Vị trí = GMV ÷ ${T.lbl} ngày (${T.lbl} tháng ÷ ${dim}). Cờ 🏁 = 100%; vạch dọc = mức cần có tới ${hh}h (${Math.round(pace * 100)}% theo nhịp ngày hôm trước).` : '', '% target ngày');
-  const x = Array.from({length:24}, (_, i) => i);
-  document.getElementById('lvCumT').textContent = 'GMV cộng dồn theo giờ';
-  document.getElementById('lvCumH').textContent = 'Đường cam = ngày đang xem · nét đứt = hôm trước · chấm = cùng ngày tuần trước.';
-  document.getElementById('lvLeg').innerHTML = `<span style="--c:${LIVE_C.gmv2}">Ngày ${h.dm(d0)}</span><span style="--c:${LIVE_C.y}">Hôm trước</span><span style="--c:${LIVE_C.w}">Tuần trước</span>`;
-  // no value labels on this chart (too busy): texttemplate:'' opts out of draw()'s valueLabels
-  h.draw('lvCum', [
-    {type:'scatter', texttemplate:'', mode:'lines', x, y:liveCum(lw, 23), name:'Tuần trước', line:{color:LIVE_C.w, width:1.6, dash:'dot'}, hovertemplate:'Tuần trước %{x}h: %{y:$,.0f}<extra></extra>'},
-    {type:'scatter', texttemplate:'', mode:'lines', x, y:liveCum(yday, 23), name:'Hôm trước', line:{color:LIVE_C.y, width:1.8, dash:'dash'}, hovertemplate:'Hôm trước %{x}h: %{y:$,.0f}<extra></extra>'},
-    {type:'scatter', texttemplate:'', mode:'lines+markers', x, y:liveCum(today, upto), name:'Ngày đang xem', line:{color:LIVE_C.gmv2, width:3, shape:'spline'}, marker:{size:6, color:LIVE_C.gmv2, line:{color:'#0B1220', width:2}}, fill:'tozeroy', fillcolor:'rgba(217,89,38,.12)', hovertemplate:'%{x}h: %{y:$,.0f}<extra></extra>'},
-  ], liveLay({xaxis:liveAx({range:[-0.3, 23.3], dtick:3, ticksuffix:'h'}), yaxis:liveAx({tickprefix:'$', tickformat:'~s', rangemode:'tozero'}), hovermode:'x unified'}));
-  document.getElementById('lvTopGH').textContent = `Ngày ${h.dm(d0)}, tới ${hh}h. Rê chuột để xem SKU bán chạy nhất.`;
-  liveTops(cur);
-}
-function liveRenderMtd(d0, lastHour, T){
-  const h = H(), dim = liveDim(d0), dEnd = liveDay(d0);
-  const upto = LV.cur === null ? dEnd : LV.cur;
-  const cur = LV.rows.filter(r => liveDay(r.date) <= upto);
-  // share of the month elapsed: full days before the last one + hours of the last one
-  const lastFrac = upto === dEnd ? (lastHour >= 0 ? (lastHour + 1) / 24 : 1) : 1;
-  const frac = (upto - 1 + lastFrac) / dim;
-  const t = liveAgg(cur);
-  liveKpiHtml([
-    ['GMV MTD', liveMoney(t.gmv), T.ok ? `<b class="${t.gmv >= T.gmv * frac ? 'up' : 'dn'}">${Math.round(t.gmv / (T.gmv * frac) * 100)}%</b> target tới nay · ${Math.round(t.gmv / T.gmv * 100)}% target tháng` : '', 'gmv'],
-    ['Units MTD', Math.round(t.units).toLocaleString('en-US'), T.ok && T.units ? `<b class="${t.units >= T.units * frac ? 'up' : 'dn'}">${Math.round(t.units / (T.units * frac) * 100)}%</b> target tới nay` : ''],
-    ['MKT spend MTD', liveMoney(t.mkt), T.ok && T.mkt ? `<b class="${t.mkt <= T.mkt * frac ? 'up' : 'dn'}">${Math.round(t.mkt / (T.mkt * frac) * 100)}%</b> ngân sách tới nay` : ''],
-    ['%MKT / GMV', t.gmv ? (t.mkt / t.gmv * 100).toFixed(1) + '%' : '—', T.ok && T.mkt ? 'target ' + (T.mkt / T.gmv * 100).toFixed(1) + '%' : ''],
-    ['CR (units/GV)', t.gv ? (t.units / t.gv * 100).toFixed(2) + '%' : '—', t.gv ? Math.round(t.gv).toLocaleString('en-US') + ' glance views' : ''],
-  ]);
-  liveLanes(cur, T, frac, null, T.ok ? `Vị trí = GMV MTD ÷ ${T.lbl} tới ${h.dm(liveMonthStart(d0).slice(0, 8) + String(upto).padStart(2, '0'))} (target tháng × ${Math.round(frac * 100)}%). Cờ 🏁 = đúng tiến độ; qua cờ là đang vượt target. Số nhỏ bên phải: % tiến độ · % target cả tháng.` : '', '% tiến độ', frac);
-  // cumulative by day vs straight-line target
-  const by = Array(dim).fill(0); cur.forEach(r => { by[liveDay(r.date) - 1] += +r.gmv || 0; });
-  let c = 0; const act = by.map((v, i) => i < upto ? (c += v) : null);
-  const x = Array.from({length:dim}, (_, i) => i + 1);
-  const tr = [];
-  const xEnd = Math.min(dim, Math.max(upto + 3, 7)), xt = x.slice(0, xEnd);
-  const tName = T.stretch ? 'Stretch target' : 'Target';
-  if(T.ok) tr.push({type:'scatter', texttemplate:'', mode:'lines', x:xt, y:xt.map(d => T.gmv * d / dim), name:tName, line:{color:LIVE_C.y, width:1.8, dash:'dash'}, hovertemplate:tName + ' tới ngày %{x}: %{y:$,.0f}<extra></extra>'});
-  tr.push({type:'scatter', texttemplate:'', mode:'lines+markers', x:xt, y:act.slice(0, xEnd), name:'Thực tế', line:{color:LIVE_C.gmv2, width:3}, marker:{size:6, color:LIVE_C.gmv2, line:{color:'#0B1220', width:2}}, fill:'tozeroy', fillcolor:'rgba(217,89,38,.12)',
-    customdata:by.slice(0, xEnd).map((v, i) => i < upto ? v : null), hovertemplate:'Ngày %{x}: %{y:$,.0f} (trong ngày %{customdata:$,.0f})<extra></extra>'});
-  document.getElementById('lvCumT').textContent = 'GMV cộng dồn theo ngày (MTD)';
-  document.getElementById('lvCumH').textContent = T.ok ? `Đường cam = thực tế · nét đứt = ${T.lbl} chia đều theo ngày (cả tháng ${liveMoney(T.gmv)}). Cam nằm trên nét đứt là đang vượt ${T.lbl}.` : 'Chưa có target cho tháng này (chọn đúng tháng ở bộ lọc Tháng bên dưới để so target).';
-  document.getElementById('lvLeg').innerHTML = `<span style="--c:${LIVE_C.gmv2}">Thực tế</span>` + (T.ok ? `<span style="--c:${LIVE_C.y}">${tName}</span>` : '');
-  h.draw('lvCum', tr, liveLay({xaxis:liveAx({range:[0.5, xEnd + 0.5], dtick:xEnd > 14 ? 5 : 1}), yaxis:liveAx({tickprefix:'$', tickformat:'~s', rangemode:'tozero'}), hovermode:'x unified'}));
-  document.getElementById('lvTopGH').textContent = `Từ ${h.dm(liveMonthStart(d0))} tới ngày ${upto}. Rê chuột để xem SKU bán chạy nhất.`;
-  liveTops(cur);
-}
-function liveKpiHtml(items){
-  document.getElementById('lvKpis').innerHTML = items.map(([k, v, d, c]) => `<div class="live-k"><div class="k">${k}</div><div class="v ${c || ''}">${v}</div><div class="d">${d || '&nbsp;'}</div></div>`).join('');
-}
-// lanes: tShare = part of the month target that counts (1/dim for a day, 1 for MTD); pace = 0..1 where the group should be by now
-function liveLanes(cur, T, tShare, pace, hint, pctLabel, monthFrac){
-  const h = H();
-  const groupOf = sku => { const k = h.skuInfo(sku); return !k ? 'Khác' : LV.by === 'pic' ? (k.pic || 'Unassigned') : (k.mainPL || 'Unclassified'); };
-  const g = new Map(); cur.forEach(r => { const k = groupOf(r.sku); const a = g.get(k) || {k, gmv:0, mkt:0}; a.gmv += +r.gmv || 0; a.mkt += (+r.ads || 0) + (+r.promo || 0); g.set(k, a); });
-  T.by.forEach((v, k) => { if(!g.has(k) && v * tShare > 50) g.set(k, {k, gmv:0, mkt:0}); });
-  let list = [...g.values()].map(a => ({...a, t:(T.by.get(a.k) || 0) * tShare})).filter(a => a.gmv > 0 || a.t > 0);
-  const hasT = list.some(a => a.t > 0), maxG = Math.max(1, ...list.map(a => a.gmv));
-  list.forEach(a => { a.pct = a.t ? a.gmv / a.t : NaN; a.pos = hasT ? (a.t ? Math.min(1.15, a.pct) / 1.15 : 0) : a.gmv / maxG; });
-  list.sort((a, b) => (hasT ? (isFinite(b.pct) ? b.pct : -1) - (isFinite(a.pct) ? a.pct : -1) : b.gmv - a.gmv) || b.gmv - a.gmv);
-  list = list.slice(0, LV.by === 'pic' ? 8 : 12);
-  document.getElementById('lvLaneHint').innerHTML = hasT ? hint : 'Không có target cho tháng này: vị trí so với người dẫn đầu.';
-  const pacePos = pace === null ? '0' : (Math.min(1.15, pace) / 1.15 * 100).toFixed(1);
-  const num = a => `<b>${liveMoney(a.gmv)}</b><small>${hasT && a.t ? Math.round(a.pct * 100) + pctLabel + (monthFrac ? ' · ' + Math.round(a.pct * monthFrac * 100) + '% tháng' : '') : ''}</small>`;
-  const nm = (a, i) => `${i === 0 && a.gmv > 0 ? '🥇 ' : ''}${h.esc(a.k)}<small>MKT ${liveMoney(a.mkt)}${a.gmv ? ' · ' + Math.round(a.mkt / a.gmv * 100) + '%' : ''}</small>`;
-  const lanes = document.getElementById('lvLanes');
-  const same = lanes.children.length === list.length && [...lanes.children].every((c, i) => c.dataset.k === list[i].k) && lanes.dataset.t === String(hasT);
-  if(same){ list.forEach((a, i) => { const c = lanes.children[i]; c.querySelector('.fill').style.width = (a.pos * 100).toFixed(1) + '%'; c.querySelector('.runner').style.left = (a.pos * 100).toFixed(1) + '%'; c.querySelector('.num').innerHTML = num(a); c.querySelector('.nm').innerHTML = nm(a, i); c.classList.toggle('lead', i === 0 && a.gmv > 0); const p = c.querySelector('.pace'); if(p) p.style.left = pacePos + '%'; }); return; }
-  lanes.dataset.t = String(hasT);
-  lanes.innerHTML = list.map((a, i) => `<div class="lane${i === 0 && a.gmv > 0 ? ' lead' : ''}" data-k="${h.esc(a.k)}"><div class="nm" title="${h.esc(a.k)}">${nm(a, i)}</div>
-    <div class="track"><div class="fill" style="width:${(a.pos * 100).toFixed(1)}%"></div>${hasT && a.t ? `${pace === null ? '' : `<div class="pace" style="left:${pacePos}%"></div>`}<span class="flag" style="right:${(100 - 100 / 1.15).toFixed(1)}%">🏁</span>` : ''}<div class="runner" style="left:${(a.pos * 100).toFixed(1)}%">${i + 1}</div></div>
-    <div class="num">${num(a)}</div></div>`).join('') || '<div class="live-empty">Chưa có doanh số.</div>';
-}
-// top product lines (SKU detail in the tooltip)
-function liveTops(cur){
-  const h = H();
-  const byPl = new Map(); cur.forEach(r => { const k = h.skuInfo(r.sku); const pl = (k && k.mainPL) || 'Unclassified';
-    const a = byPl.get(pl) || {pl, gmv:0, mkt:0, sk:new Map()}; const g = +r.gmv || 0, m = (+r.ads || 0) + (+r.promo || 0); a.gmv += g; a.mkt += m;
-    const x = a.sk.get(r.sku) || {gmv:0, mkt:0}; x.gmv += g; x.mkt += m; a.sk.set(r.sku, x); byPl.set(pl, a); });
-  const narrow = (document.getElementById('lvTopG') || {}).clientWidth < 520;
-  const lab = s => narrow && s.pl.length > 14 ? s.pl.slice(0, 13) + '…' : s.pl;
-  const topSk = (s, key) => [...s.sk].sort((a, b) => b[1][key] - a[1][key]).slice(0, 3).filter(([, v]) => v[key] > 0).map(([sku, v]) => sku + ' ' + liveMoney(v[key])).join(' · ') || '—';
-  const tg = [...byPl.values()].filter(s => s.gmv > 0).sort((a, b) => b.gmv - a.gmv).slice(0, 10).reverse();
-  const tm = [...byPl.values()].filter(s => s.mkt > 0).sort((a, b) => b.mkt - a.mkt).slice(0, 10).reverse();
-  const barLay = () => liveLay({margin:{l:narrow ? 100 : 170, r:narrow ? 70 : 84, t:4, b:26}, xaxis:liveAx({tickprefix:'$', tickformat:'~s', rangemode:'tozero'}), yaxis:liveAx({automargin:false, tickfont:{color:LIVE_C.ink, size:11.5}}), bargap:.35});
-  const empty = (id, msg) => { const el = document.getElementById(id); if(window.Plotly && el._fullLayout) Plotly.purge(el); el.innerHTML = `<div class="live-empty">${msg}</div>`; };
-  if(tg.length) h.draw('lvTopG', [{type:'bar', orientation:'h', y:tg.map(lab), x:tg.map(s => s.gmv), marker:{color:LIVE_C.gmv, line:{color:'#0B1220', width:2}}, text:tg.map(s => liveMoney(s.gmv)), textposition:'outside', textfont:{color:LIVE_C.ink, size:11}, cliponaxis:false,
-    customdata:tg.map(s => [s.mkt, s.gmv ? s.mkt / s.gmv : 0, s.pl, topSk(s, 'gmv')]), hovertemplate:'<b>%{customdata[2]}</b><br>GMV %{x:$,.0f}<br>MKT %{customdata[0]:$,.0f} (%{customdata[1]:.0%})<br>Top SKU: %{customdata[3]}<extra></extra>'}], barLay());
-  else empty('lvTopG', 'Chưa có doanh số.');
-  if(tm.length) h.draw('lvTopM', [{type:'bar', orientation:'h', y:tm.map(lab), x:tm.map(s => s.mkt), marker:{color:LIVE_C.mkt, line:{color:'#0B1220', width:2}}, text:tm.map(s => liveMoney(s.mkt) + (s.gmv ? ' · ' + Math.round(s.mkt / s.gmv * 100) + '%' : ' · no GMV')), textposition:'outside', textfont:{color:LIVE_C.ink, size:11}, cliponaxis:false,
-    customdata:tm.map(s => [s.gmv, s.pl, topSk(s, 'mkt')]), hovertemplate:'<b>%{customdata[1]}</b><br>MKT %{x:$,.0f}<br>GMV %{customdata[0]:$,.0f}<br>Tốn nhất: %{customdata[2]}<extra></extra>'}], barLay());
-  else empty('lvTopM', 'Chưa có chi phí MKT.');
-}
-// replay: hour by hour (Ngày) or day by day (MTD)
-function liveReplay(){
-  if(LV.playing || !LV.rows) return;
-  const mtd = LV.mode === 'mtd';
-  const rows = mtd ? LV.rows : LV.rows.filter(r => r.date === LV.date); if(!rows.length) return;
-  const first = mtd ? 1 : 0, last = mtd ? liveDay(LV.date) : Math.max(...rows.map(r => +r.hour));
-  const lab = v => mtd ? 'ngày ' + v : String(v).padStart(2, '0') + 'h';
-  LV.playing = true; LV.cur = first;
-  const btn = document.getElementById('lvPlay'); btn.classList.add('on');
-  const step = () => { V3.renderLive(); btn.textContent = '■ ' + lab(LV.cur);
-    if(LV.cur >= last){ LV.playing = false; LV.cur = null; btn.classList.remove('on'); btn.textContent = '▶ Replay'; V3.renderLive(); return; }
-    LV.cur++; setTimeout(step, mtd ? 800 : 650); };
-  step();
-}
 // =====================================================================
 // BTR Tracking (Amazon Born To Run)
 //  - btr_offers: Amazon's alert file (ST window, quantities, cost, retention estimate)
@@ -889,22 +364,21 @@ V3.renderBtr = async function(){
         <div class="fld"><label for="btrAlert">Mức cảnh báo</label><select id="btrAlert"><option value="">All</option><option value="High">High (Est % &lt; 50%)</option><option value="Medium">Medium (50–80%)</option><option value="OK">OK (≥ 80%)</option></select></div>
         <div class="fld"><label for="btrQ">Tìm SKU / ASIN / tên</label><input id="btrQ" type="search" placeholder="VD: CKKG, B0HCZ…"></div>
         <div class="fld"><label>&nbsp;</label><button class="btn small" id="btrReload" type="button">↻ Tải lại số</button></div>
-        <div class="fld"><label>&nbsp;</label><a class="btr-learn" href="born-to-run.html" target="_blank" rel="noopener">&#128216; Hiểu thêm về Born to Run</a></div>
+        <div class="fld"><label>&nbsp;</label><a class="btr-learn" href="handbooks.html?id=inventory&doc=btr" target="_blank" rel="noopener">&#128216; Hiểu thêm về Born to Run</a></div>
       </div>
       <div class="btr-src" id="btrSrc"></div>
       <div class="kpis btr-kpis" id="btrKpis"></div>
       <div class="btr-grid">
-        <div class="card"><h3>Tiến độ bán so với thời gian</h3><div class="hint">% số lượng submit đã bán (số bán thực tế của SKU), và ước tính tới ST End theo run-rate. Hình thoi = % thời gian đã trôi qua: thanh cam ngắn hơn hình thoi là đang chậm. Vạch cam = ước tính nếu giữ nhịp bán 7 ngày gần nhất.</div><div id="btrProg" class="plot"></div></div>
-        <div class="card"><h3>Tồn kho hiện có vs số còn phải bán</h3><div class="hint">Tồn AMZ trên ASIN BTR, trên các ASIN khác của cùng SKU, và tồn Y4A. Hình thoi đỏ = số còn phải bán để hết số lượng submit (Submitted − Sold).</div><div id="btrInv" class="plot"></div></div>
+        <div class="card"><h3 style="margin:0 0 8px">Tiến độ bán so với thời gian${tipI('Thanh cam = % số lượng submit đã bán được.<br>Thanh nhạt = dự kiến bán được tới ST End nếu giữ nhịp bán từ đầu tới giờ.<br>Hình thoi = % thời gian đã trôi qua: thanh cam ngắn hơn hình thoi nghĩa là đang chậm.<br>Vạch cam = dự kiến nếu giữ nhịp bán 7 ngày gần nhất.')}</h3><div id="btrProg" class="plot"></div></div>
+        <div class="card"><h3>Tồn kho hiện có vs số còn phải bán</h3><div class="hint">Hình thoi đỏ = còn phải bán (Submitted − Sold)</div><div id="btrInv" class="plot"></div></div>
       </div>
       <div class="card">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h3 style="margin:0">SKU Breakdown</h3>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h3 style="margin:0">SKU Breakdown${tipI('Đánh giá theo SKU (các ASIN submit BTR).<br><b>Sold</b>: số bán thực tế của SKU (mọi ASIN) từ ST Start tới nay (tối đa tới ST End), cập nhật mỗi giờ. Số nhỏ bên dưới là phần của ASIN BTR.<br><b>Est End Qty</b>: số bán dự kiến tới ST End = Sold ÷ số ngày đã chạy × tổng số ngày ST. <b>Est %</b> = Est End Qty ÷ Submitted Qty. <b>7N</b>: cách tính tương tự nhưng theo nhịp bán 7 ngày gần nhất.<br><b>Est. Retention</b> = (Vendor responsible qty − Est End Qty) × giá vốn × tỷ lệ phí (file Amazon).<br>Dòng xám = ASIN khác của SKU (lỗi listing Amazon); ASIN inactive hết tồn được ẩn. Ngày dạng mm/dd.')}</h3>
           <button class="btn small" id="btrExport" type="button">&#128190; Export to Excel</button></div>
-        <div class="hint">Đánh giá theo SKU (ASIN được submit BTR, viền cam). File Amazon chỉ dùng cho thông tin chiến dịch (ST Start / ST End, số lượng submit, giá vốn, tỷ lệ retention). Sold = số bán thực tế của SKU (sales daily / hourly, mọi ASIN) từ ST Start tới nay, tối đa tới ST End, cập nhật mỗi giờ; số nhỏ bên dưới là phần bán trên ASIN BTR. Tồn kho là tồn thực tế của mình. Dòng xám là ASIN khác của SKU (lỗi listing của Amazon) để theo dõi tồn và số bán; ASIN inactive không còn tồn được ẩn. Est % = Est End Qty ÷ Submitted Qty. Run-rate = Sold ÷ số ngày đã chạy; Est End Qty = run-rate × tổng số ngày ST. "7N" = ước tính nếu giữ nhịp bán 7 ngày gần nhất (Sold + nhịp 7 ngày × số ngày còn lại). Est. Retention = (Vendor responsible qty − Est End Qty) × giá vốn × tỷ lệ phí từ file Amazon. Ngày dạng mm/dd. Bấm tiêu đề cột để sắp xếp.</div>
-        <div class="tablewrap" style="max-height:640px"><table id="btrTable"><thead><tr>
+        <div class="tablewrap" style="max-height:640px;margin-top:10px"><table id="btrTable"><thead><tr>
           <th data-k="pic">PIC</th><th data-k="sku">SKU</th><th data-k="asin">ASIN</th><th data-k="name">Product Name</th><th data-k="pl">Product Line</th>
           <th data-k="stStart">ST Start</th><th data-k="stEnd">ST End</th><th data-k="daysLeft" class="num">Days Left</th>
-          <th data-k="submitted" class="num" title="Submitted quantity (Vendor responsible qty bên dưới)">Submitted Qty</th><th data-k="sold" class="num">Sold</th>
+          <th data-k="submitted" class="num">Submitted Qty</th><th data-k="sold" class="num">Sold</th>
           <th data-k="pctDays" class="num">% Days</th><th data-k="est" class="num" title="Số bán ước tính tới ST End theo run-rate">Est End Qty</th><th data-k="estPct" class="num">Est %</th>
           <th data-k="estRet" class="num">Est. Retention</th><th data-k="mkt" class="num">Current MKT fee</th>
           <th data-k="mktPerUnit" class="num" title="MKT fee ÷ số đã bán">MKT / unit bán</th><th data-k="retPerUnit" class="num" title="Phí retention cho mỗi unit không bán được = giá vốn × tỷ lệ phí">Retention / unit</th>
@@ -926,6 +400,8 @@ V3.renderBtr = async function(){
     try { BT.data = await btrLoad(); }
     catch(e){ BT.data = null; host.querySelector('#btrBody').innerHTML = `<tr><td colspan="20" style="padding:18px;color:var(--muted)">${h.missingSchema(e) ? 'Chưa có bảng BTR: chạy <b>supabase_btr.sql</b> rồi file <b>17_btr_offers.sql</b> / <b>18_asin_inventory.sql</b> trong SQL Editor.' : 'Không tải được số BTR: ' + h.esc(e.message || e)}</td></tr>`; return; }
     BT.rows = btrCompute(BT.data);
+    // a PIC opens the tab on their own offers (auth.js ttMyPic), once
+    if(!BT.picInit){ BT.picInit = true; const mine = window.ttMyPic ? ttMyPic() : ''; if(mine && BT.rows.some(r => r.pic === mine)) BT.pic = mine; }
     const pics = [...new Set(BT.rows.map(r => r.pic).filter(Boolean))].sort();
     host.querySelector('#btrPic').innerHTML = '<option value="">All</option>' + pics.map(p => `<option ${p === BT.pic ? 'selected' : ''}>${h.esc(p)}</option>`).join('');
   }
@@ -952,8 +428,8 @@ function btrRender(){
   // sources
   const o0 = (rows.length ? rows.map(r => r.o) : D.offers).reduce((m, o) => String(o.file_updated_at || '') > String(m.file_updated_at || '') ? o : m), invAt = (D.inv || []).map(r => r.snapshot_at).filter(Boolean).sort().pop();
   const partial = D.lastTs && D.lastTs.slice(0, 10) === D.lastDay;
-  document.getElementById('btrSrc').innerHTML = `<span>Số bán thực tế của SKU (sales daily / hourly) từ ST Start: <b>${D.lastDay ? 'tới ' + (partial ? D.lastTs.slice(11, 13) + ':59 ' : '') + dmy(D.lastDay) : 'chưa có'}</b> · tự cập nhật mỗi giờ</span>` +
-    `<span>File Amazon BTR: <b>${o0.file_updated_at ? dmy(String(o0.file_updated_at).slice(0, 10)) + ' ' + String(o0.file_updated_at).slice(11, 16) : '—'}</b> (chỉ lấy ST Start / ST End, số lượng submit, giá vốn, tỷ lệ retention)</span>` +
+  document.getElementById('btrSrc').innerHTML = `<span>Số bán SKU: <b>${D.lastDay ? 'tới ' + (partial ? D.lastTs.slice(11, 13) + ':59 ' : '') + dmy(D.lastDay) : 'chưa có'}</b></span>` +
+    `<span>File Amazon BTR: <b>${o0.file_updated_at ? dmy(String(o0.file_updated_at).slice(0, 10)) + ' ' + String(o0.file_updated_at).slice(11, 16) : '—'}</b></span>` +
     `<span>Tồn kho: <b>${invAt ? dmy(String(invAt).slice(0, 10)) + ' ' + String(invAt).slice(11, 16) : 'chưa có'}</b></span>`;
   // KPIs
   const S = k => rows.reduce((t, r) => t + (r[k] || 0), 0);
@@ -963,7 +439,7 @@ function btrRender(){
     [BT.state === 'active' ? 'SKU đang chạy BTR' : BT.state === 'expired' ? 'SKU BTR đã kết thúc' : 'SKU BTR', rows.length, `${rows.filter(r => r.alert === 'High').length} High · ${rows.filter(r => r.alert === 'Medium').length} Medium`],
     ['Submitted Qty', fi(base), `Vendor responsible ${fi(S('vr'))}`],
     ['Đã bán', fi(sold), `${fp(base ? sold / base : 0)} số submit · thời gian đã qua ${fp(days)}`],
-    ['Est % tới ST End', fp(base ? est / base : 0), `≈ ${fi(est)} units theo run-rate cả kỳ · nhịp 7 ngày: ${fp(base ? S('est7') / base : 0)}`],
+    ['Est % tới ST End', fp(base ? est / base : 0), `≈ ${fi(est)} units · nhịp 7 ngày: ${fp(base ? S('est7') / base : 0)}`],
     ['Est. Retention', fm(ret), `≈ ${fi(S('unsold'))} units không bán được`],
     ['MKT đã chi (ST)', fm(mkt), sold ? `${fm(mkt / sold)} / unit bán · retention TB ${fm(ret / (S('unsold') || 1))} / unit` : ''],
   ].map(([k, v, s]) => `<div class="kpi"><div class="lbl">${k}</div><div class="val">${v}</div><div class="sub">${s}</div></div>`).join('');
@@ -1000,19 +476,19 @@ function btrRender(){
       <td class="name-cell" title="${h.esc(r.name)}">${h.esc(r.name)}</td><td>${h.esc(r.pl)}</td>
       <td>${dmy(r.stStart)}</td><td>${dmy(r.stEnd)}</td><td class="num">${Math.round(r.daysLeft)}</td>
       <td class="num">${fi(r.submitted)}${r.vr !== r.submitted ? `<span class="vs" title="Vendor responsible qty: số unit Amazon tính retention">VR ${fi(r.vr)}</span>` : ''}</td>
-      <td class="num" title="Số bán thực tế của SKU (mọi ASIN) từ ${dmy(r.stStart)}${r.btrUnits !== null ? '; riêng ASIN BTR ' + fi(r.btrUnits) : ''}."><b>${fi(r.sold)}</b>${r.btrUnits !== null ? `<span class="vs">ASIN BTR ${fi(r.btrUnits)}</span>` : ''}</td>
+      <td class="num"><b>${fi(r.sold)}</b>${r.btrUnits !== null ? `<span class="vs">ASIN BTR ${fi(r.btrUnits)}</span>` : ''}</td>
       <td class="num">${fp(r.pctDays)}</td>
-      <td class="num" title="Cả kỳ: ${r.ratePerDay.toFixed(1)} units/ngày → ${fi(r.est)}. Nhịp 7 ngày gần nhất: ${r.rate7.toFixed(1)} units/ngày → ${fi(r.est7)} (${fp(r.est7Pct)}). Cần ${r.needPerDay === null ? '—' : r.needPerDay.toFixed(1)}/ngày để hết số submit.">${fi(r.est)}<span class="vs">${r.ratePerDay.toFixed(1)}/ngày · 7N ${r.rate7.toFixed(1)} · cần ${r.needPerDay === null ? '—' : r.needPerDay.toFixed(1)}</span></td>
-      <td class="num"><span class="badge ${pctCls(r.estPct, 0.8)}">${fp(r.estPct)}</span><span class="vs" title="Ước tính theo nhịp 7 ngày gần nhất">7N: ${fp(r.est7Pct)}</span></td>
+      <td class="num">${fi(r.est)}<span class="vs">${r.ratePerDay.toFixed(1)}/ngày · 7N ${r.rate7.toFixed(1)} · cần ${r.needPerDay === null ? '—' : r.needPerDay.toFixed(1)}</span></td>
+      <td class="num"><span class="badge ${pctCls(r.estPct, 0.8)}">${fp(r.estPct)}</span><span class="vs">7N: ${fp(r.est7Pct)}</span></td>
       <td class="num" title="${fi(r.unsold)} units × giá vốn $${r.cost.toFixed(2)} × ${(r.rate * 100).toFixed(1)}%${r.rateFromFile ? '' : ' (tỷ lệ trung vị, file không có)'}">${fm(r.estRet)}</td>
-      <td class="num" title="Ads + promo thực tế của SKU từ ${dmy(r.stStart)}.">${fm(r.mkt)}</td>
+      <td class="num">${fm(r.mkt)}</td>
       <td class="num">${r.mktPerUnit === null ? '—' : '$' + r.mktPerUnit.toFixed(2)}</td>
       <td class="num">$${r.retPerUnit.toFixed(2)}<span class="vs" style="color:${cheaper ? 'var(--green)' : 'var(--red)'}">${r.mktPerUnit === null ? '' : cheaper ? 'đẩy bán rẻ hơn' : 'MKT/unit cao hơn'}</span></td>
       <td class="num">${fi(r.amzBtr)}</td><td class="num">${fi(r.y4a)}</td><td>${badge(r.alert)}</td></tr>`;
     const subs = r.asins.filter(a => !a.btr).map(a => `<tr class="sub"><td></td><td class="sub">↳ ${h.esc(r.sku)}</td>
       <td class="sub"><a href="https://www.amazon.com/dp/${encodeURIComponent(a.asin)}" target="_blank" rel="noopener noreferrer" style="color:inherit">${a.asin}</a><span class="asin-tag off">${h.esc(a.asin_status || '?')}</span></td>
-      <td class="sub" colspan="6">ASIN khác của cùng SKU — theo dõi tồn kho và số bán</td>
-      <td class="sub num" title="Bán trên ASIN này từ ${dmy(r.stStart)} (đã nằm trong Sold của SKU)">${a.after.units ? '(' + fi(a.after.units) + ')' : ''}</td>
+      <td class="sub" colspan="6">ASIN khác của SKU</td>
+      <td class="sub num" title="Đã nằm trong Sold của SKU">${a.after.units ? '(' + fi(a.after.units) + ')' : ''}</td>
       <td class="sub" colspan="7"></td><td class="sub num">${fi(+a.salable_amz || 0)}</td><td class="sub"></td><td class="sub"></td></tr>`).join('');
     return main + (exp ? '' : subs);
   };
@@ -1025,6 +501,7 @@ function btrRender(){
   document.querySelectorAll('#btrTable thead th[data-k]').forEach(th => th.setAttribute('aria-sort', th.dataset.k === BT.sort ? (BT.dir > 0 ? 'ascending' : 'descending') : 'none'));
 }
 function btrExport(){
+  if(!window.XLSX) return ttWithXLSX(btrExport);   // SheetJS loads on first use (dash-shell.js)
   const rows = btrFiltered(); if(!rows.length || typeof XLSX === 'undefined') return;
   const data = [];
   rows.forEach(r => {
@@ -1041,10 +518,7 @@ function btrExport(){
   XLSX.utils.book_append_sheet(wb, ws, 'BTR Tracking');
   XLSX.writeFile(wb, `Yes4All_BTR_Tracking_${new Date().toISOString().slice(0, 10)}.xlsx`);
 }
-// first paint and month changes (afterLoadMonth does not go through onTab)
-{ const base = V2.afterLoadMonth; V2.afterLoadMonth = async function(){ await base.apply(this, arguments); if(V2.activeTab === 'sales') V3.renderLive().catch(e => console.warn(e)); }; }
 
-V3.onTab = function(tab){ if(tab === 'projects') renderProjects(); if(tab === 'sales') V3.renderLive(); if(tab === 'btr') V3.renderBtr(); if(tab === 'inv' && window.INV) INV.render(); };
-if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', buildChat); else buildChat();
+V3.onTab = function(tab){ if(tab === 'projects') renderProjects(); if(tab === 'btr') V3.renderBtr(); if(tab === 'inv' && window.INV) INV.render(); };
 V3.parseProject = parseProject;
 })();

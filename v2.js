@@ -1,21 +1,21 @@
 // =====================================================================
 // Yes4All Sales Dashboard — v2 modules
-// Loaded after the main <script> in index.html and shares its globals
+// Loaded after the main <script> in dashboard.js and shares its globals
 // (sb, ROWS, DATA, COLOR, fmtMoney, fmtInt, addDaysIso, todayISO, ...).
 //   · Global quick search (SKU / ASIN / product name) for every tab
-//   · Tracking Target extras: DOC inventory value, issue monitor, action labels
+//   · Tracking Target extras: Lost sales / Tồn cao, issue flags (action labels + the ?issue= filter)
 //   · Product Performance tab (merged Sales + Product Performance: scope bar,
-//     overview, target pace, trends, drivers, SKU triage + detail, inventory
-//     vs demand, relationship explorer)
+//     overview, GMV change breakdown, trends, drivers, profit, inventory vs
+//     demand, relationship explorer, SKU table + SKU detail)
 //   · Weekly Review tab (frozen weekly snapshot, PIC notes, knowledge hub,
 //     action tracker, rule-based + AI recommendations)
 //   · Ads Performance extras (weekly ads charts, product-line recommendations)
-//   · Market tab (brand map, variation price ladder, price vs sales)
+//   · Tab routing + shared helpers (V2.h) for v3.js, inventory.js, market.js
 // =====================================================================
 (function(){
 'use strict';
 const V2 = window.V2 = {};
-const GS = window.GS = { sku: null, text: '' };
+const GS = window.GS = { sku: null, text: '', pl: null };   // pl = {kind: 'mainPL' | 'subPL', name}
 
 // ---------------------------------------------------------------- helpers
 const $ = s => document.querySelector(s);
@@ -56,31 +56,35 @@ function ranks(a){ const idx = a.map((v,i)=>[v,i]).sort((p,q)=>p[0]-q[0]); const
 function ols(xs, ys){ const n = xs.length, mx = xs.reduce((a,b)=>a+b)/n, my = ys.reduce((a,b)=>a+b)/n; let sxy=0,sxx=0; for(let i=0;i<n;i++){ sxy+=(xs[i]-mx)*(ys[i]-my); sxx+=(xs[i]-mx)**2; } const b = sxy/sxx; return {b, a: my - b*mx}; }
 const strength = r => { const a = Math.abs(r); return !isNum(r) ? 'không đủ dữ liệu' : a < .1 ? 'gần như không có' : a < .3 ? 'yếu' : a < .5 ? 'vừa' : a < .7 ? 'khá mạnh' : 'mạnh'; };
 
+// all rows of an RPC; pages sized by the server's row cap (fetchAllRows in dashboard.js)
+function rpcAllRaw(name, params){
+  return fetchAllRows(o => sb.rpc(name, params, o));
+}
+// Read-only sales RPCs: the same call (name + parameters) within RPC_MEMO_MS shares one request.
+// Tabs ask for the same windows (last 7 days, the 7 before…), and since tabs switch inside the page
+// (dash-shell.js) a tab opened again does not read them again. Each caller gets its own copy of the rows.
+const RPC_MEMO = new Map(), RPC_MEMO_MS = 10 * 60e3;
+const RPC_MEMO_FN = new Set(['sales_by_sku', 'sales_trend', 'sales_trend_by_sku', 'forecast_baseline_months', 'inventory_snapshot_dates']);
 async function rpcAll(name, params){
-  const size = 1000; let from = 0, all = [];
-  for(;;){
-    const {data, error} = await sb.rpc(name, params).range(from, from + size - 1);
-    if(error) throw error;
-    all = all.concat(data || []);
-    if(!data || data.length < size) break;
-    from += size;
+  if(!RPC_MEMO_FN.has(name)) return rpcAllRaw(name, params);
+  const key = name + ' ' + JSON.stringify(params || {});
+  let m = RPC_MEMO.get(key);
+  if(!m || Date.now() - m.at > RPC_MEMO_MS){
+    const e = m = {at: Date.now(), p: rpcAllRaw(name, params)};
+    RPC_MEMO.set(key, e);
+    e.p.catch(() => { if(RPC_MEMO.get(key) === e) RPC_MEMO.delete(key); });   // a failed call is not kept
   }
-  return all;
+  return (await m.p).map(r => ({...r}));
 }
-async function selectAll(table, build){
-  const size = 1000; let from = 0, all = [];
-  for(;;){
-    let q = sb.from(table).select('*');
-    if(build) q = build(q);
-    const {data, error} = await q.range(from, from + size - 1);
-    if(error) throw error;
-    all = all.concat(data || []);
-    if(!data || data.length < size) break;
-    from += size;
-  }
-  return all;
+// "↻ Tải lại" buttons: read everything again
+V2.clearMemo = () => { RPC_MEMO.clear(); CORE = null; };
+// All rows of a query (cols: the columns to read, all by default). The first page also returns
+// the row count; the pages after it are then requested together instead of one after another,
+// sized by the server's row cap (fetchAllRows in dashboard.js).
+function selectAll(table, build, cols){
+  return fetchAllRows(o => { let q = sb.from(table).select(cols || '*', o); if(build) q = build(q); return q; });
 }
-// selectAll with the pages after the first fetched in parallel (fetchAllRows in index.html).
+// selectAll with the pages after the first fetched in parallel (fetchAllRows in dashboard.js).
 // keys: the table's unique key columns, so the parallel pages never overlap.
 function selectPar(table, build, keys){
   return fetchAllRows(o => { let q = sb.from(table).select('*', o); if(build) q = build(q); keys.forEach(k => { q = q.order(k, {ascending:true}); }); return q; });
@@ -128,9 +132,19 @@ function withCm3(sku, row){
   } else { o.cm3 = 0; o.cm3_gmv = 0; o.cm3_units = 0; o.cm3_base = 0; o.cm3_mkt = 0; }
   return o;
 }
+// Main PL (new) / Old PL of a row: rows of other tabs (inventory follow-up, ...) may not carry them, so look the SKU up
+let plMap = null, plFor = null;
+function plOf(r){
+  if(r.mainPL !== undefined || r.subPL !== undefined) return r;
+  if(plFor !== ROWS || !plMap || plMap.size !== ROWS.length){ plFor = ROWS; plMap = new Map(ROWS.map(x => [x.sku, x])); }
+  return plMap.get(r.sku) || {};
+}
+// one lower-case haystack per row: SKU, ASIN, product name, Main PL, Old PL (the separator keeps a query from spanning two fields)
+const gsHay = r => { const p = plOf(r); return [r.sku, r.asin, r.productName, p.mainPL, p.subPL].map(v => String(v || '').toLowerCase()).join('\u0001'); };
 function matchGS(r){
   if(GS.sku) return r.sku === GS.sku;
-  if(GS.text){ const q = GS.text.toLowerCase(); return r.sku.toLowerCase().includes(q) || (r.productName || '').toLowerCase().includes(q) || (r.asin || '').toLowerCase().includes(q); }
+  if(GS.pl) return plOf(r)[GS.pl.kind] === GS.pl.name;
+  if(GS.text) return gsHay(r).includes(GS.text.toLowerCase());
   return true;
 }
 V2.matchGS = matchGS;
@@ -179,7 +193,23 @@ function valueLabels(data, layout){
     return o;
   });
 }
-function draw(el, data, layout){ data = valueLabels(data, layout); if(typeof Plotly === 'undefined'){ (typeof el === 'string' ? document.getElementById(el) : el).innerHTML = '<div class="notice">Không tải được thư viện biểu đồ (Plotly).</div>'; return; } const g = typeof el === 'string' ? document.getElementById(el) : el; if(g && g._fullLayout && !g.querySelector('.main-svg')) Plotly.purge(g); Plotly.react(g, data, layout, PCFG); }
+// Value labels are drawn with cliponaxis:false (so the top labels are not cut),
+// which also lets the label of a bar that is cut by the left edge of the zoomed
+// range (centre outside the plot) spill over the y-axis tick labels. After every
+// render, hide the labels that start left of the plot area.
+function trimEdgeLabels(g){
+  if(!g || !g.querySelector) return;
+  const plot = g.querySelector('.draglayer .nsewdrag'); if(!plot) return;
+  const left = plot.getBoundingClientRect().left;
+  g.querySelectorAll('.cartesianlayer text.bartext, .cartesianlayer .textpoint text').forEach(t => {
+    t.style.display = t.getBoundingClientRect().left < left - 0.5 ? 'none' : '';
+  });
+}
+function draw(el, data, layout){ data = valueLabels(data, layout); if(typeof Plotly === 'undefined'){ (typeof el === 'string' ? document.getElementById(el) : el).innerHTML = '<div class="notice">Không tải được thư viện biểu đồ (Plotly).</div>'; return; } const g = typeof el === 'string' ? document.getElementById(el) : el; if(g && g._fullLayout && !g.querySelector('.main-svg')) Plotly.purge(g);
+  try { Plotly.react(g, data, layout, PCFG); }
+  finally {
+    if(g && g.on){ if(g._edgeFn) g.removeListener('plotly_afterplot', g._edgeFn); g._edgeFn = () => trimEdgeLabels(g); g.on('plotly_afterplot', g._edgeFn); setTimeout(g._edgeFn, 0); }
+  } }
 function chipRow(el, items, isOn, onClick, swatch){
   el.querySelectorAll('.cv-btn').forEach(c => c.remove());
   items.forEach(m => {
@@ -193,15 +223,74 @@ function chipRow(el, items, isOn, onClick, swatch){
 // Shared loaders (after each month load)
 // =====================================================================
 V2.state = { maxDate: null, lockBefore: null, schemaOk: true, incoming: new Map(), demand: new Map(), recent: new Map(), notes: [] };
+// Month-independent lookups (latest sales dates, recent sales windows, incoming, demand forecast, PIC notes):
+// read once and reused for CORE_MS (a month change used to read them all again), and started by
+// V2.prefetch() as soon as the page has a session, in parallel with the month's own data (dashboard.js boot).
+let CORE = null;
+const CORE_MS = 10 * 60e3;
+function corePhase2(asOf){
+  const wk0 = sundayOf(asOf);
+  const recentP = Promise.all([
+    rpcAll('sales_by_sku', {p_from: addDaysIso(asOf, -6), p_to: asOf}),
+    rpcAll('sales_by_sku', {p_from: addDaysIso(asOf, -13), p_to: addDaysIso(asOf, -7)}),
+    rpcAll('sales_by_sku', {p_from: addDaysIso(asOf, -34), p_to: addDaysIso(asOf, -7)}),
+  ]);
+  // incoming_weekly keeps every snapshot (15k+ rows from this week on); only the latest one is used,
+  // so ask for its date first and read just that snapshot (was ~16 pages, ~10 s)
+  const incP = sb.from('incoming_weekly').select('snapshot_date').gte('week_start', wk0).order('snapshot_date', {ascending:false}).limit(1)
+    .then(r => { if(r.error) throw r.error; return r.data && r.data[0] ? r.data[0].snapshot_date : null; })
+    .then(async latest => ({latest, rows: latest ? await selectAll('incoming_weekly', q => q.gte('week_start', wk0).eq('snapshot_date', latest)) : []}));
+  const demP = selectAll('demand_forecast_monthly', q => q.gte('month', asOf.slice(0, 7) + '-01'), 'sku,month,units');
+  const notesP = coreNotes(asOf);
+  // a failure is handled where the result is applied
+  [recentP, incP, demP].forEach(p => p.catch(() => {}));
+  return {asOf, recentP, incP, demP, notesP};
+}
+// PIC notes change when a weekly review is saved: only the first month load uses the prefetched copy
+function coreNotes(asOf){ const p = selectAll('weekly_reviews', q => q.gte('week_start', addDaysIso(asOf, -42))); p.catch(() => {}); return p; }
+function coreFetch(){
+  if(CORE && Date.now() - CORE.at < CORE_MS) return CORE;
+  const gvMaxP = sb.from('sales_daily').select('date').gt('glance_views', 0).order('date', {ascending:false}).limit(1)
+    .then(r => (r.data && r.data[0] && r.data[0].date) || null, () => null);
+  const boundsP = sb.rpc('sales_date_bounds').then(r => ({b: r.data}), e => ({err: e}));
+  // everything else only needs the latest sales date: start it as soon as that is known
+  const phase2P = boundsP.then(x => x.b && x.b[0] && x.b[0].max_date ? corePhase2(x.b[0].max_date) : null);
+  return CORE = {at: Date.now(), gvMaxP, boundsP, phase2P};
+}
+V2.prefetch = () => { coreFetch(); };
+// latest sales date (sales_date_bounds), shared with the Inventory tab; null when not available
+V2.maxDateP = () => (CORE && Date.now() - CORE.at < CORE_MS ? CORE.boundsP : sb.rpc('sales_date_bounds').then(r => ({b: r.data}), e => ({err: e}))).then(x => (x.b && x.b[0] && x.b[0].max_date) || null);
+// Browser cache (dashboard.js BootCache): the month-independent lookups as plain data, once they are all
+// in, or null when one of them failed (nothing is cached then).
+V2.coreSnapshot = async function(){
+  const C = CORE; if(!C) return null;
+  try {
+    const [gvMax, bounds, p2] = await Promise.all([C.gvMaxP, C.boundsP, C.phase2P]);
+    const P2 = p2 || C.phase2;
+    if(bounds.err || !P2) return null;
+    const [recent, inc, dem] = await Promise.all([P2.recentP, P2.incP, P2.demP]);
+    return {gvMax, bounds, asOf: P2.asOf, recent, inc, dem};
+  } catch(e){ return null; }
+};
+// ...and back: CORE from a cached snapshot. PIC notes are read fresh (they change when a review is saved);
+// the three recent sales windows also answer the same rpcAll calls of other tabs.
+V2.seedCore = function(s){
+  const P2 = {asOf: s.asOf, recentP: Promise.resolve(s.recent), incP: Promise.resolve(s.inc), demP: Promise.resolve(s.dem), notesP: coreNotes(s.asOf)};
+  const mx = s.bounds.b && s.bounds.b[0] && s.bounds.b[0].max_date;
+  CORE = {at: Date.now(), gvMaxP: Promise.resolve(s.gvMax), boundsP: Promise.resolve(s.bounds), phase2P: Promise.resolve(mx === s.asOf ? P2 : null), phase2: P2};
+  const now = Date.now(), put = (params, rows) => RPC_MEMO.set('sales_by_sku ' + JSON.stringify(params), {at: now, p: Promise.resolve(rows)});
+  put({p_from: addDaysIso(s.asOf, -6), p_to: s.asOf}, s.recent[0]);
+  put({p_from: addDaysIso(s.asOf, -13), p_to: addDaysIso(s.asOf, -7)}, s.recent[1]);
+  put({p_from: addDaysIso(s.asOf, -34), p_to: addDaysIso(s.asOf, -7)}, s.recent[2]);
+};
 V2.afterLoadMonth = async function(){
   const S = V2.state;
-  // The lookups below used to run one after another; the independent ones now go out together.
+  const C = coreFetch();
   const [gvMax, skus, bounds] = await Promise.all([
-    sb.from('sales_daily').select('date').gt('glance_views', 0).order('date', {ascending:false}).limit(1)
-      .then(r => (r.data && r.data[0] && r.data[0].date) || null, () => null),
+    C.gvMaxP,
     // loadMonth has just read the skus table (all columns): reuse it
     (typeof SKU_TABLE !== 'undefined' && SKU_TABLE.length ? Promise.resolve(SKU_TABLE) : selectAll('skus', q => q)).catch(e => { console.warn(e); return null; }),
-    sb.rpc('sales_date_bounds').then(r => ({b: r.data}), e => ({err: e})),
+    C.boundsP,
   ]);
   S.gvMax = gvMax;
   // extra SKU fields not mapped by loadMonth
@@ -217,22 +306,11 @@ V2.afterLoadMonth = async function(){
   }
   if(!S.maxDate) S.maxDate = DATA.asOfDate || todayISO();
   const asOf = S.maxDate;
-  // everything below only needs asOf: start it all now, apply in the original order
-  const wk0 = sundayOf(asOf);
-  const recentP = Promise.all([
-    rpcAll('sales_by_sku', {p_from: addDaysIso(asOf, -6), p_to: asOf}),
-    rpcAll('sales_by_sku', {p_from: addDaysIso(asOf, -13), p_to: addDaysIso(asOf, -7)}),
-    rpcAll('sales_by_sku', {p_from: addDaysIso(asOf, -34), p_to: addDaysIso(asOf, -7)}),
-  ]);
-  // incoming_weekly keeps every snapshot (15k+ rows from this week on); only the latest one is used,
-  // so ask for its date first and read just that snapshot (was ~16 pages, ~10 s)
-  const incP = sb.from('incoming_weekly').select('snapshot_date').gte('week_start', wk0).order('snapshot_date', {ascending:false}).limit(1)
-    .then(r => { if(r.error) throw r.error; return r.data && r.data[0] ? r.data[0].snapshot_date : null; })
-    .then(async latest => ({latest, rows: latest ? await selectAll('incoming_weekly', q => q.gte('week_start', wk0).eq('snapshot_date', latest)) : []}));
-  const demP = selectAll('demand_forecast_monthly', q => q.gte('month', asOf.slice(0, 7) + '-01'));
-  const notesP = selectAll('weekly_reviews', q => q.gte('week_start', addDaysIso(asOf, -42)));
-  // a failure is handled where the result is applied
-  [recentP, incP, demP, notesP].forEach(p => p.catch(() => {}));
+  // started by coreFetch once the latest sales date was known (else now, from the month's own latest date)
+  let P2 = await C.phase2P;
+  if(!P2 || P2.asOf !== asOf) P2 = C.phase2 && C.phase2.asOf === asOf ? C.phase2 : (C.phase2 = corePhase2(asOf));
+  const {recentP, incP, demP} = P2;
+  const notesP = P2.notesTaken ? coreNotes(asOf) : P2.notesP; P2.notesTaken = true;
   // recent windows for price / glance-view signals
   try {
     const [w7, p7, w28] = await recentP;
@@ -271,6 +349,8 @@ V2.afterLoadMonth = async function(){
   try {
     S.notes = await notesP;
   } catch(e){ S.notes = []; }
+  // issues a PIC ticked as handled (supabase_issue_resolved.sql); the table may not exist yet
+  try { S.resolved = new Map((await selectAll('issue_resolved')).map(x => [x.issue + '|' + x.sku, x])); } catch(e){ S.resolved = new Map(); }
   initSearch();
   // the tab may have been opened while these lookups were still loading (incoming, demand, DOC fallback): draw it again
   if(SPbuilt){ SPdirty = true; if(V2.activeTab === 'perf') V2.onTab('perf'); }
@@ -280,45 +360,62 @@ V2.afterLoadMonth = async function(){
 // Global quick search
 // =====================================================================
 let searchInit = false, hl = -1, hits = [];
+// Product lines whose name contains the query: Main PL first (an exact name, then the biggest line), then Old PL
+function plMatches(q){
+  const m = new Map();
+  ROWS.forEach(r => [['mainPL', 'Main PL'], ['subPL', 'Old PL']].forEach(([kind, tag]) => { const n = r[kind]; if(n && n.toLowerCase().includes(q)){ const k = kind + '\u0001' + n, e = m.get(k) || {kind, tag, name: n, n: 0}; e.n++; m.set(k, e); } }));
+  return [...m.values()].sort((a, b) => (b.name.toLowerCase() === q) - (a.name.toLowerCase() === q) || (b.kind === 'mainPL') - (a.kind === 'mainPL') || b.n - a.n);
+}
 function initSearch(){
   if(searchInit) return; searchInit = true;
   const inp = $('#gSearch'), drop = $('#gSearchDrop');
+  let best = null, navd = false;   // best Main PL of the query; navd = the arrow keys moved onto a SKU row
   const renderDrop = () => {
     const q = inp.value.trim().toLowerCase();
-    if(q.length < 2){ drop.hidden = true; return; }
-    hits = ROWS.filter(r => r.sku.toLowerCase().includes(q) || (r.asin || '').toLowerCase().includes(q) || (r.productName || '').toLowerCase().includes(q))
+    if(q.length < 2){ drop.hidden = true; hits = []; best = null; return; }
+    // product lines whose name contains the query; Enter picks the best Main PL (the highlighted row)
+    const plHits = plMatches(q).slice(0, 6); best = plHits.find(e => e.kind === 'mainPL') || null; navd = false;
+    hits = ROWS.filter(r => gsHay(r).includes(q))
       .sort((a, b) => (b.sku.toLowerCase() === q) - (a.sku.toLowerCase() === q) || (b.actualGMV || 0) - (a.actualGMV || 0)).slice(0, 14);
-    hl = hits.length ? 0 : -1;
-    drop.innerHTML = (hits.length ? hits.map((r, i) => `<div class="gs-item${i === hl ? ' hl' : ''}" data-sku="${esc(r.sku)}"><b>${esc(r.sku)}</b><span class="asin">${esc(r.asin || '')}</span><span class="nm">${esc(r.productName || '')}</span></div>`).join('') : '<div class="gs-item">Không tìm thấy</div>')
+    hl = best ? -1 : hits.length ? 0 : -1;
+    const plRows = plHits.map(e => `<div class="gs-item gs-pl${e === best ? ' hl' : ''}" data-pl="${e.kind}" data-name="${esc(e.name)}"><b class="gs-tag">${e.tag}</b><span class="nm">${esc(e.name)}</span><span class="asin">${e.n} SKU</span>${e === best ? '<span class="gs-go">↵ Enter</span>' : ''}</div>`).join('');
+    drop.innerHTML = plRows + (hits.length ? hits.map((r, i) => `<div class="gs-item${i === hl ? ' hl' : ''}" data-sku="${esc(r.sku)}"><b>${esc(r.sku)}</b><span class="asin">${esc(r.asin || '')}</span><span class="nm">${esc(r.productName || '')}</span></div>`).join('') : plRows ? '' : '<div class="gs-item">Không tìm thấy</div>')
       + `<div class="gs-item" data-text="1" style="color:var(--muted)">↵ Lọc tất cả kết quả chứa “${esc(inp.value.trim())}”</div>`;
     drop.hidden = false;
   };
   inp.addEventListener('input', renderDrop);
   inp.addEventListener('focus', renderDrop);
   inp.addEventListener('keydown', e => {
-    if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){ e.preventDefault(); if(!hits.length) return; hl = (hl + (e.key === 'ArrowDown' ? 1 : -1) + hits.length) % hits.length; $$('#gSearchDrop .gs-item[data-sku]').forEach((el, i) => el.classList.toggle('hl', i === hl)); }
+    if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){ e.preventDefault(); if(!hits.length) return; navd = true; hl = e.key === 'ArrowDown' ? (hl + 1) % hits.length : (hl <= 0 ? hits.length - 1 : hl - 1);
+      $$('#gSearchDrop .gs-item.hl').forEach(el => el.classList.toggle('hl', false));
+      const row = $$('#gSearchDrop .gs-item[data-sku]')[hl]; if(row){ row.classList.add('hl'); row.scrollIntoView({block: 'nearest'}); } }
     else if(e.key === 'Enter'){
       e.preventDefault();
       const q = inp.value.trim().toLowerCase();
       if(!q){ setGS({}); return; }
       const exact = ROWS.find(r => r.sku.toLowerCase() === q || (r.asin || '').toLowerCase() === q);
+      const pls = q.length >= 2 ? plMatches(q) : [], main = pls.find(x => x.kind === 'mainPL'), oldExact = pls.find(x => x.kind === 'subPL' && x.name.toLowerCase() === q);
       if(exact) setGS({sku: exact.sku});
-      else if(hits.length === 1 || (hl > 0 && hits[hl])) setGS({sku: hits[hl].sku});
+      else if(navd && hits[hl]) setGS({sku: hits[hl].sku});                 // the user moved onto a SKU row
+      else if(main) setGS({pl: {kind: main.kind, name: main.name}});        // "cable" -> the matching Main PL
+      else if(oldExact) setGS({pl: {kind: oldExact.kind, name: oldExact.name}});
+      else if(hits.length === 1) setGS({sku: hits[0].sku});
       else setGS({text: inp.value.trim()});
     }
     else if(e.key === 'Escape'){ drop.hidden = true; }
   });
   drop.addEventListener('mousedown', e => {
     const it = e.target.closest('.gs-item'); if(!it) return; e.preventDefault();
-    if(it.dataset.sku) setGS({sku: it.dataset.sku}); else if(it.dataset.text) setGS({text: inp.value.trim()});
+    if(it.dataset.pl) setGS({pl: {kind: it.dataset.pl, name: it.dataset.name}});
+    else if(it.dataset.sku) setGS({sku: it.dataset.sku}); else if(it.dataset.text) setGS({text: inp.value.trim()});
   });
   document.addEventListener('click', e => { if(!e.target.closest('.gsearch')) drop.hidden = true; });
 }
 function setGS(o){
-  GS.sku = o.sku || null; GS.text = o.sku ? '' : (o.text || '');
+  GS.sku = o.sku || null; GS.pl = o.sku ? null : (o.pl || null); GS.text = o.sku || o.pl ? '' : (o.text || '');
   $('#gSearchDrop').hidden = true;
-  $('#gSearch').value = GS.sku || GS.text;
-  const label = GS.sku ? (GS.sku + ' · ' + ((skuInfo(GS.sku) || {}).productName || '').slice(0, 38)) : GS.text ? '“' + GS.text + '”' : '';
+  $('#gSearch').value = GS.sku || (GS.pl ? GS.pl.name : GS.text);
+  const label = GS.sku ? (GS.sku + ' · ' + ((skuInfo(GS.sku) || {}).productName || '').slice(0, 38)) : GS.pl ? (GS.pl.kind === 'mainPL' ? 'Main PL' : 'Old PL') + ': ' + GS.pl.name : GS.text ? '“' + GS.text + '”' : '';
   $('#gSearchChip').innerHTML = label ? `<span class="gs-chip">Đang lọc: ${esc(label)} <button type="button" aria-label="Bỏ lọc tìm kiếm" id="gsClear">×</button></span>` : '';
   const b = $('#gsClear'); if(b) b.onclick = () => setGS({});
   if(GS.sku && V2.activeTab === 'perf') SP.openedFor = GS.sku;   // renderSP must not open a second modal
@@ -333,7 +430,7 @@ function rerenderAllTabs(){
 }
 
 // =====================================================================
-// Tracking Target extras: DOC value + issue monitor + action labels
+// Tracking Target extras: Lost sales / Tồn cao + issue flags (action labels, ?issue= filter)
 // =====================================================================
 let issueFilter = null;
 function priceOf(r){ return r.rrp > 0 ? r.rrp : (r.normalAsp > 0 ? r.normalAsp : (r.actualUnits ? r.actualGMV / r.actualUnits : 0)); }
@@ -350,8 +447,8 @@ function priceOf(r){ return r.rrp > 0 ? r.rrp : (r.normalAsp > 0 ? r.normalAsp :
 //   Δ tồn    = (tồn hiện tại + hàng về trong tháng + đã bán từ mốc) − (tồn mốc + hàng về trong tháng theo mốc)
 //   Tồn dư   = stock left at month end in the same simulation; potential GMV = tồn dư × giá target
 // ---------------------------------------------------------------------
-const LS = { key: '', data: null, loading: false, open: new Set(), openX: new Set(), rows: [], base: null, eta: 'safe' };
-try { LS.base = localStorage.getItem('lsBase') || null; LS.eta = localStorage.getItem('lsEta') || 'safe'; } catch(_){}
+const LS = { key: '', data: null, loading: false, open: new Set(), openX: new Set(), rows: [], base: null, eta: 'safe', tab: 'lost', how: false };
+try { LS.base = localStorage.getItem('lsBase') || null; LS.eta = localStorage.getItem('lsEta') || 'safe'; LS.tab = localStorage.getItem('lsTab') === 'excess' ? 'excess' : 'lost'; } catch(_){}
 const monthEndOf = m => addDaysIso(addMonthsIsoV2(m, 1), -1);
 function addMonthsIsoV2(m, n){ const d = new Date(m + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 10); }
 const daysIncl = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5) + 1;
@@ -365,9 +462,9 @@ async function lsLoad(month){
     rpcAll('forecast_baseline_months', {}).catch(() => []),
     rpcAll('inventory_snapshot_dates', {}).catch(() => []),
     selectAll('targets_weekly', q => q.gte('week_start', addDaysIso(month, -6)).lte('week_start', mEnd)).catch(() => []),
-    selectAll('incoming_detail', q => q.eq('country', 'USA')).catch(() => []),
-    selectAll('price_reference').catch(() => []),
-    selectAll('keepa_prices').catch(() => []),
+    selectAll('incoming_detail', q => q.eq('country', 'USA'), 'sku,qty,eta_salable_date,eta_salable_original,on_time_status').catch(() => []),   // the 5 of ~30 columns used below
+    selectAll('price_reference', null, 'sku,rrp_ref').catch(() => []),
+    selectAll('keepa_prices', null, 'asin,sku,buybox_current,keepa_updated_at').catch(() => []),   // priceNow / issue monitor read only these
   ]);
   // baseline options: the forecast file of the month first, then inventory snapshots
   const opts = [];
@@ -445,87 +542,113 @@ function lsCompute(rows, D){
   });
 }
 function renderDocStats(rows){
-  const elL = $('#lostCard'), elX = $('#excessCard'); if(!elL || !elX) return;
+  const el = $('#supplyCard'); if(!el) return;
   LS.rows = rows;
   const month = document.getElementById('fMonth').value;
   const key = month + '|' + (LS.base || '') + '|' + (V2.state.maxDate || '') + '|' + (V2.state.incomingAsOf || '');
+  const head = (sub, ctrl) => `<div class="sc-top"><div class="sc-ttl"><h3>Tồn kho vs target</h3>${sub ? `<div class="sc-sub">${sub}</div>` : ''}</div>${ctrl || ''}</div>`;
   if(LS.key !== key && !LS.loading){
-    LS.loading = true; elL.innerHTML = '<h3 style="margin:0">Lost sales theo product line</h3><div class="hint" style="margin-top:8px">Đang tải target tuần, tồn kho lúc forecast và giá…</div>'; elX.innerHTML = '';
-    lsLoad(month).then(d => { LS.data = d; LS.key = key; }).catch(e => { LS.data = {error: e}; LS.key = key; }).finally(() => { LS.loading = false; defsCache = issueDefs(); renderDocStats(LS.rows); renderIssueMonitor(LS.rows); });
+    LS.loading = true; el.innerHTML = head('') + '<div class="sc-empty">Đang tải target tuần, tồn kho lúc forecast và giá…</div>';
+    lsLoad(month).then(d => { LS.data = d; LS.key = key; }).catch(e => { LS.data = {error: e}; LS.key = key; }).finally(() => { LS.loading = false; defsCache = issueDefs(); renderDocStats(LS.rows); });
     return;
   }
   if(LS.loading) return;
   const D = LS.data || {};
-  if(D.error){ elL.innerHTML = `<h3 style="margin:0">Lost sales theo product line</h3><div class="hint" style="margin-top:8px">${missingSchema(D.error) ? 'Cần chạy <b>supabase_pricing_baseline.sql</b> và <b>supabase_inventory_tracking.sql</b>.' : 'Không tải được: ' + esc(D.error.message || D.error)}</div>`; elX.innerHTML = ''; return; }
+  if(D.error){ el.innerHTML = head('') + `<div class="sc-empty">${missingSchema(D.error) ? 'Cần chạy <b>supabase_pricing_baseline.sql</b> và <b>supabase_inventory_tracking.sql</b>.' : 'Không tải được: ' + esc(D.error.message || D.error)}</div>`; return; }
   const X = lsCompute(rows, D);
-  const pick = `<select id="lsBase" title="Tồn kho + incoming dùng làm mốc forecast">${D.opts.map(o => `<option value="${o.id}"${D.base && o.id === D.base.id ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`;
-  const etaPick = `<select id="lsEta" title="Hàng đã quá ETA / đến hạn tuần này"><option value="safe"${LS.eta === 'safe' ? ' selected' : ''}>ETA thận trọng (+1 tuần)</option><option value="file"${LS.eta === 'file' ? ' selected' : ''}>ETA theo tracker</option></select>`;
   const n0 = v => fmtInt(Math.round(v)), sgn = v => (v > 0 ? '+' : '') + n0(v), red = v => v >= 0.5 ? `<b style="color:var(--red)">${f$(v)}</b>` : '—';
   const group = (list, val) => { const g = new Map(); list.forEach(x => { const a = g.get(x.pl) || {pl: x.pl, items: [], stock: 0, delta: 0, units: 0, gmv: 0, delay: 0, plan: 0, inc: 0, docN: 0, docS: 0};
     a.items.push(x); a.stock += x.stock; a.delta += x.delta; a.inc += x.incNow; a.units += val === 'lost' ? x.lost : x.surplus; a.gmv += val === 'lost' ? x.lostGmv : x.potGmv; a.delay += x.delayGmv; a.plan += x.planGmv;
     if(isNum(x.doc) && isFinite(x.doc)){ a.docN += x.stock; a.docS += x.doc * x.stock; } g.set(x.pl, a); });
     return [...g.values()].sort((a, b) => b.gmv - a.gmv); };
-  // ---- lost sales
+  const docTxt = v => !isNum(v) ? '—' : !isFinite(v) ? '∞' : v > 999 ? '>999' : Math.round(v) + 'd';
+  // ---- numbers of both views: they are the two tabs' headline
   const L = X.filter(x => x.lost >= 0.5), GL = group(L, 'lost'), totL = L.reduce((t, x) => t + x.lostGmv, 0), totD = L.reduce((t, x) => t + x.delayGmv, 0);
-  const tgtLeft = X.reduce((t, x) => t + x.need * x.price, 0);
-  elL.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:end;gap:10px;flex-wrap:wrap"><h3 style="margin:0">Lost sales theo product line</h3>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><div class="fld"><label for="lsBase" style="font-size:10.5px;font-weight:800;color:var(--muted);display:block">Mốc forecast</label>${pick}</div>
-      <div class="fld"><label for="lsEta" style="font-size:10.5px;font-weight:800;color:var(--muted);display:block">ETA</label>${etaPick}</div></div></div>
-    <div class="hint">So với <b>target tuần</b> từ ${dm(addDaysIso(D.asOf, 1))} tới ${dm(D.mEnd)}: mỗi ngày, units target mà tồn hiện tại + hàng về (theo ETA) không đủ để bán × giá target (target GMV ÷ target units). "Do hàng trễ" = phần lost không có nếu hàng về đúng như mốc forecast; "thiếu từ kế hoạch" = vẫn thiếu dù hàng về đúng kế hoạch. Δ tồn = (tồn hiện tại + hàng về trong tháng + đã bán từ mốc) − (tồn mốc + hàng về trong tháng theo mốc). Bấm product line để xem SKU; bấm mã SKU để mở listing, bấm dòng để lọc dashboard.</div>
-    <div class="readout" style="margin:8px 0 10px">Lost GMV còn lại tháng này: <b style="color:var(--red)">${f$(totL)}</b> (${tgtLeft ? fP(totL / tgtLeft, 1) : '—'} target còn lại) · <b>${L.length}</b> SKU · ${n0(L.reduce((t, x) => t + x.lost, 0))} units${D.base ? ` · do hàng trễ <b>${f$(totD)}</b>, thiếu từ kế hoạch ${f$(totL - totD)}` : ''}${L.some(x => x.slipOut) ? ` · <b>${n0(L.reduce((t, x) => t + x.slipOut, 0))}</b> units bị lùi ETA ra khỏi tháng` : ''}</div>
-    <div class="tablewrap" style="max-height:520px"><table class="ls-table"><thead><tr><th>Product line / SKU</th><th class="num">Tồn hiện tại</th><th class="num">Hàng về trong tháng</th><th class="num">Δ tồn vs forecast</th><th class="num">Units thiếu</th><th class="num">Lost GMV</th><th class="num">Do hàng trễ</th></tr></thead><tbody>
-    ${GL.map(g => `<tr class="ls-pl clickable" data-pl="${esc(g.pl)}"><td><b>${LS.open.has(g.pl) ? '▾' : '▸'} ${esc(g.pl)}</b> <span class="v2-note">${g.items.length} SKU</span></td><td class="num">${n0(g.stock)}</td><td class="num">${n0(g.inc)}</td>
+  const tgtLeft = X.reduce((t, x) => t + x.need * x.price, 0), unitsL = L.reduce((t, x) => t + x.lost, 0), slipL = L.reduce((t, x) => t + x.slipOut, 0);
+  const E = X.filter(x => x.surplus >= 1 && x.potGmv >= 1), GE = group(E, 'excess'), totE = E.reduce((t, x) => t + x.potGmv, 0), unitsE = E.reduce((t, x) => t + x.surplus, 0), doc90 = E.filter(x => x.doc > 90).length;
+  const tab = LS.tab === 'excess' ? 'excess' : 'lost';
+  const ico = d => `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const ICON = {open: ico('<path d="m7 15 5 5 5-5M7 9l5-5 5 5"/>'), shut: ico('<path d="m7 20 5-5 5 5M7 4l5 5 5-5"/>'), info: ico('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>'), clock: ico('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')};
+  const kpi = (k, label, val, chip, meta) => `<button type="button" role="tab" class="sc-kpi ${k}" id="scTab-${k}" data-tab="${k}" aria-selected="${tab === k}" aria-controls="scPanel" tabindex="${tab === k ? 0 : -1}">
+      <span class="k"><i class="dot" aria-hidden="true"></i>${label}</span><span class="vr"><span class="v">${val}</span>${chip ? `<span class="c">${chip}</span>` : ''}</span><span class="m">${meta}</span></button>`;
+  const pick = `<select id="lsBase" aria-label="Mốc forecast">${D.opts.map(o => `<option value="${o.id}"${D.base && o.id === D.base.id ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`;
+  const segBtn = (v, t) => `<button type="button" data-eta="${v}" aria-pressed="${LS.eta === v}">${t}</button>`;
+  const ctrl = `<div class="sc-set" role="group" aria-label="Giả định của mô phỏng"><span class="sc-set-t">Giả định</span>
+      <label class="sc-opt"><span>Mốc forecast</span>${pick}</label>
+      <span class="sc-opt"><span id="lblEta">ETA hàng đã quá hạn</span>${tipI('Hàng đã quá ETA / đến hạn tuần này: <b>Thận trọng</b> = coi như về trễ thêm 1 tuần; <b>Theo tracker</b> = giữ ngày trong file.')}<span class="sc-seg" role="group" aria-labelledby="lblEta">${segBtn('safe', 'Thận trọng +1 tuần')}${segBtn('file', 'Theo tracker')}</span></span></div>`;
+  // split bar of the selected view: lost = late goods vs short even on plan; excess = GMV of SKUs > 90 days of cover vs the rest
+  const split = (a, aLbl, aVal, bLbl, bVal, b) => { const t = a + b, pa = t > 0 ? a / t * 100 : 0;
+    return `<div class="sc-split-w"><div class="sc-split" role="img" aria-label="${aLbl} ${Math.round(pa)}%, ${bLbl} ${Math.round(100 - pa)}%"><i style="width:${pa.toFixed(1)}%"></i><b style="width:${(100 - pa).toFixed(1)}%"></b></div>
+      <div class="sc-leg"><span class="a"><u></u>${aLbl} <b>${aVal}</b></span><span class="b"><u></u>${bLbl} <b>${bVal}</b></span></div></div>`; };
+  const e90 = E.filter(x => x.doc > 90).reduce((t, x) => t + x.potGmv, 0);
+  const stats = tab === 'lost'
+    ? (D.base && totL > 0 ? split(totD, 'Do hàng trễ', f$(totD), 'Thiếu từ kế hoạch', f$(totL - totD), totL - totD) : '<span class="sc-note">Chưa có mốc forecast để tách nguyên nhân</span>') + (slipL ? `<span class="sc-slip">${ICON.clock}<b>${n0(slipL)}</b> units bị lùi ETA khỏi tháng</span>` : '')
+    : (totE > 0 ? split(e90, 'DOC > 90 ngày', f$(e90), 'Còn lại', f$(totE - e90), totE - e90) : '<span class="sc-note">Không có SKU dư tồn</span>');
+  const how = tab === 'lost'
+    ? `So với <b>target tuần</b> ${dm(addDaysIso(D.asOf, 1))} → ${dm(D.mEnd)}: mỗi ngày, phần target units mà tồn + hàng về (theo ETA) không đủ bán × giá target (target GMV ÷ units). <b>Do hàng trễ</b> = lost sẽ không có nếu hàng về đúng mốc forecast; <b>Thiếu từ kế hoạch</b> = vẫn thiếu dù hàng về đúng kế hoạch. <b>Δ tồn</b> = (tồn nay + hàng về + đã bán từ mốc) − (tồn mốc + hàng về theo mốc).`
+    : `<b>Tồn dư cuối tháng</b> = tồn còn lại tới ${dm(D.mEnd)} sau khi bán đủ target tuần (cùng mô phỏng với Lost sales). <b>Potential GMV</b> = tồn dư × giá target: GMV kéo thêm được nếu đẩy deal / ads. <b>Δ tồn</b> dương = nhiều hàng hơn lúc làm target. <b>DOC</b> = tồn ÷ tốc độ bán 5 tuần.`;
+  const openSet = tab === 'lost' ? LS.open : LS.openX, groups = tab === 'lost' ? GL : GE, allOpen = groups.length > 0 && groups.every(g => openSet.has(g.pl));
+  // ---- table of the selected tab
+  let table;
+  if(tab === 'lost'){
+    table = `<table class="ls-table"><thead><tr><th>Product line / SKU</th><th class="num">Tồn hiện tại</th><th class="num">Hàng về trong tháng</th><th class="num">Δ tồn vs forecast</th><th class="num">Units thiếu</th><th class="num">Lost GMV</th><th class="num">Do hàng trễ</th></tr></thead><tbody>
+    ${GL.map(g => `<tr class="ls-pl clickable" data-pl="${esc(g.pl)}" tabindex="0" aria-expanded="${LS.open.has(g.pl)}"><td><span class="tw">${LS.open.has(g.pl) ? '▾' : '▸'}</span><b>${esc(g.pl)}</b> <span class="v2-note">${g.items.length} SKU</span></td><td class="num">${n0(g.stock)}</td><td class="num">${n0(g.inc)}</td>
         <td class="num" style="color:${g.delta < 0 ? 'var(--red)' : 'var(--green)'}">${sgn(g.delta)}</td><td class="num">${n0(g.units)}</td><td class="num">${red(g.gmv)}</td><td class="num">${g.delay >= 0.5 ? f$(g.delay) : '—'}</td></tr>` +
       (LS.open.has(g.pl) ? g.items.sort((a, b) => b.lostGmv - a.lostGmv).map(x => `<tr class="ls-sku clickable" data-sku="${esc(x.sku)}" title="${esc(x.name)} · PIC ${esc(x.pic)} · mốc forecast: tồn ${n0(x.stockF)} + về ${n0(x.incF)} · đã bán từ mốc ${n0(x.sold)} · target còn lại ${n0(x.need)} · giá target ${f$2(x.price)}${x.firstShort ? ' · thiếu hàng từ ' + dm(x.firstShort) : ''}">
-          <td style="padding-left:22px">${skuLink(x.sku, x.asin)} <span class="v2-note">${esc(x.name.slice(0, 28))}</span>${x.slipOut ? ` <span class="rec p1" title="Hàng dự kiến về trong tháng nhưng ETA đã lùi sang tháng sau">${n0(x.slipOut)} u trễ ra khỏi tháng</span>` : ''}${x.overdue ? ` <span class="rec p2" title="Đã quá ETA mà chưa về">${n0(x.overdue)} u quá ETA</span>` : ''}</td>
+          <td style="padding-left:30px">${skuLink(x.sku, x.asin)} <span class="v2-note">${esc(x.name.slice(0, 28))}</span>${x.slipOut ? ` <span class="rec p1">${n0(x.slipOut)} u trễ ra khỏi tháng</span>` : ''}${x.overdue ? ` <span class="rec p2">${n0(x.overdue)} u quá ETA</span>` : ''}</td>
           <td class="num">${n0(x.stock)}</td><td class="num">${n0(x.incNow)}</td><td class="num" style="color:${x.delta < 0 ? 'var(--red)' : 'var(--green)'}">${sgn(x.delta)}</td><td class="num">${n0(x.lost)}${x.firstShort ? `<span class="v2-note" style="display:block">từ ${dm(x.firstShort)}</span>` : ''}</td><td class="num">${red(x.lostGmv)}</td><td class="num">${x.delayGmv >= 0.5 ? f$(x.delayGmv) : '—'}</td></tr>`).join('') : '')).join('')
-      || '<tr><td colspan="7" style="padding:14px;color:var(--muted)">Không SKU nào thiếu hàng so với target còn lại.</td></tr>'}
-    ${GL.length ? `<tr style="font-weight:800;background:#F5F7FA"><td>Tổng</td><td class="num">${n0(GL.reduce((t, g) => t + g.stock, 0))}</td><td class="num">${n0(GL.reduce((t, g) => t + g.inc, 0))}</td><td class="num">${sgn(GL.reduce((t, g) => t + g.delta, 0))}</td><td class="num">${n0(GL.reduce((t, g) => t + g.units, 0))}</td><td class="num" style="color:var(--red)">${f$(totL)}</td><td class="num">${f$(totD)}</td></tr>` : ''}
-    </tbody></table></div>`;
-  // ---- high stock
-  const E = X.filter(x => x.surplus >= 1 && x.potGmv >= 1), GE = group(E, 'excess'), totE = E.reduce((t, x) => t + x.potGmv, 0);
-  const docTxt = v => !isNum(v) ? '—' : !isFinite(v) ? '∞' : v > 999 ? '>999' : Math.round(v) + 'd';
-  elX.innerHTML = `<h3 style="margin:0">Tồn cao theo product line</h3>
-    <div class="hint">Tồn dư cuối tháng = tồn còn lại tới ${dm(D.mEnd)} sau khi bán đủ target tuần (cùng mô phỏng bên trái). Potential GMV = tồn dư × giá target: GMV có thể kéo thêm nếu đẩy deal / ads. Δ tồn dương = có nhiều hàng hơn lúc làm target. DOC (tồn ÷ tốc độ bán 5 tuần) để tham khảo mức dư.</div>
-    <div class="readout" style="margin:8px 0 10px">Potential GMV: <b style="color:var(--green)">${f$(totE)}</b> · <b>${E.length}</b> SKU dư · ${n0(E.reduce((t, x) => t + x.surplus, 0))} units · ${E.filter(x => x.doc > 90).length} SKU DOC &gt; 90 ngày</div>
-    <div class="tablewrap" style="max-height:520px"><table class="ls-table"><thead><tr><th>Product line / SKU</th><th class="num">Tồn hiện tại</th><th class="num">Δ tồn vs forecast</th><th class="num">Tồn dư cuối tháng</th><th class="num">Potential GMV</th><th class="num">DOC</th></tr></thead><tbody>
-    ${GE.map(g => `<tr class="ls-pl clickable" data-plx="${esc(g.pl)}"><td><b>${LS.openX.has(g.pl) ? '▾' : '▸'} ${esc(g.pl)}</b> <span class="v2-note">${g.items.length} SKU</span></td><td class="num">${n0(g.stock)}</td>
+      || '<tr><td colspan="7" class="sc-empty">Không SKU nào thiếu hàng so với target còn lại.</td></tr>'}
+    ${GL.length ? `<tr class="ls-tot"><td>Tổng</td><td class="num">${n0(GL.reduce((t, g) => t + g.stock, 0))}</td><td class="num">${n0(GL.reduce((t, g) => t + g.inc, 0))}</td><td class="num">${sgn(GL.reduce((t, g) => t + g.delta, 0))}</td><td class="num">${n0(GL.reduce((t, g) => t + g.units, 0))}</td><td class="num" style="color:var(--red)">${f$(totL)}</td><td class="num">${f$(totD)}</td></tr>` : ''}
+    </tbody></table>`;
+  } else {
+    table = `<table class="ls-table"><thead><tr><th>Product line / SKU</th><th class="num">Tồn hiện tại</th><th class="num">Δ tồn vs forecast</th><th class="num">Tồn dư cuối tháng</th><th class="num">Potential GMV</th><th class="num">DOC</th></tr></thead><tbody>
+    ${GE.map(g => `<tr class="ls-pl clickable" data-plx="${esc(g.pl)}" tabindex="0" aria-expanded="${LS.openX.has(g.pl)}"><td><span class="tw">${LS.openX.has(g.pl) ? '▾' : '▸'}</span><b>${esc(g.pl)}</b> <span class="v2-note">${g.items.length} SKU</span></td><td class="num">${n0(g.stock)}</td>
         <td class="num" style="color:${g.delta < 0 ? 'var(--red)' : 'var(--green)'}">${sgn(g.delta)}</td><td class="num">${n0(g.units)}</td><td class="num"><b style="color:var(--green)">${f$(g.gmv)}</b></td><td class="num">${g.docN ? docTxt(g.docS / g.docN) : '—'}</td></tr>` +
       (LS.openX.has(g.pl) ? g.items.sort((a, b) => b.potGmv - a.potGmv).map(x => `<tr class="ls-sku clickable" data-sku="${esc(x.sku)}" title="${esc(x.name)} · PIC ${esc(x.pic)} · hàng về trong tháng ${n0(x.incNow)} · target còn lại ${n0(x.need)} · giá target ${f$2(x.price)}">
-          <td style="padding-left:22px">${skuLink(x.sku, x.asin)} <span class="v2-note">${esc(x.name.slice(0, 30))}</span></td><td class="num">${n0(x.stock)}</td><td class="num" style="color:${x.delta < 0 ? 'var(--red)' : 'var(--green)'}">${sgn(x.delta)}</td>
+          <td style="padding-left:30px">${skuLink(x.sku, x.asin)} <span class="v2-note">${esc(x.name.slice(0, 30))}</span></td><td class="num">${n0(x.stock)}</td><td class="num" style="color:${x.delta < 0 ? 'var(--red)' : 'var(--green)'}">${sgn(x.delta)}</td>
           <td class="num">${n0(x.surplus)}</td><td class="num">${f$(x.potGmv)}</td><td class="num"${x.doc > 90 ? ' style="color:var(--red);font-weight:800"' : ''}>${docTxt(x.doc)}</td></tr>`).join('') : '')).join('')
-      || '<tr><td colspan="6" style="padding:14px;color:var(--muted)">Không có SKU dư tồn.</td></tr>'}
-    ${GE.length ? `<tr style="font-weight:800;background:#F5F7FA"><td>Tổng</td><td class="num">${n0(GE.reduce((t, g) => t + g.stock, 0))}</td><td class="num">${sgn(GE.reduce((t, g) => t + g.delta, 0))}</td><td class="num">${n0(GE.reduce((t, g) => t + g.units, 0))}</td><td class="num" style="color:var(--green)">${f$(totE)}</td><td></td></tr>` : ''}
-    </tbody></table></div>`;
+      || '<tr><td colspan="6" class="sc-empty">Không có SKU dư tồn.</td></tr>'}
+    ${GE.length ? `<tr class="ls-tot"><td>Tổng</td><td class="num">${n0(GE.reduce((t, g) => t + g.stock, 0))}</td><td class="num">${sgn(GE.reduce((t, g) => t + g.delta, 0))}</td><td class="num">${n0(GE.reduce((t, g) => t + g.units, 0))}</td><td class="num" style="color:var(--green)">${f$(totE)}</td><td></td></tr>` : ''}
+    </tbody></table>`;
+  }
+  const scrolled = el.querySelector('.tablewrap'), keepTop = scrolled ? scrolled.scrollTop : 0;
+  el.innerHTML = head(`Mô phỏng ${dm(addDaysIso(D.asOf, 1))} → ${dm(D.mEnd)} theo target tuần`, ctrl) +
+    `<div class="sc-kpis" role="tablist" aria-label="Góc nhìn: thiếu hàng hay dư tồn">
+      ${kpi('lost', 'Lost sales · thiếu hàng', f$(totL), tgtLeft ? fP(totL / tgtLeft, 1) + ' target còn lại' : '', `${L.length} SKU · ${n0(unitsL)} units thiếu`)}
+      ${kpi('excess', 'Tồn cao · dư cuối tháng', f$(totE), doc90 ? doc90 + ' SKU DOC > 90 ngày' : '', `Potential GMV · ${E.length} SKU · ${n0(unitsE)} units dư`)}
+    </div>
+    <div class="sc-tools"><div class="sc-stats">${stats}</div>
+      <div class="sc-acts">${groups.length ? `<button type="button" class="sc-btn" id="scToggleAll">${allOpen ? ICON.shut + 'Thu gọn tất cả' : ICON.open + 'Mở tất cả product line'}</button>` : ''}<button type="button" class="sc-btn${LS.how ? ' on' : ''}" id="scHow" aria-expanded="${LS.how}" aria-controls="scHowBox">${ICON.info}Cách tính</button></div></div>
+    <div class="sc-how" id="scHowBox"${LS.how ? '' : ' hidden'}>${how}</div>
+    <div class="tablewrap sc-table" id="scPanel" role="tabpanel" aria-labelledby="scTab-${tab}" style="max-height:480px">${table}</div>`;
+  const wrap = el.querySelector('.tablewrap'); if(wrap) wrap.scrollTop = keepTop;
   const b = $('#lsBase'); if(b) b.onchange = e => { LS.base = e.target.value; try { localStorage.setItem('lsBase', LS.base); } catch(_){} LS.key = ''; renderDocStats(LS.rows); };
-  const et = $('#lsEta'); if(et) et.onchange = e => { LS.eta = e.target.value; try { localStorage.setItem('lsEta', LS.eta); } catch(_){} renderDocStats(LS.rows); };
-  elL.querySelectorAll('tr[data-pl]').forEach(t => t.onclick = () => { const k = t.dataset.pl; LS.open.has(k) ? LS.open.delete(k) : LS.open.add(k); renderDocStats(LS.rows); });
-  elX.querySelectorAll('tr[data-plx]').forEach(t => t.onclick = () => { const k = t.dataset.plx; LS.openX.has(k) ? LS.openX.delete(k) : LS.openX.add(k); renderDocStats(LS.rows); });
-  [elL, elX].forEach(el => el.querySelectorAll('tr.ls-sku').forEach(t => t.onclick = () => setGS({sku: t.dataset.sku})));
+  el.querySelectorAll('.sc-seg button').forEach(bn => bn.onclick = () => { if(LS.eta === bn.dataset.eta) return; LS.eta = bn.dataset.eta; try { localStorage.setItem('lsEta', LS.eta); } catch(_){} renderDocStats(LS.rows); const again = el.querySelector(`.sc-seg button[data-eta="${LS.eta}"]`); if(again) again.focus(); });
+  const goTab = k => { LS.tab = k; try { localStorage.setItem('lsTab', LS.tab); } catch(_){} renderDocStats(LS.rows); const again = el.querySelector(`.sc-kpi[data-tab="${LS.tab}"]`); if(again) again.focus(); };
+  el.querySelectorAll('.sc-kpi').forEach(t => { t.onclick = () => goTab(t.dataset.tab); t.onkeydown = e => { if(e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'Home' || e.key === 'End'){ e.preventDefault(); goTab(e.key === 'ArrowRight' || e.key === 'End' ? 'excess' : 'lost'); } }; });
+  const how_ = $('#scHow'); if(how_) how_.onclick = () => { LS.how = !LS.how; how_.setAttribute('aria-expanded', LS.how); how_.classList.toggle('on', LS.how); $('#scHowBox').hidden = !LS.how; };
+  const all = $('#scToggleAll'); if(all) all.onclick = () => { allOpen ? openSet.clear() : groups.forEach(g => openSet.add(g.pl)); renderDocStats(LS.rows); };
+  const toggle = (set, k) => { set.has(k) ? set.delete(k) : set.add(k); renderDocStats(LS.rows); const tr = [...el.querySelectorAll('tr.ls-pl')].find(x => (x.dataset.pl || x.dataset.plx) === k); if(tr) tr.focus(); };
+  el.querySelectorAll('tr[data-pl]').forEach(t => { t.onclick = () => toggle(LS.open, t.dataset.pl); t.onkeydown = e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); toggle(LS.open, t.dataset.pl); } }; });
+  el.querySelectorAll('tr[data-plx]').forEach(t => { t.onclick = () => toggle(LS.openX, t.dataset.plx); t.onkeydown = e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); toggle(LS.openX, t.dataset.plx); } }; });
+  el.querySelectorAll('tr.ls-sku').forEach(t => t.onclick = () => setGS({sku: t.dataset.sku}));
 }
 
 // SKU-level issue flags. Source noted per flag so the team knows what to trust.
 const NOTE_RX = { zip: /zip ?code|zipcode|block zip|block sale/i, ship: /shipping|giao hàng|1-2 days|available in/i, listing: /bung listing|suppress|mất badge|badge|item highlight|listing bị|merge listing|bị block/i };
-// which issue a PIC estimate belongs to: the issue named on the same line (none named → every issue of the SKU)
-const EST_RX = { blockAds: /block ads|ineligible|bị block ads|chặn ads/i, zip: NOTE_RX.zip, ship: NOTE_RX.ship, listing: NOTE_RX.listing, price: /giá|price|buy ?box|rrp/i, gvDrop: /glance|traffic|impression/i };
-// PIC estimates in Weekly Review notes, e.g. "JHEV … Lost ~$1,000 tuần này", "Lost $~400", "Hụt $1106",
-// "36DB … sức bán giảm khoảng 75%". Latest week wins; an amount on a line with several SKUs is split evenly.
-const EST_USD = /(?:lost|loss|hụt|mất|thiệt hại)\s*(?:khoảng|~|≈|\s)*\$\s*~?\s*([\d][\d.,]*)\s*(k)?/i;
-const EST_PCT = /(?:giảm|mất|drop|down|hụt)\s*(?:khoảng|~|≈|\s)*(\d{1,3})\s*%/i;
+// The PIC's Lost estimates ("Lost ~$1,000", "giảm 75%") and the issue tiles are on the portal home page (home.js);
+// here the same note patterns only drive the zip / shipping / listing flags of the SKU table.
 function notesMentions(){
-  const out = { zip: new Set(), ship: new Set(), listing: new Set(), est: new Map() };
+  const out = { zip: new Set(), ship: new Set(), listing: new Set() }, wk = { zip: new Map(), ship: new Map(), listing: new Map() };
   [...(V2.state.notes || [])].sort((a, b) => String(a.week_start).localeCompare(String(b.week_start))).forEach(n => {
     String(n.issue_text || '').split(/\n+/).forEach(line => {
       const skus = [...new Set((line.match(/\b[A-Z0-9]{4}\b/g) || []).filter(x => /[A-Z]/.test(x) && skuInfo(x)))];
       if(!skus.length) return;
-      Object.keys(NOTE_RX).forEach(k => { if(NOTE_RX[k].test(line)) skus.forEach(s => out[k].add(s)); });
-      const u = line.match(EST_USD), pc = line.match(EST_PCT);
-      const cats = Object.keys(EST_RX).filter(k => EST_RX[k].test(line));
-      const put = e => skus.forEach(s => { const m = out.est.get(s) || new Map(); (cats.length ? cats : ['*']).forEach(k => m.set(k, e)); out.est.set(s, m); });
-      if(u){ const v = parseFloat(u[1].replace(/,/g, '')) * (u[2] ? 1000 : 1); if(v > 0) put({usd: v / skus.length, week: n.week_start, owner: n.owner, text: line.trim().slice(0, 160)}); }
-      else if(pc){ const v = +pc[1] / 100; if(v > 0 && v <= 1) put({pct: v, week: n.week_start, owner: n.owner, text: line.trim().slice(0, 160)}); }
+      Object.keys(NOTE_RX).forEach(k => { if(NOTE_RX[k].test(line)) skus.forEach(s => { out[k].add(s); wk[k].set(s, String(n.week_start).slice(0, 10)); }); });
     });
   });
+  const R = V2.state.resolved;   // handled and not mentioned again since
+  if(R && R.size) Object.keys(wk).forEach(k => wk[k].forEach((w, s) => { const x = R.get(k + '|' + s); if(x && String(x.seen_week).slice(0, 10) >= w) out[k].delete(s); }));
   return out;
 }
 // Buy Box now (Keepa col Z) vs reference RRP (Optimal Pricing col U); fallback: ASP 7 days / RRP of the target file
@@ -538,7 +661,6 @@ function priceNow(r){
 }
 function issueDefs(){
   const nm = notesMentions();
-  V2.state.picEst = nm.est;
   return [
     {key:'blockAds', label:'Ineligible ads', src:'Target file', test:r => /block/i.test(r.blockAds || '') && !/not predominantly|no observation/i.test(r.blockAds || ''), sev:'crit'},
     {key:'zip', label:'Block zipcode', src:'Ghi chú PIC', test:r => nm.zip.has(r.sku), sev:'crit'},
@@ -549,34 +671,18 @@ function issueDefs(){
     {key:'gvDrop', label:'Glance view giảm > 30% WoW', src:'Sales daily', test:r => r.sig && r.sig.gvPrev7 >= 200 && r.sig.gv7 > 0 && r.sig.gv7 < r.sig.gvPrev7 * .7, sev:'warn'},
   ];
 }
-// Lost sales of the SKUs hit by an issue: the PIC's estimate when the notes have one, else the gap to
-// the target MTD (weekly split). % impact = lost ÷ target GMV MTD of those SKUs.
-function issueImpact(hit, key){
-  const D = LS.data; if(!D || D.error || !D.tw) return null;
-  const asOf = D.asOf; let lost = 0, tgt = 0, nPic = 0, nData = 0;
-  hit.forEach(r => {
-    const t = targetGmvTo(r, D, asOf); tgt += t;
-    const m = V2.state.picEst && V2.state.picEst.get(r.sku), e = m && (m.get(key) || m.get('*'));
-    if(e && e.usd){ lost += e.usd; nPic++; }
-    else if(e && e.pct){ lost += e.pct * t; nPic++; }
-    else { const g = Math.max(0, t - (r.actualGMV || 0)); if(g > 0){ lost += g; nData++; } }
-  });
-  return {lost, pct: tgt ? Math.min(1, lost / tgt) : null, nPic, nData};
-}
-function renderIssueMonitor(rows){
-  const el = $('#issueCard'); if(!el) return;
-  const list = defs(), P = V2.state.priceCheck || {};
-  el.innerHTML = `<h3 style="margin:0 0 4px">Issue monitor</h3><div class="hint">Đếm số SKU theo từng vấn đề trong bộ lọc hiện tại; bấm một ô để lọc bảng SKU Breakdown. <b>Lost</b> = ước tính của PIC trong ghi chú Weekly Review khi có (“Lost ~$1,000”, “giảm 75%”), còn lại = phần hụt so với target GMV MTD (target tuần) của các SKU đó; (% impact) = lost ÷ target GMV MTD. Nhảy giá: Buy Box hiện tại (Keepa${P.keepaAt ? ', ' + esc(String(P.keepaAt).slice(5, 16).replace('T', ' ')) : ''}) so với RRP tham chiếu (file Optimal Pricing, cột U), lệch quá ±10%.</div>
-    <div class="issue-grid" style="margin-top:8px">${list.map(d => { const hit = rows.filter(d.test); const g = hit.reduce((s, r) => s + (r.actualGMV || 0), 0); const c = d.sev === 'crit' ? COLOR.red : COLOR.amber;
-      const im = hit.length ? issueImpact(hit, d.key) : null;
-      const imTxt = im && im.lost >= 1 ? `<span class="s" style="color:var(--ink)">Lost <b style="color:${c}">${f$(im.lost)}</b>${isNum(im.pct) ? ` (${fP(im.pct, 0)} impact)` : ''}${im.nPic ? ` · <span class="src-tag" title="Số SKU dùng ước tính của PIC">PIC ${im.nPic}</span>` : ''}</span>` : '';
-      return `<div class="issue${issueFilter === d.key ? ' active' : ''}" data-k="${d.key}" role="button" tabindex="0"><span class="n" style="color:${hit.length ? c : '#66707C'}">${hit.length}</span><span class="t">${esc(d.label)}</span>${imTxt}<span class="s">GMV MTD ${f$(g)} · <span class="src-tag">${esc(d.src)}</span></span></div>`; }).join('')}</div>`;
-  el.querySelectorAll('.issue').forEach(x => x.onclick = () => { issueFilter = issueFilter === x.dataset.k ? null : x.dataset.k; renderAll(); $('#skuTable').scrollIntoView({behavior:'smooth', block:'start'}); });
-}
 let defsCache = null;
 const defs = () => defsCache || (defsCache = issueDefs());
-V2.renderTrackingExtras = function(rows){ defsCache = issueDefs(); renderDocStats(rows); renderIssueMonitor(rows); };
+V2.renderTrackingExtras = function(rows){ defsCache = issueDefs(); renderDocStats(rows); };
 V2.applyIssueFilter = function(rows){ if(!issueFilter) return rows; const d = defs().find(x => x.key === issueFilter); return d ? rows.filter(d.test) : rows; };
+// The issue tiles live on the portal home page (Cảnh báo SKU); a tile links here as tracking-target.html?issue=<key>.
+// The filter shows as a removable chip in the SKU Breakdown panel (dashboard.js renderSbMeta).
+const ISSUE_KEYS = ['blockAds', 'zip', 'ship', 'listing', 'price', 'gvDrop'];
+let issueScroll = false;
+try { const q = new URLSearchParams(location.search).get('issue'); if(ISSUE_KEYS.includes(q)){ issueFilter = q; issueScroll = true; } } catch(_){}
+V2.setIssue = function(k){ issueFilter = ISSUE_KEYS.includes(k) ? k : null; issueScroll = false; };
+V2.issueInfo = function(){ const d = issueFilter && defs().find(x => x.key === issueFilter); return d ? {key: d.key, label: esc(d.label.split(' (')[0])} : null; };
+V2.issueScrollOnce = function(){ if(!issueScroll || !issueFilter) return false; issueScroll = false; return true; };
 V2.actionLabels = function(r){
   const out = [];
   ACTION_FLAGS.forEach(f => { if(f.key !== 'growing' && f.test(r)) out.push(`<span class="rec ${/OOS|Low cover/.test(f.label) ? 'p1' : 'p2'}" title="${esc(f.label)}">${esc(f.label.split(' — ')[0].split(' + ')[0])}</span>`); });
@@ -593,8 +699,8 @@ V2.dailyTrend = function(arr, view, grain, elId){
   let rows = arr;
   if(grain === 'week'){
     const m = new Map();
-    arr.forEach(d => { const k = sundayOf(d.date); const a = m.get(k) || {date:k, gmv:0, mkt:0, ads:0, promo:0, units:0, adsGmv:0, adsUnits:0, impressions:0, clicks:0, glanceViews:0, gvUnits:0};
-      ['gmv','mkt','ads','promo','units','adsGmv','adsUnits','impressions','clicks','glanceViews'].forEach(q => a[q] += d[q] || 0);
+    arr.forEach(d => { const k = sundayOf(d.date); const a = m.get(k) || {date:k, gmv:0, mkt:0, ads:0, promo:0, units:0, adsGmv:0, adsUnits:0, impressions:0, clicks:0, glanceViews:0, gvUnits:0, returns:0};
+      ['gmv','mkt','ads','promo','units','adsGmv','adsUnits','impressions','clicks','glanceViews','returns'].forEach(q => a[q] += d[q] || 0);
       if(d.glanceViews > 0) a.gvUnits += d.units || 0; // CR of the week: only days that have glance views
       m.set(k, a); });
     rows = [...m.values()].sort((a, b) => a.date.localeCompare(b.date));
@@ -603,10 +709,46 @@ V2.dailyTrend = function(arr, view, grain, elId){
   // days without glance views stay blank (no stand-in from ad impressions / clicks)
   const gv = d => d.glanceViews > 0 ? d.glanceViews : null;
   const cr = d => d.glanceViews > 0 ? (d.gvUnits ?? d.units) / d.glanceViews : null;
+  // Total vs ads-attributed (GMV / units): bar = total, diamond = ads-attributed on the same axis.
+  // Amazon attributes ads by click date over a 7-14 day window (halo included), so ads can exceed
+  // the day's total; the old stack (total - ads) went negative. Now such a day shows the diamond
+  // ABOVE the bar, in red and labelled, instead of a floating bar below zero.
+  const fmtMoney = v => v >= 1e3 ? '$' + (v / 1e3).toFixed(v >= 1e4 ? 0 : 1) + 'k' : '$' + Math.round(v), fmtUnit = v => Math.round(v) ? String(Math.round(v)) : '';   // whole units; a value that rounds to 0 gets no label
+  const thin = (vals, f) => { const step = Math.ceil(vals.length / 24), last = vals.length - 1; return vals.map((v, i) => v > 0 && (!(i % step) || i === last) ? f(v) : ''); };
+  const ADS_STYLE = 'stack'; // 'stack' = organic + ads columns capped at total | 'line' = gray total column + dashed ads line
+  const totalVsAds = (tk, ak, nT, nA, f, hf) => {
+    const tot = rows.map(d => d[tk] || 0), ads = rows.map(d => d[ak] || 0), over = rows.map((d, i) => ads[i] > tot[i] + 1e-9);
+    if(ADS_STYLE === 'stack'){
+      // two-colour column that always adds up to the day's total: organic + (ads capped at total); the part of ads above the total is a red triangle on top
+      const adsIn = tot.map((t, i) => Math.min(ads[i], t)), orgn = tot.map((t, i) => Math.max(t - ads[i], 0));
+      const cd = rows.map((d, i) => [ads[i], tot[i], tot[i] ? ads[i] / tot[i] : null]);
+      return [
+        {type:'bar', x, y:orgn, name:'Organic', marker:{color:PAL.other}, yaxis:'y', customdata:tot, text:thin(orgn, f), textposition:'inside', insidetextanchor:'middle', constraintext:'none', textfont:{size:9, color:PAL.ink}, cliponaxis:false, hovertemplate:`Organic %{y:${hf}}<extra></extra>`},
+        {type:'bar', x, y:adsIn, name:nA, marker:{color:PAL.s1}, yaxis:'y', customdata:cd, text:thin(adsIn, f), textposition:'inside', insidetextanchor:'middle', constraintext:'none', textfont:{size:9, color:PAL.ink}, cliponaxis:false, hovertemplate:`${nA} %{customdata[0]:${hf}} (%{customdata[2]:.0%} tổng) · Tổng %{customdata[1]:${hf}}<extra></extra>`},
+        {type:'scatter', mode:'markers+text', x, y:tot.map((t, i) => over[i] ? t : null), name:'Ads vượt Tổng (attribution)\u2003\u2003', yaxis:'y', marker:{symbol:'triangle-up', size:9, color:PAL.crit},
+          text:thin(ads.map((v, i) => over[i] ? v - tot[i] : 0), v => { const t = f(v).replace('$', ''); return t ? '+' + t : ''; }).map((t, i) => over[i] ? t : ''), textposition:'top center', textfont:{size:9, color:PAL.crit}, cliponaxis:false, hoverinfo:'skip'}];
+    }
+    return [
+      {type:'bar', x, y:tot, name:nT, marker:{color:'#A3ACB8'}, yaxis:'y', text:thin(tot, f), textposition:'inside', insidetextanchor:'end', constraintext:'none', textfont:{size:9, color:PAL.ink}, cliponaxis:false,
+        customdata:rows.map((d, i) => Math.max(tot[i] - ads[i], 0)), hovertemplate:`${nT} %{y:${hf}} · organic %{customdata:${hf}}<extra></extra>`},
+      {type:'scatter', mode:'lines+markers+text', x, y:ads, name:nA, yaxis:'y', line:{color:PAL.s1, width:1.5, dash:'dash'}, marker:{symbol:'diamond', size:over.map(o => o ? 10 : 8), color:over.map(o => o ? PAL.crit : PAL.s1), opacity:1, line:{color:'#fff', width:1}},
+        text:thin(ads, f).map((t, i) => over[i] ? t : ''), textposition:'top center', textfont:{size:9, color:PAL.crit}, cliponaxis:false,
+        customdata:rows.map((d, i) => tot[i] ? ads[i] / tot[i] : null), hovertemplate:`${nA} %{y:${hf}} (%{customdata:.0%} tổng)<extra></extra>`},
+      // legend-only key for the red state
+      {type:'scatter', mode:'markers', x:[null], y:[null], name:'Ads vượt Tổng (attribution)\u2003\u2003', marker:{symbol:'diamond', size:9, color:PAL.crit}, yaxis:'y', hoverinfo:'skip'}];
+  };
+  // Returns (customer_returns of the daily export, units only) drawn below zero in purple. GMV returned = units returned x that day's ASP (an estimate).
+  const returnsTrace = money => {
+    if(!rows.some(d => d.returns > 0)) return [];
+    const v = rows.map(d => d.returns > 0 ? (money ? (d.units ? d.returns * d.gmv / d.units : 0) : d.returns) : 0), f = money ? fmtMoney : fmtUnit;
+    const share = rows.map(d => d.units > 0 ? `${(d.returns / d.units * 100).toFixed(1)}% units đặt cùng ngày` : 'ngày không có đơn');
+    return [{type:'bar', x, y:v.map(n => -n), name:money ? 'Return (ước tính GMV)' : 'Return (units)', marker:{color:'#7B61B8'}, yaxis:'y', customdata:v.map((n, i) => [n, share[i]]), cliponaxis:false,
+      text:thin(v, f).map(t => t ? '-' + t : ''), textposition:'outside', textfont:{size:9, color:'#7B61B8'},
+      hovertemplate:money ? 'Return ~%{customdata[0]:$,.0f} · %{customdata[1]}<extra></extra>' : 'Return %{customdata[0]:,.0f} units · %{customdata[1]}<extra></extra>'}];
+  };
   let traces = [], panels = 2, titles = [];
   if(view === 'gmvBreakdown'){
-    traces = [{type:'bar', x, y:rows.map(d => d.gmv - d.adsGmv), name:'Organic GMV', marker:{color:'#A3ACB8'}, yaxis:'y', hovertemplate:'Organic %{y:$,.0f}<extra></extra>'},
-      {type:'bar', x, y:rows.map(d => d.adsGmv), name:'Ads GMV', marker:{color:'#E86A10'}, yaxis:'y', hovertemplate:'Ads GMV %{y:$,.0f}<extra></extra>'},
+    traces = [...totalVsAds('gmv', 'adsGmv', 'Tổng GMV', 'Ads GMV', fmtMoney, '$,.0f'), ...returnsTrace(true),
       {type:'scatter', mode:'lines+markers', x, y:rows.map(d => d.gmv ? d.adsGmv / d.gmv : null), name:'% GMV từ Ads', line:{color:'#2a78d6', width:2}, marker:{size:5}, yaxis:'y2', hovertemplate:'%{y:.1%}<extra>% GMV từ Ads</extra>'}];
     titles = ['GMV $', '% từ Ads'];
   } else if(view === 'spend'){
@@ -615,8 +757,7 @@ V2.dailyTrend = function(arr, view, grain, elId){
       {type:'scatter', mode:'lines+markers', x, y:rows.map(d => d.gmv ? d.mkt / d.gmv : null), name:'% MKT/GMV', line:{color:'#002859', width:2}, marker:{size:5}, yaxis:'y2', hovertemplate:'%{y:.1%}<extra>% MKT/GMV</extra>'}];
     titles = ['MKT $', '% MKT/GMV'];
   } else if(view === 'units'){
-    traces = [{type:'bar', x, y:rows.map(d => d.units - d.adsUnits), name:'Units organic', marker:{color:'#A3ACB8'}, yaxis:'y', hovertemplate:'Organic %{y:,.0f}<extra></extra>'},
-      {type:'bar', x, y:rows.map(d => d.adsUnits), name:'Units từ Ads', marker:{color:'#E86A10'}, yaxis:'y', hovertemplate:'Ads units %{y:,.0f}<extra></extra>'},
+    traces = [...totalVsAds('units', 'adsUnits', 'Tổng units', 'Units từ Ads', fmtUnit, ',.0f'), ...returnsTrace(false),
       {type:'scatter', mode:'lines+markers', x, y:rows.map(d => d.units ? d.gmv / d.units : null), name:'ASP', line:{color:'#002859', width:2}, marker:{size:5}, yaxis:'y2', hovertemplate:'ASP %{y:$,.2f}<extra></extra>'}];
     titles = ['Units', 'ASP $'];
   } else if(view === 'glance'){
@@ -629,16 +770,144 @@ V2.dailyTrend = function(arr, view, grain, elId){
       {type:'scatter', mode:'lines+markers', x, y:rows.map(d => d.gmv ? d.mkt / d.gmv : null), name:'% MKT/GMV', line:{color:'#002859', width:2}, marker:{size:5}, yaxis:'y3', hovertemplate:'%{y:.1%}<extra>% MKT/GMV</extra>'}];
     titles = ['GMV $', 'MKT $', '% MKT/GMV']; panels = 3;
   }
+  // Returns are by return date, so they are not subtracted from the columns (period total: Issue monitor card)
   const pct = t => /%|CR/.test(t), money = t => /\$/.test(t);
   const doms = panels === 3 ? [[.56, 1], [.30, .50], [0, .24]] : [[.42, 1], [0, .34]];
-  const L = lay({barmode:'stack', bargap:.25, hovermode:'x unified', margin:{l:62, r:16, t:6, b:40}, legend:{orientation:'h', y:1.08, x:0, font:{size:11, color:PAL.muted}},
+  const L = lay({barmode:'relative', bargap:.25, hovermode:'x unified', margin:{l:62, r:16, t:6, b:40}, legend:{orientation:'h', y:1.08, x:0, font:{size:11, color:PAL.muted}},
     grid:{rows:panels, columns:1, subplots: panels === 3 ? [['xy'],['xy2'],['xy3']] : [['xy'],['xy2']], roworder:'top to bottom'}});
   const lastAxis = 'y' + (panels === 1 ? '' : panels);
-  const show = grain === 'week' ? 8 : 14;
-  L.xaxis = ax({anchor: lastAxis, type:'date', tickformat: grain === 'week' ? '%d/%m' : '%d/%m', rangeslider:{visible:true, thickness:.07, bgcolor:'#F4F6F9', bordercolor:PAL.line},
-    range: x.length > show ? [addDaysIso(x[x.length - show], grain === 'week' ? -3 : -1), addDaysIso(x[x.length - 1], grain === 'week' ? 4 : 1)] : undefined});
-  titles.forEach((t, i) => { L['yaxis' + (i ? i + 1 : '')] = ax({domain: doms[i], title:{text:t, font:{size:10.5, color:PAL.muted}}, tickformat: pct(t) ? '.0%' : '~s', tickprefix: money(t) && !pct(t) ? '$' : '', rangemode:'tozero'}); });
-  draw(elId, traces, L);
+  // period bar (HTML, under the chart) replaces Plotly's range slider: one pale overview series + a draggable window
+  const ovKey = view === 'units' ? 'units' : view === 'glance' ? 'glanceViews' : 'gmv', ovName = view === 'units' ? 'Units' : view === 'glance' ? 'Glance views' : 'GMV';
+  const pb = V2.periodBar(elId, {x, v:rows.map(d => Math.max(0, +d[ovKey] || 0)), grain, name:ovName + (grain === 'week' ? ' theo tuần' : ' theo ngày')});
+  L.xaxis = ax({anchor: lastAxis, type:'date', tickformat:'%d/%m', range: pb ? pb.range : undefined});
+  L.dragmode = 'pan';
+  titles.forEach((t, i) => { L['yaxis' + (i ? i + 1 : '')] = ax({domain: doms[i], title:{text:t, font:{size:10.5, color:PAL.muted}}, tickformat: pct(t) ? '.0%' : '~s', tickprefix: money(t) && !pct(t) ? '$' : '', rangemode:'tozero', fixedrange:true}); });
+  // before draw(): Plotly.react throws (c2l) when the subplot count changes, e.g. from the 3-panel GMV & MKT view; that must not skip the badge
+  V2.legendInfo(elId, view === 'gmvBreakdown' || view === 'units' ? 'Ads vượt Tổng' : null);
+  try { draw(elId, traces, L); } finally { if(pb) pb.attach(); }
+};
+
+// ---------------------------------------------------------------- period bar (under the Daily Trends chart)
+// Plotly's own range slider redraws every trace and label in miniature. This one is a thin slider: drag the filled range
+// (move) or either handle (resize), or click the track to centre the range there; a readout shows the dates. It drives xaxis.range and follows the
+// chart when the user pans it.
+const DAY_MS = 864e5, isoMs = s => Date.parse(String(s).replace(' ', 'T').slice(0, 19) + (String(s).length > 10 ? '' : 'T00:00:00') + 'Z'), msIso = t => new Date(t).toISOString().slice(0, 10);
+const dmLbl = t => { const d = new Date(t); return String(d.getUTCDate()).padStart(2, '0') + '/' + String(d.getUTCMonth() + 1).padStart(2, '0'); };
+V2.periodBar = function(elId, o){
+  const gd = document.getElementById(elId); if(!gd || !o.x.length) return null;
+  const week = o.grain === 'week', month = o.grain === 'month', step = month ? 30.4375 * DAY_MS : week ? 7 * DAY_MS : DAY_MS, padL = step * .55, padR = step * .55, unit = month ? 'tháng' : week ? 'tuần' : 'ngày';   // bars are centred on their date: half a step keeps the first / last one whole
+  const t = o.x.map(isoMs), n = t.length, E0 = t[0] - padL, E1 = t[n - 1] + padR, span = E1 - E0, minSpan = 3 * step;
+  const startFor = k => k >= n ? E0 : t[n - k] - padL;
+  const lbl = v => month ? String(new Date(v).getUTCMonth() + 1).padStart(2, '0') + '/' + String(new Date(v).getUTCFullYear()).slice(2) : dmLbl(v);
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const prev = gd._pb;
+  const keep = prev && prev.grain === o.grain && prev.b - prev.a >= minSpan && (o.full ? prev.E0 === E0 && prev.E1 === E1 : prev.a >= E0 - step && prev.b <= E1 + step);
+  let st = keep ? {a: Math.max(E0, prev.a), b: Math.min(E1, prev.b)} : o.full ? {a: E0, b: E1} : {a: startFor(week ? 8 : 14), b: E1};
+  // the first / last bar sits on a date: snap the window to whole bars (days, or weeks)
+  const snapC = c => t.reduce((m, v) => Math.abs(v - c) < Math.abs(m - c) ? v : m, t[0]);   // nearest bar (also right for months)
+  const idx = v => t.indexOf(v);
+  const snapWin = (a, b) => { a = Math.max(E0, snapC(a + padL) - padL); b = Math.min(E1, snapC(b - padR) + padR); return [a, Math.max(b, a + minSpan)]; };
+  const fullIso = v => new Date(Math.round(v)).toISOString().slice(0, 19).replace('T', ' ');   // keep the half-step padding (a bare date would cut the end bars)
+  const range = () => [fullIso(st.a), fullIso(st.b)];
+
+  let el = gd._pbEl; if(!el){ el = gd._pbEl = document.createElement('div'); el.className = 'pb'; gd.insertAdjacentElement('afterend', el); }
+  const pct = v => ((v - E0) / span * 100).toFixed(3);
+  // a thin slider: a track, the selected range filled in, a round handle at each end, the range readout on the right
+  el.innerHTML = `<div class="pb-strip" role="group" aria-label="Kéo để chọn khoảng ${unit}">
+      <div class="pb-win"><span class="pb-h l" role="slider" tabindex="0" aria-label="Đầu khoảng"></span><span class="pb-h r" role="slider" tabindex="0" aria-label="Cuối khoảng"></span></div>
+    </div><div class="pb-read" aria-live="polite"></div>`;
+  const $ = q => el.querySelector(q), strip = $('.pb-strip'), win = $('.pb-win'), hl = $('.pb-h.l'), hr = $('.pb-h.r');
+  const paint = () => {
+    const l = pct(st.a), r = pct(st.b);
+    win.style.left = l + '%'; win.style.width = (r - l) + '%';
+    const aV = snapC(st.a + padL), bV = snapC(st.b - padR), days = idx(bV) - idx(aV) + 1;
+    $('.pb-read').innerHTML = `<b>${lbl(aV)}</b> – <b>${lbl(bV)}</b> <span>· ${Math.max(1, days)} ${unit}</span>`;
+    [[hl, aV], [hr, bV]].forEach(([h, v], i) => { h.setAttribute('aria-valuemin', 0); h.setAttribute('aria-valuemax', 100); h.setAttribute('aria-valuenow', Math.round((v - E0) / span * 100)); h.setAttribute('aria-valuetext', lbl(v)); });
+  };
+  // push the range to the chart live while dragging: one relayout at a time, always with the latest range (no waiting for the drop)
+  let busy = false, again = false;
+  const flush = () => {
+    if(busy){ again = true; return; }
+    busy = true; gd._pbBusy = true;
+    const done = () => { busy = false; gd._pbBusy = false; if(again){ again = false; flush(); } };
+    try { Promise.resolve(Plotly.relayout(gd, {'xaxis.range': range()})).then(done, done); } catch(_){ done(); }
+  };
+  const push = () => flush();
+  const set = (a, b, now = true) => { st = {a, b}; gd._pb = {grain: o.grain, a, b, E0, E1}; paint(); push(now); };
+  gd._pb = {grain: o.grain, a: st.a, b: st.b, E0, E1};
+  paint();
+
+  // drag: handles resize, the window moves, a click elsewhere centres the window there
+  let drag = null;
+  strip.onpointerdown = e => {
+    const w = strip.getBoundingClientRect().width, mode = e.target === hl ? 'l' : e.target === hr ? 'r' : win.contains(e.target) ? 'm' : 'c';
+    let a = st.a, b = st.b;
+    if(mode === 'c'){ const c = E0 + (e.clientX - strip.getBoundingClientRect().left) / w * span, h = (b - a) / 2; a = clamp(c - h, E0, E1 - (b - a)); b = a + (b - a); set(a, b); }
+    drag = {mode: mode === 'c' ? 'm' : mode, x: e.clientX, a, b, w}; try { strip.setPointerCapture(e.pointerId); } catch(_){} e.preventDefault();
+    if(document.activeElement && document.activeElement !== e.target) { /* keep keyboard focus on the handle that was grabbed */ }
+    (mode === 'l' ? hl : mode === 'r' ? hr : null)?.focus();
+  };
+  strip.onpointermove = e => {
+    if(!drag) return; const dt = (e.clientX - drag.x) / drag.w * span; let {a, b} = drag;
+    if(drag.mode === 'm'){ const len = b - a; a = clamp(a + dt, E0, E1 - len); b = a + len; }
+    else if(drag.mode === 'l') a = clamp(a + dt, E0, b - minSpan);
+    else b = clamp(b + dt, a + minSpan, E1);
+    set(a, b);
+  };
+  const end = () => { if(!drag) return; drag = null; const [a, b] = snapWin(st.a, st.b); set(a, b, true); };
+  strip.onpointerup = end; strip.onpointercancel = end;
+  [[hl, 'l'], [hr, 'r']].forEach(([h, side]) => h.onkeydown = e => {
+    const k = {ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1}[e.key]; if(!k) return; e.preventDefault();
+    const d = k * step * (e.shiftKey ? 7 : 1);
+    if(side === 'l') set(clamp(st.a + d, E0, st.b - minSpan), st.b); else set(st.a, clamp(st.b + d, st.a + minSpan, E1));
+  });
+  return {range: range(), attach: () => {
+    // the chart was panned: follow it. (Plotly keeps listeners on a div it has plotted; replace ours each render.)
+    if(!gd.on) return; if(gd._pbFn) gd.removeListener('plotly_relayout', gd._pbFn);
+    gd._pbFn = ev => {
+      if(!ev || gd._pbBusy) return; let a, b;   // ignore the echo of our own relayout
+      if(ev['xaxis.range[0]'] !== undefined){ a = isoMs(ev['xaxis.range[0]']); b = isoMs(ev['xaxis.range[1]']); }
+      else if(Array.isArray(ev['xaxis.range'])){ a = isoMs(ev['xaxis.range'][0]); b = isoMs(ev['xaxis.range'][1]); }
+      else if(ev['xaxis.autorange']){ a = E0; b = E1; } else return;
+      a = clamp(a, E0, E1); b = clamp(b, E0, E1); if(b - a < minSpan) return;
+      st = {a, b}; gd._pb = {grain: o.grain, a, b, E0, E1}; paint();
+    };
+    gd.on('plotly_relayout', gd._pbFn);
+  }};
+};
+
+// "i" icon next to a legend entry (Plotly legends have no tooltips): an HTML badge placed over the legend text, re-placed after every redraw.
+const LEGEND_INFO = ['Ads lớn hơn Tổng của ngày (không phải do return).',
+  'Amazon tính Ads theo ngày click (7–14 ngày, gồm halo sang ASIN khác), Tổng theo ngày đặt hàng. SB chia units/GMV cho nhiều ASIN cũng có thể góp phần (chưa tách được).'];
+V2.legendInfo = function(elId, match){
+  const gd = document.getElementById(elId); if(!gd) return;
+  gd._infoMatch = match;
+  if(!gd._infoPut){
+    // Plotly drops its own event handlers when a chart is redrawn from scratch, so watch the DOM instead: any legend change re-places the badge
+    gd._infoPut = () => {
+      const old = gd.querySelector('.tt-info');
+      const t = gd._infoMatch ? [...gd.querySelectorAll('.legend .legendtext')].find(n => (n.textContent || '').includes(gd._infoMatch)) : null;
+      if(!t){ if(old) old.remove(); return; }
+      const r = t.getBoundingClientRect(), h = gd.getBoundingClientRect(); if(!r.width) return;   // hidden tab: measure again when it shows
+      // the legend name ends with two em spaces that leave room for the badge
+      const left = Math.round(r.right - h.left - 18) + 'px', top = Math.round(r.top - h.top + r.height / 2 - 8) + 'px';
+      if(old && old.style.left === left && old.style.top === top) return;
+      if(old) old.remove();
+      const b = document.createElement('span'); b.className = 'tt-info'; b.tabIndex = 0; b.setAttribute('role', 'img'); b.setAttribute('aria-label', LEGEND_INFO.join(' '));
+      b.style.left = left; b.style.top = top;
+      b.innerHTML = '<i>i</i><span class="tt-pop"></span>'; const pop = b.querySelector('.tt-pop');
+      LEGEND_INFO.forEach(p => { const d = document.createElement('div'); d.textContent = p; pop.appendChild(d); });
+      gd.appendChild(b);
+    };
+    gd._infoSoon = () => { if(gd._infoTimer) return; gd._infoTimer = setTimeout(() => { gd._infoTimer = 0; gd._infoPut(); }, 30); };
+    if(window.MutationObserver) new MutationObserver(recs => {
+      if(recs.every(r => r.type === 'childList' && r.target === gd && [...r.addedNodes, ...r.removedNodes].every(n => n.classList && n.classList.contains('tt-info')))) return; // our own badge
+      gd._infoSoon();
+    }).observe(gd, {childList:true, subtree:true, attributes:true, attributeFilter:['transform']});
+    if(window.ResizeObserver) new ResizeObserver(gd._infoSoon).observe(gd);
+    if(getComputedStyle(gd).position === 'static') gd.style.position = 'relative';
+  }
+  gd._infoSoon(); setTimeout(gd._infoSoon, 300); setTimeout(gd._infoSoon, 1000);
 };
 
 // =====================================================================
@@ -855,6 +1124,8 @@ function spBuild(){
   navH(); window.addEventListener('resize', navH);
   v.addEventListener('keydown', e => { if((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role="button"], tr.clickable')){ e.preventDefault(); e.target.click(); } });
   [SP.from, SP.to] = periodRange(SP.period);
+  // a PIC opens the tab on their own products (auth.js ttMyPic)
+  { const mine = window.ttMyPic ? ttMyPic() : ''; if(mine && ROWS.some(r => r.pic === mine)) SP.pic = mine; }
   // the scope bar folds to one line once the page scrolls past the first section (always on phones)
   const sc = $('#ppScope'), small = window.matchMedia('(max-width:760px)');
   const setH = () => document.documentElement.style.setProperty('--pp-scope-h', sc.offsetHeight + 'px');
@@ -1061,10 +1332,10 @@ function spBurn(){
 function gvTile(k, c, p, to, cmpLabel, spark){
   const gvMax = V2.state.gvMax, sp = spark ? `<div class="spk" data-k="${k}"></div>` : '';
   const lbl = `<div class="k">${M[k].l}</div>`;
-  if(!(c.glance_views > 0)) return `<div class="tile">${lbl}<div class="v">—</div><div class="d"><span title="File daily có glance view${gvMax ? ' tới ' + dm(gvMax) : ''}; các ngày sau đó nạp từ file hourly (không có cột glance view)">kỳ này chỉ có file hourly (không có GV)${gvMax ? ' · GV có tới ' + dm(gvMax) : ''}</span></div>${sp}</div>`;
+  if(!(c.glance_views > 0)) return `<div class="tile">${lbl}<div class="v">—</div><div class="d"><span>kỳ này không có GV (chỉ file hourly)${gvMax ? ' · GV tới ' + dm(gvMax) : ''}</span></div>${sp}</div>`;
   const partial = gvMax && to > gvMax;
-  if(k === 'glance_views' && partial) return `<div class="tile">${lbl}<div class="v">${M[k].f(c[k])}</div><div class="d"><span>chỉ tính tới ${dm(gvMax)} (sau đó file hourly không có GV)</span></div>${sp}</div>`;
-  return `<div class="tile">${lbl}<div class="v">${M[k].f(c[k])}</div><div class="d">${deltaHtml(c[k], p[k], M[k].inv, M[k].rate)}<span>${cmpLabel}${partial ? ' · tính trên ngày có GV (tới ' + dm(gvMax) + ')' : ''}</span></div>${sp}</div>`;
+  if(k === 'glance_views' && partial) return `<div class="tile">${lbl}<div class="v">${M[k].f(c[k])}</div><div class="d"><span>GV chỉ có tới ${dm(gvMax)}</span></div>${sp}</div>`;
+  return `<div class="tile">${lbl}<div class="v">${M[k].f(c[k])}</div><div class="d">${deltaHtml(c[k], p[k], M[k].inv, M[k].rate)}<span>${cmpLabel}${partial ? ' · GV tới ' + dm(gvMax) : ''}</span></div>${sp}</div>`;
 }
 let cm3Blend = null;
 function blendFor(scope){
@@ -1173,12 +1444,14 @@ async function spTrend(){
     {type:'scatter', mode:'lines+markers', x, y:x.map(p => { const a = prevBy.get(p); return a ? a[SP.abs] : null; }), name:am.l + (SP.compare === 'yoy' ? ' năm trước' : ' kỳ trước'), line:{color:'#8A94A3', width:1.6, dash:'dot'}, marker:{size:4, color:'#8A94A3'}, xaxis:'x', yaxis:'y', hovertemplate:`${SP.compare === 'yoy' ? 'LY' : 'Kỳ trước'}: ${money ? '$' : ''}%{y:,.${SP.abs === 'asp' ? 2 : 0}f}<extra></extra>`},
   ];
   SP.rates.forEach((k, i) => data.push({type:'scatter', mode:'lines+markers', x, y:cA.map(a => a[k]), name:M[k].l, line:{color:rateColors[i], width:2}, marker:{size:6, color:rateColors[i], line:{width:1.5, color:'#fff'}}, xaxis:'x', yaxis:'y2', hovertemplate:`${M[k].l}: %{y:.${k === 'cr' || k === 'ctr' ? 2 : 1}%}<extra></extra>`}));
+  const pb = V2.periodBar('spTrend', {x, grain:g, full:true});   // thin slider under the chart: narrow / slide the window live
   draw('spTrend', data, lay({
-    grid:{rows:2, columns:1, subplots:[['xy'],['xy2']], roworder:'top to bottom'},
-    xaxis:ax({anchor:'y2', type:'date', tickformat:fmtX}), yaxis:ax({domain:[.44, 1], title:{text:am.l, font:{color:PAL.muted, size:11}}, tickprefix:money ? '$' : '', tickformat:SP.abs === 'asp' ? ',.0f' : '~s', rangemode:'tozero'}),
-    yaxis2:ax({domain:[0, .36], title:{text:'Tỷ lệ', font:{color:PAL.muted, size:11}}, tickformat:'.0%', rangemode:'tozero'}),
-    hovermode:'x unified', bargap:.3, margin:{l:62, r:16, t:8, b:60}, legend:{orientation:'h', y:-.14, x:0, font:{color:PAL.muted, size:11}},
+    grid:{rows:2, columns:1, subplots:[['xy'],['xy2']], roworder:'top to bottom'}, dragmode:'pan',
+    xaxis:ax({anchor:'y2', type:'date', tickformat:fmtX, range: pb ? pb.range : undefined}), yaxis:ax({domain:[.44, 1], title:{text:am.l, font:{color:PAL.muted, size:11}}, tickprefix:money ? '$' : '', tickformat:SP.abs === 'asp' ? ',.0f' : '~s', rangemode:'tozero', fixedrange:true}),
+    yaxis2:ax({domain:[0, .36], title:{text:'Tỷ lệ', font:{color:PAL.muted, size:11}}, tickformat:'.0%', rangemode:'tozero', fixedrange:true}),
+    hovermode:'x unified', bargap:.3, margin:{l:62, r:16, t:30, b:40}, legend:{orientation:'h', y:1.02, yanchor:'bottom', x:0, font:{color:PAL.muted, size:11}},
   }));
+  if(pb) pb.attach();
 }
 function groupAgg(rows, keyFn, map){
   const g = new Map();
@@ -1346,12 +1619,12 @@ function spBurnTable(){
 }
 
 const PRESETS = [
-  {id:'promoAds', l:'Promo vs Ads', x:'promo', y:'ads', s:'gmv', read:'Chấm cao (nhiều Ads) mà màu xanh dương = Ads đang hiệu quả; chấm lệch phải và đỏ = phụ thuộc Promo nhưng margin âm.'},
-  {id:'priceCm3', l:'Giá × chi phí MKT × CM3', x:'asp', y:'cm3Unit', s:'mktUnit', read:'Bong bóng to (MKT/unit cao) nằm dưới vạch 0 = marketing đang ăn hết margin. Giá cao không tự động đồng nghĩa CM3 tốt.'},
-  {id:'mktGrowth', l:'%MKT/GMV vs tăng trưởng', x:'mktGmv', y:'gmvYoy', s:'gmv', read:'Tương quan yếu nghĩa là chi thêm MKT không đi kèm tăng trưởng. Tìm các chấm góc dưới-phải (chi nhiều, tăng ít).'},
-  {id:'adsUnits', l:'Ads $ vs Ads units', x:'ads', y:'ads_units', s:'gmv', read:'Độ dốc là số unit mua được trên mỗi $ ads. Chấm nằm dưới đường xu hướng đang kém hiệu quả hơn mặt bằng chung.'},
+  {id:'promoAds', l:'Promo vs Ads', x:'promo', y:'ads', s:'gmv', read:'Chấm cao (nhiều Ads) mà xanh = Ads hiệu quả; chấm lệch phải và đỏ = phụ thuộc Promo, margin âm.'},
+  {id:'priceCm3', l:'Giá × chi phí MKT × CM3', x:'asp', y:'cm3Unit', s:'mktUnit', read:'Bong bóng to (MKT/unit cao) nằm dưới vạch 0 = marketing ăn hết margin. Giá cao không đồng nghĩa CM3 tốt.'},
+  {id:'mktGrowth', l:'%MKT/GMV vs tăng trưởng', x:'mktGmv', y:'gmvYoy', s:'gmv', read:'Tương quan yếu = chi thêm MKT không kéo theo tăng trưởng. Tìm các chấm góc dưới-phải (chi nhiều, tăng ít).'},
+  {id:'adsUnits', l:'Ads $ vs Ads units', x:'ads', y:'ads_units', s:'gmv', read:'Độ dốc = số unit mua được trên mỗi $ ads. Chấm dưới đường xu hướng = kém hiệu quả hơn mặt bằng chung.'},
   {id:'gvCr', l:'Glance view vs CR', x:'glance_views', y:'cr', s:'gmv', read:'Nhiều traffic mà CR thấp: xem lại giá, hình ảnh, review. Ít traffic mà CR cao: nên tăng ads.'},
-  {id:'tacosCm3', l:'TACOS vs CM3 %', x:'tacos', y:'cm3Pct', s:'gmv', read:'Tương quan âm mạnh nghĩa là CM3 nhạy với chi ads; nên đặt trần TACOS theo group.'},
+  {id:'tacosCm3', l:'TACOS vs CM3 %', x:'tacos', y:'cm3Pct', s:'gmv', read:'Tương quan âm mạnh = CM3 nhạy với chi ads; nên đặt trần TACOS theo group.'},
   {id:'custom', l:'Tùy chọn…'},
 ];
 function spRel(){
@@ -1384,7 +1657,7 @@ function spRel(){
   draw('spRel', data, lay({xaxis:ax({title:{text:mx.l, font:{color:PAL.muted, size:11}}, ...tick(mx)}), yaxis:ax({title:{text:my.l, font:{color:PAL.muted, size:11}}, ...tick(my)}), shapes, margin:{l:62, r:8, t:8, b:46}, hovermode:'closest'}));
   $('#spCorr').innerHTML = `<div class="box"><div class="t">Pearson r</div><div class="v">${isNum(r) ? r.toFixed(2) : '—'}</div><span class="badge ${Math.abs(r) >= .5 ? 'green' : Math.abs(r) >= .3 ? 'amber' : 'gray'}">${strength(r)}</span></div><div class="box"><div class="t">Spearman ρ</div><div class="v">${isNum(rho) ? rho.toFixed(2) : '—'}</div><div class="t">theo thứ hạng, ít bị outlier kéo</div></div><div class="box"><div class="t">R²</div><div class="v">${isNum(r) ? (r*r).toFixed(2) : '—'}</div><div class="t">n = ${pts.length}</div></div>`;
   const pr = PRESETS.find(p => p.id === SP.preset);
-  $('#spRead').innerHTML = `<b>Đọc nhanh:</b> tương quan ${strength(r)}${isNum(r) ? ` (${mx.l} càng cao thì ${my.l} càng ${r > 0 ? 'cao' : 'thấp'})` : ''}. ${pr && pr.read ? esc(pr.read) : ''}<br><span class="v2-note">Kích thước = ${esc(ms.l)}, màu = CM3 %.</span>`;
+  $('#spRead').innerHTML = `<b>Đọc nhanh:</b>${isNum(r) ? ` ${mx.l} càng cao thì ${my.l} càng ${r > 0 ? 'cao' : 'thấp'}.` : ''}${pr && pr.read ? ' ' + tipI(esc(pr.read)) : ''}<br><span class="v2-note">Size = ${esc(ms.l)} · màu = CM3 %</span>`;
 }
 
 // ---- Tồn kho vs nhu cầu (same simulation as before; the cover chart became an inline bar in the table) ----
@@ -1495,6 +1768,7 @@ function spSkuTable(){
   $$('#spSkuTable tr.clickable').forEach(tr => tr.onclick = () => openSkuDetail(tr.dataset.sku));
 }
 function spExport(){
+  if(!window.XLSX) return ttWithXLSX(spExport);   // SheetJS loads on first use (dash-shell.js)
   if(!spSkuRows.length){ toast('Không có dòng nào để export'); return; }
   const data = spSkuRows.map(r => ({SKU:r.sku, ASIN:r.asin, 'Product name':r.productName, PIC:r.pic, 'Main PL':r.mainPL, 'Old PL':r.subPL, GMV:+r.gmv.toFixed(2), 'GMV so sánh':+(r.prevGmv || 0).toFixed(2), Units:r.units, ASP:isNum(r.asp) ? +r.asp.toFixed(2) : '', RRP:r.rrp || '', Ads:+r.ads.toFixed(2), ACOS:isNum(r.acos) ? +r.acos.toFixed(4) : '', TACOS:isNum(r.tacos) ? +r.tacos.toFixed(4) : '', Promo:+r.promo.toFixed(2), '%MKT/GMV':isNum(r.mktGmv) ? +r.mktGmv.toFixed(4) : '', 'Glance views':r.glance_views, CR:isNum(r.cr) ? +r.cr.toFixed(4) : '', 'CM3 %':isNum(r.cm3Pct) ? +r.cm3Pct.toFixed(4) : '', 'Tồn':r.stock, 'Cover (tuần)':isNum(r.cover) ? +r.cover.toFixed(1) : '', 'Trend 7 ngày %':isNum(r.trendPct) ? r.trendPct : '', 'Trend':r.trendLabel, 'DOC (days)':r.docDays === null || r.docDays === undefined ? 'N/A' : r.docDays === 0 ? 'OOS' : !isNum(r.docDays) ? '999+' : Math.round(r.docDays), 'Suggested Action':r.action.label}));
   const ws = XLSX.utils.json_to_sheet(data); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'SKU breakdown');
@@ -1520,6 +1794,7 @@ function spHealth(){
 }
 // the old Product Performance Detail export, on the rows the table shows; GMV / Ads / TACOS are the selected period
 function spBExport(){
+  if(!window.XLSX) return ttWithXLSX(spBExport);
   if(!spSkuRows.length){ toast('Không có dòng nào để export'); return; }
   const data = spSkuRows.map(r => ({
     'PIC': r.pic, 'Main PL': r.mainPL, 'SKU': r.sku, 'Product Name': r.productName || '',
@@ -1542,7 +1817,7 @@ async function openSkuDetail(sku){
     <h3 style="margin:0;color:var(--navy)">${esc(sku)} · ${esc(k.productName || '')}</h3>
     <div class="v2-note" style="margin:3px 0 10px">${esc(k.pic || '')} · ${esc(k.mainPL || '')} / ${esc(k.subPL || '')} · ${esc(k.channel || '')} · ${k.asin ? `<a href="https://www.amazon.com/dp/${encodeURIComponent(k.asin)}" target="_blank" rel="noopener noreferrer">Mở listing ${esc(k.asin)} ↗</a>` : ''} · ${dm(from)} → ${dm(to)}</div>
     <div class="sd-ctx" id="sdCtx" hidden></div><div class="tiles" id="sdTiles"></div><div id="sdTrend" class="plot tall"></div>
-    <div class="grid-7-5" style="margin-top:10px"><div><h4 style="margin:0 0 6px;color:var(--navy)">Tín hiệu khác · 7 ngày gần nhất (rule)</h4><div id="sdRecs"></div>
+    <div class="grid-7-5" style="margin-top:10px"><div><h4 style="margin:0 0 6px;color:var(--navy)">Tín hiệu khác${tipI('So 7 ngày gần nhất với 7 ngày liền trước, theo quy tắc cố định. Tự cập nhật khi có số mới.')}</h4><div id="sdRecs"></div>
       <button class="btn primary small" type="button" id="sdAsk" style="margin-top:8px">Hỏi AI cho SKU này</button><div class="ai-box" id="sdAI" hidden></div></div>
       <div><h4 style="margin:0 0 6px;color:var(--navy)">Tồn kho & incoming</h4><div id="sdInv" class="v2-note"></div></div></div></div>`;
   document.body.appendChild(wrap);
@@ -1624,41 +1899,37 @@ function wrBuild(){
   const v = $('#view-wr');
   v.innerHTML = `
   <div class="filterbar">
-    <div class="fld"><label for="wrWeek">Tuần review (CN → T7)</label><select id="wrWeek" style="min-width:300px"></select></div>
+    <div class="fld"><label for="wrWeek">Tuần review (CN → T7)${tipI('Tuần bán hàng tính từ Chủ nhật đến thứ Bảy. <b>Hạn nhập diễn giải: 17:00 thứ Ba tuần sau.</b><br>Trước giờ đó tab mở tuần vừa kết thúc; sau giờ đó mở tuần đang chạy (nhập sớm). Muốn nhập tuần khác thì đổi ở ô “Tuần review”.')}</label><select id="wrWeek" style="min-width:300px"></select></div>
     <div class="fld"><label for="wrPic">PIC</label><select id="wrPic"><option value="">Tất cả PIC</option></select></div>
     <div class="fld"><label for="wrPlSel">Product line</label><select id="wrPlSel" style="min-width:200px"></select></div>
-    <button class="btn" type="button" id="wrFreeze" title="Khóa số liệu tuần đã đủ 7 ngày để số không đổi khi data hourly/daily cập nhật sau đó. Hệ thống tự khóa khi đã có data thứ Hai tuần sau.">Khóa số liệu tuần (snapshot)</button>
+    <button class="btn" type="button" id="wrFreeze" title="Chụp snapshot số liệu tuần đã đủ 7 ngày để số không đổi khi data cập nhật. Hệ thống tự khóa khi có data thứ Hai tuần sau.">Khóa số liệu tuần (snapshot)</button>
     <span class="result-count" id="wrStatus"></span>
   </div>
-  <div class="v2-note" id="wrRule" style="margin:-4px 2px 10px"></div>
   <div class="lockbar" id="wrLock"></div>
   <div class="card"><h3 style="margin:0 0 3px" id="wrTargetTitle">Target theo tuần</h3>
-    <div class="hint" id="wrTargetHint"></div>
     <div class="tablewrap" style="max-height:340px"><table id="wrTarget"></table></div></div>
   <div class="review-layout">
     <div class="card" style="margin:0">
-      <h3 style="margin:0 0 3px">Snapshot tuần theo Main PL</h3>
-      <div class="hint">Số liệu đầy đủ của tuần (khóa khi đã chụp snapshot). Bấm ▸ để xem từng SKU kèm khuyến nghị; rê chuột lên nhãn khuyến nghị để đọc đầy đủ. Bấm tên group để mở ô diễn giải bên phải.</div>
+      <h3 style="margin:0 0 3px">Snapshot tuần theo Main PL${tipI('Số liệu đủ tuần (khóa sau khi chụp snapshot).<br>Bấm ▸ để xem từng SKU kèm khuyến nghị (rê chuột lên nhãn để đọc đủ); bấm tên group để mở ô diễn giải bên phải.')}</h3>
       <div class="tablewrap" style="max-height:680px"><table id="wrTable"></table></div>
     </div>
     <div class="card editor-card" style="margin:0" id="wrEditor"></div>
   </div>
   <div class="section-title">Nhật ký nhập liệu của PIC</div>
   <div class="card"><h3 style="margin:0 0 3px">Tổng hợp theo PIC</h3><div class="hint" id="wrLogHint"></div><div class="tablewrap" style="max-height:320px"><table id="wrLogSum"></table></div>
-    <h3 style="margin:14px 0 3px">Log từng lần lưu</h3><div class="hint">Mỗi lần PIC bấm “Lưu diễn giải” là một dòng. Nhập sớm = lưu khi tuần chưa kết thúc · Đúng hạn = trước 17:00 thứ Ba · Trễ = sau hạn.</div><div class="tablewrap" style="max-height:320px"><table id="wrLog"></table></div></div>
-  <div class="card"><h3 style="margin:0 0 3px">Toàn bộ nội dung PIC đã nhập</h3><div class="hint">Nguyên văn ô Vấn đề và Hành động của từng group trong tuần, theo bộ lọc PIC. Bấm “Sửa” để mở ô nhập bên trên.</div><div id="wrFull"></div></div>
-  <div class="card"><h3 style="margin:0 0 3px">Issue theo mã & theo dõi action đề xuất</h3><div class="hint">Trái: các issue PIC ghi, tự tách theo mã. Phải: action PIC đề xuất (từ ô Hành động) và action AI đề xuất (từ nút “Hỏi AI cho group này”); bấm “＋ Action” để đưa đề xuất AI vào Action tracker.</div><div class="grid2" style="margin-top:8px"><div id="wrIssueBreak"></div><div id="wrActTrack"></div></div></div>
+    <h3 style="margin:14px 0 3px">Log từng lần lưu</h3><div class="tablewrap" style="max-height:320px"><table id="wrLog"></table></div></div>
+  <div class="card"><h3 style="margin:0 0 3px">Toàn bộ nội dung PIC đã nhập</h3><div id="wrFull"></div></div>
+  <div class="card"><h3 style="margin:0 0 3px">Issue theo mã & theo dõi action đề xuất${tipI('Trái: issue PIC ghi, tự tách theo mã. Phải: action PIC đề xuất (ô Hành động) và AI đề xuất (nút “Hỏi AI cho group này”); bấm “＋ Action” để đưa đề xuất AI vào Action tracker.')}</h3><div class="grid2" style="margin-top:8px"><div id="wrIssueBreak"></div><div id="wrActTrack"></div></div></div>
   <div class="section-title">Knowledge hub</div>
   <div class="tiles" id="wrHubTiles"></div>
-  <div class="grid-7-5"><div class="card" style="margin:0"><h3 style="margin:0 0 3px">Vấn đề theo mã, theo tuần</h3><div class="hint">INV tồn kho · LIS listing · PRC giá · MKT ads/promo · Others. Tách tự động từ ô “Vấn đề” mỗi khi PIC lưu.</div><div id="wrIssuePlot" class="plot"></div></div>
-    <div class="card" style="margin:0"><h3 style="margin:0 0 3px">Vấn đề lặp lại (≥ 2 tuần)</h3><div class="hint">Cùng group + cùng mã xuất hiện nhiều tuần = vấn đề gốc cần xử lý dứt điểm.</div><div class="tablewrap" style="max-height:300px"><table id="wrRecur"></table></div></div></div>
-  <div class="card"><h3 style="margin:0 0 3px">Action tracker</h3><div class="hint">Deadline lấy từ “dd/mm:” trong ô Hành động; không ghi ngày thì mặc định thứ Bảy tuần kế tiếp.</div><div class="board" id="wrBoard" style="margin-top:8px"></div></div>`;
+  <div class="grid-7-5"><div class="card" style="margin:0"><h3 style="margin:0 0 3px">Vấn đề theo mã, theo tuần</h3><div class="hint">INV tồn kho · LIS listing · PRC giá · MKT ads/promo</div><div id="wrIssuePlot" class="plot"></div></div>
+    <div class="card" style="margin:0"><h3 style="margin:0 0 3px">Vấn đề lặp lại (≥ 2 tuần)</h3><div class="tablewrap" style="max-height:300px"><table id="wrRecur"></table></div></div></div>
+  <div class="card"><h3 style="margin:0 0 3px">Action tracker${tipI('Deadline lấy từ “dd/mm:” trong ô Hành động; không ghi ngày thì mặc định thứ Bảy tuần kế tiếp.')}</h3><div class="board" id="wrBoard" style="margin-top:8px"></div></div>`;
   const today = todayISO(); const thisSun = sundayOf(today);
   WR.weeks = Array.from({length: 10}, (_, i) => addDaysIso(thisSun, -7 * i));
   const sel = $('#wrWeek'); const act = activeWeek();
   WR.weeks.forEach(w => { const o = document.createElement('option'); o.value = w; o.textContent = wrWeekLabel(w, act); sel.appendChild(o); });
   WR.ws = act; sel.value = WR.ws;
-  $('#wrRule').innerHTML = `Quy tắc: tuần bán hàng CN → T7, <b>hạn nhập diễn giải 17:00 thứ Ba tuần kế tiếp</b>. Trước 17:00 thứ Ba, tab mặc định mở tuần vừa kết thúc; sau đó chuyển sang tuần đang chạy (PIC được nhập sớm). Đổi tuần ở ô “Tuần review” khi cần nhập lại tuần khác.`;
   [...new Set([...PIC_LIST, ...ROWS.map(r => r.pic).filter(p => p && p !== 'Unassigned')])].sort().forEach(p => { const o = document.createElement('option'); o.value = p; o.textContent = p; $('#wrPic').appendChild(o); });
   sel.onchange = () => { WR.ws = sel.value; WR.pl = null; WR.open.clear(); renderWR(); };
   $('#wrPic').onchange = () => { WR.pl = null; wrTable(); wrPlSelect(); wrEditor(); wrPanels(); wrTargetsDraw(); };
@@ -1814,10 +2085,8 @@ function wrTargetsDraw(){
       `${dm(w.ps)} → ${dm(w.pe)}${partial}${w.weekly ? '' : ' <span class="v2-note">· chia theo ngày</span>'}`, t, a, w.started);
   }).join('');
   const mLbl = WR.tw.month.slice(5, 7) + '/' + WR.tw.month.slice(0, 4);
-  $('#wrTargetTitle').textContent = `Target theo tuần · tháng ${mLbl}${pic ? ' · ' + pic : ''}`;
-  $('#wrTargetHint').innerHTML = (WR.tw.weeklyFile ? 'Target tuần lấy từ phân bổ theo tuần trong file target tháng (GMV tuần = units tuần × RRP); ' : 'Tháng này chưa có target tuần: target tháng chia theo số ngày; ')
-    + 'tuần cuối kéo tới ngày cuối tháng. Thực tế = số bán trong đúng các ngày đó. MKT budget (marketing fee) = Ads budget + Promo budget. Ads / Promo / MKT: dưới 100% budget là xanh. Bấm một dòng để mở tuần đó bên dưới.';
-  $('#wrTarget').innerHTML = `<thead><tr><th>Tuần</th><th>Ngày</th><th class="num g1">Target GMV</th><th class="num">GMV</th><th class="num">%</th><th class="num g1">Ads budget</th><th class="num">Ads</th><th class="num">%</th><th class="num g1">Promo budget</th><th class="num">Promo</th><th class="num">%</th><th class="num g1" title="Marketing fee budget = Ads budget + Promo budget">MKT budget</th><th class="num" title="Marketing fee thực tế = Ads + Promo">MKT</th><th class="num">%</th><th class="num g1">Target units</th><th class="num">Units</th><th class="num">%</th></tr></thead><tbody>`
+  $('#wrTargetTitle').innerHTML = `Target theo tuần · tháng ${mLbl}${pic ? ' · ' + esc(pic) : ''}` + tipI((WR.tw.weeklyFile ? 'Target tuần = phân bổ theo tuần trong file target tháng (GMV = units × RRP)' : 'Tháng này chưa có target tuần: lấy target tháng chia theo số ngày') + '.<br>Tuần cuối kéo tới cuối tháng. Thực tế = số bán đúng các ngày đó.<br>MKT = Ads + Promo; Ads / Promo / MKT dưới 100% budget là xanh.<br>Bấm một dòng để mở tuần đó bên dưới.');
+  $('#wrTarget').innerHTML = `<thead><tr><th>Tuần</th><th>Ngày</th><th class="num g1">Target GMV</th><th class="num">GMV</th><th class="num">%</th><th class="num g1">Ads budget</th><th class="num">Ads</th><th class="num">%</th><th class="num g1">Promo budget</th><th class="num">Promo</th><th class="num">%</th><th class="num g1">MKT budget</th><th class="num">MKT</th><th class="num">%</th><th class="num g1">Target units</th><th class="num">Units</th><th class="num">%</th></tr></thead><tbody>`
     + body + line('class="total" style="border-top:2px solid var(--navy)"', 'Tổng tháng', '', tot.t, tot.a, true) + '</tbody>';
   $$('#wrTarget tr[data-ws]').forEach(tr => tr.onclick = () => { const ws = tr.dataset.ws; const sel = $('#wrWeek');
     if(![...sel.options].some(o => o.value === ws)){ toast('Tuần này chưa tới'); return; }
@@ -1828,7 +2097,7 @@ function wrLock(){
   const complete = weekDone(ws);
   const phase = !complete ? 0 : !(WR.data && WR.data.frozen) ? 1 : now < due ? 2 : 3;
   const fdt = d => ['CN','T2','T3','T4','T5','T6','T7'][d.getDay()] + ' ' + String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-  const steps = [['Tuần bán hàng', dm(weekFrom(ws)) + ' → ' + dm(we), 'Data còn cập nhật, số còn thay đổi'], ['Khóa số liệu (snapshot)', WR.data && WR.data.frozen ? fdt(new Date(WR.data.frozen.frozen_at)) : 'khi có data ' + dm(addDaysIso(we, 2)), 'Tự khóa khi đã có data ngày thứ 2 sau khi tuần kết thúc (thường là thứ Hai), để số các ngày cuối tuần kịp cập nhật đủ (kiểm tra mỗi giờ)'], ['Hạn nhập diễn giải', fdt(due), 'PIC nhập trước hạn = On time'], ['Sau hạn', 'Vẫn mở', 'Nhập được, gắn nhãn Late, lưu mọi version']];
+  const steps = [['Tuần bán hàng', dm(weekFrom(ws)) + ' → ' + dm(we), 'Số còn thay đổi'], ['Khóa số liệu (snapshot)', WR.data && WR.data.frozen ? fdt(new Date(WR.data.frozen.frozen_at)) : 'khi có data ' + dm(addDaysIso(we, 2)), 'Tự khóa khi có data ngày thứ 2 sau tuần (thường T2)'], ['Hạn nhập diễn giải', fdt(due), 'PIC nhập trước hạn = On time'], ['Sau hạn', 'Vẫn mở', 'Gắn nhãn Late']];
   $('#wrLock').innerHTML = steps.map((s, i) => `<div class="step ${i < phase ? 'done' : ''} ${i === phase ? 'now' : ''}"><span class="lbl" style="font-size:10px;font-weight:800;color:var(--muted);text-transform:uppercase">${s[0]}</span><span class="when">${s[1]}</span><span class="v2-note">${s[2]}${i === phase ? ' · <b>đang ở bước này</b>' : ''}</span></div>`).join('');
 }
 // stock now (skus, refreshed by the tracker load) + incoming in the current week and the 3 next (incoming_weekly, new ETA)
@@ -1863,21 +2132,21 @@ function wrTable(){
     const cover = (c.units || 0) ? now / c.units : (now > 0 ? Infinity : NaN);
     const snapTip = `Tồn lúc ${WR.data && WR.data.frozen ? 'chốt tuần' : 'tải tuần'}: ${fN(e.stock)} (AMZ + Y4A)`;
     return `<td class="num g1${(e.amz || 0) <= 0 ? ' wr-zero' : ''}" title="${snapTip}">${fN(e.amz || 0)}</td><td class="num" title="${snapTip}">${fN(e.y4a || 0)}</td>
-      <td class="num" title="Hàng về (AMZ + Y4A) tuần này + 3 tuần tới, theo ETA của incoming tracker">${e.inc4 ? fN(e.inc4) : '—'}</td>
-      <td class="num" title="Số tuần tồn hiện tại (AMZ + Y4A) đủ bán theo số units của tuần đang xem"${isNum(cover) && cover < 2 ? ' style="color:var(--red);font-weight:700"' : ''}>${isNum(cover) ? (cover > 99 ? '>99' : cover.toFixed(1)) + 'w' : cover === Infinity ? '∞' : '—'}</td>
+      <td class="num" title="Hàng về (AMZ + Y4A) tuần này + 3 tuần tới">${e.inc4 ? fN(e.inc4) : '—'}</td>
+      <td class="num" title="Tồn AMZ + Y4A đủ bán bao nhiêu tuần theo units tuần này"${isNum(cover) && cover < 2 ? ' style="color:var(--red);font-weight:700"' : ''}>${isNum(cover) ? (cover > 99 ? '>99' : cover.toFixed(1)) + 'w' : cover === Infinity ? '∞' : '—'}</td>
       <td class="num g1">${t.gmv ? f$(t.gmv) : '—'}</td><td class="num">${f$(c.gmv)}</td><td class="num">${pctT(c.gmv, t.gmv)}</td><td class="num">${deltaHtml(c.gmv, p.gmv)}</td><td class="num">${fN(c.units)}${t.units ? `<span class="v2-note"> / ${fN(t.units)}</span>` : ''}</td><td class="num">${f$2(div(c.gmv, c.units))}</td>
       <td class="num g1">${t.ads ? f$(t.ads) : '—'}</td><td class="num">${f$(c.ads)}</td><td class="num">${pctB(c.ads, t.ads)}</td><td class="num">${fP(div(c.ads, c.ads_gmv), 0)}</td><td class="num">${fP(div(c.ads, c.gmv))}</td>
       <td class="num g1">${t.promo ? f$(t.promo) : '—'}</td><td class="num">${f$(c.promo)}</td><td class="num">${pctB(c.promo, t.promo)}</td>
       <td class="num g1">${fP(div(c.ads + c.promo, c.gmv))}${t.gmv ? `<span class="v2-note"> / ${fP(div((t.ads || 0) + (t.promo || 0), t.gmv))}</span>` : ''}</td>
       <td class="num g1">${fN(c.glance_views)} ${deltaHtml(c.glance_views, p.glance_views)}</td><td class="num">${fP(div(c.units, c.glance_views), 1)}</td>`; };
   const G = (label, n, tip) => `<th colspan="${n}" class="grp" title="${tip}">${label}</th>`;
-  $('#wrTable').innerHTML = `<thead><tr class="grp-row"><th colspan="3"></th>${G('Tồn kho (hiện tại)', 4, 'Tồn sellable hiện tại theo file tracker; hàng về 4 tuần theo ETA mới')}${G('GMV · so với target tuần', 6, 'Target tuần = phân bổ theo tuần trong file target (hoặc target tháng chia theo ngày nếu tháng đó chưa có)')}${G('Ads · so với budget tuần', 5, '')}${G('Promo · so với budget tuần', 3, '')}${G('MKT', 1, '')}${G('Traffic', 2, '')}<th colspan="2"></th></tr>
+  $('#wrTable').innerHTML = `<thead><tr class="grp-row"><th colspan="3"></th>${G('Tồn kho (hiện tại)', 4, '')}${G('GMV · so với target tuần', 6, '')}${G('Ads · so với budget tuần', 5, '')}${G('Promo · so với budget tuần', 3, '')}${G('MKT', 1, '')}${G('Traffic', 2, '')}<th colspan="2"></th></tr>
     <tr><th>Group / SKU</th><th>Diễn giải</th><th>Tự động</th>
       <th class="num g1">Tồn AMZ</th><th class="num">Tồn Y4A</th><th class="num">Về 4W</th><th class="num">Cover</th>
-      <th class="num g1">Target</th><th class="num">GMV</th><th class="num">% target</th><th class="num">WoW</th><th class="num" title="Units thực tế / target units tuần">Units / target</th><th class="num">ASP</th>
+      <th class="num g1">Target</th><th class="num">GMV</th><th class="num">% target</th><th class="num">WoW</th><th class="num">Units / target</th><th class="num">ASP</th>
       <th class="num g1">Budget</th><th class="num">Ads</th><th class="num">% budget</th><th class="num">ACOS</th><th class="num">TACOS</th>
       <th class="num g1">Budget</th><th class="num">Promo</th><th class="num">% budget</th>
-      <th class="num g1" title="(Ads + Promo) / GMV thực tế · sau dấu / là mức của target">%MKT/GMV</th>
+      <th class="num g1" title="(Ads + Promo) / GMV · sau dấu / là target">%MKT/GMV</th>
       <th class="num g1">Glance views</th><th class="num">CR</th><th>Khuyến nghị</th><th>PIC</th></tr></thead><tbody>` +
     stats.map(e => { const rv = reviewOf(WR.ws, e.pl); const st = autoSt(e.ach); const open = WR.open.has(e.pl);
       const note = rv ? `<span class="badge ${rv.is_late ? 'amber' : 'green'}">${rv.is_late ? 'Late' : 'Đã nhập'}</span>` : (st[0] === 'green' ? '<span class="badge gray">Không bắt buộc</span>' : '<span class="badge red">Thiếu</span>');
@@ -1892,7 +2161,7 @@ function wrEditor(){
   if(!e){ el.innerHTML = '<span class="v2-note">Chọn một group bên trái.</span>'; return; }
   const rv = reviewOf(WR.ws, e.pl) || {};
   const owners = [...new Set(ROWS.map(r => r.pic).filter(Boolean))].sort();
-  el.innerHTML = `<h3 style="margin:0">${esc(e.pl)}</h3><div class="v2-note" style="margin:2px 0 8px">GMV ${f$(e.c.gmv)} (${fP(div(e.c.gmv, e.p.gmv) - 1)} WoW) · target ${fP(e.ach, 0)} · Ads ${f$(e.c.ads)} · TACOS ${fP(e.c.tacos)} · GV ${fN(e.c.glance_views)}</div>
+  el.innerHTML = `<h3 style="margin:0 0 8px">${esc(e.pl)}</h3>
     <div style="display:flex;gap:8px;margin-bottom:8px"><div style="flex:1"><label class="lbl2" for="edSt">Trạng thái</label><select id="edSt">${['Đạt tiến độ','Cần chú ý','Chậm tiến độ'].map(s => `<option ${((rv.status || autoSt(e.ach)[1]) === s) ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
       <div style="flex:1"><label class="lbl2" for="edOw">Owner</label><select id="edOw">${[...new Set([...PIC_LIST, ...owners])].map(o => `<option ${((rv.owner || $('#wrPic').value || e.pic) === o) ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></div></div>
     <label class="lbl2" for="edIs">Vấn đề / Follow-up (mỗi ý một dòng)</label><textarea id="edIs" placeholder="VD: 5SU6 OOS, hàng về giữa tháng&#10;D5XI mất badge Best Deal">${esc(rv.issue_text || '')}</textarea>
@@ -1980,7 +2249,7 @@ function wrPanels(){
   const first = r => firstOf.get(r.id) || r.updated_at;
   const need = e => { const st = autoSt(e.ach)[0]; return st !== 'green' && st !== 'gray'; };
   const due = dueOf(ws), now = new Date();
-  $('#wrLogHint').innerHTML = `Tuần ${dm(weekFrom(ws))} → ${dm(weekEnd(ws))} · hạn ${fdow(due)} ${now > due ? '<span class="badge red">đã qua hạn</span>' : '<span class="badge amber">còn ' + Math.max(0, Math.ceil((due - now) / 36e5)) + ' giờ</span>'} · “Bắt buộc” = group chưa đạt tiến độ target tuần. Bấm một dòng để lọc theo PIC đó.`;
+  $('#wrLogHint').innerHTML = `Hạn ${fdow(due)} ${now > due ? '<span class="badge red">đã qua hạn</span>' : '<span class="badge amber">còn ' + Math.max(0, Math.ceil((due - now) / 36e5)) + ' giờ</span>'}` + tipI('“Bắt buộc” = group chưa đạt tiến độ target tuần.<br>Bấm một dòng để lọc theo PIC đó.');
   // summary per PIC
   const pics = [...new Set([...PIC_LIST, ...all.map(e => e.pic), ...weekRv.map(ownerOf)].filter(p => p && p !== 'Unassigned'))].sort();
   const sum = pics.map(p => {
@@ -2033,7 +2302,7 @@ function wrPanels(){
     <div class="tablewrap" style="max-height:460px"><table><thead><tr><th>Group</th><th>Nguồn</th><th>Action</th><th>Owner</th><th>Hạn</th><th>Trạng thái</th></tr></thead><tbody>` +
     acts.map(a => `<tr><td>${esc(a.main_pl)}</td><td>${a.created_by === 'AI' ? '<span class="badge gray">AI</span>' : a.review_id ? 'PIC' : 'Tạo tay'}</td><td style="white-space:normal;min-width:200px">${esc(a.text)}</td><td>${esc(a.owner || '')}</td><td>${dm(a.due_date)}</td><td>${stB(a)}</td></tr>`).join('') +
     aiRows.filter(r => !r.exists).map((r, i) => `<tr style="background:#FFF8F1"><td>${esc(r.pl)}</td><td><span class="badge amber">AI đề xuất</span></td><td style="white-space:normal;min-width:200px">${esc(r.text)}</td><td>${esc(plPic.get(r.pl) || '')}</td><td>—</td><td><button class="btn small" type="button" data-aiact="${i}">＋ Action</button></td></tr>`).join('') +
-    ((acts.length || aiRows.length) ? '' : '<tr><td colspan="6" class="v2-note">Chưa có action. PIC ghi ở ô Hành động, hoặc bấm “Hỏi AI cho group này” để có đề xuất.</td></tr>') + '</tbody></table></div>';
+    ((acts.length || aiRows.length) ? '' : '<tr><td colspan="6" class="v2-note">Chưa có action.</td></tr>') + '</tbody></table></div>';
   const pending = aiRows.filter(r => !r.exists);
   $$('#wrActTrack [data-aiact]').forEach(b => b.onclick = async () => { const r = pending[+b.dataset.aiact]; b.disabled = true;
     const {error} = await sb.from('review_actions').insert({review_id: null, week_start: ws, main_pl: r.pl, owner: plPic.get(r.pl) || null, text: r.text.slice(0, 500), due_date: addDaysIso(ws, 13), status: 'Open', created_by: 'AI',
@@ -2059,7 +2328,7 @@ function renderBoard(today, open, overdue){
   const col = (title, list, cls) => `<div class="bcol"><h4><span>${title}</span><span class="badge ${cls}">${list.length}</span></h4>${list.slice(0, 40).map(card).join('') || '<span class="v2-note">Trống</span>'}${list.length > 40 ? `<span class="v2-note">+${list.length - 40} action khác</span>` : ''}</div>`;
   const doneList = WR.actions.filter(a => a.status === 'Done').sort((a, b) => String(b.done_at || '').localeCompare(String(a.done_at || '')));
   const mpls = [...new Set(ROWS.map(r => r.mainPL).filter(Boolean))].sort();
-  $('#wrBoard').innerHTML = `<div style="grid-column:1/-1;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn primary small" type="button" id="newActBtn">＋ Tạo action mới</button><span class="v2-note">Bấm “Cập nhật” để ghi tiến độ, “Xong” để đóng action kèm tên PIC và thời gian.</span></div>
+  $('#wrBoard').innerHTML = `<div style="grid-column:1/-1;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn primary small" type="button" id="newActBtn">＋ Tạo action mới</button></div>
     <div id="newActForm" class="entry-form" style="grid-column:1/-1;margin:0" hidden>
       <div class="row"><div class="fld" style="flex:1;min-width:160px"><label for="naPl">Product group</label><select id="naPl">${mpls.map(m => `<option>${esc(m)}</option>`).join('')}</select></div>
         <div class="fld" style="width:170px"><label for="naOwner">Owner</label><select id="naOwner">${picOptions('')}</select></div>
@@ -2114,11 +2383,10 @@ function adsBuild(){
   const host = $('#adsV2'); if(!host || host.dataset.built) return;
   host.dataset.built = '1';
   host.innerHTML = `<div class="section-title">Ads trend & khuyến nghị theo product line</div>
-  <div class="card"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><h3 style="margin:0">Ads theo tuần</h3>
+  <div class="card"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><h3 style="margin:0">Ads theo tuần${tipI('Theo bộ lọc PIC / Product Line và ô tìm kiếm chung.<br>ACOS = Ads ÷ Ads GMV · TACOS = Ads ÷ tổng GMV · CTR = click ÷ impression · CR Ads = ads units ÷ click · CR = units ÷ GV.<br>Glance views và CR chỉ có ở các ngày nạp từ file daily.')}</h3>
     <div class="cv-toggle" id="adWeeks"><button class="cv-btn" data-w="8" type="button">8 tuần</button><button class="cv-btn" data-w="12" type="button">12 tuần</button><button class="cv-btn" data-w="26" type="button">26 tuần</button><button class="cv-btn" data-w="52" type="button">52 tuần</button></div></div>
-    <div class="hint">Theo bộ lọc PIC / Product Line ở trên và ô tìm kiếm chung. Panel 1: chi tiêu theo loại campaign. Panel 2: ACOS (Ads ÷ Ads GMV) và TACOS (Ads ÷ tổng GMV). Panel 3: CTR (click ÷ impression) và CR Ads (ads units ÷ click) — có cả trong file hourly. Panel 4–5: glance views và CR (units ÷ GV), chỉ có ở các ngày nạp từ file daily.</div>
     <div id="adTrend" class="plot xl"></div></div>
-  <div class="card"><h3 style="margin:0 0 3px">Khuyến nghị theo product line</h3><div class="hint" id="adRecHint"></div><div id="adRecs"></div></div>`;
+  <div class="card"><h3 style="margin:0 0 3px">Khuyến nghị theo product line${tipI('Gợi ý xét theo thứ tự ưu tiên:<br>1. Hết hàng mà vẫn chạy ads.<br>2. Lượt xem trang và CTR giảm cùng lúc với ads (nên kiểm tra campaign).<br>3. Tỷ lệ chuyển đổi (CR) giảm.<br>4. ACOS cao.<br>Lượt xem trang chỉ dùng được khi kỳ đó có file daily.')}</h3><div class="hint" id="adRecHint"></div><div id="adRecs"></div></div>`;
   $('#adWeeks').onclick = e => { const b = e.target.closest('[data-w]'); if(!b) return; AD.weeks = +b.dataset.w; renderAdsV2(); };
 }
 async function renderAdsV2(){
@@ -2154,7 +2422,7 @@ async function renderAdsV2(){
   try { [curA, prevA] = await Promise.all([rpcAll('sales_by_sku', {p_from: ws, p_to: mx}), rpcAll('sales_by_sku', {p_from: pws, p_to: addDaysIso(mx, -7)})]); }
   catch(e){ $('#adRecs').innerHTML = '<div class="notice">' + esc(e.message || e) + '</div>'; return; }
   const cur = new Map(curA.map(r => [r.sku, r])), prev = new Map(prevA.map(r => [r.sku, r]));
-  $('#adRecHint').innerHTML = `Dữ liệu mới nhất: 7 ngày ${dm(ws)}–${dm(mx)} so với 7 ngày trước (${dm(pws)}–${dm(addDaysIso(mx, -7))}). Có CTR (click ÷ impression) và CR Ads (ads units ÷ click) từ dữ liệu ads; glance view chỉ dùng khi kỳ có file daily. Rule ưu tiên: hết hàng vẫn chạy ads → glance view/CTR giảm cùng ads (check campaign) → CR giảm → ACOS cao.`;
+  $('#adRecHint').innerHTML = `${dm(ws)}–${dm(mx)} so với 7 ngày trước (${dm(pws)}–${dm(addDaysIso(mx, -7))})`;
   const byPl = new Map();
   rows.forEach(k => { const c = cur.get(k.sku), p = prev.get(k.sku); if(!c && !p) return;
     const cc = derive(addInto(emptyAgg(), c || {})), pp = derive(addInto(emptyAgg(), p || {}));
@@ -2173,156 +2441,30 @@ async function renderAdsV2(){
 }
 
 // =====================================================================
-// MARKET tab
+// MARKET tab: lives in market.js (window.MKT). V2.onTab routes to it below.
 // =====================================================================
-let MKbuilt = false;
-const MK = { cat:null, attr:null, data:null };
-async function renderMK(){
-  const v = $('#view-mk');
-  if(!MKbuilt){
-    v.innerHTML = `<div class="filterbar"><div class="fld"><label>Category</label><div class="cv-toggle" id="mkCats"></div></div><span class="result-count" id="mkSrc"></span></div>
-      <div class="tiles mk-q" id="mkTiles"></div>
-      <div class="card mk-q"><h3 style="margin:0 0 3px" id="mkMapTitle">Brand map theo thời gian</h3><div class="hint" id="mkMapHint"></div><div id="mkMap" class="plot xl"></div></div>
-      <div class="grid2 mk-q"><div class="card"><h3 style="margin:0 0 3px">Price ladder theo variation</h3><div class="hint">Mỗi hàng là một variation. Chấm đặt tại giá của brand, kích thước = doanh thu của brand trong variation đó. Vạch xám = khoảng giá thị trường.</div><div id="mkLadder" class="plot tall"></div></div>
-        <div class="card"><h3 style="margin:0 0 3px">Giá vs số bán</h3><div class="hint" id="mkPsHint"></div><div id="mkPs" class="plot tall"></div><div class="readout" id="mkEl"></div></div></div>
-      <div id="mkResearch"></div>
-      <div id="mkCalcHost"></div>
-      <div class="card mk-q"><h3 style="margin:0 0 3px">Market size theo variation</h3><div class="hint">Nguồn: biểu đồ market size by color/length/size trong file nghiên cứu.</div><div class="cv-toggle" id="mkAttr" style="margin:6px 0"></div><div id="mkVar" class="plot tall"></div></div>`;
-    MKbuilt = true;
-  }
-  if(!MK.data){
-    try {
-      const [vr, bm, aw, vm] = await Promise.all([selectAll('market_variation'), selectAll('market_brand_monthly'), selectAll('market_asin_weekly'), selectAll('market_variation_monthly')]);
-      MK.data = {vr, bm, aw, vm};
-      MK.rcats = window.V3 && V3.researchCategories ? await V3.researchCategories() : [];
-    } catch(e){ $('#mkTiles').innerHTML = missingSchema(e) ? schemaHint : '<div class="notice">Không tải được: ' + esc(e.message || e) + '</div>'; return; }
-  }
-  const D = MK.data;
-  const cats = [...new Set([...D.vr, ...D.bm, ...D.aw, ...D.vm].map(r => r.category).concat(MK.rcats || []))].filter(Boolean).sort();
-  if(!cats.length){ $('#mkTiles').innerHTML = '<div class="notice">Chưa có dữ liệu market. Chạy 05_market.sql.</div>'; return; }
-  if(!MK.cat || !cats.includes(MK.cat)) MK.cat = cats.includes('Tricep Ropes') ? 'Tricep Ropes' : cats[0];
-  chipRow($('#mkCats'), cats.map(c => ({l:c})), c => c.l === MK.cat, c => { MK.cat = c.l; MK.attr = null; renderMK(); });
-  const aw = D.aw.filter(r => r.category === MK.cat), bm = D.bm.filter(r => r.category === MK.cat), vr = D.vr.filter(r => r.category === MK.cat), vm = D.vm.filter(r => r.category === MK.cat);
-  const hasQ = aw.length || bm.length || vr.length || vm.length;
-  $$('#view-mk .mk-q').forEach(e => e.hidden = !hasQ);
-  const mkCard = (id, on) => { const c = $('#' + id).closest('.card'); if(c) c.hidden = !on; };
-  ['mkMap', 'mkLadder', 'mkPs', 'mkVar'].forEach(id => mkCard(id, !!hasQ));
-  if(window.V3 && V3.renderResearch) V3.renderResearch($('#mkResearch'), MK.cat);
-  $('#mkSrc').textContent = hasQ ? 'Biểu đồ từ: ' + [...new Set([...aw, ...bm, ...vr, ...vm].map(r => (r.source || '').split('#')[0]))].join(', ') : 'Category này chỉ có bảng đối thủ (không có số liệu theo tháng/variation để vẽ biểu đồ).';
-  if(!hasQ){ if(window.V3 && V3.renderCalc) V3.renderCalc($('#mkCalcHost')); return; }
-  // monthly brand revenue: from ASIN weekly (price × units) or the brand monthly table
-  let monthly = [];
-  if(aw.length){
-    const g = new Map();
-    aw.forEach(r => { if(!isNum(+r.price) || +r.price <= 0) return; const m = r.week_start.slice(0, 7) + '-01'; const k = m + '|' + r.brand; const e = g.get(k) || {month:m, brand:r.brand, rev:0, units:0}; e.rev += (+r.price) * (+r.units || 0); e.units += +r.units || 0; g.set(k, e); });
-    monthly = [...g.values()].map(e => ({...e, price: e.units ? e.rev / e.units : NaN}));
-  } else if(bm.length){ monthly = bm.map(r => ({month:r.month, brand:r.brand, rev:+r.revenue || 0, units:+r.units || NaN, price: isNum(+r.avg_price) && +r.avg_price > 0 ? +r.avg_price : NaN})); }
-  let months = [...new Set(monthly.map(r => r.month))].sort();
-  // drop a trailing month that is only partly covered by weekly data
-  if(aw.length && months.length){ const lm = months[months.length - 1]; const wks = new Set(aw.filter(r => r.week_start.slice(0, 7) === lm.slice(0, 7)).map(r => r.week_start)).size; if(wks < 4){ monthly = monthly.filter(r => r.month !== lm); months = months.slice(0, -1); } }
-  const totBy = new Map(); monthly.forEach(r => totBy.set(r.month, (totBy.get(r.month) || 0) + r.rev));
-  monthly.forEach(r => r.share = div(r.rev, totBy.get(r.month)));
-  const lastM = months[months.length - 1];
-  const rankLast = monthly.filter(r => r.month === lastM).sort((a, b) => b.rev - a.rev);
-  const y4a = b => /yes4all|y4a/i.test(b);
-  const focus = [...new Set([...rankLast.filter(r => y4a(r.brand)).map(r => r.brand), ...rankLast.filter(r => !y4a(r.brand)).slice(0, 2).map(r => r.brand)])];
-  const colorOf = b => y4a(b) ? PAL.s1 : b === focus.filter(x => !y4a(x))[0] ? PAL.s2 : b === focus.filter(x => !y4a(x))[1] ? PAL.s3 : PAL.other;
-  const y4Last = rankLast.find(r => y4a(r.brand)), y4Prev = monthly.find(r => y4a(r.brand) && r.month === months[Math.max(0, months.length - 13)]);
-  $('#mkTiles').innerHTML = [
-    ['Quy mô ' + (lastM ? mLabel(lastM) : ''), f$(totBy.get(lastM)), months.length > 12 ? deltaHtml(totBy.get(lastM), totBy.get(months[months.length - 13])) + '<span>YoY</span>' : ''],
-    ['Thị phần Yes4All (tập brand trong file)', y4Last ? fP(y4Last.share) : '—', y4Last && y4Prev ? deltaHtml(y4Last.share, y4Prev.share, false, true) + '<span>vs 12 tháng</span>' : '<span>chưa có trong nguồn</span>'],
-    ['Xếp hạng Yes4All', y4Last ? '#' + (rankLast.findIndex(r => y4a(r.brand)) + 1) + ' / ' + rankLast.length : '—', ''],
-    ['Brand dẫn đầu', rankLast[0] ? rankLast[0].brand : '—', rankLast[0] ? fP(rankLast[0].share) : ''],
-  ].map(([k, v2, d]) => `<div class="tile"><div class="k">${k}</div><div class="v">${esc(v2)}</div><div class="d">${d}</div></div>`).join('');
-  if(monthly.length){
-    const hasPrice = monthly.some(r => isNum(r.price));
-    $('#mkMapTitle').textContent = hasPrice ? 'Brand map: giá × thời gian × thị phần' : 'Brand map: thị phần theo thời gian';
-    $('#mkMapHint').textContent = (hasPrice ? 'Trục dọc = giá bán trung bình (doanh thu ÷ units), trục ngang = tháng, kích thước = doanh thu. ' : 'Nguồn này chỉ có doanh thu theo brand, nên trục dọc là thị phần. ') + 'Yes4All màu cam, 2 đối thủ lớn nhất màu xanh, các brand khác màu xám. Kéo thanh trượt bên dưới để phóng to/thu nhỏ khoảng thời gian.';
-    const brands = [...new Set(monthly.map(r => r.brand))].sort((a, b) => (focus.includes(b) - focus.includes(a)));
-    const maxRev = Math.max(1, ...monthly.map(r => r.rev));
-    let otherShown = false;
-    const traces = brands.map(b => { const rs = monthly.filter(r => r.brand === b).sort((a, c) => a.month.localeCompare(c.month)); const hi = focus.includes(b); const leg = hi || !otherShown; if(!hi) otherShown = true;
-      return {type:'scatter', mode:'lines+markers', name: hi ? b : 'Brand khác', legendgroup: hi ? b : 'other', showlegend: leg, x: rs.map(r => r.month), y: rs.map(r => hasPrice ? r.price : r.share),
-        line:{color:colorOf(b), width: hi ? 1.6 : .8, shape:'spline'}, opacity: hi ? 1 : .5, marker:{size: rs.map(r => 7 + 40 * Math.sqrt(r.rev / maxRev)), color:colorOf(b), opacity: hi ? .78 : .38, line:{width:1.4, color:'#fff'}},
-        customdata: rs.map(r => [r.share, r.rev, r.units]), hovertemplate:`<b>${esc(b)}</b> · %{x|%b-%y}<br>${hasPrice ? 'Giá TB: %{y:$.2f}<br>' : ''}Thị phần: %{customdata[0]:.1%}<br>Doanh thu: %{customdata[1]:$,.0f}<extra></extra>`}; });
-    draw('mkMap', traces, lay({xaxis:ax({type:'date', tickformat:'%b-%y', rangeslider:{visible:true, thickness:.07, bgcolor:'#F4F6F9', bordercolor:PAL.line}, range: months.length > 13 ? [months[months.length - 13], addDaysIso(lastM, 27)] : undefined}),
-      yaxis:ax(hasPrice ? {tickprefix:'$', title:{text:'Giá trung bình', font:{size:11, color:PAL.muted}}} : {tickformat:'.0%', title:{text:'Thị phần', font:{size:11, color:PAL.muted}}}), hovermode:'closest', margin:{l:60, r:110, t:8, b:30}, legend:{orientation:'h', y:1.1, x:0, font:{size:11, color:PAL.muted}},
-      annotations: rankLast.filter(r => focus.includes(r.brand)).sort((a, b) => (hasPrice ? b.price - a.price : b.share - a.share)).map((r, i, arr) => ({x:lastM, y: hasPrice ? r.price : r.share, text:`<b>${esc(r.brand)}</b> ${fP(r.share, 0)}`, xanchor:'left', xshift:22, yshift:(arr.length - 1) * 7 - i * 14, showarrow:false, font:{size:10.5, color:PAL.ink}}))}));
-  } else { mkCard('mkMap', false); }
-  // ladder
-  const prices = vr.filter(r => r.metric === 'price'), revs = vr.filter(r => r.metric === 'revenue');
-  if(prices.length){
-    const vars = [...new Set(prices.map(r => r.variation))];
-    const brands = [...new Set(prices.map(r => r.brand))];
-    const revOf = (b, v2) => { const r = revs.find(x => x.brand === b && x.variation === v2); return r ? +r.value : 0; };
-    const vTot = new Map(vars.map(v2 => [v2, revs.filter(r => r.variation === v2).reduce((s, r) => s + (+r.value || 0), 0)]));
-    const ladderFocus = [...new Set([...brands.filter(y4a), ...[...brands].sort((a, b) => revs.filter(r => r.brand === b).reduce((s, r) => s + +r.value, 0) - revs.filter(r => r.brand === a).reduce((s, r) => s + +r.value, 0)).filter(b => !y4a(b)).slice(0, 2)])];
-    const lc = b => y4a(b) ? PAL.s1 : b === ladderFocus.filter(x => !y4a(x))[0] ? PAL.s2 : b === ladderFocus.filter(x => !y4a(x))[1] ? PAL.s3 : PAL.other;
-    let oth = false;
-    draw('mkLadder', brands.map(b => { const ps = prices.filter(r => r.brand === b); const hi = ladderFocus.includes(b); const leg = hi || !oth; if(!hi) oth = true;
-      return {type:'scatter', mode:'markers', name: hi ? b : 'Brand khác', legendgroup: hi ? b : 'o', showlegend: leg, y: ps.map(r => r.variation), x: ps.map(r => +r.value),
-        marker:{size: ps.map(r => 9 + 30 * Math.sqrt(div(revOf(b, r.variation), vTot.get(r.variation)) || 0)), color: lc(b), opacity: hi ? .85 : .4, line:{width:1.4, color:'#fff'}},
-        customdata: ps.map(r => [div(revOf(b, r.variation), vTot.get(r.variation))]), hovertemplate:`<b>${esc(b)}</b> · %{y}<br>Giá: %{x:$.2f}<br>Thị phần trong variation: %{customdata[0]:.0%}<extra></extra>`}; }),
-      lay({xaxis:ax({tickprefix:'$', title:{text:'Giá', font:{size:11, color:PAL.muted}}}), yaxis:ax({type:'category', categoryorder:'array', categoryarray: vars, automargin:true, autorange:'reversed'}), hovermode:'closest', margin:{l:10, r:16, t:8, b:54},
-        shapes: vars.map(v2 => { const ps = prices.filter(r => r.variation === v2).map(r => +r.value); return {type:'line', xref:'x', yref:'y', x0:Math.min(...ps), x1:Math.max(...ps), y0:v2, y1:v2, line:{color:'#E4E7EC', width:6}, layer:'below'}; })}));
-  } else { mkCard('mkLadder', false); }
-  // price vs sales
-  if(aw.length){
-    const lastW = aw.reduce((m, r) => r.week_start > m ? r.week_start : m, '');
-    const since = addDaysIso(lastW, -56);
-    const g = new Map(); aw.filter(r => r.week_start > since && +r.price > 0).forEach(r => { const e = g.get(r.asin) || {asin:r.asin, brand:r.brand, title:r.title, p:0, u:0, n:0}; e.p += +r.price; e.u += +r.units || 0; e.n++; g.set(r.asin, e); });
-    const pts = [...g.values()].map(e => ({...e, price: e.p / e.n, units: e.u / e.n})).filter(e => e.units > 0);
-    $('#mkPsHint').textContent = `Mỗi chấm là một ASIN, trung bình 8 tuần gần nhất (tới ${dm(lastW)}). Trục log. Đường gạch = độ co giãn giá ước tính từ toàn bộ ASIN.`;
-    const lx = pts.map(p => Math.log(p.price)), ly2 = pts.map(p => Math.log(p.units));
-    const fit = pts.length >= 3 ? ols(lx, ly2) : null;
-    const pmin = Math.min(...pts.map(p => p.price)), pmax = Math.max(...pts.map(p => p.price));
-    const curve = Array.from({length: 24}, (_, i) => pmin * Math.pow(pmax / pmin, i / 23));
-    const bset = [...new Set(pts.map(p => p.brand))]; let oth = false;
-    draw('mkPs', [...bset.map(b => { const ps = pts.filter(p => p.brand === b); const hi = focus.includes(b); const leg = hi || !oth; if(!hi) oth = true;
-      return {type:'scatter', mode:'markers', name: hi ? b : 'Brand khác', legendgroup: hi ? b : 'o', showlegend: leg, x: ps.map(p => p.price), y: ps.map(p => p.units), marker:{size: hi ? 10 : 8, color: colorOf(b), opacity: hi ? .85 : .45, line:{width:1.4, color:'#fff'}}, customdata: ps.map(p => [p.asin, (p.title || '').slice(0, 60)]), hovertemplate:`<b>${esc(b)}</b> %{customdata[0]}<br>%{customdata[1]}<br>Giá %{x:$.2f} · %{y:,.0f} units/tuần<extra></extra>`}; }),
-      ...(fit ? [{type:'scatter', mode:'lines', name:'Xu hướng', x:curve, y:curve.map(p => Math.exp(fit.a + fit.b * Math.log(p))), line:{color:PAL.ink, width:1.4, dash:'dash'}, hoverinfo:'skip'}] : [])],
-      lay({xaxis:ax({type:'log', tickprefix:'$', title:{text:'Giá (log)', font:{size:11, color:PAL.muted}}}), yaxis:ax({type:'log', tickformat:'~s', title:{text:'Units / tuần (log)', font:{size:11, color:PAL.muted}}}), hovermode:'closest', margin:{l:60, r:10, t:8, b:54}}));
-    $('#mkEl').innerHTML = fit ? `<b>Độ co giãn ≈ ${fit.b.toFixed(2)}</b>: giá cao hơn 10% thì số bán thấp hơn khoảng ${Math.abs(fit.b * 10).toFixed(0)}% ở mặt bằng category (n = ${pts.length} ASIN). Đây là tương quan giữa các ASIN, chưa tách ảnh hưởng của review, ranking hay ads.` : '';
-  } else { mkCard('mkPs', false); $('#mkPsHint').textContent = ''; $('#mkEl').innerHTML = ''; }
-  // variation monthly
-  const attrs = [...new Set(vm.map(r => r.attribute))];
-  if(attrs.length){
-    if(!MK.attr || !attrs.includes(MK.attr)) MK.attr = attrs[0];
-    chipRow($('#mkAttr'), attrs.map(a => ({l:a})), a => a.l === MK.attr, a => { MK.attr = a.l; renderMK(); });
-    const rows = vm.filter(r => r.attribute === MK.attr); const modes = [...new Set(rows.map(r => r.mode))]; const rr = rows.filter(r => r.mode === modes[0]);
-    const vars = [...new Set(rr.map(r => r.variation))];
-    draw('mkVar', vars.map((v2, i) => { const s = rr.filter(r => r.variation === v2).sort((a, b) => a.month.localeCompare(b.month)); return {type:'scatter', mode:'lines', stackgroup:'one', name:v2, x:s.map(r => r.month), y:s.map(r => +r.value), line:{width:1, color: i < 5 ? CAT5[i] : PAL.other}, hovertemplate:`${esc(v2)}: %{y:,.0f}<extra></extra>`}; }),
-      lay({xaxis:ax({type:'date', tickformat:'%b-%y'}), yaxis:ax({tickformat:'~s', title:{text: 'Market size (' + (modes[0] || 'giá trị') + ')', font:{size:11, color:PAL.muted}}}), hovermode:'x unified', margin:{l:56, r:10, t:8, b:54}}));
-  } else { $('#mkAttr').innerHTML = '';
-    const revs2 = vr.filter(r => r.metric === 'revenue');
-    if(revs2.length){
-      // no monthly data: market size per variation, stacked by brand, from the brand × variation table
-      const vars = [...new Set(revs2.map(r => r.variation))];
-      const tot = new Map(); revs2.forEach(r => tot.set(r.brand, (tot.get(r.brand) || 0) + +r.value));
-      const brands = [...tot.keys()].sort((a, b) => tot.get(b) - tot.get(a));
-      const y4a = b => /yes4all|y4a/i.test(b);
-      const pal = [PAL.s2, PAL.s3, '#7A8AA0', '#A3ACB8', '#C3CAD4'];
-      let k = 0;
-      draw('mkVar', brands.map(b => ({type:'bar', name:b, x:vars, y:vars.map(v2 => { const r = revs2.find(x => x.brand === b && x.variation === v2); return r ? +r.value : 0; }),
-        marker:{color: y4a(b) ? PAL.s1 : pal[Math.min(k++, pal.length - 1)]}, hovertemplate:`<b>${esc(b)}</b> · %{x}<br>%{y:,.0f}<extra></extra>`})),
-        lay({barmode:'stack', xaxis:ax({type:'category'}), yaxis:ax({tickformat:'~s', title:{text:'Market size (theo file)', font:{size:11, color:PAL.muted}}}), hovermode:'closest', legend:{orientation:'h', y:-0.18}}));
-    } else mkCard('mkVar', false);
-  }
-  { const g = $('#mkLadder').closest('.grid2'); if(g) g.hidden = !hasQ || [...g.querySelectorAll(':scope > .card')].every(c => c.hidden); }
-  if(window.V3 && V3.renderCalc) V3.renderCalc($('#mkCalcHost'));
-}
 
 // =====================================================================
 // Tab routing
 // =====================================================================
 V2.activeTab = 'sales';
+// market.js is loaded by market.html only. When the Market tab is opened from another dashboard page
+// (in-page switch, dash-shell.js), it is fetched the first time and drawn once it is in.
+let MKTload = null;
+function loadMarket(){
+  if(MKTload) return;
+  const v = document.getElementById('view-mk'); if(v && !v.innerHTML.trim()) v.innerHTML = '<div class="v2-note" style="padding:14px 4px">Đang tải tab Market…</div>';
+  MKTload = new Promise((ok, fail) => { const s = document.createElement('script'); s.src = 'market.js?v=' + (window.DASH_V || Date.now()); s.onload = ok; s.onerror = fail; document.head.appendChild(s); })
+    .then(() => { if(V2.activeTab === 'mk' && window.MKT) MKT.render(); },
+          () => { MKTload = null; if(v) v.innerHTML = '<div class="notice">Không tải được market.js. Tải lại trang để thử lại.</div>'; });
+}
 V2.onTab = function(tab){
   V2.activeTab = tab;
   if(!ROWS.length) return;
   if(tab === 'perf'){ if(SPdirty || !SPbuilt) renderSP(!SPbuilt); }
   else if(tab === 'wr'){ if(WRdirty || !WRbuilt) renderWR(); }
   else if(tab === 'ads'){ if(ADSdirty) renderAdsV2(); }
-  else if(tab === 'mk'){ renderMK(); }
+  else if(tab === 'mk'){ if(window.MKT) MKT.render(); else loadMarket(); }
   if(window.V3 && V3.onTab) V3.onTab(tab);
   setTimeout(() => $$('#view-' + tab + ' .js-plotly-plot').forEach(p => { try { Plotly.Plots.resize(p); } catch(_){ } }), 60);
 };

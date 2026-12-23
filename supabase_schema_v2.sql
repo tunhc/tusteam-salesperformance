@@ -3,7 +3,7 @@
 -- Run once in Supabase → SQL Editor, after supabase_schema.sql. Safe to re-run.
 -- Adds: extra sales columns + history lock, inventory/incoming/forecast,
 -- weekly review (snapshot, notes, versions, actions), AI recommendation cache,
--- market research tables and aggregate RPCs used by index.html.
+-- market research tables and aggregate RPCs used by dashboard.html.
 --
 -- Access model is the same as v1: anon can READ data tables and READ/WRITE
 -- the collaboration tables (reviews, actions, AI cache). Only service_role /

@@ -2,6 +2,8 @@
 // Same mapping as ingest_v2.py (hourly_month_rows / hourly_hour_sql / load_daily),
 // so a manual load and an automatic load produce identical rows.
 //
+// customer_returns (daily export only, 0 for hourly rows) lands in sales_daily.customer_returns (supabase_returns.sql).
+//
 // Exports, told apart by their header (matched case-insensitively,
 // "Ordered GMV" = "ordered_gmv"):
 //  - "Hourly_SSO_US_Data_Extraction -- hourlyUSA" (current hourly, Dec 2026 on): one row per SKU per ASIN
@@ -24,7 +26,7 @@ export type DayRow = {
   sku: string; date: string; units: number; gmv: number; ordered_nmv: number; ads: number; promo: number;
   ads_gmv: number; ads_units: number; total_clicks: number; total_impressions: number; glance_views: number;
   ordered_revenue: number; sp_spend: number; sb_spend: number; sd_spend: number; dsp_spend: number; aff_spend: number;
-  promo_deal: number; promo_coupon: number; promo_discount: number; category: string | null; source_file: string;
+  promo_deal: number; promo_coupon: number; promo_discount: number; customer_returns: number; category: string | null; source_file: string;
 };
 export type HourRow = { sku: string; ts: string; date: string; hour: number; units: number; gmv: number; ads: number; promo: number;
   ads_gmv: number; clicks: number; impressions: number; glance_views: number };
@@ -93,6 +95,8 @@ const USED_KEYS = new Set([
   // Hourly_ / Daily_SSO_US_Data_Extraction
   "total_ads_spend", "ads_spend", "total_promo_spend", "ads_nmv", "ads_unit_sold", "ads_click", "ads_impression",
   "ads_spend_sproduct", "ads_spend_sdisplay", "ads_spend_sbrand", "vm_spend", "vc_spend", "point_promo_spend",
+  // Daily_SSO_US_Data_Extraction only (the hourly export has no returns): units returned that day, by return date
+  "customer_returns",
 ]);
 
 export type Layout = {
@@ -165,7 +169,7 @@ export function makeAggregator(managedSkus: Iterable<string>, sourceFile: string
       const cat = daily ? r.product_line : r.main_category ?? r.product_line;
       a = { sku: sku!, date: date!, units: 0, gmv: 0, ordered_nmv: 0, ads: 0, promo: 0, ads_gmv: 0, ads_units: 0, total_clicks: 0,
         total_impressions: 0, glance_views: 0, ordered_revenue: 0, sp_spend: 0, sb_spend: 0, sd_spend: 0, dsp_spend: 0, aff_spend: 0,
-        promo_deal: 0, promo_coupon: 0, promo_discount: 0, category: cat ? String(cat) : null, source_file: sourceFile };
+        promo_deal: 0, promo_coupon: 0, promo_discount: 0, customer_returns: 0, category: cat ? String(cat) : null, source_file: sourceFile };
       days.set(k, a);
     }
     a.units += units; a.gmv += gmv; a.ordered_nmv += n(r.ordered_nmv); a.ads += ads; a.promo += promo;
@@ -173,7 +177,7 @@ export function makeAggregator(managedSkus: Iterable<string>, sourceFile: string
     a.total_clicks += clicks; a.total_impressions += impressions; a.glance_views += gv;
     a.sp_spend += pick(r, "sp_spend", "ads_spend_sproduct"); a.sb_spend += pick(r, "sb_spend", "ads_spend_sbrand");
     a.sd_spend += pick(r, "sd_spend", "ads_spend_sdisplay");
-    a.promo_coupon += n(r.coupon_spend);
+    a.promo_coupon += n(r.coupon_spend); a.customer_returns += n(r.customer_returns);
     // deals: best + lightning + point promo, or the whole vc_spend when the file does not split it
     const deals = sum(r, "best_deal_spend", "lightning_deal_spend", "point_promo_spend") + (L.vcSplit ? 0 : n(r.vc_spend));
     if (daily) { // ingest_v2.load_daily
@@ -278,7 +282,7 @@ export function fillGlanceViews(out: DayRow[], days: string[], gv: Map<string, n
     skuDays++;
     rows.push({ sku, date, units: 0, gmv: 0, ordered_nmv: 0, ads: 0, promo: 0, ads_gmv: 0, ads_units: 0, total_clicks: 0,
       total_impressions: 0, glance_views: r2(g), ordered_revenue: 0, sp_spend: 0, sb_spend: 0, sd_spend: 0, dsp_spend: 0, aff_spend: 0,
-      promo_deal: 0, promo_coupon: 0, promo_discount: 0, category: null, source_file: sourceFile + GV_HOURLY_TAG });
+      promo_deal: 0, promo_coupon: 0, promo_discount: 0, customer_returns: 0, category: null, source_file: sourceFile + GV_HOURLY_TAG });
   }
   return { rows, days: [...open].sort(), skuDays };
 }

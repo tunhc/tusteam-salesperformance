@@ -71,3 +71,36 @@ Save, then **Test -> Manually** once to confirm it runs. The HTTP action's respo
 - Safe to run every hour indefinitely — it's an upsert keyed on (sku, date), so re-processing the same rows just overwrites that day's totals with the latest numbers from the file.
 - Does **not** touch `targets_monthly` or the follow-up-derived identity fields (PIC, Main PL, etc.) — those still update manually via `ingest.py` when Rachel sends a new follow-up/target file, since those don't change hourly.
 - If the flow ever fails silently, check Power Automate's run history (Interruptable — "28-day run history") and the Supabase Edge Function's **Logs** tab for the actual error.
+
+## Daily: Ineligible ASIN crawl file -> SKU alerts (home page)
+
+The home page tile "Ineligible Ads" reads `ads_ineligible_daily`, filled by the Edge Function `sku-alerts`
+(already deployed, Verify JWT off). Only the team's ASINs are kept; the days in the file replace what was stored.
+
+1. Trigger: **Recurrence** once a day after the crawl finishes (or SharePoint **When a file is created or modified (properties only)** on the crawl folder).
+2. **SharePoint → Get file content using path**: the file `Ineligible adgroup -- INELIGIBLE ASIN.xlsx`.
+3. **HTTP**:
+   - Method `POST`, URI `https://zlksfonvnxqxdumwlysf.supabase.co/functions/v1/sku-alerts`
+   - Headers: `x-pull-secret` = the same secret the other pull flows use (`INVENTORY_SECRET` / `PULL_SECRET`),
+     `x-file-name` = `Ineligible adgroup -- INELIGIBLE ASIN.xlsx`
+   - Body: the **File Content** of step 2 (raw, base64 or the `{"$content": …}` object all work).
+4. A good run answers `{"job":"ineligible", "days": …, "ours": …}`. An error answers 500 with the reason in `error`.
+
+## Daily: Vendor DS (dropship) suppression file -> "Block DS" (home page)
+
+The home page tile "Block DS" reads `v_alert_suppression` (`supabase_df_suppression.sql`), filled by the same
+Edge Function `sku-alerts`. The function tells this file apart from the Ineligible file by its columns
+(Country, Run Date, ASIN, Cost, Suppression Reason, Suggested Action), so the file name does not matter.
+Only USA rows of the team's ASINs are kept (CAN is skipped); the run days in the file replace what was stored. A separate flow from the
+Ineligible one, so one file failing does not stop the other.
+
+1. Trigger: **Recurrence** once a day, time zone (UTC+07:00) Bangkok, Hanoi, Jakarta, 30–60 min after the file's
+   daily refresh (its Run Date is about 08:00).
+2. **SharePoint → Get file content using path**: site Data Sciences - Data Analytics Partner, the file
+   `SUPPRESSION DATA` (.xlsx, sheet `Data`).
+3. **HTTP**: same as the Ineligible flow (`POST .../functions/v1/sku-alerts`, header `x-pull-secret`), header
+   `x-file-name` = the file name, Body = the **File Content** of step 2.
+4. A good run answers `{"job":"suppression", "sheet":"Data", "file_rows": …, "result":{"ours": …}}`.
+
+`need_action` is false when Amazon's suggested action is "From time to time, Direct Fulfillment offers are
+temporarily suppressed …" (Amazon reinstates the offer by itself); the tile counts only the others.

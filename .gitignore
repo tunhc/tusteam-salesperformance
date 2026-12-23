@@ -4,7 +4,12 @@
 *.xls
 *.csv
 .env
+keepa-data/
+local-data/
 __pycache__/
 sql_out/
 [0-9][0-9]_*.sql
 *.whl
+
+# team accounts + personal info (see LOGIN_SETUP.md) — never commit
+*team_seed*.sql
