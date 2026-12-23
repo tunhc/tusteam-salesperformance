@@ -9,12 +9,13 @@
 //   inventory_sellable  06_ USA_Sellable INV + 07_INT Sellable INV (tồn Y4A / AMZ per SKU)
 //   amz_inventory_asin  04_AMZ_sellable details (Vendor Central per ASIN: sellable on-hand)
 //   incoming_eta_log    USA lines of every load → ETA history (cột Lịch sử ETA của danh sách lô)
+//   inventory_daily     one row per SKU per day (supabase_inventory_daily.sql, trigger on every load) → Lịch sử tồn kho
 // Sales: sales_daily (RPC sales_trend_by_sku, day + week grain).
 // PIC / Main PL / SKU: follow-up (ROWS, table skus).
 //
 // Layout (top → bottom):
 //   bộ lọc · ngày dữ liệu · Incoming theo tuần (chart chính, 3 chế độ) · KPI ·
-//   Theo dõi theo SKU (AMS / MOC / Flag) · chart theo SKU · Incoming PO (trạng thái + danh sách lô) ·
+//   Theo dõi theo SKU (AMS / MOC / Flag) · Lịch sử tồn kho (snapshot mỗi ngày) · chart theo SKU · Incoming PO (trạng thái + danh sách lô) ·
 //   Tổng hợp theo PIC · Phân tích hàng trễ (thu gọn)
 //
 // on_time_status in the file:
@@ -487,6 +488,16 @@ function build(host){
         <th data-k="flagRank">Flag</th>
       </tr></thead><tbody id="ivBody"></tbody></table></div>
     </div>
+    <div class="iv-sec"><div class="iv-sec-t">Lịch sử tồn kho</div><div class="iv-sec-d">Số tồn trong file nguồn mỗi ngày, để thấy ngày nào số bị nhảy hoặc file không cập nhật · bấm một ngày trên chart để xem SKU nào đổi</div></div>
+    <div class="card ivs" id="ivSnap">
+      <div class="ivs-head"><h3 style="margin:0">Snapshot tồn kho mỗi ngày${tipI("Mỗi lần tải file tracker (~5 lần/ngày) ghi lại tồn AMZ, tồn Y4A, AMZ in-transit và incoming đang mở của từng SKU; mỗi ngày (giờ VN) giữ số của lần tải cuối.<br>Chart cộng các SKU theo bộ lọc ở trên; bấm một dòng ở bảng để xem riêng SKU đó.<br><b>Số nhảy mạnh</b> (◆ đỏ): tồn AMZ hoặc Y4A của cả nhóm đổi ≥ 40% so với ngày trước mà không phải hàng về (incoming / in-transit giảm tương ứng) hay Y4A chuyển sang AMZ.<br><b>File chưa cập nhật</b> (○ xám): ngày as-of của sheet tồn cũ từ 2 ngày trở lên, hoặc (với số dựng lại) tồn giữ nguyên y hệt ngày trước.<br>Ghi chú từng SKU: đổi ≥ 20 u và ≥ 50% → <i>Hàng về</i> nếu incoming (với AMZ: cả in-transit) giảm tương ứng, <i>Chuyển sang AMZ</i> nếu Y4A giảm mà AMZ in-transit / incoming / tồn tăng tương ứng, <i>Bán ra</i> nếu số bán ngày trước giải thích được, <i>giảm mạnh (chưa có số bán)</i> khi chưa có số bán ngày đó, còn lại là <i>nhảy</i>.")}</h3>
+        <div class="ivs-ctl"><span class="ivs-badges" id="ivsSum"></span>
+          <div class="cv-toggle" id="ivsRange" role="group" aria-label="Khoảng thời gian"><button class="cv-btn" data-r="30" type="button">30 ngày</button><button class="cv-btn" data-r="60" type="button">60 ngày</button><button class="cv-btn" data-r="90" type="button">90 ngày</button></div>
+          <button class="btn small" id="ivsExport" type="button" title="Tải Excel: tổng theo ngày + từng SKU từng ngày (theo bộ lọc và khoảng đang chọn)">&#128190; Export</button></div></div>
+      <div class="ivs-src" id="ivsSrc"></div>
+      <div id="ivsChart" class="plot" role="img" style="height:300px"></div>
+      <div id="ivsDiff"></div>
+    </div>
     <div class="iv-sec"><div class="iv-sec-t">Dự phóng tồn kho 1 SKU</div><div class="iv-sec-d">Bấm một dòng ở bảng SKU hoặc danh sách lô để mở</div></div>
     <div class="card" id="ivDetail"></div>
     <div class="iv-sec"><div class="iv-sec-t">Follow-up PO</div></div>
@@ -545,6 +556,7 @@ function build(host){
   host.querySelectorAll('#ivTable thead th[data-k]').forEach(th => th.onclick = () => { const k = th.dataset.k; if(IV.sort === k) IV.dir *= -1; else { IV.sort = k; IV.dir = ['pic','sku','pl','flagRank','oosSort'].includes(k) ? 1 : -1; } re(); });
   host.querySelectorAll('#ivTable thead th[data-rule]').forEach(th => th.title = INV.AMS_RULE);
   bindLotBar(host);
+  snapBind(host);
 }
 
 const fi = v => v == null || isNaN(v) ? '—' : Math.round(v).toLocaleString('en-US');
@@ -591,6 +603,7 @@ function paint(){
   paintPo(lines);
   paintPic();
   paintLate(lines);
+  snapPaint();
   // SKU chart: the clicked SKU, else the first SKU of the list
   if(!IV.sel || !rows.some(r => r.sku === IV.sel)) IV.sel = IV.sku || (IV.sorted && IV.sorted.length ? IV.sorted[0].sku : null);
   detail();
@@ -1140,6 +1153,275 @@ Trích số cụ thể (SKU, ngày, units). Trả lời tiếng Việt, gạch �
   }
 }
 
+// ---------------------------------------------------------------- Lịch sử tồn kho (snapshot mỗi ngày)
+// Table inventory_daily (supabase_inventory_daily.sql): one row per team SKU per capture day (Vietnam time) holding
+// what the tracker file said at the last load of that day, so a source that jumps or stops updating can be traced.
+// Until that file is run, inventory_snapshot is read instead (stock only, keyed by the file's as-of date).
+// Chart: totals of the SKUs in the tab's filters (or the one SKU picked in the table), one point per day; days whose
+// numbers jump or whose sheet did not update are marked. Table: what changed per SKU on the picked day.
+// Loaded only when the section comes near the screen.
+const SN = {range: 30, data: null, loading: null, err: '', errRange: 0, gen: 0, day: '', sku: '', only: false, watch: false, near: false};
+const SN_COLS = 'capture_date,sku,salable_amz,salable_y4a,amz_in_transit,incoming_amz,incoming_y4a,in_file,amz_as_of,y4a_as_of,inc_amz_as_of,inc_y4a_as_of,loads,loaded_at,backfill';
+const SN_JUMP = .4;                     // a total of the scope that moves by 40% or more in one day
+const SN_SKU_MIN = 20, SN_SKU_SHARE = .5;   // a SKU: |Δ| ≥ 20 u and ≥ 50% of the larger of the two days
+const vnToday = () => iso(new Date(Date.now() + 7 * 3600e3));
+const num = v => v == null || v === '' ? null : +v;
+const sgn = v => v == null || !isFinite(v) ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(Math.round(v)).toLocaleString('en-US');
+
+// read the range once the section is near the screen; a longer range than the one held reads again
+// (an error stops it for that range and shorter ones until ↻ Tải lại; a ↻ Tải lại during a read drops that read)
+function snapEnsure(){
+  if(SN.loading || (SN.err && SN.range <= SN.errRange) || (SN.data && SN.data.from <= addD(vnToday(), -SN.range))) return;
+  const g = SN.gen, r = SN.range;
+  SN.loading = snapLoad(r).then(D => { if(g === SN.gen){ SN.data = D; SN.err = ''; SN.errRange = 0; } },
+      e => { if(g === SN.gen){ console.warn('inventory_daily', e); SN.err = String(e && e.message || e); SN.errRange = r; } })
+    .then(() => { if(g !== SN.gen) return; SN.loading = null; snapPaint(); });
+}
+async function snapLoad(days){
+  const h = H(), from = addD(vnToday(), -days);
+  let rows, src = 'daily';
+  try { rows = await h.selectAll('inventory_daily', q => q.gte('capture_date', from).order('capture_date', {ascending: true}).order('sku', {ascending: true}), SN_COLS); }
+  catch(e){
+    if(!h.missingSchema(e)) throw e;
+    src = 'legacy';
+    rows = (await h.selectAll('inventory_snapshot', q => q.gte('snapshot_date', from).order('snapshot_date', {ascending: true}).order('sku', {ascending: true}), 'snapshot_date,sku,salable_amz,salable_y4a'))
+      .map(r => ({capture_date: r.snapshot_date, sku: r.sku, salable_amz: r.salable_amz, salable_y4a: r.salable_y4a, in_file: true, backfill: true}));
+  }
+  const by = new Map(), meta = new Map();
+  rows.forEach(r => {
+    const d = String(r.capture_date).slice(0, 10);
+    if(!by.has(d)){ by.set(d, new Map()); meta.set(d, {amzAt: null, y4aAt: null, iaAt: null, iyAt: null, loads: 0, at: null, bf: false}); }
+    by.get(d).set(r.sku, {amz: num(r.salable_amz) || 0, y4a: num(r.salable_y4a) || 0, it: num(r.amz_in_transit), ia: num(r.incoming_amz), iy: num(r.incoming_y4a), inFile: r.in_file !== false});
+    const m = meta.get(d), mx = (a, b) => b && (!a || b > a) ? String(b).slice(0, 10) : a;
+    m.amzAt = mx(m.amzAt, r.amz_as_of); m.y4aAt = mx(m.y4aAt, r.y4a_as_of); m.iaAt = mx(m.iaAt, r.inc_amz_as_of); m.iyAt = mx(m.iyAt, r.inc_y4a_as_of);
+    m.loads = Math.max(m.loads, +r.loads || 0); if(r.loaded_at && (!m.at || r.loaded_at > m.at)) m.at = r.loaded_at; if(r.backfill) m.bf = true;
+  });
+  const have = [...by.keys()].sort();
+  return {from, src, by, meta, have, firstLive: have.find(d => !meta.get(d).bf) || null};
+}
+// scope: the SKU picked in the table, else the SKUs that pass the tab's filters
+const snapScope = () => SN.sku ? [SN.sku] : filtered().map(r => r.sku);
+function snapDays(D){
+  const last = D.have[D.have.length - 1]; if(!last) return [];
+  const out = []; for(let d = addD(last, -(SN.range - 1)); d <= last; d = addD(d, 1)) out.push(d);
+  return out;
+}
+// totals per day of the scope; null = no capture that day
+function snapTotals(D, skus, days){
+  return days.map(d => {
+    const m = D.by.get(d); if(!m) return null;
+    const t = {d, amz: 0, y4a: 0, it: null, inc: null, ia: null, iy: null, meta: D.meta.get(d)};
+    skus.forEach(k => { const r = m.get(k); if(!r) return; t.amz += r.amz; t.y4a += r.y4a;
+      if(r.it != null) t.it = (t.it || 0) + r.it;
+      if(r.ia != null) t.ia = (t.ia || 0) + r.ia;
+      if(r.iy != null) t.iy = (t.iy || 0) + r.iy; });
+    t.tot = t.amz + t.y4a;
+    t.inc = t.ia == null && t.iy == null ? null : (t.ia || 0) + (t.iy || 0);
+    return t;
+  });
+}
+function snapCalc(D, skus){
+  const days = snapDays(D), T = snapTotals(D, skus, days), before = D.have.filter(d => d < days[0]).pop();
+  return {days, T, F: snapFlags(T, skus.length >= 5, before ? snapTotals(D, skus, [before])[0] : null)};
+}
+// what moved between two captures without being a source change: arrivals into a warehouse (its incoming, and for
+// AMZ the VC in-transit, fell by as much) and Y4A stock shipped to Amazon (AMZ in-transit / incoming / stock rose)
+const grew = (p, t, k) => t[k] != null && p[k] != null ? Math.max(0, t[k] - p[k]) : 0;
+const fell = (p, t, k) => t[k] != null && p[k] != null ? Math.max(0, p[k] - t[k]) : 0;
+const arrived = (p, t, k) => k === 'amz' ? fell(p, t, 'ia') + fell(p, t, 'it') : fell(p, t, 'iy');
+const toAmz = (p, t) => grew(p, t, 'it') + grew(p, t, 'ia') + grew(p, t, 'amz');
+// why a day is marked, from the totals of the scope against the previous day with a capture (p0: the one before the range)
+function snapFlags(T, many, p0){
+  let p = p0 || null;
+  return T.map(t => {
+    if(!t) return null;
+    const f = {jump: [], stale: []};
+    if(p){
+      [['amz', 'Tồn AMZ'], ['y4a', 'Tồn Y4A']].forEach(([k, lbl]) => {
+        const a = p[k], b = t[k], dlt = b - a;
+        if(Math.max(a, b) < 50 || (a > 0 && Math.abs(dlt) < SN_JUMP * a)) return;   // ≥ 40% of the day before (or up from 0)
+        if(dlt > 0 && arrived(p, t, k) >= .5 * dlt) return;
+        if(k === 'y4a' && dlt < 0 && toAmz(p, t) >= .5 * -dlt) return;
+        f.jump.push(`${lbl} ${sgn(dlt)} (${fi(a)} → ${fi(b)}${a > 0 ? `, ${dlt > 0 ? '+' : '−'}${Math.round(Math.abs(dlt) / a * 100)}%` : ''})`);
+      });
+    }
+    const m = t.meta;
+    [['amzAt', 'Tồn AMZ'], ['y4aAt', 'Tồn Y4A']].forEach(([k, lbl]) => {
+      if(m[k]){ const age = daysBetween(m[k], t.d); if(age >= 2) f.stale.push(`${lbl}: file as-of ${md(m[k])} (cũ ${age} ngày)`); }
+      // rebuilt days have no as-of date: Amazon sells every day, so an AMZ total of 5+ SKUs equal to the day before means the
+      // sheet was not refreshed (Y4A stock often stays the same for days, so it is not checked this way)
+      else if(k === 'amzAt' && many && p && m.bf && p.amz > 0 && p.amz === t.amz) f.stale.push(`${lbl} giữ nguyên so với ${md(p.d)}`);
+    });
+    p = t;
+    return f.jump.length || f.stale.length ? f : null;
+  });
+}
+
+function snapPaint(){
+  const host = document.getElementById('ivSnap'); if(!host || !IV.data) return;
+  if(!SN.watch){
+    SN.watch = true;
+    if(typeof IntersectionObserver === 'undefined') SN.near = true;
+    else { const io = new IntersectionObserver(es => { if(es.some(x => x.isIntersecting)){ io.disconnect(); SN.near = true; snapEnsure(); } }, {rootMargin: '600px 0px'}); io.observe(host); }
+  }
+  if(SN.near) snapEnsure();
+  const h = H(), $ = s => host.querySelector(s);
+  host.querySelectorAll('#ivsRange .cv-btn').forEach(b => b.classList.toggle('active', +b.dataset.r === SN.range));
+  const D = SN.data;
+  if(!D){
+    $('#ivsSum').innerHTML = '';
+    $('#ivsSrc').innerHTML = SN.err ? `Không tải được lịch sử tồn kho: ${h.esc(SN.err)}` : 'Đang tải lịch sử tồn kho…';
+    $('#ivsChart').innerHTML = ''; $('#ivsDiff').innerHTML = ''; return;
+  }
+  if(SN.sku && !IV.rows.some(r => r.sku === SN.sku)) SN.sku = '';
+  const skus = snapScope(), {days, T, F} = snapCalc(D, skus);
+  const have = days.filter((d, i) => T[i]);
+  if(!have.length){ $('#ivsSum').innerHTML = ''; $('#ivsSrc').textContent = 'Chưa có snapshot nào trong khoảng này.'; $('#ivsChart').innerHTML = ''; $('#ivsDiff').innerHTML = ''; return; }
+  if(!SN.day || !have.includes(SN.day)) SN.day = have[have.length - 1];
+  const last = T[days.indexOf(have[have.length - 1])], lm = last.meta;
+  // source line
+  const when = lm.at ? (d => `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`)(new Date(lm.at)) : '';
+  $('#ivsSrc').innerHTML = D.src === 'legacy'
+    ? 'Đang đọc <b>inventory_snapshot</b> (chưa chạy <b>supabase_inventory_daily.sql</b>): chỉ có tồn AMZ / Y4A, mỗi ngày là lần tải cuối theo ngày as-of của file.'
+    : `Mỗi lần tải file (~5 lần/ngày) ghi lại số của từng SKU; mỗi ngày giữ lần tải cuối (giờ VN).${when ? ` Lần tải cuối: <b>${when}</b>${lm.loads > 1 ? ` (${lm.loads} lần hôm ${md(last.d)})` : ''}.` : ''}` +
+      (D.firstLive && D.firstLive > days[0] ? ` Trước ${md(D.firstLive)} là số dựng lại từ inventory_snapshot + incoming_eta_log (không có in-transit; incoming có thể hơi cao).` : '');
+  if(D.from > addD(vnToday(), -SN.range)) $('#ivsSrc').innerHTML += SN.loading ? ' <b class="ivs-warn">Đang tải thêm ngày cũ hơn…</b>'
+    : SN.err ? ` <b class="ivs-warn">Không tải được ngày cũ hơn: ${h.esc(SN.err)} · bấm ↻ Tải lại.</b>` : '';
+  // badges
+  const nJump = F.filter(f => f && f.jump.length).length, gaps = days.filter((d, i) => !T[i] && d > D.have[0]);
+  const nGapLive = D.src === 'daily' && D.firstLive ? gaps.filter(d => d >= D.firstLive).length : 0, nGapOld = gaps.length - nGapLive;
+  const staleNow = F[days.indexOf(last.d)] ? F[days.indexOf(last.d)].stale : [];
+  $('#ivsSum').innerHTML = (nJump ? `<span class="badge red">${nJump} ngày số nhảy mạnh</span>` : '<span class="badge green">Không có ngày nhảy mạnh</span>') +
+    staleNow.map(s => `<span class="badge gray" title="${h.esc(s)}">${h.esc(s.replace(/^Tồn /, ''))}</span>`).join('') +
+    (nGapLive ? `<span class="badge amber" title="Ngày không có lần tải file nào">${nGapLive} ngày không có lần tải</span>` : '') +
+    (nGapOld ? `<span class="badge gray" title="Ngày trước khi lưu mỗi ngày mà bảng cũ inventory_snapshot không có số (file không đổi ngày as-of hoặc không tải)">${nGapOld} ngày không có snapshot</span>` : '');
+  // chart
+  const X = days, val = k => T.map(t => t ? t[k] : null);
+  const delta = k => T.map((t, i) => { if(!t) return ''; let j = i - 1; while(j >= 0 && !T[j]) j--; return j < 0 || T[j][k] == null || t[k] == null ? '' : `(${sgn(t[k] - T[j][k])})`; });
+  const line = (k, name, color, extra) => Object.assign({type: 'scatter', mode: 'lines+markers', name, x: X, y: val(k), customdata: delta(k), connectgaps: false, texttemplate: '',
+    line: {color, width: 2, shape: 'linear'}, marker: {color, size: 4}, hovertemplate: `${name}: <b>%{y:,.0f}</b> %{customdata}<extra></extra>`}, extra || {});
+  const tr = [
+    line('tot', 'Tồn AMZ + Y4A', C.stock, {line: {color: C.stock, width: 3}, marker: {color: C.stock, size: 5}}),
+    line('amz', 'Tồn AMZ', C.amz),
+    line('y4a', 'Tồn Y4A', C.y4a)];
+  if(T.some(t => t && t.it != null)) tr.push(line('it', 'AMZ in-transit', C.amz, {line: {color: C.amz, width: 1.5, dash: 'dot'}, marker: {color: C.amz, size: 3}}));
+  if(T.some(t => t && t.inc != null)) tr.push(line('inc', 'Incoming đang mở', C.fc, {line: {color: C.fc, width: 1.5, dash: 'dash'}, marker: {color: C.fc, size: 3}, visible: 'legendonly'}));
+  const jx = [], jy = [], jt = [], sx = [], sy = [], st = [];
+  F.forEach((f, i) => { if(!f) return;
+    if(f.jump.length){ jx.push(X[i]); jy.push(T[i].tot); jt.push(f.jump.join('<br>')); }
+    if(f.stale.length){ sx.push(X[i]); sy.push(f.stale.some(z => z.includes('AMZ')) ? T[i].amz : T[i].y4a); st.push(f.stale.join('<br>')); } });
+  if(jx.length) tr.push({type: 'scatter', mode: 'markers', name: 'Số nhảy mạnh', x: jx, y: jy, customdata: jt, marker: {symbol: 'diamond', size: 12, color: C.amzO, line: {color: '#fff', width: 1.5}},
+    hovertemplate: '<b>Số nhảy mạnh</b><br>%{customdata}<extra></extra>'});
+  if(sx.length) tr.push({type: 'scatter', mode: 'markers', name: 'File chưa cập nhật', x: sx, y: sy, customdata: st, marker: {symbol: 'circle-open', size: 11, color: C.act, line: {width: 2}},
+    hovertemplate: '<b>File chưa cập nhật</b><br>%{customdata}<extra></extra>'});
+  const g = $('#ivsChart');
+  g.setAttribute('aria-label', `Tồn kho theo ngày, ${md(days[0])} đến ${md(last.d)}: AMZ + Y4A ${fi(last.tot)} u (AMZ ${fi(last.amz)}, Y4A ${fi(last.y4a)})` + (nJump ? `, ${nJump} ngày số nhảy mạnh` : ''));
+  h.draw(g, tr, h.lay({hovermode: 'x unified', margin: {l: 56, r: 14, t: 10, b: 52}, legend: {orientation: 'h', y: -0.2, x: 0, font: {size: 11}, traceorder: 'normal'},
+    xaxis: Object.assign(h.ax(), {type: 'date', tickformat: '%m/%d', hoverformat: '%a %m/%d', range: [addD(days[0], -1) + ' 12:00', last.d + ' 12:00'], fixedrange: true}),
+    yaxis: Object.assign(h.ax(), {rangemode: 'tozero', tickformat: ',.0f', fixedrange: true}),
+    shapes: [{type: 'line', xref: 'x', yref: 'paper', x0: SN.day, x1: SN.day, y0: 0, y1: 1, line: {color: C.fc, width: 1.5, dash: 'dot'}}]}));
+  if(g.on){ if(g.removeAllListeners) g.removeAllListeners('plotly_click'); g.on('plotly_click', ev => { const p = ev && ev.points && ev.points[0]; const d = p && String(p.x).slice(0, 10); if(d && D.by.has(d)){ SN.day = d; snapPaint(); } }); }
+  snapDiff(D, have);
+}
+
+// what changed per SKU on the picked day, against the previous day with a capture
+function snapDiff(D, have){
+  const h = H(), host = document.getElementById('ivsDiff'), i = have.indexOf(SN.day);
+  const prevAll = D.have.filter(d => d < SN.day), p = prevAll[prevAll.length - 1];
+  const cur = D.by.get(SN.day), pre = p ? D.by.get(p) : null;
+  const scope = filtered();
+  const sold = (sku, d) => IV.daily && IV.daily.by && IV.daily.by.get(sku) && d && IV.daily.dataDays.includes(d) ? (IV.daily.by.get(sku).get(d) || 0) : null;
+  const rows = [];
+  if(pre) scope.forEach(r => {
+    const a = pre.get(r.sku), b = cur.get(r.sku); if(!a && !b) return;
+    const z = {amz: 0, y4a: 0, it: null, ia: null, iy: null, inFile: false};
+    const x = a || z, y = b || z, df = k => y[k] != null && x[k] != null ? y[k] - x[k] : null;
+    const d = {amz: y.amz - x.amz, y4a: y.y4a - x.y4a, it: df('it'), ia: df('ia'), iy: df('iy')};
+    d.inc = d.ia == null && d.iy == null ? null : (d.ia || 0) + (d.iy || 0);
+    if(!d.amz && !d.y4a && !d.it && !d.inc && x.inFile === y.inFile) return;
+    const s = sold(r.sku, p), notes = [];
+    if(a && b && x.inFile && !y.inFile) notes.push(['red', 'Mất khỏi file']);
+    if(a && b && !x.inFile && y.inFile) notes.push(['gray', 'Có lại trong file']);
+    [['amz', 'AMZ'], ['y4a', 'Y4A']].forEach(([k, lbl]) => {
+      const dv = d[k], base = Math.max(x[k], y[k]);
+      if(Math.abs(dv) < SN_SKU_MIN || Math.abs(dv) < SN_SKU_SHARE * base) return;
+      if(dv > 0 && arrived(x, y, k) >= .5 * dv) notes.push(['green', `Hàng về ${lbl}`]);
+      else if(k === 'y4a' && dv < 0 && toAmz(x, y) >= .5 * -dv) notes.push(['gray', 'Chuyển sang AMZ']);
+      else if(dv < 0 && s != null && s >= .5 * -dv) notes.push(['gray', `Bán ra (${lbl})`]);
+      else if(dv < 0 && s == null) notes.push(['amber', `${lbl} giảm mạnh (chưa có số bán ${md(p)})`]);
+      else notes.push(['red', `${lbl} nhảy ${dv > 0 ? 'tăng' : 'giảm'}`]);
+    });
+    if(d.inc != null && d.inc <= -Math.max(50, .5 * ((x.ia || 0) + (x.iy || 0))) && d.amz + d.y4a < .25 * -d.inc) notes.push(['amber', 'Incoming giảm, tồn không tăng']);
+    rows.push({r, x, y, d, s, notes, w: Math.abs(d.amz) + Math.abs(d.y4a), bad: notes.some(n => n[0] === 'red' || n[0] === 'amber')});
+  });
+  rows.sort((a, b) => b.bad - a.bad || b.w - a.w || Math.abs(b.d.inc || 0) - Math.abs(a.d.inc || 0));
+  const shown = SN.only ? rows.filter(x => x.bad) : rows, nBad = rows.filter(x => x.bad).length;
+  // totals of the tab's scope (not the picked SKU), for the line above the table
+  const tsum = (m, k) => scope.reduce((t, r) => { const v = m && m.get(r.sku); return t + (v && v[k] != null ? v[k] : 0); }, 0);
+  const incOn = p && D.src === 'daily' && rows.some(x => x.d.inc != null);
+  const soldTot = p && IV.daily && IV.daily.dataDays.includes(p) ? scope.reduce((t, r) => t + (sold(r.sku, p) || 0), 0) : null;
+  const dv = (a, b) => `<b>${fi(a)} → ${fi(b)}</b> <span class="ivs-d ${b - a < 0 ? 'neg' : b - a > 0 ? 'pos' : ''}">${sgn(b - a)}</span>`;
+  const cell = (a, b) => `<td class="num">${fi(b)}${a !== b ? `<small>từ ${fi(a)}</small>` : ''}</td>`;
+  const dcell = v => `<td class="num"><span class="ivs-d ${v < 0 ? 'neg' : v > 0 ? 'pos' : ''}">${v == null ? '—' : sgn(v)}</span></td>`;
+  host.innerHTML = `<div class="ivs-dh">
+      <div class="ivs-nav"><button type="button" class="ivs-step" data-s="-1" aria-label="Ngày trước"${i <= 0 ? ' disabled' : ''}>‹</button>
+        <span><b>Thay đổi ${md(SN.day)}</b>${p ? ` so với ${md(p)}` : ''}</span>
+        <button type="button" class="ivs-step" data-s="1" aria-label="Ngày sau"${i >= have.length - 1 ? ' disabled' : ''}>›</button></div>
+      <div class="ivs-tools">${SN.sku ? `<button type="button" class="ivs-chip on" data-x="1" title="Bỏ chọn SKU, chart quay về tổng theo bộ lọc">Chart: ${h.esc(SN.sku)} ✕</button>` : ''}
+        <label class="ivs-only"><input type="checkbox" id="ivsOnly"${SN.only ? ' checked' : ''}> Chỉ dòng bất thường (${nBad})</label></div></div>
+    ${pre ? `<div class="ivs-sum">Tồn AMZ ${dv(tsum(pre, 'amz'), tsum(cur, 'amz'))} · Tồn Y4A ${dv(tsum(pre, 'y4a'), tsum(cur, 'y4a'))}` +
+      (D.src === 'daily' && !D.meta.get(p).bf ? ` · AMZ in-transit ${dv(tsum(pre, 'it'), tsum(cur, 'it'))}` : '') +
+      (incOn ? ` · Incoming ${dv(tsum(pre, 'ia') + tsum(pre, 'iy'), tsum(cur, 'ia') + tsum(cur, 'iy'))}` : '') +
+      (soldTot != null ? ` · Bán ${md(p)}: <b>${fi(soldTot)}</b> u` : '') + ` · <b>${rows.length}</b> SKU đổi số</div>` : '<div class="ivs-sum">Ngày đầu tiên có snapshot, chưa có ngày trước để so.</div>'}
+    <div class="tablewrap ivs-tw"><table id="ivsTable"><thead><tr><th>SKU</th><th>Main PL</th><th class="num">Tồn AMZ</th><th class="num">Δ AMZ</th><th class="num">Tồn Y4A</th><th class="num">Δ Y4A</th>
+      <th class="num" title="AMZ in-transit (Vendor Central), thay đổi so với hôm trước">Δ In-transit</th><th class="num" title="Incoming đang mở trong tracker (AMZ + Y4A), thay đổi so với hôm trước">Δ Incoming</th>
+      <th class="num" title="Units bán ngày trước (sales_daily)">Bán ${p ? md(p) : ''}</th><th>Ghi chú</th></tr></thead><tbody>${shown.length ? shown.map(x => `<tr data-sku="${h.esc(x.r.sku)}" tabindex="0" class="clickable${SN.sku === x.r.sku ? ' sel' : ''}" title="Bấm để xem lịch sử của SKU này trên chart">
+      <td class="ivs-sku" title="${h.esc(x.r.sku + ' · ' + x.r.name)}">${link(x.r.sku)} <span class="g-nm">${h.esc(x.r.name)}</span></td><td class="ivs-pl">${h.esc(x.r.pl)}</td>
+      ${cell(x.x.amz, x.y.amz)}${dcell(x.d.amz)}${cell(x.x.y4a, x.y.y4a)}${dcell(x.d.y4a)}${dcell(x.d.it)}${dcell(x.d.inc)}<td class="num">${x.s == null ? '—' : fi(x.s)}</td>
+      <td>${x.notes.map(n => `<span class="badge ${n[0]}">${n[1]}</span>`).join(' ')}</td></tr>`).join('')
+      : `<tr><td colspan="10" class="ivs-empty">${!pre ? '—' : SN.only && rows.length ? 'Không có dòng bất thường trong ngày này.' : 'Không SKU nào đổi số so với ngày trước.'}</td></tr>`}</tbody></table></div>`;
+  const refocus = sel => { const n = document.querySelector(sel); if(n) n.focus(); };
+  host.querySelectorAll('.ivs-step').forEach(b => b.onclick = () => { const j = i + +b.dataset.s; if(!have[j]) return; SN.day = have[j]; snapPaint();
+    const n = document.querySelector(`#ivsDiff .ivs-step[data-s="${b.dataset.s}"]`);
+    if(n && !n.disabled) n.focus(); else refocus(`#ivsDiff .ivs-step[data-s="${-b.dataset.s}"]`); });
+  const x = host.querySelector('[data-x]'); if(x) x.onclick = () => { SN.sku = ''; snapPaint(); refocus('#ivsOnly'); };
+  host.querySelector('#ivsOnly').onchange = e => { SN.only = e.target.checked; snapPaint(); refocus('#ivsOnly'); };
+  host.querySelectorAll('#ivsTable tbody tr[data-sku]').forEach(t => {
+    const pick = () => { SN.sku = SN.sku === t.dataset.sku ? '' : t.dataset.sku; snapPaint(); const n = document.querySelector(`#ivsTable tr[data-sku="${CSS.escape(t.dataset.sku)}"]`); if(n) n.focus(); };
+    t.onclick = e => { if(e.target.closest('a')) return; pick(); };
+    t.onkeydown = e => { if(e.target === t && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); pick(); } };
+  });
+  // 6 rows, then the table scrolls
+  const tw = host.querySelector('.ivs-tw'), tb = host.querySelector('#ivsTable'), rs = [...tb.tBodies[0].rows];
+  if(tb.tHead.offsetHeight) tw.style.maxHeight = rs.length > 6 ? (tb.tHead.offsetHeight + rs.slice(0, 6).reduce((a, r) => a + r.offsetHeight, 0) + 2) + 'px' : '';
+}
+
+// every SKU of the scope, every day of the range, plus the totals per day
+function snapExport(){
+  if(!window.XLSX) return ttWithXLSX(snapExport);
+  const D = SN.data; if(!D) return;
+  const skus = snapScope(), {days, T, F} = snapCalc(D, skus), info = new Map(IV.rows.map(r => [r.sku, r]));
+  const a = [];
+  days.forEach(d => { const m = D.by.get(d); if(!m) return; const me = D.meta.get(d);
+    skus.forEach(k => { const r = m.get(k); if(!r) return; const f = info.get(k) || {};
+      a.push({'Ngày': d, 'SKU': k, 'Tên': f.name || '', 'Main PL': f.pl || '', 'PIC': f.pic || '', 'Tồn AMZ': r.amz, 'Tồn Y4A': r.y4a, 'AMZ in-transit': r.it, 'Incoming AMZ': r.ia, 'Incoming Y4A': r.iy,
+        'Có trong file': r.inFile ? 'x' : '', 'AMZ as-of': me.amzAt || '', 'Y4A as-of': me.y4aAt || '', 'Số lần tải': me.loads, 'Lần tải cuối': me.at || '', 'Dựng lại': me.bf ? 'x' : ''}); }); });
+  const b = T.map((t, i) => t && {'Ngày': t.d, 'Tồn AMZ + Y4A': t.tot, 'Tồn AMZ': t.amz, 'Tồn Y4A': t.y4a, 'AMZ in-transit': t.it, 'Incoming đang mở': t.inc,
+    'Ghi chú': F[i] ? [...F[i].jump, ...F[i].stale].join('; ') : ''}).filter(Boolean);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(b), 'Tổng theo ngày');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(a), 'Theo SKU');
+  XLSX.writeFile(wb, `Yes4All_Inventory_Snapshot_${SN.sku || 'scope'}_${days[0]}_${days[days.length - 1]}.xlsx`);
+}
+function snapBind(host){
+  host.querySelectorAll('#ivsRange .cv-btn').forEach(b => b.onclick = () => {
+    SN.range = +b.dataset.r; snapPaint();
+  });
+  host.querySelector('#ivsExport').onclick = snapExport;
+  host.querySelector('#ivReload').addEventListener('click', () => { SN.gen++; SN.loading = null; SN.data = null; SN.err = ''; SN.errRange = 0; });
+}
+INV._snap = SN;
+
 // styles
 if(typeof document !== 'undefined'){
   const css = document.createElement('style');
@@ -1156,6 +1438,31 @@ if(typeof document !== 'undefined'){
 .iv-sec{margin:28px 0 12px;padding:2px 0 2px 12px;border-left:4px solid var(--navy)}
 .iv-sec-t{font-size:15px;font-weight:900;color:var(--navy);letter-spacing:.2px}
 .iv-sec-d{font-size:11.5px;color:var(--muted);margin-top:2px}
+.ivs{border-top:3px solid var(--navy)}
+.ivs-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.ivs-ctl,.ivs-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ivs-badges{display:flex;gap:6px;flex-wrap:wrap}
+.ivs-src,.ivs-sum{font-size:12px;color:var(--muted);line-height:1.45;margin:0 0 6px}
+.ivs-src b,.ivs-sum b{color:var(--ink)}
+.ivs-dh{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:12px 0 6px;padding-top:10px;border-top:1px solid var(--line)}
+.ivs-nav{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink)}
+.ivs-step{width:28px;height:28px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--navy);font-size:16px;font-weight:800;cursor:pointer;line-height:1;font-family:inherit}
+.ivs-step:hover:not(:disabled){background:#EEF1F5}
+.ivs-step:disabled{opacity:.4;cursor:default}
+.ivs-step:focus-visible,.ivs-chip:focus-visible,#ivsTable tr:focus-visible{outline:2px solid var(--navy);outline-offset:-2px}
+.ivs-only{font-size:12px;color:var(--ink);display:flex;align-items:center;gap:6px;cursor:pointer}
+.ivs-chip{border:1px solid var(--navy);background:var(--navy);color:#fff;font-size:11px;font-weight:700;padding:4px 10px;border-radius:20px;cursor:pointer;font-family:inherit}
+.ivs-warn{color:var(--amber)}
+.ivs-d{font-weight:700;white-space:nowrap}.ivs-d.neg{color:var(--red)}.ivs-d.pos{color:var(--green)}
+#ivsTable td,#ivsTable th{padding:6px 9px;white-space:nowrap}
+#ivsTable td.num small{display:block;font-size:10.5px;color:var(--muted);font-weight:400}
+#ivsTable tr.clickable{cursor:pointer}
+#ivsTable tr.clickable:hover td{background:#F7F9FC}
+#ivsTable tr.sel td{background:#FFF3EA}
+#ivsTable .ivs-sku{max-width:280px;overflow:hidden;text-overflow:ellipsis}
+#ivsTable .g-nm{font-size:10.5px;color:var(--muted)}
+#ivsTable .badge{white-space:nowrap}
+.ivs-empty{padding:16px!important;color:var(--muted);white-space:normal!important}
 .iv-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .iv-head h3{font-size:16px}
 .iv-title{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
