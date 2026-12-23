@@ -584,7 +584,8 @@ a.it{text-decoration:none;color:inherit}
 .pc.al{position:relative;text-align:left;background:var(--surface);border:1px solid var(--line);border-top-width:1px;border-radius:12px;padding:12px 14px;cursor:pointer;transition:border-color .15s,box-shadow .15s}
 .pc.al:hover,.pc.al.on{border-color:var(--navy);box-shadow:0 4px 14px rgba(0,40,89,.08)}
 .pc.al.crit{border-left:3px solid var(--crit)}
-.pc.al.warn,.pc.al.good,.pc.al.neu{border-left:1px solid var(--line)}
+/* every tile has the 3px stripe in its severity colour, so the hover (navy outline) looks the same on all of them */
+.pc.al.warn{border-left:3px solid var(--warn)}.pc.al.good{border-left:3px solid var(--good)}.pc.al.neu{border-left:1px solid var(--line)}
 .pc.al.crit .pv{color:var(--crit)}
 .pc.al.warn .pv{color:var(--warn)}
 .pc.al .pk{min-height:0;font-size:12px}
