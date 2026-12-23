@@ -1056,7 +1056,7 @@ function spBuild(){
       ${head('Vì sao GMV thay đổi?', 'Do traffic, chuyển đổi hay giá bán, và GMV đang nằm ở nhóm nào?')}
       <div class="grid-5-7">
         <div class="card"><h3><span id="spWfTitle">Phân rã thay đổi GMV</span>${tipI(WF_TIP)}</h3><div class="pp-sum" id="spWfSum"></div><div id="spWf" class="plot"></div><div class="pp-foot" id="spWfHint"></div></div>
-        <div class="card" id="paMix"><h3>Cơ cấu GMV theo Main PL${tipI('Diện tích = GMV của kỳ đang chọn; màu càng đậm = chiếm càng nhiều GMV. Mỗi ô ghi GMV, % trên tổng và CM3 %. Main PL chiếm từ 3% GMV có ô riêng (tối đa 10; trên điện thoại từ 5%, tối đa 6), còn lại gộp vào ô xám “Khác”. Rê chuột để xem thêm.')}</h3><div class="pp-sum">Bấm một ô để lọc cả tab theo Main PL đó, bấm lại để bỏ lọc.</div><div id="spTree" class="plot"></div></div>
+        <div class="card" id="paMix"><h3>Cơ cấu GMV theo Main PL${tipI('Diện tích = GMV của kỳ đang chọn; màu càng đậm = chiếm càng nhiều GMV. Mỗi ô ghi GMV, % trên tổng và CM3 %. Main PL chiếm từ 3% GMV có ô riêng (tối đa 10; trên điện thoại từ 5%, tối đa 6), còn lại gộp vào ô xám “Khác”: bấm ô đó để mở từng Main PL bên trong (màu khi mở theo tỷ trọng trong nhóm Khác). Rê chuột để xem thêm.')}</h3><div class="pp-sum" id="spTreeHint"></div><div id="spTree" class="plot"></div></div>
       </div>
     </section>
 
@@ -1533,38 +1533,55 @@ function spTree(){
   const items = all.slice(0, cut).map(([k, e]) => ({k, n:e.rows.length, a:e.a, pg:pgOf(k)}));
   const rest = all.slice(cut);
   const OTHER = rest.length ? `Khác (${rest.length} Main PL)` : null;
-  if(OTHER) items.push({k:OTHER, other:true, names:rest.map(([k]) => k), n:rest.reduce((t, [, e]) => t + e.rows.length, 0), a:sumA(rest), pg:rest.reduce((t, [k]) => t + pgOf(k), 0)});
+  // the folded Main PLs are children of "Khác": clicking it opens the group (each of them gets a tile),
+  // "Quay lại" in the line above closes it; with one of them picked as the filter, the chart opens on the group
+  const kids = rest.map(([k, e]) => ({k, n:e.rows.length, a:e.a, pg:pgOf(k), kid:true}));
+  const restTot = kids.reduce((t, x) => t + x.a.gmv, 0);
+  if(OTHER) items.push({k:OTHER, other:true, names:rest.map(([k]) => k), n:kids.reduce((t, x) => t + x.n, 0), a:sumA(rest), pg:kids.reduce((t, x) => t + x.pg, 0)});
+  const inOther = !!(OTHER && SP.mpl && kids.some(x => x.k === SP.mpl));
+  const open = !!OTHER && (SP.treeOther === undefined ? inOther : SP.treeOther);
+  const nodes = [...items, ...kids];
   const RAMP = ['#174f96', '#2563b8', '#7fb0ea', '#a9cbf2', '#cfe1f8'], GREY = '#D5DAE1';
   const step = sh => sh >= .2 ? 0 : sh >= .1 ? 1 : sh >= .05 ? 2 : sh >= .03 ? 3 : 4;
+  const kidStep = sh => sh >= .25 ? 1 : sh >= .12 ? 2 : sh >= .06 ? 3 : 4;       // shade by share inside "Khác"
   const fade = (hex, al) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${al})`; };
-  const fill = items.map(x => x.other ? GREY : RAMP[step(x.a.gmv / tot)]);
-  const dark = items.map(x => !x.other && step(x.a.gmv / tot) <= 1);
-  const on = x => !SP.mpl || SP.mpl === x.k;            // with a Main PL picked, the others fade
+  const stepOf = x => x.kid ? kidStep(x.a.gmv / (restTot || 1)) : step(x.a.gmv / tot);
+  const fill = nodes.map(x => x.other ? GREY : RAMP[stepOf(x)]);
+  const dark = nodes.map(x => !x.other && stepOf(x) <= 1);
+  const on = x => !SP.mpl || SP.mpl === x.k || (x.other && inOther);   // with a Main PL picked, the others fade
   const ROOT = 'Tất cả Main PL';
   const pctTxt = v => (v * 100).toFixed(1) + '%';
   const wrap = (t, sh) => { if(sh >= (narrow ? .3 : .08) || t.length <= 16) return esc(t); const w = t.split(' '); let best = 1, bd = 1e9;
     for(let i = 1; i < w.length; i++){ const d = Math.abs(w.slice(0, i).join(' ').length - w.slice(i).join(' ').length); if(d < bd){ bd = d; best = i; } }
     return w.length > 1 ? esc(w.slice(0, best).join(' ')) + '<br>' + esc(w.slice(best).join(' ')) : esc(t); };
   draw('spTree', [{
-    type:'treemap', labels:[ROOT, ...items.map(x => x.k)], parents:['', ...items.map(() => ROOT)],
-    values:[tot, ...items.map(x => x.a.gmv)], branchvalues:'total', sort:false,
-    marker:{colors:['rgba(0,0,0,0)', ...items.map((x, i) => on(x) ? fill[i] : fade(fill[i], .28))], cornerradius:6, pad:{t:0, l:0, r:0, b:0},
-      line:{width:[0, ...items.map(x => SP.mpl === x.k ? 3 : 2)], color:['#fff', ...items.map(x => SP.mpl === x.k ? '#FF7000' : '#fff')]}},
-    text:['', ...items.map(x => `<span style="font-size:13px">${f$(x.a.gmv)} · ${pctTxt(x.a.gmv / tot)}</span><br><span style="font-size:12px">CM3 ${isNum(x.a.cm3Pct) ? fP(x.a.cm3Pct) : '—'}</span>`)],
+    type:'treemap', labels:[ROOT, ...nodes.map(x => x.k)], parents:['', ...nodes.map(x => x.kid ? OTHER : ROOT)],
+    values:[tot, ...nodes.map(x => x.a.gmv)], branchvalues:'total', sort:false, maxdepth:2, level: open ? OTHER : '',
+    marker:{colors:['rgba(0,0,0,0)', ...nodes.map((x, i) => on(x) ? fill[i] : fade(fill[i], .28))], cornerradius:6, pad:{t:0, l:0, r:0, b:0},
+      line:{width:[0, ...nodes.map(x => SP.mpl === x.k ? 3 : 2)], color:['#fff', ...nodes.map(x => SP.mpl === x.k ? '#FF7000' : '#fff')]}},
+    text:['', ...nodes.map(x => `<span style="font-size:13px">${f$(x.a.gmv)} · ${pctTxt(x.a.gmv / tot)}</span><br><span style="font-size:12px">CM3 ${isNum(x.a.cm3Pct) ? fP(x.a.cm3Pct) : '—'}</span>${x.other ? '<br><span style="font-size:12px">▸ Bấm để mở</span>' : ''}`)],
     texttemplate:'<b>%{customdata[7]}</b><br>%{text}', textposition:'top left',
     textfont:{family:'Calibri, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif', size:15,
-      color:['#fff', ...items.map((x, i) => !on(x) ? PAL.muted : dark[i] ? '#fff' : PAL.navy)]},
-    customdata:[['', '', '', '', '', '', '', ''], ...items.map(x => [
+      color:['#fff', ...nodes.map((x, i) => !on(x) ? PAL.muted : dark[i] ? '#fff' : PAL.navy)]},
+    customdata:[['', '', '', '', '', '', '', ''], ...nodes.map(x => [
       f$(x.a.gmv) + ' · ' + pctTxt(x.a.gmv / tot) + ' tổng',
       x.pg ? `${SP.compare === 'yoy' ? 'cùng kỳ năm trước' : 'kỳ trước'} ${f$(x.pg)} (${x.a.gmv >= x.pg ? '+' : ''}${pctTxt(x.a.gmv / x.pg - 1)})` : 'kỳ so sánh không có doanh số',
       x.n + ' SKU', Math.round(x.a.units).toLocaleString('en-US'), fP(x.a.mktGmv), f$(x.a.cm3) + ' · ' + fP(x.a.cm3Pct),
-      x.other ? x.names.slice(0, 10).join(', ') + (x.names.length > 10 ? '…' : '') : 'Bấm để lọc cả tab theo Main PL này', wrap(x.k, x.a.gmv / tot)])],
+      x.other ? x.names.slice(0, 10).join(', ') + (x.names.length > 10 ? '…' : '') + ' · bấm để mở / thu lại' : 'Bấm để lọc cả tab theo Main PL này',
+      x.other ? esc(x.k) : wrap(x.k, x.kid ? x.a.gmv / (restTot || 1) : x.a.gmv / tot)])],
     hovertemplate:'<b>%{label}</b> · %{customdata[2]}<br>GMV %{customdata[0]}<br>So với %{customdata[1]}<br>Units %{customdata[3]} · %MKT/GMV %{customdata[4]}<br>CM3 %{customdata[5]}<br><i>%{customdata[6]}</i><extra></extra>',
     hoverlabel:{bgcolor:'#fff', bordercolor:PAL.line, font:{color:PAL.ink, size:12}},
     tiling:{pad:0, packing:'squarify'}, pathbar:{visible:false},
   }], lay({margin:{l:0, r:0, t:0, b:0}, height:440}));
+  const hint = $('#spTreeHint'), setOpen = v => { SP.treeOther = v; spTree(); };
+  if(hint) hint.innerHTML = open ? `Đang mở <b>${esc(OTHER)}</b> (màu theo tỷ trọng trong nhóm) · <button type="button" class="pp-linkbtn" id="spTreeBack">‹ Quay lại tất cả Main PL</button>`
+    : `Bấm một ô để lọc cả tab theo Main PL đó, bấm lại để bỏ lọc.${OTHER ? ' Bấm ô “Khác” để xem các Main PL nhỏ bên trong.' : ''}`;
+  if(open) $('#spTreeBack').onclick = () => setOpen(false);
   if(el.removeAllListeners) el.removeAllListeners('plotly_treemapclick');
-  if(el.on) el.on('plotly_treemapclick', ev => { const m = ev.points[0].label; if(m === ROOT || m === OTHER) return false;
+  if(el.on) el.on('plotly_treemapclick', ev => { const m = ev.points[0].label;
+    if(m === ROOT){ if(open) setOpen(false); return false; }
+    if(m === OTHER){ setOpen(!open); return false; }
+    if(kids.some(x => x.k === m)) SP.treeOther = true;
     SP.mpl = SP.mpl === m ? '' : m; SP.spl = ''; SP.drv = SP.mpl ? 'spl' : 'mpl'; SP.invSel = null; renderSP(false); return false; });
 }
 function spClick(id, skuOf){ const el = $('#' + id); if(el.removeAllListeners) el.removeAllListeners('plotly_click'); if(el.on) el.on('plotly_click', ev => { const s = skuOf(ev); if(s) openSkuDetail(s); }); }
