@@ -147,7 +147,7 @@ One page that scrolls top to bottom. Every section follows the period chosen in 
 - **Scope bar (sticky):**
   - Period presets or a custom range, and a comparison (same period last year / previous period).
   - PIC → Main PL → Old PL: each list only offers values that exist under the one above.
-  - Channel, Lifecycle, a search box (SKU / ASIN / name / PL / PIC) and Exclude SPT.
+  - Channel, Lifecycle, a search box (SKU / ASIN / name / PL / PIC) and Exclude SPT. Lifecycle (this tab only) is a checklist: every value ticked by default (incl. "(Trống)" for SKUs without one); untick NPD, Decline… to leave them out, at least one stays ticked; "Chọn tất cả" or the chip × ticks all again.
   - The breadcrumb line always states the scope, SKU count and dates.
   - Once you scroll, the bar folds to that line; *Bộ lọc ▾* opens it again.
 - **Sections, top to bottom,** grouped under four headings (Kết quả → Nguyên nhân → Hành động → Khám phá). Each section states the question it answers; longer explanations sit behind the ⓘ next to a title, and the jump links in the scope bar mark the section being read.

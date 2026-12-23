@@ -975,7 +975,7 @@ async function askAI(scope, key, context, outEl, force){
 // Suggested Action rule. Targets stay in the Tracking Target tab.
 // =====================================================================
 let SPdirty = true, SPbuilt = false;
-const SP = { from:null, to:null, period:'mtd', compare:'yoy', pic:'', mpl:'', spl:'', ch:'', lc:'', q:'', exSpt:false,
+const SP = { from:null, to:null, period:'mtd', compare:'yoy', pic:'', mpl:'', spl:'', ch:'', lcOff:new Set(), q:'', exSpt:false,
   grain:'auto', abs:'gmv', rates:['mktGmv','tacos','cr'], relLevel:'mpl', preset:'promoAds', x:'promo', y:'ads', s:'gmv',
   sortKey:'gmv', sortDir:-1, cur:new Map(), prev:new Map(), key:'', tok:0, rows:[], burn:new Set(), burnMed:null, drv:'mpl', drvSort:'auto',
   wKey:'', w1:new Map(), w2:new Map(), health:null, act:null, showAll:false, pendingGo:null };
@@ -1022,7 +1022,7 @@ function spBuild(){
       <div class="fld"><label for="spMpl">Main PL</label><select id="spMpl"></select></div>
       <div class="fld"><label for="spSpl">Old Product Line</label><select id="spSpl"></select></div>
       <div class="fld"><label for="spCh">Channel</label><select id="spCh"></select></div>
-      <div class="fld"><label for="spLc">Lifecycle</label><select id="spLc"></select></div>
+      <div class="fld pp-ms" id="spLcWrap"><label id="spLcLbl" for="spLc">Lifecycle</label><button type="button" id="spLc" class="pp-ms-btn" aria-haspopup="true" aria-expanded="false" aria-controls="spLcPop">All</button><div class="pp-ms-pop" id="spLcPop" role="group" aria-labelledby="spLcLbl" hidden></div></div>
       <div class="fld"><label for="spQ">Tìm SKU / tên / ASIN</label><input type="search" id="spQ" class="pp-q-in" placeholder="VD: DAT7, dumbbell, B0…"></div>
       <label class="pp-check pp-check-b"><input type="checkbox" id="spExSpt"> Exclude SPT</label>
       <button class="pp-reset" id="spReset" type="button" title="Bỏ mọi bộ lọc của tab (giữ kỳ)">Xóa bộ lọc</button>
@@ -1143,14 +1143,23 @@ function spBuild(){
   $('#spMpl').onchange = () => { SP.mpl = $('#spMpl').value; SP.spl = ''; SP.drv = SP.mpl ? 'spl' : 'mpl'; onScope(); };
   $('#spSpl').onchange = () => { SP.spl = $('#spSpl').value; if(SP.spl) SP.drv = 'sku'; onScope(); };
   $('#spCh').onchange = () => { SP.ch = $('#spCh').value; onScope(); };
-  $('#spLc').onchange = () => { SP.lc = $('#spLc').value; onScope(); };
+  // Lifecycle: every value ticked by default; untick NPD, Decline… to leave them out (this tab only)
+  const lcOpen = on => { $('#spLcPop').hidden = !on; $('#spLc').setAttribute('aria-expanded', on ? 'true' : 'false'); };
+  $('#spLc').onclick = e => { e.stopPropagation(); lcOpen($('#spLcPop').hidden); };
+  $('#spLcPop').onclick = e => { e.stopPropagation(); if(e.target.closest('[data-lc-all]')){ SP.lcOff = new Set(); onScope(); } };
+  $('#spLcPop').onchange = e => { const c = e.target.closest('input[type=checkbox]'); if(!c) return;
+    const v = c.value, all = $$('#spLcPop input[type=checkbox]');
+    if(!c.checked && all.every(x => !x.checked)){ c.checked = true; return; }   // keep at least one lifecycle
+    if(c.checked) SP.lcOff.delete(v); else SP.lcOff.add(v); onScope(); };
+  document.addEventListener('click', () => { if($('#spLcPop') && !$('#spLcPop').hidden) lcOpen(false); });
+  document.addEventListener('keydown', e => { if(e.key === 'Escape' && $('#spLcPop') && !$('#spLcPop').hidden){ lcOpen(false); $('#spLc').focus(); } });
   $('#spExSpt').onchange = () => { SP.exSpt = $('#spExSpt').checked; onScope(); };
   let qt = null; $('#spQ').oninput = () => { clearTimeout(qt); qt = setTimeout(() => { SP.q = $('#spQ').value.trim().toLowerCase(); onScope(); }, 250); };
-  $('#spReset').onclick = () => { SP.pic = SP.mpl = SP.spl = SP.ch = SP.lc = SP.q = ''; SP.exSpt = false; SP.health = SP.act = null; SP.drv = 'mpl'; $('#spQ').value = ''; if(GS.sku || GS.text){ setGS({}); return; } onScope(); };
+  $('#spReset').onclick = () => { SP.pic = SP.mpl = SP.spl = SP.ch = SP.q = ''; SP.lcOff = new Set(); SP.exSpt = false; SP.health = SP.act = null; SP.drv = 'mpl'; $('#spQ').value = ''; if(GS.sku || GS.text){ setGS({}); return; } onScope(); };
   $('#spCrumbs').onclick = e => { const b = e.target.closest('[data-crumb]'); if(!b) return; const c = b.dataset.crumb;
     if(c === 'gs'){ setGS({}); return; }
     if(c === 'all'){ SP.mpl = SP.spl = ''; SP.drv = 'mpl'; } else if(c === 'mpl'){ SP.spl = ''; SP.drv = 'spl'; }
-    else if(c === 'spl'){ SP.spl = ''; SP.drv = SP.mpl ? 'spl' : 'mpl'; } else if(c === 'exSpt') SP.exSpt = false; else if(c === 'q'){ SP.q = ''; $('#spQ').value = ''; } else SP[c] = '';
+    else if(c === 'spl'){ SP.spl = ''; SP.drv = SP.mpl ? 'spl' : 'mpl'; } else if(c === 'exSpt') SP.exSpt = false; else if(c === 'q'){ SP.q = ''; $('#spQ').value = ''; } else if(c === 'lcOff') SP.lcOff = new Set(); else SP[c] = '';
     onScope(); };
   $('#spJump').onclick = e => { const a = e.target.closest('a'); if(!a) return; e.preventDefault(); spGoTo(a.getAttribute('href').slice(1)); };
   $('#spGrain').onclick = e => { const b = e.target.closest('[data-g]'); if(!b) return; SP.grain = b.dataset.g; spTrend(); };
@@ -1169,11 +1178,22 @@ function spSelects(){
   const uq = (rows, k) => [...new Set(rows.map(r => r[k]).filter(Boolean))].sort();
   const byPic = ROWS.filter(r => !SP.pic || r.pic === SP.pic), byMpl = byPic.filter(r => !SP.mpl || r.mainPL === SP.mpl);
   opts('#spPic', uq(ROWS, 'pic'), SP.pic); opts('#spMpl', uq(byPic, 'mainPL'), SP.mpl); opts('#spSpl', uq(byMpl, 'subPL'), SP.spl);
-  opts('#spCh', uq(ROWS, 'channel'), SP.ch); opts('#spLc', uq(ROWS, 'lifecycle'), SP.lc);
+  opts('#spCh', uq(ROWS, 'channel'), SP.ch); spLcUi();
   $('#spExSpt').checked = SP.exSpt; $('#spCompare').value = SP.compare;
   if(document.activeElement !== $('#spQ')) $('#spQ').value = SP.q;
   $('#spFrom').value = SP.from; $('#spTo').value = SP.to; const mx = V2.state.maxDate || ''; $('#spFrom').max = mx; $('#spTo').max = mx;
   $$('#spPresets .cv-btn').forEach(b => b.classList.toggle('active', b.dataset.p === SP.period));
+}
+// Lifecycle checklist (button label: All, the ticked values when there are 1–2, else n/total)
+const LC_NONE = '(Trống)';
+function spLcUi(){
+  const vals = [...new Set(ROWS.map(r => r.lifecycle || ''))].sort((a, b) => !a ? 1 : !b ? -1 : a.localeCompare(b));
+  [...SP.lcOff].forEach(v => { if(!vals.includes(v)) SP.lcOff.delete(v); });
+  const on = vals.filter(v => !SP.lcOff.has(v)), name = v => v || LC_NONE;
+  const btn = $('#spLc'); btn.textContent = !SP.lcOff.size ? 'All' : on.length <= 2 ? on.map(name).join(', ') : `${on.length}/${vals.length} lifecycle`;
+  btn.classList.toggle('on', SP.lcOff.size > 0); btn.title = SP.lcOff.size ? 'Đang bỏ: ' + [...SP.lcOff].map(name).join(', ') : 'Tất cả lifecycle';
+  $('#spLcPop').innerHTML = `<button type="button" class="pp-linkbtn" data-lc-all="1"${SP.lcOff.size ? '' : ' disabled'}>Chọn tất cả</button>` +
+    vals.map(v => `<label class="pp-ms-opt"><input type="checkbox" value="${esc(v)}"${SP.lcOff.has(v) ? '' : ' checked'}> ${esc(name(v))}<span class="v2-note">${ROWS.filter(r => (r.lifecycle || '') === v).length}</span></label>`).join('');
 }
 function spJumpUi(){ if(!$('#spJump').children.length) $('#spJump').innerHTML = JUMPS.map(([id, l]) => `<a href="#${id}">${l}</a>`).join(''); }
 // the two 7-day windows of the old Product Performance trend rule, ending on the latest data date
@@ -1183,7 +1203,7 @@ function spComparePeriod(){
   const n = daysBetweenInclusive(SP.from, SP.to); return [addDaysIso(SP.from, -n), addDaysIso(SP.from, -1)];
 }
 function spScope(ignore){
-  return ROWS.filter(r => (!SP.pic || r.pic === SP.pic) && (ignore === 'mpl' || !SP.mpl || r.mainPL === SP.mpl) && (ignore === 'spl' || ignore === 'mpl' || !SP.spl || r.subPL === SP.spl) && (!SP.ch || r.channel === SP.ch) && (!SP.lc || (r.lifecycle || '') === SP.lc)
+  return ROWS.filter(r => (!SP.pic || r.pic === SP.pic) && (ignore === 'mpl' || !SP.mpl || r.mainPL === SP.mpl) && (ignore === 'spl' || ignore === 'mpl' || !SP.spl || r.subPL === SP.spl) && (!SP.ch || r.channel === SP.ch) && !SP.lcOff.has(r.lifecycle || '')
     && (!SP.q || [r.sku, r.productName, r.asin, r.mainPL, r.subPL, r.pic].join(' ').toLowerCase().includes(SP.q)) && (!SP.exSpt || !(r.channel || '').toUpperCase().includes('SPT')) && matchGS(r));
 }
 function aggFor(rows, map){ const a = emptyAgg(); rows.forEach(r => { const x = map.get(r.sku); if(x) addInto(a, x); }); return derive(a); }
@@ -1280,7 +1300,7 @@ function spCrumbs(scope){
   const path = [`<button type="button" class="pp-crumb${!SP.mpl ? ' on' : ''}" data-crumb="all">${SP.pic ? 'Danh mục của ' + esc(SP.pic) : 'Toàn bộ danh mục'}</button>`];
   if(SP.mpl) path.push(`<button type="button" class="pp-crumb${!SP.spl ? ' on' : ''}" data-crumb="mpl">${esc(SP.mpl)}</button>`);
   if(SP.mpl && SP.spl) path.push(`<span class="pp-crumb on">${esc(SP.spl)}</span>`);
-  const chips = [SP.pic && chip('pic', 'PIC: ' + SP.pic), (!SP.mpl && SP.spl) && chip('spl', 'Old PL: ' + SP.spl), SP.ch && chip('ch', 'Channel: ' + SP.ch), SP.lc && chip('lc', 'Lifecycle: ' + SP.lc),
+  const chips = [SP.pic && chip('pic', 'PIC: ' + SP.pic), (!SP.mpl && SP.spl) && chip('spl', 'Old PL: ' + SP.spl), SP.ch && chip('ch', 'Channel: ' + SP.ch), SP.lcOff.size && chip('lcOff', 'Bỏ lifecycle: ' + [...SP.lcOff].map(v => v || LC_NONE).join(', ')),
     SP.exSpt && chip('exSpt', 'Không gồm SPT'), SP.q && chip('q', 'Tìm: ' + SP.q), (GS.sku || GS.text) && chip('gs', 'Tìm toàn trang: ' + (GS.sku || GS.text))].filter(Boolean);
   const live = SP.to >= (V2.state.lockBefore || '9999') ? ' · tháng hiện tại cập nhật theo giờ' : '';
   const [pf, pt] = spComparePeriod(), when = `${dmy(SP.from)}→${dmy(SP.to)} so với ${dmy(pf)}→${dmy(pt)}`;
