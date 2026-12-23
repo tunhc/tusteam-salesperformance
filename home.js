@@ -251,8 +251,9 @@ function renderProgress(){
 const DW = {loaded:false, ok:false, data:null};
 const DW_T = {amazon_deal:'Amazon deal', price_drop:'Giảm giá', lightning_deal:'Lightning', coupon:'Coupon'};
 // amazon_deal = the deal Keepa reports on the product page: its badge ("Limited time deal"), else its dealType
+const DW_KIND = {LIMITED_TIME_DEAL:'Limited time deal', COUNTDOWN_ENDS_IN:'Deal đếm ngược', PRIME_EXCLUSIVE:'Prime exclusive deal', PRIME_DAY:'Prime Day deal', APP_ONLY:'Deal chỉ trên app'};
 const dwType = d => d.type !== 'amazon_deal' ? DW_T[d.type] || d.type
-  : d.badge || String(d.dtype || 'Amazon deal').replace(/_/g, ' ').toLowerCase().replace(/^./, c => c.toUpperCase());
+  : d.badge || DW_KIND[d.dtype] || String(d.dtype || 'Amazon deal').replace(/_/g, ' ').toLowerCase().replace(/^./, c => c.toUpperCase());
 async function loadDeals(){
   try {
     const r = await S.sb.rpc('market_deal_watch', {p_weeks:13, p_top:3});
