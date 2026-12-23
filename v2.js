@@ -1695,8 +1695,9 @@ function spBurnMap(st){
     {type:'line', xref:'x', yref:'paper', x0:mM, x1:mM, y0:0, y1:1, line:{color:'#C9CED6', width:1.2}}, {type:'line', xref:'paper', yref:'y', x0:0, x1:1, y0:mC, y1:mC, line:{color:'#C9CED6', width:1.2}}];
   if(yr[0] < 0 && yr[1] > 0) shapes.push({type:'line', xref:'paper', yref:'y', x0:0, x1:1, y0:0, y1:0, line:{color:PAL.crit, width:1, dash:'dot'}});
   draw('pvBurn', [trace(b.filter(p => !burn.has(p.key)), lname + ' khác', PAL.pos, .55), trace(b.filter(p => burn.has(p.key)), 'Đốt tiền: MKT cao · CM3 thấp (vùng đỏ)', PAL.crit, .85)],
-    lay({xaxis:ax({tickformat:'.0%', range:xr, title:{text:'%MKT/GMV (càng phải càng chi nhiều) →', font:{size:11, color:PAL.muted}}}), yaxis:ax({tickformat:'.0%', range:yr, title:{text:'CM3 % (càng cao càng lãi) →', font:{size:11, color:PAL.muted}}}),
-      legend:{orientation:'h', x:0, y:1.02, yanchor:'bottom', font:{size:11, color:PAL.muted}}, margin:{l:56, r:10, t:30, b:46}, hovermode:'closest', shapes, annotations:labels}));
+    lay({xaxis:ax({tickformat:'.0%', range:xr, title:{text:'%MKT/GMV →', font:{size:11, color:PAL.muted}}}), yaxis:ax({tickformat:'.0%', range:yr}),
+      legend:{orientation:'h', x:0, y:1.02, yanchor:'bottom', font:{size:11, color:PAL.muted}}, margin:{l:56, r:10, t:30, b:46}, hovermode:'closest', shapes,
+      annotations:[{xref:'paper', yref:'paper', x:0, y:1, xanchor:'right', yanchor:'bottom', xshift:-6, text:'CM3 % ↑', showarrow:false, font:{size:11, color:PAL.muted}}, ...labels]}));
   if(el.removeAllListeners) el.removeAllListeners('plotly_click');
   if(el.on) el.on('plotly_click', ev => { const k = ev.points[0].customdata[0]; if(!k) return; if(isSku) openSkuDetail(k); else pfOpen(k); });
 }
