@@ -545,3 +545,19 @@ a.it{text-decoration:none;color:inherit}
 .hero .usclock .uc-t{font-size:38px;line-height:1.1}.hero .usclock .uc-t small{font-size:18px}
 .hero .usclock .uc-z{font-size:13px}
 @media (max-width:1180px){.hero .usclock{flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:6px 10px;min-width:0;padding:9px 14px;border-radius:12px}.hero .usclock .uc-flag{display:inline}.hero .usclock .uc-t{font-size:22px}.hero .usclock .uc-t small{font-size:13px}}
+
+/* ---- Home alerts: two blocks, "Hệ thống auto" (computed) and "PIC note" (written by the PICs) ---- */
+.al-grp{border:1px solid var(--line);border-radius:12px;background:var(--surface-2);padding:12px 14px 14px}
+.al-grp+.al-grp{margin-top:14px}
+.al-gh{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.al-gh h4{margin:0;font-size:14px;font-weight:800;letter-spacing:.1px}
+.al-gic{flex:none;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;background:var(--navy);color:#fff}
+.al-grp.pic .al-gic{background:var(--orange-soft);color:var(--orange-ink);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--orange) 35%,transparent)}
+.al-gsub{flex:1 1 300px;min-width:0;font-size:12px;color:var(--muted)}
+/* same tile width in both blocks so the columns line up; the quiet chips sit on the block, not on a second card */
+.al-grp .pcards.alg{grid-template-columns:repeat(auto-fill,minmax(236px,1fr))}
+.al-grp .al-quiet{margin-top:12px;padding-top:10px}
+.al-grp .al-ok{background:var(--surface)}
+.al-grp .al-ok.bad{background:var(--warn-bg)}
+.al-grp .al-wait{margin-top:2px}
+.al-grp .al-list{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px}

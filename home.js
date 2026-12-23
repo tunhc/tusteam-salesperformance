@@ -657,7 +657,14 @@ function alTable(tab){
       <td>${S.lead ? `<button class="btn" type="button" data-accept="${esc(r.asin)}" title="Thay đổi này là cố ý: lấy parent hiện tại làm chuẩn mới">Chốt parent mới</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
     <div class="hint al-foot">Parent ASIN của từng child do Keepa đọc mỗi ngày, so với parent đã chốt (lần đọc đầu tiên, hoặc leader chốt lại). Listing bung vẫn báo tới khi gộp lại hoặc leader chốt parent mới.</div>`;
 }
-const AL_SYS = ['oos', 'ads', 'price', 'ret', 'listing', 'deal'], AL_PIC = ISSUE_TILES.map(t => t.tab);
+// two blocks on the home page: what the system detects by itself vs what the PICs wrote in their Weekly Review notes
+const AL_SYS = ['oos', 'ads', 'price', 'ret', 'listing', 'deal', 'gv'], AL_PIC = ISSUE_TILES.filter(t => t.src === 'Ghi chú PIC').map(t => t.tab);
+const AL_GRP = [
+  {id:'sys', title:'Hệ thống auto', keys:AL_SYS, sub:'Tự tính từ tồn kho, Ads, Keepa, return, glance view và deal đối thủ; số liệu cập nhật theo dữ liệu mỗi ngày.',
+   icon:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg>'},
+  {id:'pic', title:'PIC note', keys:AL_PIC, sub:'PIC ghi trong Weekly Review (6 tuần gần nhất). Bấm “Đã xử lý” để ẩn SKU tới khi tuần sau nhắc lại.',
+   icon:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>'},
+];
 function renderAlerts(){
   const el = document.getElementById('hmAlerts'); if(!el) return;
   if(!AL.loaded){ el.innerHTML = `<div class="card"><h3>Cảnh báo SKU</h3><div class="hint">Đang tải…</div></div>`; return; }
@@ -695,31 +702,42 @@ function renderAlerts(){
     const bad = t.tab === 'gv' ? IS.ok.gv === false || IS.ok.gvp === false : IS.ok.notes === false;
     const sum = issueSum(H[t.tab]);
     const foot = bad ? '<b>Chưa đọc được dữ liệu</b>' : sum.n ? (sum.lost >= 1 ? `Lost <b>${f$(sum.lost)}</b>${isNum(sum.pct) ? ` (${fP(sum.pct, 0)} target MTD)` : ''}` : 'Chưa hụt so với target MTD') : (t.tab === 'gv' ? 'Không SKU nào giảm quá 30%' : H.done[t.tab].length ? `Đã xử lý ${H.done[t.tab].length} SKU` : 'Không SKU nào được PIC nhắc');
-    return tile(t.tab, bad ? 0 : sum.n, t.tone, t.label, t.chip, foot, sum.n && !bad ? `GMV MTD ${f$(sum.gmv)}${sum.nPic ? ` · ${sum.nPic} SKU dùng ước tính PIC` : ''}` : '', null, false, t.src);
+    return tile(t.tab, bad ? 0 : sum.n, t.tone, t.label, t.chip, foot, sum.n && !bad ? `GMV MTD ${f$(sum.gmv)}${sum.nPic ? ` · ${sum.nPic} SKU dùng ước tính PIC` : ''}` : '', null, false, t.src === 'Ghi chú PIC' ? '' : t.src);
   });
   const who = S.scope ? S.scope : 'cả team';
   const nPicGroups = H ? ISSUE_TILES.filter(t => H[t.tab].length).length : 0;
   const groups = [oos.length, inel, price.length, lst.length, retHi.red + retHi.amber, DV ? DV.nKey : 0].filter(Boolean).length + nPicGroups, total = 5 + (DW.ok ? 1 : 0) + (IS.loaded ? ISSUE_TILES.length : 0);
   const list = keys => keys.includes(AL.tab) ? `<div class="al-list">${alTable(AL.tab)}</div>` : '';
   [
-    tile('oos', oos.length, 'crit', 'Sắp hết hàng', 'MOC < 1', `${zero ? `<b>${zero}</b> đã hết (tồn 0) · ` : ''}hết hàng trong 4 tuần`, 'Lifecycle Normal / Introduction / Turnkey', null, false, 'Hệ thống'),
-    tile('ads', inel, 'crit', 'Ineligible Ads', 'Ads không chạy', Object.entries(others).map(([s, n]) => `+ <b>${n}</b> ${esc(s)}`).join(' · ') || 'Không có trạng thái khác', adsDay ? `File ngày ${dmy(adsDay)}` : 'Chưa có file', null, false, 'Hệ thống'),
-    tile('price', price.length, 'warn', 'Giá lệch OPR', 'Ngoài khoảng', `<span class="up">▲ ${hi}</span> cao hơn · <span class="dn">▼ ${lo}</span> thấp hơn`, `So với Buy Box Keepa${AL.oprN !== null ? ` · ${AL.oprN} SKU có OPR` : ''}`, null, false, 'Hệ thống'),
-    tile('ret', retHi.red + retHi.amber, retHi.red ? 'crit' : 'warn', 'Return', retHi.red ? 'Return ≥ 8%' : 'Return ≥ 5%', `~<b>${f$(rG)}</b> GMV${rUnits > 0 ? ' · ' + fP(rU / rUnits) + ' units đặt' : ''}`, `${retHi.red ? `<b>${retHi.red}</b> ASIN từ 8%` : ''}${retHi.red && retHi.amber ? ' · ' : ''}${retHi.amber ? `<b>${retHi.amber}</b> ASIN từ 5% – 8%` : ''}${retHi.red + retHi.amber ? ' · ' : ''}30 ngày gần nhất (${dm(S.retFrom)} – ${dm(S.retTo)}), GMV ước tính theo ngày return`, null, false, 'Hệ thống'),
-    tile('listing', lst.length, 'crit', 'Bung listing', 'Đổi parent', 'Child ASIN không còn nằm dưới parent đã chốt', '', null, false, 'Hệ thống'),
+    tile('oos', oos.length, 'crit', 'Sắp hết hàng', 'MOC < 1', `${zero ? `<b>${zero}</b> đã hết (tồn 0) · ` : ''}hết hàng trong 4 tuần`, 'Lifecycle Normal / Introduction / Turnkey', null, false),
+    tile('ads', inel, 'crit', 'Ineligible Ads', 'Ads không chạy', Object.entries(others).map(([s, n]) => `+ <b>${n}</b> ${esc(s)}`).join(' · ') || 'Không có trạng thái khác', adsDay ? `File ngày ${dmy(adsDay)}` : 'Chưa có file', null, false),
+    tile('price', price.length, 'warn', 'Giá lệch OPR', 'Ngoài khoảng', `<span class="up">▲ ${hi}</span> cao hơn · <span class="dn">▼ ${lo}</span> thấp hơn`, `So với Buy Box Keepa${AL.oprN !== null ? ` · ${AL.oprN} SKU có OPR` : ''}`, null, false),
+    tile('ret', retHi.red + retHi.amber, retHi.red ? 'crit' : 'warn', 'Return', retHi.red ? 'Return ≥ 8%' : 'Return ≥ 5%', `~<b>${f$(rG)}</b> GMV${rUnits > 0 ? ' · ' + fP(rU / rUnits) + ' units đặt' : ''}`, `${retHi.red ? `<b>${retHi.red}</b> ASIN từ 8%` : ''}${retHi.red && retHi.amber ? ' · ' : ''}${retHi.amber ? `<b>${retHi.amber}</b> ASIN từ 5% – 8%` : ''}${retHi.red + retHi.amber ? ' · ' : ''}30 ngày gần nhất (${dm(S.retFrom)} – ${dm(S.retTo)}), GMV ước tính theo ngày return`, null, false),
+    tile('listing', lst.length, 'crit', 'Bung listing', 'Đổi parent', 'Child ASIN không còn nằm dưới parent đã chốt', '', null, false),
     tile('deal', DV ? DV.nKey : 0, !DW.loaded ? 'neu' : DV && DV.nKey ? 'warn' : DV ? 'good' : 'neu', 'Deal đối thủ', DV && DV.nKey ? 'Top 3 của PL' : DV ? 'Không đối thủ chính' : '—',
       !DW.loaded ? 'Đang tải…' : DV ? (DV.nOther ? `<b>${DV.nOther}</b> đối thủ khác ${DV.nKey ? 'cũng ' : ''}đang deal` : 'Không đối thủ nào đang deal') : '<b>Chưa đọc được dữ liệu</b>',
       DV && DV.nKey ? `Ở ${DV.plKey} product line${DV.per ? ' · top 3 theo H10 ' + DV.per : ''}` : DV && DV.per ? `Top 3 theo H10 ${DV.per}` : '', null, false, 'Market')];
-  const ORD = [...AL_SYS, ...AL_PIC], tiles = shown.sort((x, y) => (x.tone === 'crit' ? 0 : 1) - (y.tone === 'crit' ? 0 : 1) || ORD.indexOf(x.k) - ORD.indexOf(y.k)).map(x => x.html).join('');
-  const oks = quiet.length ? `<div class="al-quiet"><span class="al-quiet-t">Ổn</span>${quiet.sort((x, y) => [...AL_SYS, ...AL_PIC].indexOf(x.k) - [...AL_SYS, ...AL_PIC].indexOf(y.k)).map(x => x.go
-      ? `<button type="button" class="al-ok go${AL.tab === x.k ? ' on' : ''}" data-al="${x.k}" aria-expanded="${AL.tab === x.k}" title="${esc(strip(x.foot))}"><i aria-hidden="true">✓</i>${x.label}<em>Xem ›</em></button>`
-      : `<span class="al-ok${x.bad ? ' bad' : ''}" title="${esc(strip(x.foot))}"><i aria-hidden="true">${x.bad ? '!' : '✓'}</i>${x.label}</span>`).join('')}</div>` : '';
-  const quietList = quiet.some(x => x.go && x.k === AL.tab) ? list([AL.tab]) : '';
+  const ORD = [...AL_SYS, ...AL_PIC], ordOf = k => ORD.indexOf(k);
+  shown.sort((x, y) => (x.tone === 'crit' ? 0 : 1) - (y.tone === 'crit' ? 0 : 1) || ordOf(x.k) - ordOf(y.k));
+  quiet.sort((x, y) => ordOf(x.k) - ordOf(y.k));
+  const okChip = x => x.go
+    ? `<button type="button" class="al-ok go${AL.tab === x.k ? ' on' : ''}" data-al="${x.k}" aria-expanded="${AL.tab === x.k}" title="${esc(strip(x.foot))}"><i aria-hidden="true">✓</i>${x.label}<em>Xem ›</em></button>`
+    : `<span class="al-ok${x.bad ? ' bad' : ''}" title="${esc(strip(x.foot))}"><i aria-hidden="true">${x.bad ? '!' : '✓'}</i>${x.label}</span>`;
+  // one block per source: header (what it is + how many groups need a look), its tiles, the opened table, the quiet ones
+  const grp = g => {
+    const sh = shown.filter(x => g.keys.includes(x.k)), qt = quiet.filter(x => g.keys.includes(x.k));
+    const need = sh.filter(x => x.tone === 'crit' || x.tone === 'warn'), worst = need.some(x => x.tone === 'crit') ? 'crit' : 'warn';
+    const loading = g.id === 'pic' && !IS.loaded;
+    const chip = loading ? '<span class="chip neu">Đang đọc…</span>' : need.length ? `<span class="chip ${worst}">${need.length}/${sh.length + qt.length} nhóm cần xem</span>` : '<span class="chip good">Không có gì cần xử lý</span>';
+    const open = g.keys.includes(AL.tab) && (sh.some(x => x.k === AL.tab) || qt.some(x => x.go && x.k === AL.tab)) ? list([AL.tab]) : '';
+    return `<section class="al-grp ${g.id}" aria-label="${esc(g.title)}"><div class="al-gh"><span class="al-gic" aria-hidden="true">${g.icon}</span><h4>${g.title}</h4>${chip}<span class="al-gsub">${g.sub}</span></div>
+      ${sh.length ? `<div class="pcards alg">${sh.map(x => x.html).join('')}</div>` : ''}${open}
+      ${loading ? '<div class="al-wait">Đang đọc ghi chú PIC…</div>' : ''}
+      ${qt.length ? `<div class="al-quiet"><span class="al-quiet-t">Ổn</span>${qt.map(okChip).join('')}</div>` : ''}</section>`;
+  };
   el.innerHTML = `<div class="card"><div class="ch"><div><h3>Cảnh báo SKU · ${esc(who)} <span class="chip ${groups ? 'crit' : 'good'}">${groups ? groups + '/' + total + ' nhóm cần xem' : 'Không có gì cần xử lý'}</span></h3></div>
 </div>
-    ${tiles ? `<div class="pcards alg">${tiles}</div>${list(ORD.filter(k => !quiet.some(x => x.k === k)))}` : ''}
-    ${IS.loaded ? '' : '<div class="al-wait">Đang đọc ghi chú PIC và glance view…</div>'}
-    ${oks}${quietList}</div>`;
+    ${AL_GRP.map(grp).join('')}</div>`;
   el.querySelectorAll('[data-al]').forEach(b => b.onclick = () => { AL.tab = AL.tab === b.dataset.al ? '' : b.dataset.al; renderAlerts(); });
   el.querySelectorAll('details.al-done').forEach(d => d.addEventListener('toggle', () => { d.open ? IS.doneOpen.add(d.dataset.tab) : IS.doneOpen.delete(d.dataset.tab); }));
   el.querySelectorAll('[data-solve]').forEach(b => b.onclick = async e => {
