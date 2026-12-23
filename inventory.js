@@ -15,7 +15,7 @@
 // Layout (top → bottom):
 //   bộ lọc · ngày dữ liệu · Incoming theo tuần (chart chính, 3 chế độ) · KPI ·
 //   Theo dõi theo SKU (AMS / MOC / OOS, 6 dòng rồi cuộn) ·
-//   Tồn kho vs nhu cầu (khối chung với Product Performance: V2.invBlock — Main PL → SKU, chart dự phóng) · Incoming PO (trạng thái + danh sách lô) ·
+//   Tồn kho vs nhu cầu (khối chung với Product Performance: V2.invBlock — Main PL kèm SKU, 6 dòng rồi cuộn, chart dự phóng) · Incoming PO (trạng thái + danh sách lô) ·
 //   Tổng hợp theo PIC · Phân tích hàng trễ (thu gọn)
 //
 // on_time_status in the file:
@@ -493,7 +493,7 @@ function build(host){
         <div class="ivb-ctl"><span class="pp-badges" id="ivbSum"></span><div class="cv-toggle" id="ivbH"><button class="cv-btn" data-h="8" type="button">8 tuần</button><button class="cv-btn" data-h="12" type="button">12 tuần</button><button class="cv-btn" data-h="26" type="button">26 tuần</button></div></div></div>
       <div class="pp-sum" id="ivbHint"></div>
       <div id="ivbTitle" class="pp-proj-t"></div><div id="ivbInfo" class="ivb-info"></div><div id="ivbProj" class="plot pp-proj"></div>
-      <div class="tablewrap" style="max-height:470px"><table id="ivbTable" class="pp-inv pp-tbl"></table></div>
+      <div class="tablewrap" style="max-height:330px"><table id="ivbTable" class="pp-inv pp-tbl"></table></div>
     </div>
     <div class="iv-sec"><div class="iv-sec-t">Follow-up PO</div></div>
     <div class="card" id="ivPoCard">
@@ -821,10 +821,11 @@ function paintGrid(rows, lines){
 }
 
 // ---------------------------------------------------------------- Tồn kho vs nhu cầu (shared block, v2.js V2.invBlock)
-// Same block as Product Performance: Main PL rows, a click opens that Main PL's SKUs and charts the line.
+// Same block as Product Performance: Main PL rows with their SKUs open under them, a click charts the line;
+// the table shows 6 rows and scrolls (fitTable).
 // Scope = the SKUs this tab's filters keep; numbers are Product Performance's (salable Y4A + AMZ, incoming
 // file by week, 6-month demand else 5-week velocity). The SKU table below keeps this tab's own forecast.
-const IVB = {el: {}, st: {h: 12, pl: '', sel: null}, skuLink: s => link(s), picker: true,
+const IVB = {el: {}, st: {h: 12, sel: null, closed: new Set()}, skuLink: s => link(s), picker: true, fit: t => fitTable(t),
   scope: () => { const keep = new Set(filtered().map(r => r.sku)); return followUp().filter(k => keep.has(k.sku)); },
   flat: () => !!(IV.pl || IV.spl || IV.sku),
   // units sold per week, the 16 last complete weeks (sales_trend_by_sku), summed over the SKUs of the line
@@ -954,14 +955,14 @@ function paintTable(rows){
   fitTable();
 }
 // at most 6 rows on screen, the rest scrolls under the sticky header (330px fallback while hidden); measured
-// again after a resize, row heights change with the window width
-function fitTable(){
-  const t = document.getElementById('ivTable'), hd = t && t.tHead; if(!hd || !hd.offsetHeight) return;
+// again after a resize, row heights change with the window width. Theo dõi theo SKU and Tồn kho vs nhu cầu.
+function fitTable(el){
+  const t = el || document.getElementById('ivTable'), hd = t && t.tHead; if(!hd || !hd.offsetHeight) return;
   const rs = [...t.tBodies[0].rows];
   t.parentElement.style.maxHeight = rs.length > 6 ? (hd.offsetHeight + rs.slice(0, 6).reduce((a, r) => a + r.offsetHeight, 0) + 2) + 'px' : '';
 }
 let fitT = 0;
-if(typeof window !== 'undefined') window.addEventListener('resize', () => { clearTimeout(fitT); fitT = setTimeout(fitTable, 150); });
+if(typeof window !== 'undefined') window.addEventListener('resize', () => { clearTimeout(fitT); fitT = setTimeout(() => { fitTable(); fitTable(document.getElementById('ivbTable')); }, 150); });
 
 // ---------------------------------------------------------------- 3) Incoming PO
 const PO_ST = ['Đúng hạn', 'Trễ so với ETA ban đầu', 'Quá ETA, chưa về', 'Khác'];

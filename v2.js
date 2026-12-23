@@ -1804,9 +1804,9 @@ function weeklyDemand(k, weeks){
 // =====================================================================
 // Tồn kho vs nhu cầu: the block of Inventory Tracking (was also a Product Performance section).
 // Tồn = salable Y4A + AMZ, incoming = incoming file by arrival week, nhu cầu = 6-month demand of the target
-// file (else 5-week sales velocity). Rows are Main PLs; a click opens that Main PL's SKUs ("‹ Tất cả Main PL"
-// goes back) and charts the clicked line. When the page scope is already one Main PL / Old PL / SKU, rows
-// are SKUs straight away.
+// file (else 5-week sales velocity). Rows are Main PLs with their SKUs listed right under them (open by default,
+// the chevron folds one Main PL); a click on any row charts that line. When the page scope is already one
+// Main PL / Old PL / SKU, rows are the SKUs alone.
 // =====================================================================
 function invCalc(scope, h, keyFn){
   const asOf = V2.state.maxDate || todayISO();
@@ -1830,42 +1830,48 @@ function invCalc(scope, h, keyFn){
   }).filter(r => r.onhand > 0 || r.avg > 0.1 || r.totalInc > 0).sort((x, y) => (isNum(x.coverNow) ? x.coverNow : 1e9) - (isNum(y.coverNow) ? y.coverNow : 1e9) || y.onhand - x.onhand)};
 }
 const INVST = {short:['red','Thiếu hàng'], watch:['amber','Sát ngưỡng'], ok:['green','Khỏe'], over:['gray','Dư hàng'], idle:['gray','Không có nhu cầu']};
-// o: {el:{sum, hTog, hint, title, info?, proj, table} (elements), scope:() => ROWS rows, flat:() => bool, st:{h, pl, sel},
+// o: {el:{sum, hTog, hint, title, info?, proj, table} (elements), scope:() => ROWS rows, flat:() => bool,
+//     st:{h, sel ('pl:<Main PL>' or a SKU), closed (Set of folded Main PLs)}, fit?(table) (sizes the table's scroll box),
 //     picker? (SKU select next to the chart title), history?(skus) => {weeks, y} (weekly units sold before the projection),
 //     info?(el, {sku, skus}) (fills el under the chart title)}
 function invBlock(o){
   const st = o.st, flat = o.flat(), all = o.scope(), h = st.h, E = o.el;
-  if(flat || (st.pl && !all.some(k => (k.mainPL || 'Unclassified') === st.pl))) st.pl = '';
-  const sku = flat || !!st.pl, scope = st.pl ? all.filter(k => (k.mainPL || 'Unclassified') === st.pl) : all;
-  const {weeks, rows} = invCalc(scope, h, sku ? (k => k.sku) : (k => k.mainPL));
-  const plRow = st.pl ? invCalc(scope, h, () => st.pl).rows[0] : null;
+  if(!st.closed) st.closed = new Set();
+  const {weeks, rows: skus} = invCalc(all, h, k => k.sku), pls = flat ? [] : invCalc(all, h, k => k.mainPL).rows;
+  const plOf = r => r.pl || 'Unclassified', bySel = k => !k ? null : k.startsWith('pl:') ? pls.find(r => 'pl:' + r.key === k) : skus.find(r => r.key === k);
   if(E.hTog) E.hTog.querySelectorAll('.cv-btn').forEach(b => b.classList.toggle('active', +b.dataset.h === h));
-  const n = s => rows.filter(r => r.status === s).length;
-  if(E.sum) E.sum.innerHTML = rows.length ? `<span class="badge red">${n('short')} thiếu hàng</span><span class="badge amber">${n('watch')} sát ngưỡng</span><span class="badge green">${n('ok')} khỏe</span><span class="badge gray">${n('over')} dư hàng</span>${n('idle') ? `<span class="badge gray">${n('idle')} không có nhu cầu</span>` : ''}` : '';
+  const n = s => skus.filter(r => r.status === s).length;
+  if(E.sum) E.sum.innerHTML = skus.length ? `<span class="badge red">${n('short')} SKU thiếu hàng</span><span class="badge amber">${n('watch')} sát ngưỡng</span><span class="badge green">${n('ok')} khỏe</span><span class="badge gray">${n('over')} dư hàng</span>${n('idle') ? `<span class="badge gray">${n('idle')} không có nhu cầu</span>` : ''}` : '';
   const S = V2.state, asOf = `${S.incomingAsOf ? ` · tồn kho tới ${dm(S.incomingAsOf)}` : ''} · dự phóng ${h} tuần`;
-  E.hint.innerHTML = st.pl ? `<button type="button" class="pp-linkbtn" data-back="1">‹ Tất cả Main PL</button> › <b>${esc(st.pl)}</b> · ${rows.length} SKU${asOf} · bấm một SKU để xem dự phóng của nó`
-    : sku ? `Mỗi dòng là một SKU${asOf} · bấm một dòng để xem dự phóng của nó`
-    : `Mỗi dòng là một Main PL${asOf} · bấm một Main PL để xem dự phóng và từng SKU bên trong`;
-  const back = E.hint.querySelector('[data-back]'); if(back) back.onclick = () => { st.sel = st.pl; st.pl = ''; invBlock(o); };
-  if(st.sel !== '__pl' && !rows.find(r => r.key === st.sel)) st.sel = plRow ? '__pl' : rows.length ? rows[0].key : null;
+  const allOpen = pls.every(p => !st.closed.has(p.key));
+  E.hint.innerHTML = flat ? `Mỗi dòng là một SKU${asOf} · bấm một dòng để xem dự phóng của nó`
+    : `Mỗi Main PL kèm các SKU bên trong${asOf} · bấm một dòng để xem dự phóng · <button type="button" class="pp-linkbtn" data-all="1">${allOpen ? 'Gập hết SKU' : 'Mở hết SKU'}</button>`;
+  const ab = E.hint.querySelector('[data-all]'); if(ab) ab.onclick = () => { if(allOpen) pls.forEach(p => st.closed.add(p.key)); else st.closed.clear(); invBlock(o); };
+  if(!bySel(st.sel)) st.sel = flat ? (skus[0] ? skus[0].key : null) : (pls[0] ? 'pl:' + pls[0].key : null);
   const cap = 40, w = v => (Math.min(cap, isNum(v) ? v : cap) / cap * 100).toFixed(1), wk = v => isNum(v) ? v.toFixed(1) + ' w' : '<span class="v2-note" title="Không có nhu cầu dự báo: không tính được số tuần cover">—</span>';
-  const row = (r, key, cls, label) => `<tr class="clickable${cls}${key === st.sel ? ' sel' : ''}" tabindex="0" data-k="${esc(key)}"><td class="pp-inv-nm">${label}</td>
+  const row = (r, key, cls, label, attr) => `<tr class="clickable${cls}${key === st.sel ? ' sel' : ''}" tabindex="0" data-k="${esc(key)}"${attr || ''}><td class="pp-inv-nm">${label}</td>
       <td><span class="badge ${INVST[r.status][0]}">${INVST[r.status][1]}</span></td><td class="num">${fmtInt(r.onhand)}</td><td class="num">${fmtInt(r.totalInc)}</td><td class="num">${fN(r.avg)}</td>
       <td><div class="pp-cov"><div class="pp-cov-bar"><span class="st-${r.status}" style="width:${r.coverNow == null ? 0 : w(r.coverNow)}%"></span><i style="left:10%"></i><i style="left:40%"></i></div><b>${wk(r.coverNow)}</b></div></td>
       <td class="num">${wk(r.coverEnd)}</td><td class="num"${r.stockout ? ` title="Tuần thứ ${r.stockout} của dự phóng (tuần bắt đầu Chủ nhật)"` : ''}>${r.stockout ? 'W ' + dm(weeks[r.stockout - 1]) : '—'}</td><td class="num">${r.lost > .5 ? fmtInt(r.lost) : '—'}</td><td class="v2-note">${r.fromForecast ? r.fromForecast + '/' + r.n + ' SKU forecast' : 'tốc độ bán'}</td></tr>`;
-  const nm = r => sku ? `<b>${o.skuLink ? o.skuLink(r.key) : esc(r.key)}</b><span class="v2-note">${esc((r.name || '').slice(0, 38))}${r.pic ? ' · ' + esc(r.pic) : ''}</span>` : `<b>${esc(r.key)}</b><span class="v2-note">${r.n} SKU</span>`;
-  E.table.innerHTML = `<thead><tr><th>${sku ? 'SKU' : 'Main PL'}</th><th>Trạng thái</th><th class="num">Tồn</th><th class="num">Incoming</th><th class="num">Nhu cầu/tuần</th><th>Cover hiện tại</th><th class="num">Cover cuối kỳ</th><th class="num" title="Tuần đầu tiên tồn chạm 0 trong dự phóng (ngày bắt đầu tuần, Chủ nhật)">Hết hàng</th><th class="num">Units có thể mất</th><th title="Số SKU có nhu cầu từ forecast trong file target; còn lại dùng tốc độ bán">Nguồn nhu cầu</th></tr></thead><tbody>` +
-    (plRow ? row(plRow, '__pl', ' pp-tot', `<b>Cả Main PL</b><span class="v2-note">${plRow.n} SKU</span>`) : '') +
-    (rows.map(r => row(r, r.key, '', nm(r))).join('') || '<tr><td colspan="10" class="v2-note" style="text-align:center;padding:16px">Không có tồn kho hoặc nhu cầu trong phạm vi này.</td></tr>') + '</tbody>';
-  E.table.querySelectorAll('tr.clickable').forEach(tr => tr.onclick = e => { if(e.target.closest('a')) return; const k = tr.dataset.k;
-    if(!sku){ st.pl = k; st.sel = '__pl'; } else st.sel = k; invBlock(o); });
-  const r = st.sel === '__pl' ? plRow : rows.find(x => x.key === st.sel), el = E.proj;
+  const nm = r => `<b>${o.skuLink ? o.skuLink(r.key) : esc(r.key)}</b><span class="v2-note">${esc((r.name || '').slice(0, 38))}${r.pic ? ' · ' + esc(r.pic) : ''}</span>`;
+  const CHEV = '<svg class="pp-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const grp = (p, open, subs) => `<button type="button" class="pp-inv-tg" data-tg="${esc(p.key)}" aria-expanded="${open}" aria-label="${open ? 'Gập' : 'Mở'} các SKU của ${esc(p.key)}" title="${open ? 'Gập' : 'Mở'} các SKU">${CHEV}</button><b>${esc(p.key)}</b><span class="v2-note">${subs} SKU</span>`;
+  const body = flat ? skus.map(r => row(r, r.key, '', nm(r))).join('')
+    : pls.map(p => { const open = !st.closed.has(p.key), subs = skus.filter(r => plOf(r) === p.key);
+        return row(p, 'pl:' + p.key, ' pp-grp' + (open ? ' open' : ''), grp(p, open, subs.length)) + (open ? subs.map(r => row(r, r.key, ' pp-sub', nm(r))).join('') : ''); }).join('');
+  E.table.innerHTML = `<thead><tr><th>${flat ? 'SKU' : 'Main PL / SKU'}</th><th>Trạng thái</th><th class="num">Tồn</th><th class="num">Incoming</th><th class="num">Nhu cầu/tuần</th><th>Cover hiện tại</th><th class="num">Cover cuối kỳ</th><th class="num" title="Tuần đầu tiên tồn chạm 0 trong dự phóng (ngày bắt đầu tuần, Chủ nhật)">Hết hàng</th><th class="num">Units có thể mất</th><th title="Số SKU có nhu cầu từ forecast trong file target; còn lại dùng tốc độ bán">Nguồn nhu cầu</th></tr></thead><tbody>` +
+    (body || '<tr><td colspan="10" class="v2-note" style="text-align:center;padding:16px">Không có tồn kho hoặc nhu cầu trong phạm vi này.</td></tr>') + '</tbody>';
+  E.table.querySelectorAll('tr.clickable').forEach(tr => tr.onclick = e => { if(e.target.closest('a,button')) return; st.sel = tr.dataset.k; invBlock(o); });
+  E.table.querySelectorAll('[data-tg]').forEach(b => b.onclick = () => { const k = b.dataset.tg; if(st.closed.has(k)) st.closed.delete(k); else st.closed.add(k);
+    invBlock(o); const nb = [...E.table.querySelectorAll('[data-tg]')].find(x => x.dataset.tg === k); if(nb) nb.focus({preventScroll: true}); });
+  if(o.fit) o.fit(E.table);
+  const r = bySel(st.sel), el = E.proj;
   if(!r){ E.title.innerHTML = ''; if(E.info) E.info.innerHTML = ''; if(window.Plotly && el.data) Plotly.purge(el); el.innerHTML = ''; return; }
-  const one = sku && st.sel !== '__pl' ? r.key : null, label = st.sel === '__pl' ? st.pl : r.key;
+  const one = st.sel.startsWith('pl:') ? null : r.key, label = r.key;
   const pick = o.picker ? `<label class="ivb-pick"><span>Chọn SKU</span><select${one ? '' : ' class="ph"'}>${'<option value="" disabled hidden' + (one ? '' : ' selected') + '>Chọn một SKU…</option>' + all.slice().sort((x, y) => x.sku.localeCompare(y.sku))
     .map(k => `<option value="${esc(k.sku)}"${k.sku === one ? ' selected' : ''}>${esc(k.sku)} · ${esc((k.productName || '').slice(0, 40))}</option>`).join('')}</select></label>` : '';
   E.title.innerHTML = `<span class="ivb-tt">Dự phóng tồn kho · ${esc(label)} <span class="badge ${INVST[r.status][0]}">${INVST[r.status][1]}</span><span class="v2-note">${r.n === 1 && r.name ? esc(r.name.slice(0, 50)) : r.n + ' SKU'}</span></span>${pick}`;
-  const sel = E.title.querySelector('.ivb-pick select'); if(sel) sel.onchange = () => { if(sel.value) invFocus(o, sel.value); };   // one SKU at a time; back to the Main PL rows = ‹ Tất cả Main PL
+  const sel = E.title.querySelector('.ivb-pick select'); if(sel) sel.onchange = () => { if(sel.value) invFocus(o, sel.value); };   // one SKU at a time
   if(E.info) o.info ? o.info(E.info, {sku: one, skus: r.skus}) : E.info.innerHTML = '';
   const wl = weeks.map(x => 'W ' + dm(x)), H0 = o.history ? o.history(r.skus) : null, hl = H0 ? H0.weeks.map(x => 'W ' + dm(x)) : [];
   const incY = r.inc.map((v, i) => Math.max(0, v - r.incA[i]));
@@ -1888,11 +1894,14 @@ function invBlock(o){
     yaxis:ax({title:{text:'Units', font:{color:PAL.muted, size:11}}, range:[-top * .06, top], tickformat:'~s', zeroline:true, zerolinecolor:'#D5DBE5'}), shapes, annotations:notes,
     margin:{l:52, r:8, t:18, b:40}, legend:{orientation:'h', y:-.16, x:0, traceorder:'normal', font:{color:PAL.muted, size:11}}, hovermode:'x unified'}));
 }
-// open the block on one SKU (its Main PL drilled in, the SKU charted)
+// open the block on one SKU (its Main PL unfolded, the SKU charted and scrolled into the table's view)
 function invFocus(o, skuCode){
   const k = o.scope().find(x => x.sku === skuCode); if(!k) return false;
-  if(!o.flat()) o.st.pl = k.mainPL || 'Unclassified';
-  o.st.sel = skuCode; invBlock(o); return true;
+  if(o.st.closed) o.st.closed.delete(k.mainPL || 'Unclassified');
+  o.st.sel = skuCode; invBlock(o);
+  const t = o.el.table, tr = t && [...t.querySelectorAll('tr.clickable')].find(x => x.dataset.k === skuCode), w = tr && tr.closest('.tablewrap');
+  if(w) w.scrollTop = Math.max(0, tr.offsetTop - (t.tHead ? t.tHead.offsetHeight : 0));
+  return true;
 }
 V2.invBlock = invBlock; V2.invFocus = invFocus;
 // ---- Bảng SKU: the old Sales Performance "SKU breakdown" plus the old Product Performance Detail columns, chips and export ----

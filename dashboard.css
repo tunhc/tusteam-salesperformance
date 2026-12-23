@@ -492,6 +492,17 @@ tr.pp-tot td{background:#F7F8FA;border-bottom:2px solid var(--line)}
 /* inventory */
 .pp-inv-nm{white-space:normal;min-width:150px}
 .pp-inv-nm b{margin-right:6px}
+.pp-inv tr.pp-grp>td,.pp-tbl.pp-inv tr.pp-grp>td:first-child{background:#F4F7FB}
+.pp-inv tr.pp-grp.sel>td,.pp-tbl.pp-inv tr.pp-grp.sel>td:first-child,.pp-inv tr.pp-grp:hover>td,.pp-tbl.pp-inv tr.pp-grp:hover>td:first-child{background:#FFF3EA}
+.pp-inv tr.pp-sub>td{font-size:12px}
+.pp-inv tr.pp-sub td.pp-inv-nm{padding-left:34px}
+.pp-inv-tg{border:0;background:transparent;padding:3px;margin:-3px 4px -3px -3px;cursor:pointer;color:var(--muted);line-height:0;border-radius:4px;vertical-align:middle}
+.pp-inv-tg:hover{background:#E3E9F1;color:var(--navy)}
+.pp-inv-tg:focus-visible{outline:2px solid var(--orange);outline-offset:0}
+.pp-inv-tg .pp-chev{margin:0}
+.pp-inv tr.open .pp-chev{transform:rotate(90deg);color:var(--navy)}
+.pp-inv thead th{z-index:2}
+.pp-tbl.pp-inv thead th:first-child{z-index:3}
 .pp-cov{display:grid;grid-template-columns:96px 50px;gap:8px;align-items:center}
 .pp-cov-bar{position:relative;height:10px;background:#F1F3F6;border-radius:2px}
 .pp-cov-bar span{position:absolute;left:0;top:0;bottom:0;border-radius:2px}
