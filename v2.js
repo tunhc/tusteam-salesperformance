@@ -1356,7 +1356,11 @@ function withCm3Trend(r, scope){
 // ---- Tổng quan: the 17 metrics of the old Sales Performance tiles (6 large + 11 compact, each with a 12-month sparkline)
 //      plus the old Product Performance tile "SKU tăng / giảm" ----
 const KPI_MAIN = ['gmv','units','asp','mktGmv','cm3','cm3Pct'];
-const KPI_MORE = ['mkt','ads','tacos','acos','ctr','acr','promo','promoGmv','ads_units','glance_views','cr'];
+// two rows, related metrics side by side: spend next to its ratio; traffic → conversion, organic then ads
+const KPI_MORE = [
+  {l:'Chi phí MKT', d:'Ads + Promo', ks:['mkt','ads','tacos','acos','promo','promoGmv']},
+  {l:'Traffic & chuyển đổi', d:'Organic, rồi Ads', ks:['glance_views','cr','ctr','acr','ads_units','skuUD']},
+];
 // Secondary metrics: one compact cell each (value + change), no sparkline
 function stripCell(k, c, p){
   const gvMax = V2.state.gvMax; let v = M[k].f(c[k]), d = deltaHtml(c[k], p[k], M[k].inv, M[k].rate), title = '';
@@ -1378,8 +1382,8 @@ async function spTiles(scope){
   };
   const grow = SP.rows.filter(r => r.prevGmv > 0 && r.gmv - r.prevGmv > 0).length, decl = SP.rows.filter(r => r.prevGmv > 0 && r.gmv - r.prevGmv < 0).length;
   $('#spTiles').innerHTML = KPI_MAIN.map(k => tile(k, true)).join('');
-  $('#spStrip').innerHTML = `<div class="pp-strip-l">Chỉ số phụ<small>${cmp}</small></div>` + KPI_MORE.map(k => stripCell(k, c, p)).join('') +
-    `<div class="pp-sc" title="Số SKU có GMV ở kỳ so sánh mà GMV kỳ này cao hơn / thấp hơn"><span class="k">SKU tăng / giảm</span><b><span class="pp-pos">${grow}</span> / <span class="pp-neg">${decl}</span></b><span class="pp-sc-n">SKU có data kỳ so sánh</span></div>`;
+  const skuUD = `<div class="pp-sc" title="Số SKU có GMV ở kỳ so sánh mà GMV kỳ này cao hơn / thấp hơn"><span class="k">SKU tăng / giảm</span><b><span class="pp-pos">${grow}</span> / <span class="pp-neg">${decl}</span></b><span class="pp-sc-n">SKU có data kỳ so sánh</span></div>`;
+  $('#spStrip').innerHTML = KPI_MORE.map(g => `<div class="pp-strip-l">${g.l}<small>${g.d} · ${cmp}</small></div>` + g.ks.map(k => k === 'skuUD' ? skuUD : stripCell(k, c, p)).join('')).join('');
   const tok = SP.tok;
   try {
     const to = SP.to, from = addMonths(to.slice(0, 8) + '01', -11);
