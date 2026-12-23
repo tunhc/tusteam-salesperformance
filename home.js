@@ -590,14 +590,15 @@ function issueTable(tab, list, done){
 // ---------------------------------------------------------------- SKU alerts (supabase_sku_alerts.sql)
 // 4 + 4 tiles: OOS risk (MOC < 1), Ineligible Ads (daily crawl file), price out of the OPR (Keepa Buy Box), listing split
 // (parent ASIN changed). A PIC sees their products; manager / leader the team or the PIC picked above.
-const AL = {oos:[], ads:[], price:[], listing:[], ok:{}, tab:'', oprN:null, asinN:null, keepaN:null, keepaAt:''};
+const AL = {oos:[], ads:[], sup:[], price:[], listing:[], ok:{}, tab:'', oprN:null, asinN:null, keepaN:null, keepaAt:''};
 const vnToday = () => new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Ho_Chi_Minh', year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date());
 async function loadAlerts(){
   const sb = S.sb;
   const view = (k, v) => pageAll(() => sb.from(v).select('*').order('asin')).then(d => { AL[k] = d; AL.ok[k] = true; }).catch(e => { AL[k] = []; AL.ok[k] = false; if(!missing(e)) console.warn(v, e); });
   const cnt = q => q.then(r => r.error ? null : r.count).catch(() => null);
-  const [, , , , oprN, asinN, keepaN, last] = await Promise.all([
+  const [, , , , , oprN, asinN, keepaN, last] = await Promise.all([
     view('oos', 'v_alert_oos'), view('ads', 'v_alert_ads'), view('price', 'v_alert_price'), view('listing', 'v_alert_listing'),
+    view('sup', 'v_alert_suppression'),
     cnt(sb.from('price_reference').select('sku', {count:'exact', head:true}).not('rrp_low', 'is', null).not('rrp_high', 'is', null)),
     cnt(sb.from('v_keepa_watch').select('asin', {count:'exact', head:true})),
     cnt(sb.from('keepa_master_daily').select('asin', {count:'exact', head:true}).eq('day', vnToday())),
@@ -613,6 +614,10 @@ const prodCell = r => `<b>${esc(r.product_name || '—')}</b><small>${esc([r.mai
 const skuCell = r => `<b>${esc(r.sku || '—')}</b><small>${r.asin ? `<a href="${amz(r.asin)}" target="_blank" rel="noopener noreferrer">${esc(r.asin)} ↗</a>` : ''}</small>`;
 const fMoney = v => v === null || v === undefined || v === '' ? '—' : '$' + (+v).toFixed(2);
 const dmy = d => d ? dm(String(d).slice(0, 10)) : '';
+// Amazon's suggested action for a suppressed DF offer, in short (the full English text stays in the tooltip)
+const supTodo = r => [...new Set((r.actions || []).map(a => /^From time to time/i.test(a) ? 'Amazon tạm ẩn, tự mở lại' : /contact Amazon Support/i.test(a) ? 'Liên hệ Amazon Support'
+  : /cost of this offer/i.test(a) ? 'Cost cao: cập nhật cost để Amazon đánh giá lại' : /cost information/i.test(a) ? 'Nhập cost: Items › Edit Item Costs'
+  : /weight/i.test(a) ? 'Nhập weight: multi-box feed / Edit Item' : a))];
 function alTable(tab){
   if(tab === 'deal') return dealTable();
   if(ISSUE_TILES.some(t => t.tab === tab)){ const H = issueHits(); return issueTable(tab, H[tab], H.done[tab]); }
@@ -637,6 +642,16 @@ function alTable(tab){
         <td class="al-why">${esc(r.delivery_reasons || '')}</td><td class="al-why"><small>${esc(r.accounts || '')}</small><small>${esc(r.ad_groups || '')}</small></td>
         <td>${dmy(r.since)}</td></tr>`).join('')}</tbody></table></div>
       <div class="hint al-foot">File ngày ${dmy(l[0].day)}, chỉ ASIN của team</div>`;
+  }
+  if(tab === 'sup'){
+    const l = alScope(AL.sup || []).sort((a, b) => (b.need_action - a.need_action) || String(a.country).localeCompare(String(b.country)) || String(a.sku).localeCompare(String(b.sku)));
+    if(!l.length) return none('File Suppression hôm nay không có offer DF nào của team bị ẩn.');
+    return `<div class="ptbl"><table>${head([['SKU / ASIN'], ['Sản phẩm'], ['PIC'], ['Market'], ['Lý do'], ['Việc cần làm'], ['Cost', 1], ['Từ ngày']])}<tbody>
+      ${l.map(r => `<tr><td>${skuCell(r)}</td><td>${prodCell(r)}</td><td>${esc(r.pic || '')}</td><td>${esc(r.country || '')}</td>
+        <td>${(r.reasons || []).map(x => `<span class="chip ${r.need_action && x !== 'Inventory management' ? 'crit' : 'warn'}">${esc(x)}</span>`).join(' ')}</td>
+        <td class="al-why" title="${esc((r.actions || []).join('\n'))}">${supTodo(r).map(x => `<small>${esc(x)}</small>`).join('')}</td>
+        <td class="num">${fMoney(r.cost)}</td><td>${dmy(r.since)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="hint al-foot">File ngày ${dmy(l[0].day)}, chỉ ASIN của team, bỏ SKU đã ngưng${tipI('Vendor Central, Direct Fulfillment: offer bị ẩn thì khách không mua được qua DF. Đỏ = team cần cập nhật (cost, weight) hoặc liên hệ Amazon Support. Vàng = Amazon tạm ẩn vì tồn kho, tự mở lại, không cần làm gì. Rê chuột lên cột “Việc cần làm” để xem nguyên văn của Amazon.')}</div>`;
   }
   if(tab === 'price'){
     const l = alScope(AL.price).sort((a, b) => Math.abs(b.diff_pct) - Math.abs(a.diff_pct));
@@ -674,9 +689,9 @@ function alTable(tab){
     <div class="hint al-foot">Parent do Keepa đọc mỗi ngày${tipI('So với parent đã chốt (lần đọc đầu tiên, hoặc leader chốt lại). Vẫn báo tới khi gộp lại hoặc leader chốt parent mới.')}</div>`;
 }
 // two blocks on the home page: what the system detects by itself vs what the PICs wrote in their Weekly Review notes
-const AL_SYS = ['oos', 'ads', 'price', 'ret', 'listing', 'deal', 'gv'], AL_PIC = ISSUE_TILES.filter(t => t.src === 'Ghi chú PIC').map(t => t.tab);
+const AL_SYS = ['oos', 'ads', 'sup', 'price', 'ret', 'listing', 'deal', 'gv'], AL_PIC = ISSUE_TILES.filter(t => t.src === 'Ghi chú PIC').map(t => t.tab);
 const AL_GRP = [
-  {id:'sys', title:'Hệ thống auto', keys:AL_SYS, sub:'Tự tính từ tồn kho, Ads, Keepa, return, glance view, deal đối thủ; cập nhật mỗi ngày.',
+  {id:'sys', title:'Hệ thống auto', keys:AL_SYS, sub:'Tự tính từ tồn kho, Ads, offer DF bị ẩn, Keepa, return, glance view, deal đối thủ; cập nhật mỗi ngày.',
    icon:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg>'},
   {id:'pic', title:'PIC note', keys:AL_PIC, sub:'PIC ghi trong Weekly Review (6 tuần gần nhất). Bấm “Đã xử lý” để ẩn SKU tới khi tuần sau nhắc lại.',
    icon:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>'},
@@ -692,6 +707,9 @@ function renderAlerts(){
   const el = document.getElementById('hmAlerts'); if(!el) return;
   if(!AL.loaded || !S.retDone){ el.innerHTML = `<div class="card"><h3>Cảnh báo SKU</h3><div class="hint">Đang tải…</div></div>`; return; }
   const oos = alScope(AL.oos), ads = alScope(AL.ads), price = alScope(AL.price), lst = alScope(AL.listing);
+  const sup = alScope(AL.sup || []), supAct = sup.filter(r => r.need_action), supTmp = sup.length - supAct.length, supWhy = {};
+  supAct.forEach(r => (r.reasons || []).forEach(x => { if(x !== 'Inventory management') supWhy[x] = (supWhy[x] || 0) + 1; }));
+  const supDay = (AL.sup || [])[0] ? AL.sup[0].day : '';
   const zero = oos.filter(r => r.level === 'OOS').length, inel = ads.filter(r => r.ineligible).length;
   const hi = price.filter(r => +r.diff > 0).length, lo = price.length - hi;
   const others = {}; ads.filter(r => !r.ineligible).forEach(r => { const k = r.delivery_status || 'khác'; others[k] = (others[k] || 0) + 1; });
@@ -701,7 +719,7 @@ function renderAlerts(){
   const DV = DW.view = dealView();
   if(DW.loaded) AL.ok.deal = DW.ok;
   const quiet = [], shown = [], strip = h => String(h || '').replace(/<[^>]+>/g, '');
-  const unitOf = k => k === 'deal' ? 'đối thủ' : k === 'ads' || k === 'listing' || k === 'ret' ? 'ASIN' : 'SKU';
+  const unitOf = k => k === 'deal' ? 'đối thủ' : k === 'ads' || k === 'sup' || k === 'listing' || k === 'ret' ? 'ASIN' : 'SKU';
   const tile = (k, n, tone, label, chip, foot, note, big, wait, src) => {
     if(wait && k !== 'deal') return '';
     const bad = !!miss(k) || /Chưa đọc được/.test(foot);
@@ -732,11 +750,12 @@ function renderAlerts(){
   });
   const who = S.scope ? S.scope : 'cả team';
   const nPicGroups = H ? ISSUE_TILES.filter(t => H[t.tab].length).length : 0;
-  const groups = [oos.length, inel, price.length, lst.length, retHi.red + retHi.amber, DV ? DV.nAll : 0].filter(Boolean).length + nPicGroups, total = 5 + (DW.ok ? 1 : 0) + (IS.loaded ? ISSUE_TILES.length : 0);
+  const groups = [oos.length, inel, supAct.length, price.length, lst.length, retHi.red + retHi.amber, DV ? DV.nAll : 0].filter(Boolean).length + nPicGroups, total = 6 + (DW.ok ? 1 : 0) + (IS.loaded ? ISSUE_TILES.length : 0);
   const list = keys => keys.includes(AL.tab) ? `<div class="al-list">${alTable(AL.tab)}</div>` : '';
   [
     tile('oos', oos.length, 'crit', 'Sắp hết hàng', 'MOC < 1', `${zero ? `<b>${zero}</b> đã hết · ` : ''}hết hàng trong 4 tuần`, 'Lifecycle Normal / Introduction / Turnkey', null, false),
     tile('ads', inel, 'crit', 'Ineligible Ads', 'Ads không chạy', Object.entries(others).map(([s, n]) => `+ <b>${n}</b> ${esc(s)}`).join(' · ') || '', adsDay ? `File ngày ${dmy(adsDay)}` : 'Chưa có file', null, false),
+    tile('sup', supAct.length, 'crit', 'Offer DF bị ẩn', 'Suppressed, cần cập nhật', [...Object.entries(supWhy).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([x, n]) => `<b>${n}</b> ${esc(x)}`), supTmp ? `+ <b>${supTmp}</b> Amazon tạm ẩn` : ''].filter(Boolean).join(' · ') || (supDay ? 'Không offer nào bị ẩn' : 'Chưa có file'), supDay ? `File ngày ${dmy(supDay)}` : 'Chưa có file', null, false, 'Vendor Central DF'),
     tile('price', price.length, 'warn', 'Giá lệch OPR', 'Ngoài khoảng', `<span class="up">▲ ${hi}</span> cao hơn · <span class="dn">▼ ${lo}</span> thấp hơn`, `So với Buy Box Keepa${AL.oprN !== null ? ` · ${AL.oprN} SKU có OPR` : ''}`, null, false),
     tile('ret', retHi.red + retHi.amber, retHi.red ? 'crit' : 'warn', 'Return', retHi.red ? 'Return ≥ 8%' : 'Return ≥ 5%', `<b>${f$(rG)}</b> GMV${rUnits > 0 ? ' · ' + fP(rU / rUnits) + ' units đặt' : ''}`, `${retHi.red ? `<b>${retHi.red}</b> ASIN từ 8%` : ''}${retHi.red && retHi.amber ? ' · ' : ''}${retHi.amber ? `<b>${retHi.amber}</b> ASIN từ 5% – 8%` : ''}${retHi.red + retHi.amber ? ' · ' : ''}30 ngày gần nhất (${dm(S.retFrom)} – ${dm(S.retTo)}), GMV ước tính theo ngày return`, null, false),
     tile('listing', lst.length, 'crit', 'Bung listing', 'Đổi parent', '', '', null, false),
@@ -798,9 +817,9 @@ function renderRace(){
 // "Đang cập nhật…", while the normal load runs behind it and replaces it. So the numbers on screen are never more than one
 // load old, and a copy older than HC_MAX_AGE (a day or two later) is not used. One copy per browser, for the signed-in user
 // only; signing out clears it. Maps / Sets are stored as they are (structured clone).
-const HC_MAX_AGE = 6 * 3600e3, HC_V = 'h1';
+const HC_MAX_AGE = 6 * 3600e3, HC_V = 'h2';
 const HC_KEYS = {S:['month', 'asOf', 'day', 'dim', 'hidden', 'rows', 'hasStretch', 'keepa', 'hist', 'keepaAt', 'histOk', 'histFrom', 'liveN', 'fileAt', 'news', 'newsOk', 'scanLast', 'scanOk', 'ret', 'retOk', 'retFrom', 'retTo'],
-  AL:['oos', 'ads', 'price', 'listing', 'ok', 'oprN', 'asinN', 'keepaN', 'keepaAt'], IS:['notes', 'ok', 'res', 'tw', 'gvCur', 'gvPrev'], DW:['ok', 'data']};
+  AL:['oos', 'ads', 'sup', 'price', 'listing', 'ok', 'oprN', 'asinN', 'keepaN', 'keepaAt'], IS:['notes', 'ok', 'res', 'tw', 'gvCur', 'gvPrev'], DW:['ok', 'data']};
 const HomeCache = (() => {
   let dbP = null;
   const open = () => dbP || (dbP = new Promise((ok, fail) => {
@@ -829,7 +848,7 @@ const HomeCache = (() => {
 })();
 // a load worth keeping: the page data and every alert source came back, nothing reported as unreadable
 const cacheable = () => !S.err && S.rows.length && IS.loaded && DW.ok && S.retOk !== false && S.newsOk !== false
-  && ['oos', 'ads', 'price', 'listing'].every(k => AL.ok[k] === true) && ['notes', 'tw', 'gv', 'gvp', 'res'].every(k => IS.ok[k] === true);
+  && ['oos', 'ads', 'sup', 'price', 'listing'].every(k => AL.ok[k] === true) && ['notes', 'tw', 'gv', 'gvp', 'res'].every(k => IS.ok[k] === true);
 
 // ---------------------------------------------------------------- mount
 // Each part is drawn as soon as its own data is in, not after the slowest one:

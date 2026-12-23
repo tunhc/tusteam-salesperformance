@@ -9,13 +9,16 @@
 //    "Get file content" → HTTP, Body = the File Content; raw bytes, base64 or {"$content": …} all work): log_date, country, sku, account_name, asin, …,
 //    delivery_status, delivery_reasons. Only our ASINs / SKUs are kept, one row per day per ASIN
 //    (load_ads_ineligible). The days in the file replace what was stored for them.
+//  • POST the daily Vendor DF suppression file "SUPPRESSION DATA" the same way (sheet with Country, Run Date, ASIN, Cost,
+//    Suppression Reason, Suggested Action): only our ASINs are kept, one row per run day × country × ASIN
+//    (load_df_suppression, supabase_df_suppression.sql). A file is told apart by its columns, not by its name.
 //
 // Auth (Verify JWT OFF): header x-pull-secret = Vault "sku_alerts_secret" (pg_cron) or the INVENTORY_SECRET /
 // PULL_SECRET env of the other pull functions (Power Automate); or a signed-in team member (Authorization: Bearer
 // <user token>, is_member()).
 // The Keepa API key is read from Vault ("keepa_api_key") through sku_alerts_config(); it is never in the code.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { type Cell, openWorkbook, readSheetRows } from "./xlsx.ts";
+import { type Cell, openWorkbook, readSheetRows, type Workbook } from "./xlsx.ts";
 
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-pull-secret, x-file-name", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
@@ -115,8 +118,7 @@ const excelTime = (v: Cell): string | null => {
 const NEED = ["log_date", "sku", "asin", "account_name", "ad_group_name", "lifecycle", "delivery_status", "delivery_reasons"];
 
 // deno-lint-ignore no-explicit-any
-async function ineligibleJob(db: any, bytes: Uint8Array, fileName: string) {
-  const wb = await openWorkbook(bytes);
+async function ineligibleJob(db: any, bytes: Uint8Array, fileName: string, wb: Workbook) {
   const [pa, sk] = await Promise.all([db.from("product_asins").select("asin,sku"), db.from("skus").select("sku,asin")]);
   if (pa.error) throw pa.error; if (sk.error) throw sk.error;
   const asins = new Set<string>([...pa.data.map((r: { asin: string }) => r.asin), ...sk.data.map((r: { asin: string }) => r.asin).filter(Boolean)]);
@@ -142,6 +144,52 @@ async function ineligibleJob(db: any, bytes: Uint8Array, fileName: string) {
   const r = await db.rpc("load_ads_ineligible", { p_rows: rows, p_source: fileName || "Ineligible ASIN file" });
   if (r.error) throw r.error;
   return { job: "ineligible", sheet: found.sheet, file_rows: total, days: days.size, ours: rows.length - days.size, result: r.data };
+}
+
+// ---------------------------------------------------------------- Vendor DF offer suppression file
+const SUP = ["country", "run date", "asin", "cost", "suppression reason", "suggested action"];
+// Run Date: an Excel serial, ISO text, or US "12/23/2026 8:02" (AM/PM allowed) as the CSV export writes it
+const runTime = (v: Cell): string | null => {
+  const m = String(v ?? "").trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AP]M)?)?$/i);
+  if (!m) return excelTime(v);
+  let h = +(m[4] ?? 0); const ap = (m[7] ?? "").toUpperCase();
+  if (ap === "PM" && h < 12) h += 12; if (ap === "AM" && h === 12) h = 0;
+  const p2 = (x: number | string) => String(x).padStart(2, "0");
+  return `${m[3]}-${p2(m[1])}-${p2(m[2])}T${p2(h)}:${p2(m[5] ?? 0)}:${p2(m[6] ?? 0)}`;
+};
+
+// deno-lint-ignore no-explicit-any
+async function suppressionJob(db: any, bytes: Uint8Array, fileName: string, wb: Workbook) {
+  let idx: Record<string, number> = {};
+  const rows: Record<string, unknown>[] = [];
+  const found = await readSheetRows(bytes, (h) => {
+    const low = h.map((x) => String(x ?? "").trim().toLowerCase());
+    if (!SUP.every((k) => low.includes(k))) return false;
+    idx = Object.fromEntries(SUP.map((k) => [k, low.indexOf(k)]));
+    return SUP.map((k) => idx[k]);
+  }, (c) => {
+    const t = runTime(c[idx["run date"]]), asin = String(c[idx.asin] ?? "").trim().toUpperCase();
+    if (!t || !asin) return;
+    const cost = c[idx.cost];
+    rows.push({ run_at: t, country: c[idx.country], asin, cost: typeof cost === "number" ? cost : Number.isFinite(parseFloat(String(cost))) ? parseFloat(String(cost)) : null,
+      reason: c[idx["suppression reason"]], action: c[idx["suggested action"]] });
+  }, undefined, wb);
+  if (!found) throw new Error("Không thấy sheet có cột Country, Run Date, ASIN, Suppression Reason (file SUPPRESSION DATA)");
+  const r = await db.rpc("load_df_suppression", { p_rows: rows, p_source: fileName || "SUPPRESSION DATA" });
+  if (r.error) throw r.error;
+  return { job: "suppression", sheet: found.sheet, file_rows: rows.length, result: r.data };
+}
+
+// Which file is this? Reads only the first row of each sheet.
+async function fileKind(bytes: Uint8Array, wb: Workbook): Promise<"ineligible" | "suppression"> {
+  let kind: "ineligible" | "suppression" | null = null;
+  await readSheetRows(bytes, (h) => {
+    const low = h.map((x) => String(x ?? "").trim().toLowerCase());
+    if (!kind && SUP.every((k) => low.includes(k))) kind = "suppression";
+    else if (!kind && NEED.every((k) => low.includes(k))) kind = "ineligible";
+    return false;
+  }, () => {}, undefined, wb);
+  return kind ?? "ineligible";   // unknown → the Ineligible reader, which names the columns it misses
 }
 
 // ---------------------------------------------------------------- entry
@@ -175,7 +223,8 @@ Deno.serve(async (req) => {
     if (file) {
       let name = req.headers.get("x-file-name") ?? "";
       try { name = decodeURIComponent(name); } catch { /* keep as sent */ }
-      return json(await ineligibleJob(db, file, name));
+      const wb = await openWorkbook(file);
+      return json(await ((await fileKind(file, wb)) === "suppression" ? suppressionJob(db, file, name, wb) : ineligibleJob(db, file, name, wb)));
     }
     if (job !== "keepa") return json({ error: `job không hợp lệ: ${job}` }, 400);
     if (!keepa_key) throw new Error("Chưa có Keepa API key trong Vault (keepa_api_key)");
