@@ -305,24 +305,23 @@ function dealView(){
     .sort((a, b) => a.line.localeCompare(b.line, undefined, {numeric:true}));
   const view = lines.map(l => {
     const bs = l.brands.map(b => ({...b, info: b.deals.length ? dealInfo(b.deals) : null}));
-    return {line:l.line, keys:bs.filter(b => b.key).sort((a, b) => a.rank - b.rank), non:bs.filter(b => !b.key && b.info).sort((a, b) => b.info.n - a.info.n || a.brand.localeCompare(b.brand))};
+    // every competitor brand with a deal running in the line (the top-3 / other split is not shown any more), most deals first
+    return {line:l.line, brands:bs.filter(b => b.info).sort((a, b) => b.info.n - a.info.n || a.brand.localeCompare(b.brand))};
   });
-  const hit = view.filter(v => v.non.length || v.keys.some(b => b.info)), keyB = new Set(), allB = new Set();
-  view.forEach(v => { v.keys.filter(b => b.info).forEach(b => { keyB.add(b.brand.toLowerCase()); allB.add(b.brand.toLowerCase()); }); v.non.forEach(b => allB.add(b.brand.toLowerCase())); });
-  return {view, hit, quiet:view.filter(v => !hit.includes(v)), nKey:keyB.size, nOther:allB.size - keyB.size, nAll:allB.size,
-    plKey:view.filter(v => v.keys.some(b => b.info)).length, per: DW.data.period_from ? `${dm(DW.data.period_from)}–${dm(DW.data.period_to)}` : ''};
+  const hit = view.filter(v => v.brands.length), all = new Set();
+  view.forEach(v => v.brands.forEach(b => all.add(b.brand.toLowerCase())));
+  return {view, hit, quiet:view.filter(v => !hit.includes(v)), nAll:all.size};
 }
-// the table behind the tile: one row per product line (sorted by name, fixed height), key competitors left, the others that run a deal right
+// the table behind the tile: one row per product line (sorted by name, fixed height) with the competitors that run a deal
 function dealTable(){
   const V = DW.view || dealView();
   if(!V) return '<div class="muted al-none">Chưa đọc được dữ liệu deal đối thủ từ Market.</div>';
   if(!V.hit.length) return '<div class="muted al-none">Không đối thủ nào đang chạy deal trong các product line này.</div>';
   const asinLink = (x, brand) => `<a class="dw-a" data-pid="${esc(x.asin)}" data-brand="${esc(brand)}" data-deals="${esc(JSON.stringify(x.deals))}" href="${amzUrl(x.asin)}" target="_blank" rel="noopener noreferrer">${x.fresh ? '<u>Mới</u>' : ''}${esc(x.asin)}<em>${esc(x.label)}</em></a>`;
-  const entry = (b, rk) => `<div class="dw-e">${rk ? `<i>#${b.rank}</i>` : ''}<b>${esc(b.brand)}</b><span class="dw-as">${b.info.asins.map(x => asinLink(x, b.brand)).join('')}</span></div>`;
-  return `<div class="ptbl dw-t"><table><thead><tr><th>Product line</th><th>Top 3 đối thủ (theo market)${tipI(`Top 3 = 3 brand có doanh thu Helium 10 cao nhất mỗi product line${V.per ? ' (' + V.per + ')' : ''}. Deal lấy từ Keepa, cùng nguồn Deals alert tab Market. Rê chuột vào ASIN để xem sản phẩm, bấm để mở Amazon.`)}</th><th>Đối thủ khác đang chạy deal</th></tr></thead><tbody>
-    ${V.hit.map(v => { const nk = v.keys.filter(b => b.info).length;
-      return `<tr${nk ? ' class="hot"' : ''}><td class="dw-pln"><b>${esc(v.line)}</b><small>${nk ? `<span class="chip warn">${nk} chính</span> ` : ''}${v.non.length ? v.non.length + ' khác' : ''}</small></td>
-        <td><div class="dw-cell">${nk ? v.keys.filter(b => b.info).map(b => entry(b, true)).join('') : '<span class="dw-no">không có</span>'}</div></td><td><div class="dw-cell">${v.non.length ? v.non.map(b => entry(b, false)).join('') : '<span class="dw-no">không có</span>'}</div></td></tr>`; }).join('')}</tbody></table></div>
+  const entry = b => `<div class="dw-e"><b>${esc(b.brand)}</b><span class="dw-as">${b.info.asins.map(x => asinLink(x, b.brand)).join('')}</span></div>`;
+  return `<div class="ptbl dw-t"><table><thead><tr><th>Product line</th><th>Đối thủ đang chạy deal${tipI('Deal lấy từ Keepa, cùng nguồn Deals alert tab Market. Rê chuột vào ASIN để xem sản phẩm, bấm để mở Amazon.')}</th></tr></thead><tbody>
+    ${V.hit.map(v => `<tr><td class="dw-pln"><b>${esc(v.line)}</b><small>${v.brands.length} đối thủ</small></td>
+        <td><div class="dw-cell">${v.brands.map(entry).join('')}</div></td></tr>`).join('')}</tbody></table></div>
     <div class="hint al-foot"><a href="${DASH_PAGE.mk}">Mở Market</a>${V.quiet.length ? ` · Không có deal: ${V.quiet.map(v => esc(v.line)).join(', ')}` : ''}</div>`;
 }
 
@@ -697,7 +696,7 @@ function renderAlerts(){
   const DV = DW.view = dealView();
   if(DW.loaded) AL.ok.deal = DW.ok;
   const quiet = [], shown = [], strip = h => String(h || '').replace(/<[^>]+>/g, '');
-  const unitOf = k => k === 'deal' ? 'đối thủ chính' : k === 'ads' || k === 'listing' || k === 'ret' ? 'ASIN' : 'SKU';
+  const unitOf = k => k === 'deal' ? 'đối thủ' : k === 'ads' || k === 'listing' || k === 'ret' ? 'ASIN' : 'SKU';
   const tile = (k, n, tone, label, chip, foot, note, big, wait, src) => {
     if(wait && k !== 'deal') return '';
     const bad = !!miss(k) || /Chưa đọc được/.test(foot);
@@ -728,7 +727,7 @@ function renderAlerts(){
   });
   const who = S.scope ? S.scope : 'cả team';
   const nPicGroups = H ? ISSUE_TILES.filter(t => H[t.tab].length).length : 0;
-  const groups = [oos.length, inel, price.length, lst.length, retHi.red + retHi.amber, DV ? DV.nKey : 0].filter(Boolean).length + nPicGroups, total = 5 + (DW.ok ? 1 : 0) + (IS.loaded ? ISSUE_TILES.length : 0);
+  const groups = [oos.length, inel, price.length, lst.length, retHi.red + retHi.amber, DV ? DV.nAll : 0].filter(Boolean).length + nPicGroups, total = 5 + (DW.ok ? 1 : 0) + (IS.loaded ? ISSUE_TILES.length : 0);
   const list = keys => keys.includes(AL.tab) ? `<div class="al-list">${alTable(AL.tab)}</div>` : '';
   [
     tile('oos', oos.length, 'crit', 'Sắp hết hàng', 'MOC < 1', `${zero ? `<b>${zero}</b> đã hết · ` : ''}hết hàng trong 4 tuần`, 'Lifecycle Normal / Introduction / Turnkey', null, false),
@@ -736,9 +735,9 @@ function renderAlerts(){
     tile('price', price.length, 'warn', 'Giá lệch OPR', 'Ngoài khoảng', `<span class="up">▲ ${hi}</span> cao hơn · <span class="dn">▼ ${lo}</span> thấp hơn`, `So với Buy Box Keepa${AL.oprN !== null ? ` · ${AL.oprN} SKU có OPR` : ''}`, null, false),
     tile('ret', retHi.red + retHi.amber, retHi.red ? 'crit' : 'warn', 'Return', retHi.red ? 'Return ≥ 8%' : 'Return ≥ 5%', `<b>${f$(rG)}</b> GMV${rUnits > 0 ? ' · ' + fP(rU / rUnits) + ' units đặt' : ''}`, `${retHi.red ? `<b>${retHi.red}</b> ASIN từ 8%` : ''}${retHi.red && retHi.amber ? ' · ' : ''}${retHi.amber ? `<b>${retHi.amber}</b> ASIN từ 5% – 8%` : ''}${retHi.red + retHi.amber ? ' · ' : ''}30 ngày gần nhất (${dm(S.retFrom)} – ${dm(S.retTo)}), GMV ước tính theo ngày return`, null, false),
     tile('listing', lst.length, 'crit', 'Bung listing', 'Đổi parent', '', '', null, false),
-    tile('deal', DV ? DV.nKey : 0, !DW.loaded ? 'neu' : DV && DV.nKey ? 'warn' : DV ? 'good' : 'neu', 'Deal đối thủ', DV && DV.nKey ? 'Top 3 của PL' : DV ? 'Không đối thủ chính' : '—',
-      !DW.loaded ? 'Đang tải…' : DV ? (DV.nOther ? `<b>${DV.nOther}</b> đối thủ khác ${DV.nKey ? 'cũng ' : ''}đang deal` : 'Không đối thủ nào đang deal') : '<b>Chưa đọc được dữ liệu</b>',
-      DV && DV.nKey ? `Ở ${DV.plKey} product line${DV.per ? ' · top 3 theo H10 ' + DV.per : ''}` : DV && DV.per ? `Top 3 theo H10 ${DV.per}` : '', null, false, 'Market')];
+    tile('deal', DV ? DV.nAll : 0, !DW.loaded ? 'neu' : DV && DV.nAll ? 'warn' : DV ? 'good' : 'neu', 'Deal đối thủ', DV && DV.nAll ? 'Đang chạy deal' : DV ? 'Không có deal' : '—',
+      !DW.loaded ? 'Đang tải…' : DV ? (DV.nAll ? `ở <b>${DV.hit.length}</b> product line` : 'Không đối thủ nào đang deal') : '<b>Chưa đọc được dữ liệu</b>',
+      '', null, false, 'Market')];
   const ORD = [...AL_SYS, ...AL_PIC], ordOf = k => ORD.indexOf(k);
   shown.sort((x, y) => (x.tone === 'crit' ? 0 : 1) - (y.tone === 'crit' ? 0 : 1) || ordOf(x.k) - ordOf(y.k));
   quiet.sort((x, y) => ordOf(x.k) - ordOf(y.k));
