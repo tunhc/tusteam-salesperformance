@@ -14,7 +14,8 @@
 //
 // Layout (top → bottom):
 //   bộ lọc · ngày dữ liệu · Incoming theo tuần (chart chính, 3 chế độ) · KPI ·
-//   Theo dõi theo SKU (AMS / MOC / Flag) · chart theo SKU · Incoming PO (trạng thái + danh sách lô) ·
+//   Tồn kho vs nhu cầu (khối chung với Product Performance: V2.invBlock — Main PL → SKU, chart dự phóng) ·
+//   Incoming PO (trạng thái + danh sách lô) ·
 //   Tổng hợp theo PIC · Phân tích hàng trễ (thu gọn)
 //
 // on_time_status in the file:
@@ -415,9 +416,9 @@ INV.render = async function(){
   const h = H();
   if(!host.dataset.built){ build(host); host.dataset.built = '1'; }
   if(!IV.data || IV.loadedFor !== IV.country){
-    host.querySelector('#ivBody').innerHTML = '<tr><td colspan="15" style="padding:18px;color:var(--muted)">Đang tải tồn kho, incoming và số bán…</td></tr>';
+    host.querySelector('#ivbHint').innerHTML = 'Đang tải tồn kho, incoming và số bán…';
     try { await load(); }
-    catch(e){ IV.data = null; host.querySelector('#ivBody').innerHTML = `<tr><td colspan="15" style="padding:18px;color:var(--muted)">${h.missingSchema(e) ? 'Chưa có bảng: chạy <b>supabase_inventory_tracking.sql</b> trong SQL Editor.' : 'Không tải được: ' + h.esc(e.message || e)}</td></tr>`; return; }
+    catch(e){ IV.data = null; host.querySelector('#ivbHint').innerHTML = `${h.missingSchema(e) ? 'Chưa có bảng: chạy <b>supabase_inventory_tracking.sql</b> trong SQL Editor.' : 'Không tải được: ' + h.esc(e.message || e)}`; return; }
     compute();
     // a PIC opens the tab on their own products (auth.js ttMyPic), once
     if(!IV.picInit){ IV.picInit = true; const mine = window.ttMyPic ? ttMyPic() : ''; if(mine && IV.rows.some(r => r.pic === mine)) IV.pic = mine; }
@@ -468,27 +469,15 @@ function build(host){
       <div id="ivGridWrap" hidden><div class="tablewrap iv-grid" style="height:420px;max-height:420px"><table id="ivGrid"><thead id="ivGridHead"></thead><tbody id="ivGridBody"></tbody></table></div></div>
     </div>
     <div class="kpis iv-kpis" id="ivKpis"></div>
-    <div class="card">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h3 style="margin:0">Theo dõi theo SKU</h3>
-        <div style="display:flex;gap:8px"><button class="btn small" id="ivAi" type="button">🤖 AI phân tích &amp; đề xuất</button><button class="btn small" id="ivExport" type="button">&#128190; Export Excel</button></div></div>
+    <div class="card ivb" id="ivBlock">
+      <div class="ivb-head"><h3 style="margin:0">Tồn kho vs nhu cầu${tipI('Cùng khối với Product Performance. Tồn Y4A + AMZ (USA Inventory) + incoming theo tuần về, trừ nhu cầu dự báo (6-month demand trong file target; SKU không có thì dùng tốc độ bán 5 tuần gần nhất). Thiếu hàng = tồn chạm 0 trong horizon; khỏe = 4–16 tuần cover cuối kỳ; dư = trên 16 tuần. Thanh cover cắt ở 40 tuần, hai vạch là 4 và 16 tuần. Bấm một Main PL để xem dự phóng và từng SKU bên trong; bấm một SKU để xem dự phóng của nó.')}</h3>
+        <div class="ivb-ctl"><span class="pp-badges" id="ivbSum"></span><div class="cv-toggle" id="ivbH"><button class="cv-btn" data-h="8" type="button">8 tuần</button><button class="cv-btn" data-h="12" type="button">12 tuần</button><button class="cv-btn" data-h="26" type="button">26 tuần</button></div>
+          <button class="btn small" id="ivAi" type="button">🤖 AI phân tích &amp; đề xuất</button><button class="btn small" id="ivExport" type="button">&#128190; Export Excel</button></div></div>
       <div id="ivAiOut" class="ai-out" hidden style="white-space:pre-wrap;font-size:12.5px;background:#F7F9FC;border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:10px 0"></div>
-      <div class="hint" id="ivTableHint"></div>
-      <div class="tablewrap" style="max-height:640px"><table id="ivTable"><thead><tr>
-        <th data-k="pic">PIC</th><th data-k="pl">Main PL</th><th data-k="sku">SKU</th>
-        <th data-k="tot" class="num">SALABLE AMZ+Y4A</th>
-        <th data-k="y4a" class="num">SALABLE Y4A</th>
-        <th data-k="amz" class="num">SALABLE AMZ</th>
-        <th data-k="amzIt" class="num" title="Hàng đã xuất tới kho Amazon, chưa nhận. Số nhỏ = phần chưa có trong incoming tracker (tính như hàng về tuần này); phần còn lại đã nằm trong incoming theo ETA của lô">AMZ IN-TRANSIT</th>
-        <th data-k="inc4" class="num" title="Lô chưa đến hạn có ETA trong tuần này + 3 tuần tới (tuần bắt đầu CN), theo ETA và kho đến đang chọn">Incoming 4W</th>
-        <th data-k="moc26" class="num" data-rule="1">MOC <span class="iv-yr">${yr}</span></th><th data-k="moc3" class="num" data-rule="1">MOC 3M</th>
-        <th data-k="ams26" class="num" data-rule="1">AMS <span class="iv-yr">${yr}</span></th><th data-k="ams3" class="num" data-rule="1">AMS 3M</th>
-        <th data-k="mtd" class="num">MTD Sale</th>
-        <th data-k="oosSort" class="num" title="Tồn AMZ + Y4A + hàng về (theo ETA đang chọn) − forecast mỗi tuần.&#10;Từ = tuần đầu thiếu hàng · số tuần thiếu trong 16 tuần tới · tuần có hàng lại.&#10;Mất = units forecast không đáp ứng được trong 16 tuần.&#10;Kho Amazon hết trước (Y4A còn) → “AMZ cần book DS”.">OOS (AMZ + Y4A)</th>
-        <th data-k="flagRank">Flag</th>
-      </tr></thead><tbody id="ivBody"></tbody></table></div>
+      <div class="pp-sum" id="ivbHint"></div>
+      <div id="ivbTitle" class="pp-proj-t"></div><div id="ivbProj" class="plot pp-proj"></div>
+      <div class="tablewrap" style="max-height:470px"><table id="ivbTable" class="pp-inv pp-tbl"></table></div>
     </div>
-    <div class="iv-sec"><div class="iv-sec-t">Dự phóng tồn kho 1 SKU</div><div class="iv-sec-d">Bấm một dòng ở bảng SKU hoặc danh sách lô để mở</div></div>
-    <div class="card" id="ivDetail"></div>
     <div class="iv-sec"><div class="iv-sec-t">Follow-up PO</div></div>
     <div class="card" id="ivPoCard">
       <h3 style="margin:0">Incoming PO theo trạng thái</h3>
@@ -542,8 +531,7 @@ function build(host){
     if(IV.lf){ IV.lf.wk = ''; IV.lf.owk = ''; } paintWeekly(); syncLotBar(); renderLots(); });
   host.querySelectorAll('#ivDwin button').forEach(b => b.onclick = () => shiftDay(+b.dataset.s));
   host.querySelectorAll('#ivGridMode .cv-btn').forEach(b => b.onclick = () => { IV.grid = b.dataset.g; paintWeekly(); });
-  host.querySelectorAll('#ivTable thead th[data-k]').forEach(th => th.onclick = () => { const k = th.dataset.k; if(IV.sort === k) IV.dir *= -1; else { IV.sort = k; IV.dir = ['pic','sku','pl','flagRank','oosSort'].includes(k) ? 1 : -1; } re(); });
-  host.querySelectorAll('#ivTable thead th[data-rule]').forEach(th => th.title = INV.AMS_RULE);
+  $('#ivbH').onclick = e => { const b = e.target.closest('[data-h]'); if(!b) return; IVB.st.h = +b.dataset.h; paintInvBlock(); };
   bindLotBar(host);
 }
 
@@ -587,13 +575,10 @@ function paint(){
     ['Nguy cơ OOS (AMZ + Y4A)', `${oos2 + oos8} SKU`, `${oos2} SKU ≤ 2 tuần · ${oos8} SKU trong 8 tuần · mất ~${fi(sum(rows.filter(r => r.oosWk !== null && r.oosWk < 8), r => r.lost))} u / ${HZN} tuần`],
     ['Forecast' + tipI('Số % = độ chính xác khi chạy thử lại trên dữ liệu quá khứ (100% trừ sai số WAPE).<br>bias = dự báo thường lệch bao nhiêu so với thực tế (tính trên dự báo 4 tuần).<br>Phần sau: số SKU theo từng mô hình.'), accRows.length ? (acc * 100).toFixed(0) + '%' : '—', accRows.length ? `bias ${biasW > 0 ? '+' : ''}${(biasW * 100).toFixed(0)}% · ` + Object.entries(mix).sort((a, b) => b[1] - a[1]).map(([m, n]) => `${m} ${n}`).join(', ') : 'chưa có số bán'],
   ].map(([k, v, s]) => `<div class="kpi"><div class="lbl">${k}</div><div class="val">${v}</div><div class="sub">${s}</div></div>`).join('');
-  paintTable(rows);
+  paintInvBlock();
   paintPo(lines);
   paintPic();
   paintLate(lines);
-  // SKU chart: the clicked SKU, else the first SKU of the list
-  if(!IV.sel || !rows.some(r => r.sku === IV.sel)) IV.sel = IV.sku || (IV.sorted && IV.sorted.length ? IV.sorted[0].sku : null);
-  detail();
 }
 
 // ---------------------------------------------------------------- 1) Incoming theo tuần
@@ -811,23 +796,33 @@ function paintGrid(rows, lines){
   }).join('') || `<tr><td colspan="${colCats.length + 5}" style="padding:18px;color:var(--muted)">${proj ? 'Không có SKU nào có forecast trong phạm vi đang lọc.' : 'Không có SKU nào khớp bộ lọc.'}</td></tr>`;
   document.querySelectorAll('#ivGridBody tr[data-sku]').forEach(t => {
     t.querySelectorAll('td[data-c]').forEach(td => td.onclick = e => { e.stopPropagation(); openLots({kind: 'week', cat: td.dataset.c, group: t.dataset.sku, mode: 'sku'}); });
-    t.querySelector('.g-sku').onclick = () => { IV.sel = t.dataset.sku; detail(); document.getElementById('ivDetail').scrollIntoView({behavior: 'smooth', block: 'start'}); };
+    t.querySelector('.g-sku').onclick = () => focusSku(t.dataset.sku);
   });
 }
 
-// ---------------------------------------------------------------- 2) Theo dõi theo SKU
-// Cell colour scales (light tints, text stays dark; the number is always shown):
-//   MOC <năm> / MOC 3M     đỏ (<1 tháng, nguy cơ OOS) → vàng (1) → xanh (2–4, khỏe) → cam (≥8, tồn cao)
-//   SALABLE AMZ+Y4A        tháng tồn so với AMS 3M: đỏ (0) → vàng (1) → xanh (≥2)
-//   Incoming 4W            tháng bán mà lô 4 tuần tới bù được (÷ AMS 3M): đỏ (0) → vàng (0.5) → xanh (≥1);
-//                          không tô khi tồn hiện tại đã đủ ≥ 2 tháng (không về cũng không sao)
-// SKU không có AMS 3M: không tô.
+// ---------------------------------------------------------------- 2) Tồn kho vs nhu cầu (shared block, v2.js V2.invBlock)
+// Same block as Product Performance: Main PL rows, a click opens that Main PL's SKUs and charts the line.
+// Scope = the SKUs this tab's filters keep; numbers are Product Performance's (salable Y4A + AMZ, incoming
+// file by week, 6-month demand else 5-week velocity), not this tab's weekly forecast.
+const IVB = {el: {}, st: {h: 12, pl: '', sel: null}, skuLink: s => link(s),
+  scope: () => { const keep = new Set(filtered().map(r => r.sku)); return followUp().filter(k => keep.has(k.sku)); },
+  flat: () => !!(IV.pl || IV.spl || IV.sku)};
+function paintInvBlock(){
+  const g = id => document.getElementById(id);
+  if(!root.V2 || !root.V2.invBlock || !IV.data || !g('ivbTable')) return;
+  IVB.el = {sum: g('ivbSum'), hTog: g('ivbH'), hint: g('ivbHint'), title: g('ivbTitle'), proj: g('ivbProj'), table: g('ivbTable')};
+  root.V2.invBlock(IVB);
+}
+INV.repaintBlock = paintInvBlock;   // v2.js calls it once incoming / demand have loaded
+// a SKU clicked in the weekly grid or the lot list: open it in the block and scroll there
+function focusSku(sku){
+  IV.sel = sku;
+  if(IVB.el.table && root.V2 && root.V2.invFocus) root.V2.invFocus(IVB, sku);
+  const b = document.getElementById('ivBlock'); if(b) b.scrollIntoView({behavior: 'smooth', block: 'start'});
+}
+
+// ---------------------------------------------------------------- cell colour scale (PIC table)
 const HEAT = {red: [244, 199, 195], yel: [251, 236, 186], grn: [204, 235, 214], org: [250, 214, 178]};
-const SC_MOC = [[0, HEAT.red], [1, HEAT.yel], [2, HEAT.grn], [4, HEAT.grn], [8, HEAT.org]];
-const SC_STOCK = [[0, HEAT.red], [1, HEAT.yel], [2, HEAT.grn]];
-const SC_INC = [[0, HEAT.red], [0.5, HEAT.yel], [1, HEAT.grn]];
-// AMS năm: rank among the SKUs on screen, đỏ (bán ít) → vàng → xanh (bán chạy)
-const SC_AMS = [[0, HEAT.red], [0.5, HEAT.yel], [1, HEAT.grn]];
 // Units có thể mất (PIC table): white → red
 const SC_LOST = [[0, [255, 255, 255]], [1, [240, 160, 156]]];
 function heat(v, stops){
@@ -836,57 +831,6 @@ function heat(v, stops){
   if(v <= stops[0][0]) c = stops[0][1];
   else for(let i = 1; i < stops.length; i++) if(v <= stops[i][0]){ const [x0, a] = stops[i - 1], [x1, b] = stops[i], t = (v - x0) / (x1 - x0); c = a.map((ch, k) => Math.round(ch + (b[k] - ch) * t)); break; }
   return ` style="background:rgb(${c.join(',')})"`;
-}
-const HEAT_LEGEND = `<span class="iv-heat"><i style="background:rgb(${HEAT.red})"></i>thiếu<i style="background:rgb(${HEAT.yel})"></i>sát ngưỡng<i style="background:rgb(${HEAT.grn})"></i>khỏe<i style="background:rgb(${HEAT.org})"></i>tồn cao</span>`;
-function paintTable(rows){
-  const h = H(), DD = IV.daily, yr = DD ? DD.year : (IV.logDate || iso(new Date())).slice(0, 4);
-  document.querySelectorAll('#ivTable .iv-yr').forEach(s => s.textContent = yr);
-  // Incoming 4W: lots not yet due, ETA in the current week + the 3 next (Sunday start), per the selected warehouse
-  rows.forEach(r => { const L = r.lines.filter(l => srcOk(l) && typeof l.bucket === 'number' && l.bucket < 4); r.inc4 = sumQ(L); r.inc4L = L; r.oosSort = r.oosWk === null ? 999 : r.oosWk; });
-  const val = (r, k) => r[k];
-  const tr = [...rows].sort((a, b) => { const va = val(a, IV.sort), vb = val(b, IV.sort); const c = typeof va === 'string' || typeof vb === 'string' ? String(va ?? '').localeCompare(String(vb ?? '')) : (va ?? -1e18) - (vb ?? -1e18); return IV.dir * c || a.sku.localeCompare(b.sku); });
-  IV.sorted = tr;
-  const amsTip = (a, label) => !a ? 'Chưa có số bán theo ngày' : `${label}: ${a.ams == null ? '—' : a.ams.toFixed(1) + ' u/tháng'}\n` +
-    `${a.nData} ngày có dữ liệu · ${a.nMissing} ngày thiếu dữ liệu (bỏ qua)\n` +
-    (a.note ? a.note : `Median ${a.median.toFixed(2)} u/ngày → ngưỡng OOS ${(a.median * OOS_SHARE).toFixed(2)} · loại ${a.nOos} ngày nghi OOS · còn ${a.nValid} ngày hợp lệ`) + '\n\n' + INV.AMS_RULE;
-  const amsCell = (a, label, bg) => `<td class="num"${bg || ''} title="${h.esc(amsTip(a, label))}">${a && a.ams != null ? a.ams.toFixed(1) : '—'}${a && a.note === 'Không đủ baseline để xác định OOS' ? '<span class="vs">không đủ baseline</span>' : a && a.nOos ? `<span class="vs">loại ${a.nOos} ngày OOS</span>` : ''}</td>`;
-  const mocCell = (m, a, color) => `<td class="num"${color ? heat(m, SC_MOC) : ''} title="${m == null ? (a && a.ams === 0 ? 'AMS = 0' : 'Thiếu dữ liệu') : (color ? 'Đỏ &lt; 1 tháng · xanh 2–4 · cam ≥ 8 (tồn cao)' : '')}">${m == null ? '—' : f1(m)}</td>`;
-  const stockHeat = r => r.ams3 > 0 ? heat(r.tot / r.ams3, SC_STOCK) : '';
-  // OOS AMZ: since which week, for how long, units lost (16-week projection, same as the old dashboard)
-  const oosCell = r => {
-    if(!r.fcW) return '<td class="num" title="Chưa có số bán để forecast">—</td>';
-    const amzNote = r.oosWkAmz !== null && (r.oosWk === null || r.oosWkAmz < r.oosWk) ? `\nRiêng kho Amazon: hết từ tuần ${md(IV.weeks[r.oosWkAmz])} nếu không book DS từ Y4A (mất ~${fi(r.lostAmz)} u)` : '';
-    if(r.oosWk === null) return `<td class="num" title="${h.esc(`Đủ hàng (AMZ + Y4A + hàng về) cho ${HZN} tuần forecast${amzNote}`)}">—${amzNote ? '<span class="vs">AMZ cần book DS</span>' : ''}</td>`;
-    const now = r.oosWk === 0 && r.tot <= 0, from = now ? 'Đang hết' : 'Từ ' + md(IV.weeks[r.oosWk]);
-    const back = r.pT.backWk !== null ? 'đủ hàng lại lần đầu tuần ' + md(IV.weeks[r.pT.backWk]) + (r.pT.nShort > r.pT.backWk - r.oosWk ? ', sau đó còn thiếu tiếp' : '') : `chưa đủ hàng lại trong ${HZN} tuần`;
-    return `<td class="num iv-oos" title="${h.esc(`${from} · thiếu hàng ${r.pT.nShort}/${HZN} tuần · ${back}\nMất ~${fi(r.lost)} u (forecast ${r.fc4 == null ? '—' : r.fc4.toFixed(1)} u/tuần, mô hình ${r.model})${amzNote}`)}"><b style="color:var(--red)">${from}</b><span class="vs">${r.pT.nShort} tuần · mất ~${fi(r.lost)} u</span></td>`;
-  };
-  const amsSorted = rows.map(r => r.ams26).filter(v => v > 0).sort((a, b) => a - b);
-  const amsHeat = v => { if(!(v > 0) || !amsSorted.length) return ''; let lo = 0, hi = amsSorted.length; while(lo < hi){ const m = (lo + hi) >> 1; if(amsSorted[m] < v) lo = m + 1; else hi = m; }
-    const t = amsSorted.length > 1 ? lo / (amsSorted.length - 1) : 1; return heat(t, SC_AMS); };
-  const incHeat = r => !(r.ams3 > 0) || (r.moc3 != null && r.moc3 >= 2) ? '' : heat(r.inc4 / r.ams3, SC_INC);
-  const incTitle = r => (r.ams3 > 0 ? `Bù được ${(r.inc4 / r.ams3).toFixed(1)} tháng bán (÷ AMS 3M)` + (r.moc3 != null && r.moc3 >= 2 ? ' · tồn hiện tại đã đủ ≥ 2 tháng nên không tô màu' : '') + '\n' : '') + incTip(r.inc4L);
-  const incTip = L => L.map(l => `${l.source} ${fi(l.qty)} u · ETA ${md(l.eta_salable_date)}${l.etaUse && l.etaUse !== l.eta_salable_date ? ' (dùng ' + md(l.etaUse) + ')' : ''} · ${l.po_name}${l.container_number ? ' · ' + l.container_number : ''}`).join('\n');
-  const dmd = DD ? md(DD.maxDate) : '';
-  document.getElementById('ivTableHint').innerHTML = (DD ? '' : '<b>Chưa tải được số bán theo ngày: AMS / MOC / MTD để trống.</b> ') + 'Màu ô: ' + HEAT_LEGEND + ' (so với AMS 3M của SKU)' +
-    tipI('SALABLE = tồn sellable on-hand (AMZ theo ASIN). Incoming 4W = lô chưa đến hạn, ETA tuần ' + md(IV.weeks[0]) + ' → ' + md(addD(IV.weeks[3], 6)) + (IV.src ? ' · chỉ kho ' + IV.src : '') + '.' +
-      (DD ? '<br>AMS ' + yr + ': ' + md(IV.per.ytd.from) + ' → ' + dmd + ' · AMS 3M: ' + md(IV.per.m3.from) + ' → ' + dmd + ' (90 ngày) · MTD: từ ' + md(IV.per.mStart) + '.' : '') +
-      '<br>SALABLE / MOC = số tháng tồn; Incoming 4W = số tháng bán mà lô 4 tuần tới bù được; màu AMS ' + yr + ' = xếp hạng giữa các SKU đang lọc (đỏ bán ít → xanh bán chạy).' +
-      '<br>Rê chuột vào ô AMS / MOC để xem rule và số ngày bị loại; bấm một dòng để xem chart SKU.');
-  document.getElementById('ivBody').innerHTML = tr.slice(0, 600).map(r => `<tr class="main${IV.sel === r.sku ? ' sel' : ''}" data-sku="${h.esc(r.sku)}" style="cursor:pointer">
-      <td>${h.esc(r.pic)}</td><td>${h.esc(r.pl)}${r.subPl && r.subPl !== 'Unclassified' ? `<span class="vs">${h.esc(r.subPl)}</span>` : ''}</td>
-      <td>${link(r.sku)}<span class="vs" title="${h.esc(r.name)}">${h.esc(r.name.slice(0, 34))}</span></td>
-      <td class="num"${stockHeat(r)} title="${r.ams3 > 0 ? 'Đủ bán ' + (r.tot / r.ams3).toFixed(1) + ' tháng theo AMS 3M · đỏ ≈ 0 · xanh ≥ 2 tháng' : 'Chưa có AMS 3M: không tô màu'}"><b>${fi(r.tot)}</b></td><td class="num">${fi(r.y4a)}</td>
-      <td class="num${r.amz <= 0 ? ' iv-zero' : ''}"${r.amzSrc === 'file' ? ' title="Không có dòng ASIN: dùng tồn AMZ của Sellable INV"' : ''}>${fi(r.amz)}</td>
-      <td class="num" title="${r.amzIt ? h.esc(`In-transit ${fi(r.amzIt)} u · ${r.amzItNew ? fi(r.amzItNew) + ' u chưa có trong incoming → tính về tuần này · ' : ''}${fi(r.amzIt - r.amzItNew)} u đã có trong incoming (theo ETA lô)`) : ''}">${r.amzIt ? fi(r.amzIt) + (r.amzItNew ? `<span class="vs">+${fi(r.amzItNew)} về tuần này</span>` : '') : '—'}</td>
-      <td class="num"${incHeat(r)} title="${h.esc(incTitle(r))}">${r.inc4 ? fi(r.inc4) : '—'}</td>
-      ${mocCell(r.moc26, r.a26, true)}${mocCell(r.moc3, r.a3)}${amsCell(r.a26, 'AMS ' + yr, amsHeat(r.ams26))}${amsCell(r.a3, 'AMS 3M')}
-      <td class="num">${r.mtd == null ? '—' : fi(r.mtd)}</td>
-      ${oosCell(r)}
-      <td class="iv-flag" title="${h.esc(r.why.join(' · '))}">${r.flags.length ? r.flags.map(f => `<span class="badge ${f.c}">${h.esc(f.t)}</span>`).join('') : '<span class="badge green">OK</span>'}</td></tr>`).join('')
-    || '<tr><td colspan="15" style="padding:18px;color:var(--muted)">Không có SKU nào khớp bộ lọc' + (IV.data.inc.length ? '' : ' (chưa có dữ liệu: chờ flow tự động mỗi giờ)') + '.</td></tr>';
-  document.querySelectorAll('#ivBody tr[data-sku]').forEach(t => t.onclick = () => { IV.sel = t.dataset.sku; document.querySelectorAll('#ivBody tr.sel').forEach(x => x.classList.remove('sel')); t.classList.add('sel'); detail(); document.getElementById('ivDetail').scrollIntoView({behavior: 'smooth', block: 'start'}); });
-  document.querySelectorAll('#ivTable thead th[data-k]').forEach(th => th.setAttribute('aria-sort', th.dataset.k === IV.sort ? (IV.dir > 0 ? 'ascending' : 'descending') : 'none'));
 }
 
 // ---------------------------------------------------------------- 3) Incoming PO
@@ -968,7 +912,7 @@ function renderLots(lines){
       ${wide ? `<td>${mdy(l.ordered_date)}</td><td>${mdy(l.expected_ship_date)}</td><td>${mdy(l.actual_ship_date)}</td><td>${mdy(l.ata_pod || l.eta_pod)}${l.ata_pod ? '<span class="vs">đã tới cảng</span>' : ''}</td>` : ''}
       <td>${l.eta_salable_original ? mdy(l.eta_salable_original) : l.eta_salable_date ? mdy(l.eta_salable_date) + '<span class="vs">trống: coi = Current</span>' : '—'}</td><td><b>${mdy(l.eta_salable_date)}</b></td><td class="num">${sgn(l.slip)}</td><td>${badge(l)}</td>${wide ? `<td class="iv-hist" data-i="${i}">…</td>` : ''}</tr>`).join('') || `<tr><td colspan="${wide ? 15 : 10}" style="color:var(--muted)">Không có lô nào khớp bộ lọc.</td></tr>`}</tbody></table></div>
     ${L.length > 500 ? '<div class="hint">Hiện 500 lô đầu · lọc thêm hoặc Export Excel</div>' : ''}`;
-  host.querySelectorAll('tbody tr[data-sku]').forEach(t => t.onclick = () => { IV.sel = t.dataset.sku; detail(); document.getElementById('ivDetail').scrollIntoView({behavior: 'smooth', block: 'start'}); });
+  host.querySelectorAll('tbody tr[data-sku]').forEach(t => t.onclick = () => focusSku(t.dataset.sku));
   if(wide) fillHistory(host, shown);
 }
 // Lịch sử ETA (incoming_eta_log, one row per lot per tracker load), fetched per SKU and cached
@@ -1041,49 +985,6 @@ function paintLate(lines){
   h.draw('ivSlip', ['AMZ', 'Y4A'].filter(s => !IV.src || s === IV.src).map(src => ({type: 'bar', name: src === 'AMZ' ? 'Về kho Amazon' : 'Về kho Y4A', x: bins.map(b => b[2] + ' ngày'), marker: {color: src === 'AMZ' ? C.amz : C.y4a},
     y: bins.map(b => sum(wS.filter(l => l.source === src && l.slip >= b[0] && l.slip <= b[1]), l => l.qty)), hovertemplate: '%{x}: %{y:,.0f} u<extra></extra>'})), lay({barmode: 'group', yaxis: h.ax({tickformat: ',.0f'})}));
   setTimeout(() => ['ivPlDelay', 'ivSlip'].forEach(id => { const g = document.getElementById(id); try { if(g && g._fullLayout) Plotly.Plots.resize(g); } catch(_){ } }), 30);
-}
-
-// forecast model of one SKU, its backtest WAPE / MAPE / Bias and the runners-up (lowest score first)
-const pct = v => v == null ? '—' : (v * 100).toFixed(0) + '%';
-const sgnPct = v => v == null ? '—' : (v > 0 ? '+' : '') + (v * 100).toFixed(0) + '%';
-function fcInfo(r){
-  const h = H(), f = r.f, alt = Object.entries(f.scores || {}).sort((a, b) => a[1].score - b[1].score);
-  const metr = f.wape != null ? ` · WAPE <b>${pct(f.wape)}</b> · Bias <b>${sgnPct(f.bias)}</b>` : '';
-  const cl = [f.nCens ? f.nCens + ' tuần nghi hết hàng' : '', f.nSpike ? f.nSpike + ' tuần sale đột biến' : ''].filter(Boolean).join(', ');
-  const cmp = alt.length > 1 ? ` (so sánh điểm: ${alt.slice(0, 5).map(([m, x]) => h.esc(m) + ' ' + x.score.toFixed(2)).join(', ')})` : '';
-  const src = f.temp ? ' · <i>tạm, tính trên trình duyệt</i>' : '';
-  const tip = h.esc(INV.FC_RULE) + (f.wape != null ? '<br>MAPE <b>' + pct(f.mape) + '</b>' : '') + (cmp ? '<br>So sánh điểm' + cmp.slice(' (so sánh điểm'.length, -1) : '') +
-    (cl ? '<br>Đã làm sạch ' + cl : '') + (f.runWeek && !f.temp ? '<br>Bản tuần ' + md(f.runWeek) : '');
-  return `<span>Forecast: <b>${h.esc(r.model)}</b>${tipI(tip)}${metr}${src}</span>`;
-}
-// ---------------------------------------------------------------- one SKU: weekly projection, Vendor Central metrics; its lots live in the Danh sách lô
-function detail(){
-  const h = H(), host = document.getElementById('ivDetail'), r = IV.rows.find(x => x.sku === IV.sel);
-  if(!r){ host.innerHTML = '<h3 style="margin:0">Chart theo SKU</h3><div class="hint" style="margin-top:8px">Không có SKU nào khớp bộ lọc.</div>'; return; }
-  const W = IV.weeks, wl = W.map(md);
-  host.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:end;gap:10px;flex-wrap:wrap"><h3 style="margin:0">Chart theo SKU · ${link(r.sku)} · ${h.esc(r.name)}</h3>
-      <div class="fld"><label for="ivSkuPick" style="font-size:10.5px;font-weight:800;color:var(--muted);display:block">Chọn SKU</label><select id="ivSkuPick">${filtered().slice().sort((a, b) => a.sku.localeCompare(b.sku)).map(x => `<option value="${h.esc(x.sku)}"${x.sku === r.sku ? ' selected' : ''}>${h.esc(x.sku)} · ${h.esc(x.name.slice(0, 40))}</option>`).join('')}</select></div></div>
-    <div class="hint">Tồn AMZ <b>${fi(r.amz)}</b> · AMZ in-transit <b>${fi(r.amzIt)}</b> · tồn Y4A <b>${fi(r.y4a)}</b> · AMS 3M <b>${r.ams3 == null ? '—' : r.ams3.toFixed(1)}</b> · MOC 3M <b>${f1(r.moc3)}</b> · ${h.esc(r.pl)}${r.pic ? ' · PIC ' + h.esc(r.pic) : ''} · ${r.f ? fcInfo(r) : 'Chưa có số bán để forecast'}
-    ${r.why.length ? '<br>Gợi ý: ' + r.why.map(w => h.esc(w)).join(' · ') : ''}
-    ${r.asins.length ? '<br>Vendor Central: ' + r.asins.map(a => `${h.esc(a.asin)} — on hand ${fi(a.sellable_on_hand_units)}, in transit ${fi(a.sellable_in_transit_units)}, open PO ${fi(a.open_po_units)}, aged 90+ ${fi(a.aged_90_units)}, confirm ${a.vendor_confirmation_rate == null ? '—' : (a.vendor_confirmation_rate * 100).toFixed(0) + '%'}, fill ${a.receive_fill_rate == null ? '—' : (a.receive_fill_rate * 100).toFixed(0) + '%'}, OOS ${a.procurable_oos_rate == null ? '—' : (a.procurable_oos_rate * 100).toFixed(1) + '%'}`).join('<br>') : ''}</div>
-    <div id="ivDPlot" class="plot" style="height:340px"></div>
-    <div class="iv-dlots">${r.lines.length ? `<b>${r.lines.length}</b> lô đang về · ${fi(sumQ(r.lines))} u${r.lines.some(l => l.due) ? ` · <b style="color:var(--red)">${r.lines.filter(l => l.due).length} lô đã đến hạn, vẫn incoming</b>` : ''}
-      <button type="button" class="btn small" id="ivDLots">Xem các lô này trong Danh sách lô (kèm hành trình, lịch sử ETA) ↓</button>` : 'SKU này không có hàng đang về.'}</div>`;
-  host.querySelector('#ivSkuPick').onchange = e => { IV.sel = e.target.value; document.querySelectorAll('#ivBody tr').forEach(t => t.classList.toggle('sel', t.dataset.sku === IV.sel)); detail(); };
-  const dl = host.querySelector('#ivDLots'); if(dl) dl.onclick = () => { IV.lf = {...LF0(), sku: r.sku}; IV.lotWide = true; syncLotBar(); renderLots(); document.getElementById('ivLots').scrollIntoView({behavior: 'smooth', block: 'start'}); };
-  // chart: history (last 16 weeks actual) + projection
-  const S = IV.sales, histW = S && r.hist ? S.weeks.slice(-16) : [], histY = r.hist ? r.hist.slice(-16) : [];
-  const traces = [];
-  if(histW.length) traces.push({type: 'scatter', mode: 'lines', x: histW.map(md), y: histY, name: 'Bán thực tế / tuần', line: {color: C.act, width: 2}});
-  if(r.fcW) traces.push({type: 'scatter', mode: 'lines', x: wl, y: r.fcW, name: 'Forecast / tuần', line: {color: C.fc, width: 2, dash: 'dot'}});
-  traces.push({type: 'bar', x: wl, y: r.incA, name: 'Hàng về Amazon', marker: {color: C.amz}, opacity: .8});
-  traces.push({type: 'bar', x: wl, y: r.incY, name: 'Hàng về Y4A', marker: {color: C.y4a}, opacity: .8});
-  if(r.fcW){
-    traces.push({type: 'scatter', mode: 'lines', x: wl, y: r.pA.p, name: 'Tồn AMZ cuối tuần (dự phóng)', line: {color: C.stock, width: 3}, yaxis: 'y'});
-    traces.push({type: 'scatter', mode: 'lines', x: wl, y: r.pT.p, name: 'Tồn AMZ + Y4A (dự phóng)', line: {color: C.stock, width: 1.5, dash: 'dash'}});
-  }
-  h.draw('ivDPlot', traces, h.lay({barmode: 'stack', hovermode: 'x unified', margin: {l: 52, r: 12, t: 6, b: 50}, xaxis: h.ax({type: 'category', categoryorder: 'array', categoryarray: [...histW.map(md), ...wl.filter(x => !histW.map(md).includes(x))]}), yaxis: h.ax({tickformat: ',.0f'}),
-    shapes: r.oosWk !== null ? [{type: 'line', x0: wl[r.oosWk], x1: wl[r.oosWk], yref: 'paper', y0: 0, y1: 1, line: {color: '#D64545', width: 1.5, dash: 'dot'}}] : []}));
 }
 
 // ---------------------------------------------------------------- export + AI
@@ -1179,14 +1080,10 @@ if(typeof document !== 'undefined'){
 .iv-chip.plain{cursor:default} .iv-chip b{color:var(--navy)}
 .iv-chip[disabled]{opacity:.55;cursor:default}
 .iv-chip:not([disabled]):not(.plain):hover{filter:brightness(.97)}
-#ivTable .vs,#ivLotTable .vs{font-size:10.5px;color:var(--muted);display:block}
-#ivTable td.iv-zero{color:var(--red);font-weight:800}
+#ivLotTable .vs{font-size:10.5px;color:var(--muted);display:block}
 .iv-heat{display:inline-flex;align-items:center;gap:4px;margin:0 2px}
 .iv-heat i{display:inline-block;width:14px;height:10px;border-radius:3px;margin-left:6px;border:1px solid rgba(0,0,0,.06)}
-#ivTable td.iv-flag{min-width:260px;max-width:360px;white-space:normal}
-#ivTable td.iv-flag .badge{display:inline-block;margin:1px 4px 1px 0;white-space:normal;line-height:1.35}
-#ivTable tr.sel td{background:#FFF3EA}
-#ivTable tbody tr:hover td,#ivLotTable tbody tr:hover td{background:#F7F9FC}
+#ivLotTable tbody tr:hover td{background:#F7F9FC}
 .iv-pics-card{padding:12px 16px}
 #ivGrid{border-collapse:separate;border-spacing:0}
 #ivGrid th{white-space:nowrap;padding:5px 6px;font-size:10px;line-height:1.2}

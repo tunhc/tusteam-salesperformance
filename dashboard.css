@@ -423,6 +423,14 @@ button.pp-crumb.on{cursor:pointer}
 .pp-two .name-cell:only-child{color:var(--ink)}
 #spSkuTable td:nth-child(3) .pp-two .name-cell{max-width:140px}
 #view-perf .plot.pp-proj{min-height:300px}
+/* Tồn kho vs nhu cầu on Inventory Tracking (same block as #view-perf, v2.js invBlock) */
+.ivb-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.ivb-ctl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ivb .plot.pp-proj{min-height:300px}
+.ivb tbody td{padding:6px 9px}.ivb thead th{padding:8px 9px}
+.ivb td.num,.ivb th.num{text-align:right;font-variant-numeric:tabular-nums}
+.ivb tr.sel td{background:#FFF3EA}
+.ivb tr.clickable{cursor:pointer}
 .pp-neg{color:var(--red)}.pp-pos{color:var(--green)}
 .pp-strong{font-weight:800;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
 /* drivers */
