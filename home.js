@@ -810,12 +810,12 @@ const cacheable = () => !S.err && S.rows.length && IS.loaded && DW.ok && S.retOk
 async function refresh(quiet){
   if(S.loading) return; S.loading = true;
   const al = loadAlerts().catch(e => console.warn('alerts', e)).then(() => { AL.loaded = true; });
-  try { await load(); S.err = ''; }
+  try { await load(); S.err = ''; if(!quiet) renderRace(); }   // the race only needs the month rows: start it before the alerts finish
   catch(e){ S.err = e.message || String(e); console.warn(e); }
   await al;
   S.loading = false;
   renderAlerts(); renderProgress(); renderRank(); renderNews();
-  if(!quiet) renderRace(); else if(raceMounted && window.LiveRace) LiveRace.update({rows:S.rows, month:S.month, hasStretch:S.hasStretch, hidden:S.hidden});
+  if(quiet && raceMounted && window.LiveRace) LiveRace.update({rows:S.rows, month:S.month, hasStretch:S.hasStretch, hidden:S.hidden});
   // the PIC notes and deal watch finish on their own: once they are in, the screen is no longer a cached copy
   await Promise.all([S.issuesP, S.dealsP]).catch(() => {});
   if(S.stale){ S.stale = false; renderAlerts(); renderProgress(); renderRank(); renderNews(); }
@@ -829,10 +829,12 @@ HOME.mount = async function(sb){
   S.scope = S.lead ? '' : S.mine;
   HOME.startClock();
   try { S.uid = ((await sb.auth.getSession()).data.session || {user:{}}).user.id || ''; } catch(_){ S.uid = ''; }
-  try { sb.auth.onAuthStateChange(ev => { if(ev === 'SIGNED_OUT') HomeCache.clear(); }); } catch(_){}   // no data of the last user stays here
+  try { sb.auth.onAuthStateChange(ev => { if(ev === 'SIGNED_OUT'){ HomeCache.clear(); if(window.LiveRace && LiveRace.clearCache) LiveRace.clearCache(); } }); } catch(_){}   // no data of the last user stays here
   const hit = S.uid ? await HomeCache.read(S.uid) : null;
   if(hit){ HomeCache.apply(hit); S.stale = true; }
-  renderAlerts(); renderProgress(); renderNews(); if(hit) renderRank();
+  // hold the space the race took last time, so what sits below it does not jump when it appears (live-race.js clears this once drawn)
+  try { const lh = +localStorage.getItem('lvHeight'), box = document.getElementById('hmLive'); if(box && lh > 240 && lh < 1600) box.style.minHeight = lh + 'px'; } catch(_){}
+  renderAlerts(); renderProgress(); renderNews(); if(hit){ renderRank(); renderRace(); }
   S.dealsP = loadDeals().then(() => renderAlerts());
   return refresh(false);
 };

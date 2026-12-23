@@ -112,6 +112,41 @@ async function liveLastHour(d){
   const r = await sb.from('sales_hourly').select('hour').eq('date', d).order('hour', {ascending:false}).limit(1);
   return (LV.lastHour[d] = !r.error && r.data && r.data[0] ? +r.data[0].hour : -1);
 }
+// Hourly rows are ~20 pages of 1000: kept in this browser's IndexedDB (one slot per view, signed-in user only) and reused
+// while no load has finished since (ingest_runs.id of the latest ok run is one tiny request), so a visit or a refresh
+// without new data does not download them again. Max 24 h; the home page clears them on sign-out.
+const LvCache = (() => {
+  let dbP = null;
+  const open = () => dbP || (dbP = new Promise((ok, fail) => {
+    if(!window.indexedDB) return fail(new Error('no IndexedDB'));
+    const r = indexedDB.open('tt-live', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => ok(r.result); r.onerror = () => fail(r.error); r.onblocked = () => fail(new Error('blocked'));
+  }));
+  const run = (mode, fn) => open().then(db => new Promise((ok, fail) => {
+    const t = db.transaction('kv', mode), req = fn(t.objectStore('kv'));
+    t.oncomplete = () => ok(req.result); t.onerror = t.onabort = () => fail(t.error);
+  }));
+  const within = (p, ms) => Promise.race([p, new Promise(ok => setTimeout(() => ok(null), ms))]);   // IndexedDB can hang (private windows)
+  return {
+    get: slot => within(run('readonly', st => st.get(slot)), 1500).catch(() => null),
+    put: (slot, v) => within(run('readwrite', st => st.put(v, slot)), 5000).catch(() => {}),
+    clear: () => within(run('readwrite', st => st.clear()), 1500).catch(() => {}),
+  };
+})();
+async function liveIngestId(){
+  try { const r = await sb.from('ingest_runs').select('id').eq('status', 'ok').order('ran_at', {ascending:false}).limit(1); return r.data && r.data[0] ? r.data[0].id : null; }
+  catch(e){ return null; }
+}
+async function liveUid(){ try { return ((await sb.auth.getSession()).data.session || {user:{}}).user.id || ''; } catch(e){ return ''; } }
+async function liveCached(slot, key, fetcher){
+  const [ing, uid] = await Promise.all([liveIngestId(), liveUid()]), ok = ing !== null && !!uid;
+  const c = ok ? await LvCache.get(slot) : null;
+  if(c && c.key === key && c.ing === ing && c.uid === uid && Date.now() - c.at < 24 * 3600e3) return c.rows;
+  const rows = await fetcher();
+  if(ok) LvCache.put(slot, {key, ing, uid, at:Date.now(), rows});   // ing was read before the rows: a load landing meanwhile only makes the copy look older
+  return rows;
+}
 async function liveLoad(){
   const h = H();
   if(!LV.dates.length){
@@ -129,14 +164,14 @@ async function liveLoad(){
   if(LV.mode === 'mtd'){
     const key = 'mtd|' + d0;
     if(LV.key !== key){
-      LV.rows = (await h.selectPar('sales_daily', q => q.gte('date', liveMonthStart(d0)).lte('date', d0), ['id']))
+      LV.rows = (await liveCached('mtd', key, () => h.selectPar('sales_daily', q => q.gte('date', liveMonthStart(d0)).lte('date', d0), ['id'])))
         .filter(r => !HIDDEN_SKUS.has(r.sku))
         .map(r => ({sku:r.sku, date:r.date, units:r.units, gmv:r.gmv, ads:r.ads, promo:r.promo, clicks:r.total_clicks, glance_views:r.glance_views}));
       LV.key = key;
     }
   } else {
     const want = [d0, addDaysIso(d0, -1), addDaysIso(d0, -7)], key = 'day|' + want.join('|');
-    if(LV.key !== key){ LV.rows = (await h.selectPar('sales_hourly', q => q.in('date', want), ['sku', 'ts'])).filter(r => !HIDDEN_SKUS.has(r.sku)); LV.key = key; }
+    if(LV.key !== key){ LV.rows = (await liveCached('day', key, () => h.selectPar('sales_hourly', q => q.in('date', want), ['sku', 'ts']))).filter(r => !HIDDEN_SKUS.has(r.sku)); LV.key = key; }
   }
   await liveLastHour(d0);
   return true;
@@ -191,7 +226,18 @@ async function liveRefreshAll(){
   // the page that mounted the race reloads its own month numbers (home: progress + ranking)
   if(typeof CTX.onNewData === 'function') CTX.onNewData();
 }
-async function renderLive(){
+// the panel's height is remembered so the next visit can hold that space (home.js sets it on #hmLive) and nothing below jumps
+const LV_H = 'lvHeight';
+function liveSettle(){
+  const host = document.getElementById('liveRace'); if(!host) return;
+  const box = host.parentElement;
+  setTimeout(() => {   // after Plotly has drawn
+    const hh = host.offsetHeight; if(hh > 240){ try { localStorage.setItem(LV_H, String(hh)); } catch(e){} }
+    if(box) box.style.minHeight = '';
+  }, 600);
+}
+async function renderLive(){ try { return await renderLive0(); } finally { liveSettle(); } }
+async function renderLive0(){
   const host = document.getElementById('liveRace'); if(!host) return;
   const h = H();
   try { if(!(await liveLoad())){ host.innerHTML = ''; return; } }
@@ -376,6 +422,7 @@ window.LiveRace = {
     return renderLive();
   },
   // new month numbers on the page (targets / SKU owners): redraw with them
+  clearCache(){ return LvCache.clear(); },
   update(ctx){ Object.assign(CTX, ctx || {}); HIDDEN_SKUS = CTX.hidden || HIDDEN_SKUS; SKU = new Map(CTX.rows.map(r => [r.sku, r])); if(!LV.playing) return renderLive(); },
 };
 })();
