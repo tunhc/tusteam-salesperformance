@@ -14,7 +14,7 @@
 //
 // Layout (top → bottom):
 //   bộ lọc · ngày dữ liệu · Incoming theo tuần (chart chính, 3 chế độ) · KPI ·
-//   Theo dõi theo SKU (AMS / MOC / Flag) ·
+//   Theo dõi theo SKU (AMS / MOC / OOS, 6 dòng rồi cuộn) ·
 //   Tồn kho vs nhu cầu (khối chung với Product Performance: V2.invBlock — Main PL → SKU, chart dự phóng) · Incoming PO (trạng thái + danh sách lô) ·
 //   Tổng hợp theo PIC · Phân tích hàng trễ (thu gọn)
 //
@@ -97,7 +97,7 @@ INV.ams = function(series, dataDays, calDays){
 
 // ---------------------------------------------------------------- state
 const IV = {country: 'USA', pic: '', pl: '', spl: '', sku: '', src: '', risk: '', q: '', etaMode: 'file', gran: 'week', dwk: 0, mode: 'pl',
-  data: null, loadedFor: null, sales: null, daily: null, rows: [], sort: 'flagRank', dir: 1, sel: null,
+  data: null, loadedFor: null, sales: null, daily: null, rows: [], sort: 'oosSort', dir: 1, sel: null,
   lf: null, ghost: false, view: 'chart', grid: 'inc', memo: {pl: new Map(), sku: new Map()}};
 const HZN = 16;   // weeks on the chart / projection
 // USA only; the SKU list, PIC, Main PL / Sub PL and lifecycle come from the follow-up (table skus)
@@ -416,9 +416,9 @@ INV.render = async function(){
   const h = H();
   if(!host.dataset.built){ build(host); host.dataset.built = '1'; }
   if(!IV.data || IV.loadedFor !== IV.country){
-    host.querySelector('#ivBody').innerHTML = '<tr><td colspan="15" style="padding:18px;color:var(--muted)">Đang tải tồn kho, incoming và số bán…</td></tr>';
+    host.querySelector('#ivBody').innerHTML = '<tr><td colspan="14" style="padding:18px;color:var(--muted)">Đang tải tồn kho, incoming và số bán…</td></tr>';
     try { await load(); }
-    catch(e){ IV.data = null; host.querySelector('#ivBody').innerHTML = `<tr><td colspan="15" style="padding:18px;color:var(--muted)">${h.missingSchema(e) ? 'Chưa có bảng: chạy <b>supabase_inventory_tracking.sql</b> trong SQL Editor.' : 'Không tải được: ' + h.esc(e.message || e)}</td></tr>`; return; }
+    catch(e){ IV.data = null; host.querySelector('#ivBody').innerHTML = `<tr><td colspan="14" style="padding:18px;color:var(--muted)">${h.missingSchema(e) ? 'Chưa có bảng: chạy <b>supabase_inventory_tracking.sql</b> trong SQL Editor.' : 'Không tải được: ' + h.esc(e.message || e)}</td></tr>`; return; }
     compute();
     // a PIC opens the tab on their own products (auth.js ttMyPic), once
     if(!IV.picInit){ IV.picInit = true; const mine = window.ttMyPic ? ttMyPic() : ''; if(mine && IV.rows.some(r => r.pic === mine)) IV.pic = mine; }
@@ -474,7 +474,7 @@ function build(host){
         <div style="display:flex;gap:8px"><button class="btn small" id="ivAi" type="button">🤖 AI phân tích &amp; đề xuất</button><button class="btn small" id="ivExport" type="button">&#128190; Export Excel</button></div></div>
       <div id="ivAiOut" class="ai-out" hidden style="white-space:pre-wrap;font-size:12.5px;background:#F7F9FC;border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:10px 0"></div>
       <div class="hint" id="ivTableHint"></div>
-      <div class="tablewrap" style="max-height:640px"><table id="ivTable"><thead><tr>
+      <div class="tablewrap" style="max-height:330px"><table id="ivTable"><thead><tr>
         <th data-k="pic">PIC</th><th data-k="pl">Main PL</th><th data-k="sku">SKU</th>
         <th data-k="tot" class="num">SALABLE AMZ+Y4A</th>
         <th data-k="y4a" class="num">SALABLE Y4A</th>
@@ -485,7 +485,6 @@ function build(host){
         <th data-k="ams26" class="num" data-rule="1">AMS <span class="iv-yr">${yr}</span></th><th data-k="ams3" class="num" data-rule="1">AMS 3M</th>
         <th data-k="mtd" class="num">MTD Sale</th>
         <th data-k="oosSort" class="num" title="Tồn AMZ + Y4A + hàng về (theo ETA đang chọn) − forecast mỗi tuần.&#10;Từ = tuần đầu thiếu hàng · số tuần thiếu trong 16 tuần tới · tuần có hàng lại.&#10;Mất = units forecast không đáp ứng được trong 16 tuần.&#10;Kho Amazon hết trước (Y4A còn) → “AMZ cần book DS”.">OOS (AMZ + Y4A)</th>
-        <th data-k="flagRank">Flag</th>
       </tr></thead><tbody id="ivBody"></tbody></table></div>
     </div>
     <div class="iv-sec"><div class="iv-sec-t">Dự phóng tồn kho</div><div class="iv-sec-d">Theo Main PL, bấm để xem từng SKU · bấm một dòng ở bảng SKU hoặc danh sách lô để mở SKU đó</div></div>
@@ -938,7 +937,7 @@ function paintTable(rows){
     tipI('SALABLE = tồn sellable on-hand (AMZ theo ASIN). Incoming 4W = lô chưa đến hạn, ETA tuần ' + md(IV.weeks[0]) + ' → ' + md(addD(IV.weeks[3], 6)) + (IV.src ? ' · chỉ kho ' + IV.src : '') + '.' +
       (DD ? '<br>AMS ' + yr + ': ' + md(IV.per.ytd.from) + ' → ' + dmd + ' · AMS 3M: ' + md(IV.per.m3.from) + ' → ' + dmd + ' (90 ngày) · MTD: từ ' + md(IV.per.mStart) + '.' : '') +
       '<br>SALABLE / MOC = số tháng tồn; Incoming 4W = số tháng bán mà lô 4 tuần tới bù được; màu AMS ' + yr + ' = xếp hạng giữa các SKU đang lọc (đỏ bán ít → xanh bán chạy).' +
-      '<br>Rê chuột vào ô AMS / MOC để xem rule và số ngày bị loại; bấm một dòng để xem chart SKU.');
+      '<br>Rê chuột vào ô AMS / MOC để xem rule và số ngày bị loại; bấm một dòng để mở SKU đó ở khối Tồn kho vs nhu cầu bên dưới.');
   document.getElementById('ivBody').innerHTML = tr.slice(0, 600).map(r => `<tr class="main${IV.sel === r.sku ? ' sel' : ''}" data-sku="${h.esc(r.sku)}" style="cursor:pointer">
       <td>${h.esc(r.pic)}</td><td>${h.esc(r.pl)}${r.subPl && r.subPl !== 'Unclassified' ? `<span class="vs">${h.esc(r.subPl)}</span>` : ''}</td>
       <td>${link(r.sku)}<span class="vs" title="${h.esc(r.name)}">${h.esc(r.name.slice(0, 34))}</span></td>
@@ -948,12 +947,21 @@ function paintTable(rows){
       <td class="num"${incHeat(r)} title="${h.esc(incTitle(r))}">${r.inc4 ? fi(r.inc4) : '—'}</td>
       ${mocCell(r.moc26, r.a26, true)}${mocCell(r.moc3, r.a3)}${amsCell(r.a26, 'AMS ' + yr, amsHeat(r.ams26))}${amsCell(r.a3, 'AMS 3M')}
       <td class="num">${r.mtd == null ? '—' : fi(r.mtd)}</td>
-      ${oosCell(r)}
-      <td class="iv-flag" title="${h.esc(r.why.join(' · '))}">${r.flags.length ? r.flags.map(f => `<span class="badge ${f.c}">${h.esc(f.t)}</span>`).join('') : '<span class="badge green">OK</span>'}</td></tr>`).join('')
-    || '<tr><td colspan="15" style="padding:18px;color:var(--muted)">Không có SKU nào khớp bộ lọc' + (IV.data.inc.length ? '' : ' (chưa có dữ liệu: chờ flow tự động mỗi giờ)') + '.</td></tr>';
+      ${oosCell(r)}</tr>`).join('')
+    || '<tr><td colspan="14" style="padding:18px;color:var(--muted)">Không có SKU nào khớp bộ lọc' + (IV.data.inc.length ? '' : ' (chưa có dữ liệu: chờ flow tự động mỗi giờ)') + '.</td></tr>';
   document.querySelectorAll('#ivBody tr[data-sku]').forEach(t => t.onclick = () => { IV.sel = t.dataset.sku; document.querySelectorAll('#ivBody tr.sel').forEach(x => x.classList.remove('sel')); t.classList.add('sel'); focusSku(t.dataset.sku); });
   document.querySelectorAll('#ivTable thead th[data-k]').forEach(th => th.setAttribute('aria-sort', th.dataset.k === IV.sort ? (IV.dir > 0 ? 'ascending' : 'descending') : 'none'));
+  fitTable();
 }
+// at most 6 rows on screen, the rest scrolls under the sticky header (330px fallback while hidden); measured
+// again after a resize, row heights change with the window width
+function fitTable(){
+  const t = document.getElementById('ivTable'), hd = t && t.tHead; if(!hd || !hd.offsetHeight) return;
+  const rs = [...t.tBodies[0].rows];
+  t.parentElement.style.maxHeight = rs.length > 6 ? (hd.offsetHeight + rs.slice(0, 6).reduce((a, r) => a + r.offsetHeight, 0) + 2) + 'px' : '';
+}
+let fitT = 0;
+if(typeof window !== 'undefined') window.addEventListener('resize', () => { clearTimeout(fitT); fitT = setTimeout(fitTable, 150); });
 
 // ---------------------------------------------------------------- 3) Incoming PO
 const PO_ST = ['Đúng hạn', 'Trễ so với ETA ban đầu', 'Quá ETA, chưa về', 'Khác'];
@@ -1206,8 +1214,6 @@ if(typeof document !== 'undefined'){
 #ivTable td.iv-zero{color:var(--red);font-weight:800}
 .iv-heat{display:inline-flex;align-items:center;gap:4px;margin:0 2px}
 .iv-heat i{display:inline-block;width:14px;height:10px;border-radius:3px;margin-left:6px;border:1px solid rgba(0,0,0,.06)}
-#ivTable td.iv-flag{min-width:260px;max-width:360px;white-space:normal}
-#ivTable td.iv-flag .badge{display:inline-block;margin:1px 4px 1px 0;white-space:normal;line-height:1.35}
 #ivTable tr.sel td{background:#FFF3EA}
 #ivTable tbody tr:hover td,#ivLotTable tbody tr:hover td{background:#F7F9FC}
 .iv-pics-card{padding:12px 16px}
