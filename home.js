@@ -580,7 +580,7 @@ function issueTable(tab, list, done){
   const sum = issueSum(list);
   return `<div class="ptbl"><table>${head([['SKU / ASIN'], ['Sản phẩm'], ['PIC'], ['GMV MTD', 1], ['Lost ước tính', 1], [tab === 'gv' ? 'Glance view 7 ngày vs 7 ngày trước' : 'Ghi chú PIC']].concat(tab !== 'gv' && IS.ok.res === true ? [['']] : []))}<tbody>
     ${list.map(h => `<tr><td>${sku(h)}</td><td>${prod(h)}</td><td>${esc(h.r.pic || '')}</td><td class="num">${f$(h.r.gmv)}<small>target ${f$(h.tgt)}</small></td>${lostCell(h)}${detail(h)}${tab !== 'gv' && IS.ok.res === true ? `<td class="al-act">${can(h) ? solveBtn(h, true) : ''}</td>` : ''}</tr>`).join('')}</tbody></table></div>${doneBox}
-    <div class="al-foot al-foot-row"><div class="hint">${esc(T.label)}: ${T.what}. Lost = ước tính của PIC trong ghi chú Weekly Review khi có (“Lost ~$1,000”, “giảm 75%”), còn lại = phần hụt so với target GMV MTD (target tuần) của SKU${isNum(sum.pct) ? `; tổng ${f$(sum.lost)} ≈ ${fP(sum.pct, 0)} target MTD của các SKU này` : ''}.</div>
+    <div class="al-foot al-foot-row"><div class="hint">${esc(T.label)}: ${T.what}. Lost = ước tính của PIC trong ghi chú Weekly Review khi có (“Lost ~$1,000”, “giảm 75%”), còn lại = phần hụt so với target GMV MTD (target tuần) của SKU${isNum(sum.pct) ? `; tổng ${f$(sum.lost)}, tức ${fP(sum.pct, 0)} target MTD của các SKU này` : ''}.</div>
       <a class="btn" href="tracking-target.html?issue=${T.key}" title="Mở Tracking Target với bảng SKU Breakdown đã lọc theo vấn đề này">Lọc trong SKU Breakdown ›</a></div>`;
 }
 
@@ -621,7 +621,7 @@ function alTable(tab){
     return `<div class="ptbl"><table>${head([['SKU / ASIN'], ['Sản phẩm'], ['PIC'], ['Lifecycle'], ['Tồn Y4A + AMZ', 1], ['AMS 3M', 1], ['MOC', 1], ['']])}<tbody>
       ${l.map(r => `<tr><td>${skuCell(r)}</td><td>${prodCell(r)}</td><td>${esc(r.pic || '')}</td><td>${esc(r.lifecycle || '')}</td>
         <td class="num"><b>${fN(+r.stock)}</b><small>${fN(+r.stock_y4a)} + ${fN(+r.stock_amz)}</small></td><td class="num">${fN(+r.ams_3m)}</td>
-        <td class="num"><b class="crit">${(+r.moc).toFixed(2)}</b><small>≈ ${Math.max(0, Math.round(+r.moc * 30))} ngày</small></td>
+        <td class="num"><b class="crit">${(+r.moc).toFixed(2)}</b><small>${Math.max(0, Math.round(+r.moc * 30))} ngày</small></td>
         <td><span class="chip ${r.level === 'OOS' ? 'crit' : 'warn'}">${r.level === 'OOS' ? 'Đã hết hàng' : 'Hết trong 4 tuần'}</span></td></tr>`).join('')}</tbody></table></div>
       <div class="hint al-foot">MOC = tồn (SALABLE Y4A + AMZ) ÷ AMS 3M, cùng cách tính với Inventory Tracking. Tồn kho tới ngày ${dmy(l[0].inventory_as_of)}, số bán tới ${dmy(l[0].sales_to)}.</div>`;
   }
@@ -655,7 +655,7 @@ function alTable(tab){
     const l = [...pls.values()].sort((a, b) => (hi(b) - hi(a)) || (b.retG - a.retG));
     if(!l.length) return none('Chưa có return nào trong 30 ngày qua.');
     return `<div class="ptbl"><table>${head([['Product line'], ['GMV ước tính', 1], ['Return (units)', 1], ['% units đặt', 1], ['SKU có return', 1], ['SKU return cao / nhiều nhất']])}<tbody>
-      ${l.map(a => `<tr><td><b>${esc(a.pl)}</b></td><td class="num"><b>~${f$(a.retG)}</b><small>${a.gmv > 0 ? fP(a.retG / a.gmv) + ' GMV đặt' : ''}</small></td><td class="num">${fN(a.ret)}</td>
+      ${l.map(a => `<tr><td><b>${esc(a.pl)}</b></td><td class="num"><b>${f$(a.retG)}</b><small>${a.gmv > 0 ? fP(a.retG / a.gmv) + ' GMV đặt' : ''}</small></td><td class="num">${fN(a.ret)}</td>
         <td class="num">${a.units > 0 ? `<span class="chip ${retTone(a.ret / a.units)}">${fP(a.ret / a.units)}</span>` : '—'}</td><td class="num">${a.skus.length}</td>
         <td>${(sk => sk.filter(x => x.hi).concat(sk.filter(x => !x.hi).slice(0, Math.max(0, 3 - sk.filter(x => x.hi).length))))(a.skus.map(x => (x.hi = x.rate >= .05 && x.units >= RET_MIN_UNITS, x)).sort((x, y) => y.hi - x.hi || y.ret - x.ret)).map(r => `<small><b>${esc(r.sku)}</b> · ${fN(r.ret)} units · <span class="chip ${retTone(r.rate, r.units)}" title="${r.units} units đặt${r.units < RET_MIN_UNITS ? ` (dưới ${RET_MIN_UNITS} units nên không tính cảnh báo)` : ''}">${fP(r.rate)}</span></small>`).join('')}</td></tr>`).join('')}</tbody></table></div>
       <div class="hint al-foot">Return khách trả hàng trong 30 ngày gần nhất (${dm(S.retFrom)} – ${dm(S.retTo)}). Tỷ lệ = units return ÷ units đặt: xanh dưới 5%, vàng từ 5%, đỏ từ 8%; thẻ đếm số ASIN từ 5% trở lên (chỉ ASIN bán từ ${RET_MIN_UNITS} units trong 30 ngày), báo đỏ khi có ít nhất 1 ASIN từ 8%, vàng khi có ASIN từ 5%. Tính theo <b>ngày return</b> nên có thể lớn hơn đơn đặt cùng ngày; GMV là ước tính = units return × ASP của ngày đó. Chỉ có ở ngày đã có file daily (file hourly không có return).</div>`;
@@ -735,7 +735,7 @@ function renderAlerts(){
     tile('oos', oos.length, 'crit', 'Sắp hết hàng', 'MOC < 1', `${zero ? `<b>${zero}</b> đã hết (tồn 0) · ` : ''}hết hàng trong 4 tuần`, 'Lifecycle Normal / Introduction / Turnkey', null, false),
     tile('ads', inel, 'crit', 'Ineligible Ads', 'Ads không chạy', Object.entries(others).map(([s, n]) => `+ <b>${n}</b> ${esc(s)}`).join(' · ') || 'Không có trạng thái khác', adsDay ? `File ngày ${dmy(adsDay)}` : 'Chưa có file', null, false),
     tile('price', price.length, 'warn', 'Giá lệch OPR', 'Ngoài khoảng', `<span class="up">▲ ${hi}</span> cao hơn · <span class="dn">▼ ${lo}</span> thấp hơn`, `So với Buy Box Keepa${AL.oprN !== null ? ` · ${AL.oprN} SKU có OPR` : ''}`, null, false),
-    tile('ret', retHi.red + retHi.amber, retHi.red ? 'crit' : 'warn', 'Return', retHi.red ? 'Return ≥ 8%' : 'Return ≥ 5%', `~<b>${f$(rG)}</b> GMV${rUnits > 0 ? ' · ' + fP(rU / rUnits) + ' units đặt' : ''}`, `${retHi.red ? `<b>${retHi.red}</b> ASIN từ 8%` : ''}${retHi.red && retHi.amber ? ' · ' : ''}${retHi.amber ? `<b>${retHi.amber}</b> ASIN từ 5% – 8%` : ''}${retHi.red + retHi.amber ? ' · ' : ''}30 ngày gần nhất (${dm(S.retFrom)} – ${dm(S.retTo)}), GMV ước tính theo ngày return`, null, false),
+    tile('ret', retHi.red + retHi.amber, retHi.red ? 'crit' : 'warn', 'Return', retHi.red ? 'Return ≥ 8%' : 'Return ≥ 5%', `<b>${f$(rG)}</b> GMV${rUnits > 0 ? ' · ' + fP(rU / rUnits) + ' units đặt' : ''}`, `${retHi.red ? `<b>${retHi.red}</b> ASIN từ 8%` : ''}${retHi.red && retHi.amber ? ' · ' : ''}${retHi.amber ? `<b>${retHi.amber}</b> ASIN từ 5% – 8%` : ''}${retHi.red + retHi.amber ? ' · ' : ''}30 ngày gần nhất (${dm(S.retFrom)} – ${dm(S.retTo)}), GMV ước tính theo ngày return`, null, false),
     tile('listing', lst.length, 'crit', 'Bung listing', 'Đổi parent', 'Child ASIN không còn nằm dưới parent đã chốt', '', null, false),
     tile('deal', DV ? DV.nKey : 0, !DW.loaded ? 'neu' : DV && DV.nKey ? 'warn' : DV ? 'good' : 'neu', 'Deal đối thủ', DV && DV.nKey ? 'Top 3 của PL' : DV ? 'Không đối thủ chính' : '—',
       !DW.loaded ? 'Đang tải…' : DV ? (DV.nOther ? `<b>${DV.nOther}</b> đối thủ khác ${DV.nKey ? 'cũng ' : ''}đang deal` : 'Không đối thủ nào đang deal') : '<b>Chưa đọc được dữ liệu</b>',
