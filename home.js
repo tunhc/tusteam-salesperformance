@@ -102,18 +102,19 @@ async function load(){
 // date; the hourly export has none. If sales_daily has no customer_returns column yet, S.retOk = false and the tile says so.
 const RET_DAYS = 30;
 async function loadReturns(){
-  S.ret = new Map(); S.retOk = true; S.retFrom = ''; S.retTo = S.asOf || usToday();
-  S.retFrom = addDays(S.retTo, 1 - RET_DAYS);
+  // built aside and swapped in at the end: a refresh behind the cached paint must not show an empty Return tile meanwhile
+  const ret = new Map(), retTo = S.asOf || usToday(), retFrom = addDays(retTo, 1 - RET_DAYS); let ok = true;
   try {
-    const d = await pageAll(() => S.sb.from('sales_daily').select('sku,date,units,gmv,customer_returns').gte('date', S.retFrom).lte('date', S.retTo).order('id'));
-    d.forEach(r => { const a = S.ret.get(r.sku) || {ret:0, retG:0, units:0, gmv:0}, q = +r.customer_returns || 0;
-      a.ret += q; a.units += +r.units || 0; a.gmv += +r.gmv || 0; if(q > 0 && +r.units > 0) a.retG += q * (+r.gmv || 0) / +r.units; S.ret.set(r.sku, a); });
-  } catch(e){ if(!missing(e)) console.warn('returns', e); S.retOk = false; }
+    const d = await pageAll(() => S.sb.from('sales_daily').select('sku,date,units,gmv,customer_returns').gte('date', retFrom).lte('date', retTo).order('id'));
+    d.forEach(r => { const a = ret.get(r.sku) || {ret:0, retG:0, units:0, gmv:0}, q = +r.customer_returns || 0;
+      a.ret += q; a.units += +r.units || 0; a.gmv += +r.gmv || 0; if(q > 0 && +r.units > 0) a.retG += q * (+r.gmv || 0) / +r.units; ret.set(r.sku, a); });
+  } catch(e){ if(!missing(e)) console.warn('returns', e); ok = false; }
+  S.ret = ret; S.retOk = ok; S.retFrom = retFrom; S.retTo = retTo;
 }
 async function loadKeepa(){
   const asins = [...new Set(S.rows.map(r => r.asin).filter(Boolean))];
-  S.keepa = new Map(); S.hist = new Map(); S.keepaAt = '';
-  if(!asins.length) return;
+  const keepa = new Map(), hist = new Map(); let keepaAt = '', liveN = 0, fileAt = '';   // swapped into S at the end (see loadReturns)
+  if(!asins.length){ Object.assign(S, {keepa, hist, keepaAt, liveN, fileAt, histOk:false, histFrom:''}); return; }
   const chunks = []; for(let i = 0; i < asins.length; i += 150) chunks.push(asins.slice(i, i + 150));
   const since = addDays(usToday(), -35);
   const rows = (table, cols, q) => Promise.all(chunks.map(c => pageAll(() => q(S.sb.from(table).select(cols).in('asin', c)))))
@@ -127,20 +128,18 @@ async function loadKeepa(){
     rows('keepa_rank_daily', 'asin,day,sales_rank,sub_rank,sub_category,sub_rank_at', q => q.gte('day', since).order('asin').order('day')),
   ]);
   const fileBy = new Map(file.map(k => [k.asin, k]));
-  S.liveN = 0; S.fileAt = '';
   live.filter(p => p.bsr != null).forEach(p => {
     const f = fileBy.get(p.asin) || {}, ownSub = p.main_sub_rank != null;
-    S.keepa.set(p.asin, {asin:p.asin, live:true, sales_rank:p.bsr, root_category:p.root_category || f.root_category,
+    keepa.set(p.asin, {asin:p.asin, live:true, sales_rank:p.bsr, root_category:p.root_category || f.root_category,
       sub_rank:ownSub ? p.main_sub_rank : f.sub_rank, sub_category:ownSub ? p.main_sub_category : f.sub_category,
       sub_rank_at:ownSub ? null : f.sub_rank_at, sales_rank_30d:f.sales_rank_30d, loaded_at:p.fetched_at});
-    S.liveN++; if((p.fetched_at || '') > S.keepaAt) S.keepaAt = p.fetched_at;
+    liveN++; if((p.fetched_at || '') > keepaAt) keepaAt = p.fetched_at;
   });
-  file.forEach(k => { if((k.loaded_at || '') > S.fileAt) S.fileAt = k.loaded_at; if(!S.keepa.has(k.asin)) S.keepa.set(k.asin, k); });
+  file.forEach(k => { if((k.loaded_at || '') > fileAt) fileAt = k.loaded_at; if(!keepa.has(k.asin)) keepa.set(k.asin, k); });
   // daily rank history: up / down vs 7 days ago, sparkline. The API's days for an ASIN it ranks, else the file's.
-  daily.filter(h => h.bsr != null).forEach(h => { const l = S.hist.get(h.asin) || []; l.push({asin:h.asin, day:h.day, sales_rank:h.bsr, sub_rank:h.sub_rank}); S.hist.set(h.asin, l); });
-  fileHist.forEach(h => { if(S.keepa.get(h.asin)?.live) return; const l = S.hist.get(h.asin) || []; l.push(h); S.hist.set(h.asin, l); });
-  S.histOk = S.hist.size > 0;
-  S.histFrom = [...S.hist.values()].flat().reduce((m, x) => !m || x.day < m ? x.day : m, '');
+  daily.filter(h => h.bsr != null).forEach(h => { const l = hist.get(h.asin) || []; l.push({asin:h.asin, day:h.day, sales_rank:h.bsr, sub_rank:h.sub_rank}); hist.set(h.asin, l); });
+  fileHist.forEach(h => { if(keepa.get(h.asin)?.live) return; const l = hist.get(h.asin) || []; l.push(h); hist.set(h.asin, l); });
+  Object.assign(S, {keepa, hist, keepaAt, liveN, fileAt, histOk:hist.size > 0, histFrom:[...hist.values()].flat().reduce((m, x) => !m || x.day < m ? x.day : m, '')});
 }
 async function loadNews(){
   try {
@@ -738,7 +737,7 @@ function renderAlerts(){
       ${loading ? '<div class="al-wait">Đang đọc ghi chú PIC…</div>' : ''}
       ${qt.length ? `<div class="al-quiet"><span class="al-quiet-t">Ổn</span>${qt.map(okChip).join('')}</div>` : ''}</section>`;
   };
-  el.innerHTML = `<div class="card"><div class="ch"><div><h3>Cảnh báo SKU · ${esc(who)} <span class="chip ${groups ? 'crit' : 'good'}">${groups ? groups + '/' + total + ' nhóm cần xem' : 'Không có gì cần xử lý'}</span></h3></div>
+  el.innerHTML = `<div class="card"><div class="ch"><div><h3>Cảnh báo SKU · ${esc(who)} <span class="chip ${groups ? 'crit' : 'good'}">${groups ? groups + '/' + total + ' nhóm cần xem' : 'Không có gì cần xử lý'}</span>${S.stale ? '<span class="chip neu" title="Đang hiện bản lưu trong máy của lần trước; số liệu mới đang tải">Đang cập nhật…</span>' : ''}</h3></div>
 </div>
     ${AL_GRP.map(grp).join('')}</div>`;
   el.querySelectorAll('[data-al]').forEach(b => b.onclick = () => { AL.tab = AL.tab === b.dataset.al ? '' : b.dataset.al; renderAlerts(); });
@@ -768,6 +767,45 @@ function renderRace(){
   else { const r = LiveRace.update(ctx); if(r && r.catch) r.catch(e => console.warn(e)); }
 }
 
+// ---------------------------------------------------------------- browser cache (stale-while-revalidate)
+// Everything the home page reads (month rows, Keepa ranks, news, returns, the alert views, PIC notes, deal watch) is kept in
+// this browser's IndexedDB after a load that came back without error. The next visit paints from it at once, tagged
+// "Đang cập nhật…", while the normal load runs behind it and replaces it. So the numbers on screen are never more than one
+// load old, and a copy older than HC_MAX_AGE (a day or two later) is not used. One copy per browser, for the signed-in user
+// only; signing out clears it. Maps / Sets are stored as they are (structured clone).
+const HC_MAX_AGE = 6 * 3600e3, HC_V = 'h1';
+const HC_KEYS = {S:['month', 'asOf', 'day', 'dim', 'hidden', 'rows', 'hasStretch', 'keepa', 'hist', 'keepaAt', 'histOk', 'histFrom', 'liveN', 'fileAt', 'news', 'newsOk', 'scanLast', 'scanOk', 'ret', 'retOk', 'retFrom', 'retTo'],
+  AL:['oos', 'ads', 'price', 'listing', 'ok', 'oprN', 'asinN', 'keepaN', 'keepaAt'], IS:['notes', 'ok', 'res', 'tw', 'gvCur', 'gvPrev'], DW:['ok', 'data']};
+const HomeCache = (() => {
+  let dbP = null;
+  const open = () => dbP || (dbP = new Promise((ok, fail) => {
+    if(!window.indexedDB) return fail(new Error('no IndexedDB'));
+    const r = indexedDB.open('tt-home', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => ok(r.result); r.onerror = () => fail(r.error); r.onblocked = () => fail(new Error('blocked'));
+  }));
+  const run = (mode, fn) => open().then(db => new Promise((ok, fail) => {
+    const t = db.transaction('kv', mode), req = fn(t.objectStore('kv'));
+    t.oncomplete = () => ok(req.result); t.onerror = t.onabort = () => fail(t.error);
+  }));
+  const within = (p, ms) => Promise.race([p, new Promise(ok => setTimeout(() => ok(null), ms))]);   // IndexedDB can hang (private windows)
+  const pick = (o, keys) => keys.reduce((a, k) => (a[k] = o[k], a), {});
+  return {
+    async read(uid){
+      try { const e = await within(run('readonly', st => st.get('snap')), 1500);
+        return e && e.v === HC_V && e.uid === uid && Date.now() - e.at < HC_MAX_AGE ? e : null; } catch(_){ return null; }
+    },
+    async write(uid){
+      try { await within(run('readwrite', st => st.put({v:HC_V, uid, at:Date.now(), S:pick(S, HC_KEYS.S), AL:pick(AL, HC_KEYS.AL), IS:pick(IS, HC_KEYS.IS), DW:pick(DW, HC_KEYS.DW)}, 'snap')), 5000); } catch(_){}
+    },
+    clear(){ return within(run('readwrite', st => st.clear()), 1500).catch(() => {}); },
+    apply(e){ Object.assign(S, e.S); Object.assign(AL, e.AL, {loaded:true}); Object.assign(IS, e.IS, {loaded:true}); Object.assign(DW, e.DW, {loaded:true}); },
+  };
+})();
+// a load worth keeping: the page data and every alert source came back, nothing reported as unreadable
+const cacheable = () => !S.err && S.rows.length && IS.loaded && DW.ok && S.retOk !== false && S.newsOk !== false
+  && ['oos', 'ads', 'price', 'listing'].every(k => AL.ok[k] === true) && ['notes', 'tw', 'gv', 'gvp', 'res'].every(k => IS.ok[k] === true);
+
 // ---------------------------------------------------------------- mount
 async function refresh(quiet){
   if(S.loading) return; S.loading = true;
@@ -778,16 +816,24 @@ async function refresh(quiet){
   S.loading = false;
   renderAlerts(); renderProgress(); renderRank(); renderNews();
   if(!quiet) renderRace(); else if(raceMounted && window.LiveRace) LiveRace.update({rows:S.rows, month:S.month, hasStretch:S.hasStretch, hidden:S.hidden});
+  // the PIC notes and deal watch finish on their own: once they are in, the screen is no longer a cached copy
+  await Promise.all([S.issuesP, S.dealsP]).catch(() => {});
+  if(S.stale){ S.stale = false; renderAlerts(); renderProgress(); renderRank(); renderNews(); }
+  if(S.uid && cacheable()) HomeCache.write(S.uid);
 }
-HOME.mount = function(sb){
+HOME.mount = async function(sb){
   S.sb = sb;
   S.lead = !!(window.ttIsLead && ttIsLead());
   S.mine = window.ttMyPic ? ttMyPic() : '';
   // a PIC sees only their products; manager / leader (or an account not yet in team_members) the whole team
   S.scope = S.lead ? '' : S.mine;
   HOME.startClock();
-  renderAlerts(); renderProgress(); renderNews();
-  loadDeals().then(() => renderAlerts());
+  try { S.uid = ((await sb.auth.getSession()).data.session || {user:{}}).user.id || ''; } catch(_){ S.uid = ''; }
+  try { sb.auth.onAuthStateChange(ev => { if(ev === 'SIGNED_OUT') HomeCache.clear(); }); } catch(_){}   // no data of the last user stays here
+  const hit = S.uid ? await HomeCache.read(S.uid) : null;
+  if(hit){ HomeCache.apply(hit); S.stale = true; }
+  renderAlerts(); renderProgress(); renderNews(); if(hit) renderRank();
+  S.dealsP = loadDeals().then(() => renderAlerts());
   return refresh(false);
 };
 })();
