@@ -561,3 +561,42 @@ a.it{text-decoration:none;color:inherit}
 .al-grp .al-ok.bad{background:var(--warn-bg)}
 .al-grp .al-wait{margin-top:2px}
 .al-grp .al-list{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+
+/* ---- Home declutter: one container level, severity by colour, 12px minimum, shorter hero ---- */
+/* hero: same content, less height, so the alerts start on the first screen */
+.hero{padding:20px 28px;gap:20px}
+.hero h1{font-size:30px}
+.hero-role{margin-top:8px}
+.hero .acts{margin-top:14px}
+.hero .usclock{padding:10px 16px;min-width:200px}
+.hero .usclock .uc-t{font-size:30px}.hero .usclock .uc-t small{font-size:15px}
+/* blocks: no grey panel inside the white card, just a header and a hairline between the two */
+.al-grp{border:0;background:transparent;padding:4px 0 0;border-radius:0}
+.al-grp+.al-grp{margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
+.al-gh{gap:8px;margin-bottom:10px}
+.al-gh h4{font-size:15px}
+.al-cnt{font-size:12.5px;font-weight:700;color:var(--muted)}
+.al-cnt.crit{color:var(--crit)}.al-cnt.warn{color:var(--warn)}.al-cnt.good{color:var(--good)}
+.al-info{flex:none;display:inline-flex;color:var(--faint);cursor:help}
+.al-info:hover,.al-info:focus-visible{color:var(--navy);outline:none}
+/* tiles: white, name / number / one line. Only red tiles carry colour; amber ones just colour the number */
+.al-grp .pcards.alg{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}
+.pc.al{position:relative;text-align:left;background:var(--surface);border:1px solid var(--line);border-top-width:1px;border-radius:12px;padding:12px 14px;cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.pc.al:hover,.pc.al.on{border-color:var(--navy);box-shadow:0 4px 14px rgba(0,40,89,.08)}
+.pc.al.crit{border-left:3px solid var(--crit)}
+.pc.al.warn,.pc.al.good,.pc.al.neu{border-left:1px solid var(--line)}
+.pc.al.crit .pv{color:var(--crit)}
+.pc.al.warn .pv{color:var(--warn)}
+.pc.al .pk{min-height:0;font-size:12px}
+.pc.al .pv{margin:6px 0 4px;display:flex;align-items:baseline;gap:2px}
+.pc.al .pv small{font-size:12.5px}
+.pc.al .al-go{margin-left:auto;align-self:center;display:inline-flex;color:var(--faint);transition:transform .15s,color .15s}
+.pc.al:hover .al-go{color:var(--navy)}
+.pc.al.on .al-go{transform:rotate(90deg);color:var(--navy)}
+.pc.al .pf{margin-top:0;font-size:12.5px;line-height:1.35}
+/* quiet chips: one shared row under both blocks */
+.card>.al-quiet{margin-top:18px;padding-top:14px}
+.al-ok{font-size:12.5px}
+.al-ok i{display:inline-flex}
+.al-ok.go em{display:inline-flex;color:var(--muted)}
+.al-ok.go:hover em,.al-ok.go.on em{color:var(--navy)}

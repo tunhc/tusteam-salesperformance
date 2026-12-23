@@ -667,6 +667,13 @@ const AL_GRP = [
   {id:'pic', title:'PIC note', keys:AL_PIC, sub:'PIC ghi trong Weekly Review (6 tuần gần nhất). Bấm “Đã xử lý” để ẩn SKU tới khi tuần sau nhắc lại.',
    icon:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>'},
 ];
+// small inline icons (not text glyphs, which render differently per font): check, exclamation, chevron, info
+const ICO = {
+  ok:  '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8"/></svg>',
+  bad: '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M8 3.2v5.6M8 12.6v.1"/></svg>',
+  go:  '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg>',
+  info:'<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M8 7.2v3.6"/><circle cx="8" cy="4.9" r=".5" fill="currentColor"/></svg>',
+};
 function renderAlerts(){
   const el = document.getElementById('hmAlerts'); if(!el) return;
   if(!AL.loaded){ el.innerHTML = `<div class="card"><h3>Cảnh báo SKU</h3><div class="hint">Đang tải…</div></div>`; return; }
@@ -685,10 +692,13 @@ function renderAlerts(){
     if(wait && k !== 'deal') return '';
     const bad = !!miss(k) || /Chưa đọc được/.test(foot);
     if(!n && k !== 'deal'){ quiet.push({k, label, bad, foot: miss(k) || foot, go: (k === 'ret' && rU > 0) || (k === 'deal' && !!(DV && DV.hit.length)) || !!(H && H.done && H.done[k] && H.done[k].length)}); return ''; }
-    shown.push({k, tone, html: `<button type="button" class="pc al ${tone}${AL.tab === k ? ' on' : ''}" data-al="${k}" aria-expanded="${AL.tab === k}">
-      <div class="pk"><span class="al-nm">${label}${src ? `<small>${esc(src)}</small>` : ''}</span><span class="chip ${tone}">${chip}</span></div>
-      <div class="pv">${fN(n)}<small> ${unitOf(k)}</small><span class="al-go">${AL.tab === k ? 'Ẩn' : 'Xem'} ›</span></div>
-      <div class="pf">${miss(k) || foot}</div>${note && !miss(k) ? `<div class="pn" title="${esc(strip(note))}">${note}</div>` : ''}</button>`});
+    // the tile keeps three things: name, number, one line of reason. The criterion (chip), the source and the
+    // small print (note) move into the tooltip; the whole tile opens the list, so there is no separate "Xem ›".
+    const tip = [chip && `Tiêu chí: ${strip(chip)}`, src && `Nguồn: ${src}`, note && !miss(k) && strip(note)].filter(Boolean).join(' · ');
+    shown.push({k, tone, html: `<button type="button" class="pc al ${tone}${AL.tab === k ? ' on' : ''}" data-al="${k}" aria-expanded="${AL.tab === k}"${tip ? ` title="${esc(tip)}"` : ''}>
+      <div class="pk"><span class="al-nm">${label}</span></div>
+      <div class="pv">${fN(n)}<small> ${unitOf(k)}</small><span class="al-go">${ICO.go}</span></div>
+      <div class="pf">${miss(k) || foot}</div></button>`});
     return '';
   };
   const rr = alScope(S.rows).map(r => S.ret && S.ret.get(r.sku)).filter(Boolean), rU = rr.reduce((t, r) => t + r.ret, 0), rG = rr.reduce((t, r) => t + r.retG, 0), rUnits = rr.reduce((t, r) => t + r.units, 0), rGmv = rr.reduce((t, r) => t + r.gmv, 0);
@@ -723,23 +733,24 @@ function renderAlerts(){
   shown.sort((x, y) => (x.tone === 'crit' ? 0 : 1) - (y.tone === 'crit' ? 0 : 1) || ordOf(x.k) - ordOf(y.k));
   quiet.sort((x, y) => ordOf(x.k) - ordOf(y.k));
   const okChip = x => x.go
-    ? `<button type="button" class="al-ok go${AL.tab === x.k ? ' on' : ''}" data-al="${x.k}" aria-expanded="${AL.tab === x.k}" title="${esc(strip(x.foot))}"><i aria-hidden="true">✓</i>${x.label}<em>Xem ›</em></button>`
-    : `<span class="al-ok${x.bad ? ' bad' : ''}" title="${esc(strip(x.foot))}"><i aria-hidden="true">${x.bad ? '!' : '✓'}</i>${x.label}</span>`;
+    ? `<button type="button" class="al-ok go${AL.tab === x.k ? ' on' : ''}" data-al="${x.k}" aria-expanded="${AL.tab === x.k}" title="${esc(strip(x.foot))}"><i aria-hidden="true">${ICO.ok}</i>${x.label}<em aria-hidden="true">${ICO.go}</em></button>`
+    : `<span class="al-ok${x.bad ? ' bad' : ''}" title="${esc(strip(x.foot))}"><i aria-hidden="true">${x.bad ? ICO.bad : ICO.ok}</i>${x.label}</span>`;
   // one block per source: header (what it is + how many groups need a look), its tiles, the opened table, the quiet ones
   const grp = g => {
     const sh = shown.filter(x => g.keys.includes(x.k)), qt = quiet.filter(x => g.keys.includes(x.k));
     const need = sh.filter(x => x.tone === 'crit' || x.tone === 'warn'), worst = need.some(x => x.tone === 'crit') ? 'crit' : 'warn';
     const loading = g.id === 'pic' && !IS.loaded;
-    const chip = loading ? '<span class="chip neu">Đang đọc…</span>' : need.length ? `<span class="chip ${worst}">${need.length}/${sh.length + qt.length} nhóm cần xem</span>` : '<span class="chip good">Không có gì cần xử lý</span>';
-    const open = g.keys.includes(AL.tab) && (sh.some(x => x.k === AL.tab) || qt.some(x => x.go && x.k === AL.tab)) ? list([AL.tab]) : '';
-    return `<section class="al-grp ${g.id}" aria-label="${esc(g.title)}"><div class="al-gh"><span class="al-gic" aria-hidden="true">${g.icon}</span><h4>${g.title}</h4>${chip}<span class="al-gsub">${g.sub}</span></div>
+    // one plain count per block (the red pill stays only in the card header above)
+    const chip = loading ? '<span class="al-cnt">Đang đọc…</span>' : need.length ? `<span class="al-cnt ${worst}">${need.length}/${sh.length + qt.length} cần xem</span>` : '<span class="al-cnt good">Không có gì cần xử lý</span>';
+    const open = g.keys.includes(AL.tab) && sh.some(x => x.k === AL.tab) ? list([AL.tab]) : '';
+    return `<section class="al-grp ${g.id}" aria-label="${esc(g.title)}"><div class="al-gh"><span class="al-gic" aria-hidden="true">${g.icon}</span><h4>${g.title}</h4>${chip}<span class="al-info" tabindex="0" role="img" aria-label="${esc(g.sub)}" title="${esc(g.sub)}">${ICO.info}</span></div>
       ${sh.length ? `<div class="pcards alg">${sh.map(x => x.html).join('')}</div>` : ''}${open}
-      ${loading ? '<div class="al-wait">Đang đọc ghi chú PIC…</div>' : ''}
-      ${qt.length ? `<div class="al-quiet"><span class="al-quiet-t">Ổn</span>${qt.map(okChip).join('')}</div>` : ''}</section>`;
+      ${loading ? '<div class="al-wait">Đang đọc ghi chú PIC…</div>' : ''}</section>`;
   };
   el.innerHTML = `<div class="card"><div class="ch"><div><h3>Cảnh báo SKU · ${esc(who)} <span class="chip ${groups ? 'crit' : 'good'}">${groups ? groups + '/' + total + ' nhóm cần xem' : 'Không có gì cần xử lý'}</span>${S.stale ? '<span class="chip neu" title="Đang hiện bản lưu trong máy của lần trước; số liệu mới đang tải">Đang cập nhật…</span>' : ''}</h3></div>
 </div>
-    ${AL_GRP.map(grp).join('')}</div>`;
+    ${AL_GRP.map(grp).join('')}
+    ${quiet.length ? `<div class="al-quiet"><span class="al-quiet-t">Ổn</span>${quiet.map(okChip).join('')}</div>${quiet.some(x => x.go && x.k === AL.tab) ? list([AL.tab]) : ''}` : ''}</div>`;
   el.querySelectorAll('[data-al]').forEach(b => b.onclick = () => { AL.tab = AL.tab === b.dataset.al ? '' : b.dataset.al; renderAlerts(); });
   el.querySelectorAll('details.al-done').forEach(d => d.addEventListener('toggle', () => { d.open ? IS.doneOpen.add(d.dataset.tab) : IS.doneOpen.delete(d.dataset.tab); }));
   el.querySelectorAll('[data-solve]').forEach(b => b.onclick = async e => {
