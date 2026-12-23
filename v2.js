@@ -1064,7 +1064,7 @@ function spBuild(){
       ${head('Đóng góp theo nhóm và SKU', 'Product line và SKU nào kéo GMV lên hoặc xuống, và vì sao?', tog('spDrvLevel', [['mpl','Main PL'],['spl','Old PL'],['sku','SKU']], 'l'))}
       <div class="pp-drvgrid">
       <div class="card">
-        <h3><span id="spDrvTitle">Theo product line</span>${tipI('Thay đổi GMV so với kỳ so sánh, tách thành phần do traffic (glance views), chuyển đổi (CR), giá bán (ASP) và doanh số không có GV; yếu tố lớn nhất của mỗi dòng in đậm. Mặc định xếp theo mức đóng góp vào thay đổi; bấm tiêu đề cột để sắp xếp khác. Bấm một dòng để đi sâu một cấp (Main PL → Old PL → SKU); ở cấp SKU, bấm để mở chi tiết.')}</h3>
+        <h3><span id="spDrvTitle">Theo product line</span>${tipI('Thay đổi GMV so với kỳ so sánh, tách thành phần do traffic (glance views), chuyển đổi (CR) và giá bán (ASP), chỉ tính trên doanh số có GV (SKU hoặc ngày không có GV, vd. SPT, không được tính); yếu tố lớn nhất của mỗi dòng in đậm. Mặc định xếp theo mức đóng góp vào thay đổi; bấm tiêu đề cột để sắp xếp khác. Bấm một dòng để đi sâu một cấp (Main PL → Old PL → SKU); ở cấp SKU, bấm để mở chi tiết.')}</h3>
         <div class="pp-sum" id="spDrvHint"></div>
         <div class="tablewrap" style="max-height:520px"><table id="spDrv" class="pp-drv pp-tbl"></table></div>
       </div>
@@ -1223,13 +1223,14 @@ function suggestAction(r){
 }
 const ACTIONS = ['Restock now — OOS','Reorder soon (<14d cover)','Overstock — push promo / clear','Declining + high TACOS — review ads/price','Declining, no ads running — consider launching','Declining — check listing/competition/price','Growing — maintain / scale','Stable — monitor','Not enough data yet'];
 
-// GMV bridge: GMV = glance views × CR × ASP on the sales that have glance views, plus the
-// sales without (SKU/days with no glance view, e.g. SPT). LMDI split: the parts add up exactly to the change.
+// GMV bridge: GMV = glance views × CR × ASP, only on the sales that have glance views: SKU/days with no
+// glance view (e.g. SPT, hourly-only days) are left out of both periods. LMDI split: the parts add up exactly
+// to the change g1 − g0 of that GMV.
 function decomp(c, p){
   const parts = a => { const u = +a.units || 0, g = +a.gmv || 0, gv = +a.glance_views || 0, gu = GV_RPC ? (+a.gv_units || 0) : u;
     const asp = u > 0 ? g / u : 0, ok = gv > 0 && gu > 0 && asp > 0, ggv = ok ? gu * asp : 0;
-    return {g, gv, cr: gv > 0 ? gu / gv : 0, asp, ggv, non: g - ggv, ok}; };
-  const a = parts(c), b = parts(p), out = {d: a.g - b.g, tr:0, cr:0, asp:0, non: a.non - b.non, na:false};
+    return {g, gv, cr: gv > 0 ? gu / gv : 0, asp, ggv, ok}; };
+  const a = parts(c), b = parts(p), out = {g0: b.ggv, g1: a.ggv, d: a.ggv - b.ggv, tr:0, cr:0, asp:0, na:false};
   if(a.ok && b.ok){ const L = Math.abs(a.ggv - b.ggv) < 1e-9 ? a.ggv : (a.ggv - b.ggv) / Math.log(a.ggv / b.ggv);
     out.tr = L * Math.log(a.gv / b.gv); out.cr = L * Math.log(a.cr / b.cr); out.asp = L * Math.log(a.asp / b.asp); }
   else if((a.g > 0 && a.gv <= 0) || (b.g > 0 && b.gv <= 0)) out.na = true;   // sold but no glance views recorded on one side
@@ -1243,7 +1244,7 @@ function drawWf(id, g0, g1, D, l0, l1){
   // grey = comparison period, blue = this period; green / red = a part that raised / lowered GMV.
   const el = $('#' + id); if(window.Plotly && el.data) Plotly.purge(el);
   if(!(g0 > 0) || D.na){ el.innerHTML = `<div class="v2-note pp-empty">${!(g0 > 0) ? 'Kỳ so sánh không có doanh số, không phân rã được.' : 'Một trong hai kỳ có doanh số nhưng không có glance view, nên không tách được traffic và chuyển đổi.'}</div>`; return; }
-  const steps = [['Traffic<br>(glance views)', D.tr], ['Chuyển đổi<br>(CR)', D.cr], ['Giá bán<br>(ASP)', D.asp]]; if(Math.abs(D.non) >= 1) steps.push(['Không có<br>GV', D.non]);
+  const steps = [['Traffic<br>(glance views)', D.tr], ['Chuyển đổi<br>(CR)', D.cr], ['Giá bán<br>(ASP)', D.asp]];
   const lv = [g0]; steps.forEach(s => lv.push(lv[lv.length - 1] + s[1]));
   const lo = Math.min(...lv, g1), hi = Math.max(...lv, g1), span = Math.max(hi - lo, hi * .04);
   const pct = v => (v >= 0 ? '+' : '−') + Math.abs(v / g0 * 100).toFixed(1) + '%';
@@ -1260,9 +1261,9 @@ function drawWf(id, g0, g1, D, l0, l1){
     lay({showlegend:false, height:innerWidth > 1100 ? 400 : 320, bargap:.28, margin:{l:56, r:10, t:30, b:44}, shapes:conn,
       xaxis:ax({tickfont:{size:11, color:PAL.ink}, fixedrange:true, range:[-.6, n - .4]}), yaxis:ax({tickprefix:'$', tickformat:'~s', fixedrange:true, range:[Math.max(0, lo - span * .9), hi + span * .5]})}));
 }
-const WF_TIP = `GMV = Glance views × CR × ASP. Mỗi cột giữa là phần GMV thay đổi do một yếu tố; các phần cộng lại đúng bằng mức thay đổi (phân rã LMDI). “Không có GV” = doanh số của SKU hoặc ngày không ghi nhận glance view (vd. kênh SPT). Trục dọc không bắt đầu từ 0.<br><br><b>Cách tính</b> (trên tổng của nhóm đang lọc, kỳ này so với kỳ so sánh)<ul><li>CR = units ÷ glance views (chỉ units của ngày có GV); ASP = GMV ÷ units; GMV có GV = GV × CR × ASP.</li><li>Mỗi cột = L × ln(chỉ số kỳ này ÷ kỳ so sánh), với L = (G₁ − G₀) ÷ ln(G₁ ÷ G₀) và G = GMV có GV. Vì ln GV + ln CR + ln ASP = ln G nên ba cột cộng lại đúng bằng G₁ − G₀, không có phần dư.</li><li>Không có GV = phần doanh số không có GV kỳ này − kỳ so sánh.</li><li>Cách đọc: “Traffic −$10K” nghĩa là nếu chỉ lượt xem thay đổi, CR và giá giữ nguyên, thì GMV đổi khoảng −$10K.</li><li>Vì tính trên tổng nhóm, CR và ASP gồm cả thay đổi cơ cấu sản phẩm (SKU rẻ bán nhiều lên thì ASP nhóm giảm dù không SKU nào giảm giá). Muốn biết SKU nào kéo số, xem bảng Đóng góp ở cấp SKU: cột Do traffic / Do CR / Do giá được tính riêng cho từng SKU.</li><li>Một kỳ có doanh số mà không có GV: không tách được. Một bên không có doanh số (listing mới hoặc đã ngừng bán): toàn bộ phần chênh tính vào Traffic.</li></ul>`;
+const WF_TIP = `GMV = Glance views × CR × ASP. Mỗi cột giữa là phần GMV thay đổi do một yếu tố; các phần cộng lại đúng bằng mức thay đổi (phân rã LMDI). Chỉ tính doanh số có glance view: SKU hoặc ngày không ghi nhận GV (vd. kênh SPT, ngày chỉ có file hourly) không được tính vào GMV của cả hai kỳ, nên hai cột GMV ở đây có thể thấp hơn ô GMV phía trên. Trục dọc không bắt đầu từ 0.<br><br><b>Cách tính</b> (trên tổng của nhóm đang lọc, kỳ này so với kỳ so sánh)<ul><li>CR = units ÷ glance views (chỉ units của ngày có GV); ASP = GMV ÷ units; GMV có GV = GV × CR × ASP.</li><li>Mỗi cột = L × ln(chỉ số kỳ này ÷ kỳ so sánh), với L = (G₁ − G₀) ÷ ln(G₁ ÷ G₀) và G = GMV có GV. Vì ln GV + ln CR + ln ASP = ln G nên ba cột cộng lại đúng bằng G₁ − G₀, không có phần dư.</li><li>Cách đọc: “Traffic −$10K” nghĩa là nếu chỉ lượt xem thay đổi, CR và giá giữ nguyên, thì GMV đổi khoảng −$10K.</li><li>Vì tính trên tổng nhóm, CR và ASP gồm cả thay đổi cơ cấu sản phẩm (SKU rẻ bán nhiều lên thì ASP nhóm giảm dù không SKU nào giảm giá). Muốn biết SKU nào kéo số, xem bảng Đóng góp ở cấp SKU: cột Do traffic / Do CR / Do giá được tính riêng cho từng SKU.</li><li>Một kỳ có doanh số mà không có GV: không tách được. Một bên không có doanh số (listing mới hoặc đã ngừng bán): toàn bộ phần chênh tính vào Traffic.</li></ul>`;
 const ICON_DL = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>';
-const wfNote = (to) => V2.state.gvMax && to > V2.state.gvMax ? `Glance view chỉ có tới ${dm(V2.state.gvMax)}; doanh số sau ngày đó nằm ở “Không có GV”.` : '';
+const wfNote = (to) => V2.state.gvMax && to > V2.state.gvMax ? `Glance view chỉ có tới ${dm(V2.state.gvMax)}; doanh số sau ngày đó không được tính vào GMV kỳ này ở đây (kỳ so sánh vẫn tính đủ ngày).` : '';
 
 async function renderSP(refetch = true){
   if(!SPbuilt) spBuild();
@@ -1400,9 +1401,9 @@ function spWhy(scope){
   const c = aggFor(scope, SP.cur), p = aggFor(scope, SP.prev), D = decomp(c, p);
   $('#spWfTitle').textContent = `Phân rã thay đổi GMV ${cmpLabel()}`;
   $('#spWfHint').innerHTML = wfNote(SP.to);
-  { const d = c.gmv - p.gmv, f = mainFactor(D);
-    $('#spWfSum').innerHTML = p.gmv > 0 ? `GMV <b>${f$(p.gmv)}</b> → <b>${f$(c.gmv)}</b> <span class="${d < 0 ? 'pp-neg' : 'pp-pos'}"><b>${sgn$(d)}</b> (${d >= 0 ? '+' : ''}${(d / p.gmv * 100).toFixed(1)}%)</span>${f ? ` · yếu tố lớn nhất: <b>${f}</b>` : ''}` : ''; }
-  drawWf('spWf', p.gmv, c.gmv, D, SP.compare === 'yoy' ? 'GMV năm trước' : 'GMV kỳ trước', 'GMV kỳ này');
+  { const d = D.d, f = mainFactor(D);   // GMV of the sales with glance views, as in the bridge
+    $('#spWfSum').innerHTML = D.g0 > 0 && !D.na ? `GMV có GV <b>${f$(D.g0)}</b> → <b>${f$(D.g1)}</b> <span class="${d < 0 ? 'pp-neg' : 'pp-pos'}"><b>${sgn$(d)}</b> (${d >= 0 ? '+' : ''}${(d / D.g0 * 100).toFixed(1)}%)</span>${f ? ` · yếu tố lớn nhất: <b>${f}</b>` : ''}` : ''; }
+  drawWf('spWf', D.g0, D.g1, D, SP.compare === 'yoy' ? 'GMV năm trước' : 'GMV kỳ trước', 'GMV kỳ này');
 }
 
 function spGrain(){
@@ -1461,17 +1462,17 @@ function spDrivers(){
   const T = decomp(c, p), totD = c.gmv - p.gmv;
   const sk = SP.drvSort === 'auto' ? (totD < 0 ? 'd' : 'dr') : SP.drvSort, by = f => (a, b) => f(a) - f(b);
   const srt = {gmv:(a, b) => b.a.gmv - a.a.gmv, d:by(x => x.d), dr:(a, b) => b.d - a.d, dp:by(x => isNum(x.dp) ? x.dp : 1e9), name:(a, b) => String(a.k).localeCompare(String(b.k)),
-    tr:by(x => x.D.tr), cr:by(x => x.D.cr), asp:by(x => x.D.asp), non:by(x => x.D.non)}[sk] || ((a, b) => b.a.gmv - a.a.gmv);
+    tr:by(x => x.D.tr), cr:by(x => x.D.cr), asp:by(x => x.D.asp)}[sk] || ((a, b) => b.a.gmv - a.a.gmv);
   items.sort(srt);
   const total = items.length, cut = SP.drv === 'sku' ? 60 : 999; items = items.slice(0, cut);
   $('#spDrvTitle').textContent = 'Theo ' + lname + (SP.spl ? ' trong ' + SP.spl : SP.mpl ? ' trong ' + SP.mpl : '');
   $('#spDrvHint').innerHTML = `${total} ${lname} · so ${SP.compare === 'yoy' ? 'với cùng kỳ năm trước' : 'với kỳ liền trước'} · ${SP.drv === 'sku' ? 'bấm một SKU để mở chi tiết' : 'bấm một dòng để đi sâu một cấp'}${total > cut ? ` · hiện ${cut}/${total} SKU theo thứ tự đang chọn (đủ danh sách ở Bảng SKU)` : ''}`;
   const arrow = k => sk === k ? ' ▾' : (k === 'd' && sk === 'dr') ? ' ▴' : '';
   const pct = x => isNum(x.dp) ? `<span class="${x.dp < 0 ? 'pp-neg' : 'pp-pos'}">${x.dp >= 0 ? '+' : ''}${(x.dp * 100).toFixed(1)}%</span>` : (x.a.gmv > 0 ? '<span class="v2-note">mới</span>' : '—');
-  const fcells = D => { if(D.na) return '<td class="num v2-note" colspan="3" title="Một trong hai kỳ có doanh số nhưng không có glance view">không tách được</td>' + `<td class="num">${sgn$(D.non)}</td>`;
-    const big = mainFactor(D); return FACT.map(([k, l]) => { const v = D[k]; return `<td class="num"><span class="${v < -.5 ? 'pp-neg' : v > .5 ? 'pp-pos' : 'v2-note'}${l === big && Math.abs(v) >= 1 ? ' pp-strong' : ''}">${Math.abs(v) < .5 ? '0' : sgn$(v)}</span></td>`; }).join('') + `<td class="num v2-note">${Math.abs(D.non) < .5 ? '0' : sgn$(D.non)}</td>`; };
+  const fcells = D => { if(D.na) return '<td class="num v2-note" colspan="3" title="Một trong hai kỳ có doanh số nhưng không có glance view">không tách được</td>';
+    const big = mainFactor(D); return FACT.map(([k, l]) => { const v = D[k]; return `<td class="num"><span class="${v < -.5 ? 'pp-neg' : v > .5 ? 'pp-pos' : 'v2-note'}${l === big && Math.abs(v) >= 1 ? ' pp-strong' : ''}">${Math.abs(v) < .5 ? '0' : sgn$(v)}</span></td>`; }).join(''); };
   const th = (k, l, cls, tip) => `<th${k ? ` data-s="${k}"` : ''} class="${cls || ''}"${tip ? ` title="${esc(tip)}"` : ''}>${l}${k ? arrow(k) : ''}</th>`;
-  $('#spDrv').innerHTML = `<thead><tr>${th('name', lname)}${th('gmv', 'GMV', 'num')}${th('dp', 'Δ % ' + cmpLabel(), 'num')}${th('tr', 'Do traffic', 'num', 'Phần Δ GMV do glance views thay đổi')}${th('cr', 'Do CR', 'num', 'Phần Δ GMV do tỷ lệ chuyển đổi (units/GV) thay đổi')}${th('asp', 'Do giá', 'num', 'Phần Δ GMV do ASP thay đổi')}${th('non', 'Không có GV', 'num', 'Thay đổi của doanh số không ghi nhận glance view (vd. SPT)')}${th('', '%MKT/GMV', 'num')}${th('', 'CM3 %', 'num')}</tr></thead><tbody>
+  $('#spDrv').innerHTML = `<thead><tr>${th('name', lname)}${th('gmv', 'GMV', 'num')}${th('dp', 'Δ % ' + cmpLabel(), 'num')}${th('tr', 'Do traffic', 'num', 'Phần Δ GMV do glance views thay đổi')}${th('cr', 'Do CR', 'num', 'Phần Δ GMV do tỷ lệ chuyển đổi (units/GV) thay đổi')}${th('asp', 'Do giá', 'num', 'Phần Δ GMV do ASP thay đổi')}${th('', '%MKT/GMV', 'num')}${th('', 'CM3 %', 'num')}</tr></thead><tbody>
     <tr class="pp-tot"><td><b>Tổng</b> <span class="v2-note">${scope.length} SKU</span></td><td class="num"><b>${f$(c.gmv)}</b></td><td class="num">${pct({dp: p.gmv ? c.gmv / p.gmv - 1 : NaN, a:c})}</td>${fcells(T)}<td class="num">${fP(c.mktGmv)}</td><td class="num">${fP(c.cm3Pct)}</td></tr>` +
     items.map(x => `<tr class="clickable${x.k === SP.mpl || x.k === SP.spl ? ' sel' : ''}" tabindex="0" data-k="${esc(x.k)}" title="${esc(isNum(totD) && totD ? `Đóng góp ${fP(x.d / totD, 0)} vào tổng thay đổi ${sgn$(totD)}` : '')}">
       <td class="pp-drv-nm"><span class="t">${esc(x.k)}</span>${x.name ? `<span class="v2-note">${esc(x.name.slice(0, 44))}</span>` : `<span class="v2-note">${x.n} SKU</span>`}<div class="pp-share"><span style="width:${(c.gmv ? Math.max(0, x.a.gmv) / c.gmv * 100 : 0).toFixed(1)}%"></span></div></td>
@@ -1662,23 +1663,40 @@ function spBurnMap(st){
   $('#pvBurnHint').innerHTML = `${b.length} ${lname}${st.pick ? ` trong <b>${esc(st.pick)}</b>` : ''} · ${isSku ? 'trung vị mọi SKU đang lọc' : 'trung vị'} %MKT/GMV <b>${fP(mM)}</b>, CM3 <b>${fP(mC)}</b> · <span class="pp-neg"><b>${burn.size} ${lname}</b> ở góc “đốt tiền”</span>${isSku ? '' : ' · bấm một chấm để xem SKU'}${clipped ? ' · ▶ ▼ = nằm ngoài trục, rê chuột để xem số' : ''}`;
   const pad = (lo, hi) => { const d = Math.max(hi - lo, .02) * .08; return [lo - d, hi + d]; };
   const xr = pad(Math.min(0, ...b.map(px)), Math.max(mM + .01, ...b.map(px))), yr = pad(Math.min(mC - .01, ...b.map(py)), Math.max(mC + .01, ...b.map(py)));
-  // names on the chart: the 5 biggest spenders of the red corner
-  const namedL = [...b].filter(p => burn.has(p.key)).sort((p, q) => q.mkt - p.mkt).slice(0, 5).map(p => p.key);
-  const named = new Set(namedL), short = t => t.length > 18 ? t.slice(0, 17) + '…' : t;
-  const POS = ['top center', 'bottom center', 'middle right', 'middle left', 'top right', 'bottom right', 'top left', 'bottom left'];   // staggered, so close dots do not print over each other
-  const trace = (rs, name, color, op) => ({type:'scatter', mode:'markers+text', name, x:rs.map(px), y:rs.map(py),
-    text:rs.map(p => named.has(p.key) ? short(p.key) : ''), textposition:rs.map(p => named.has(p.key) ? POS[namedL.indexOf(p.key) % POS.length] : 'top center'), textfont:{size:10, color: color === PAL.crit ? PAL.crit : PAL.muted},
+  // names on the chart: the 5 biggest spenders of the red corner, as boxed labels on a thin leader line. Each label
+  // tries a few spots around its dot and keeps the first one that stays inside the plot and clears the other
+  // labels and the named dots (rough pixel maths from the element size, good enough to avoid collisions).
+  const namedL = [...b].filter(p => burn.has(p.key)).sort((p, q) => q.mkt - p.mkt).slice(0, 5);
+  const short = t => t.length > 18 ? t.slice(0, 17) + '…' : t;
+  const W = (el.clientWidth || 640) - 66, Hh = (el.clientHeight || 420) - 76;
+  const toX = v => (v - xr[0]) / (xr[1] - xr[0]) * W, toY = v => (1 - (v - yr[0]) / (yr[1] - yr[0])) * Hh;
+  const dots = b.map(p => ({x:toX(px(p)), y:toY(py(p)), r:size(p) / 2}));
+  const boxes = [], hit = (a, c) => a.x0 < c.x1 && c.x0 < a.x1 && a.y0 < c.y1 && c.y0 < a.y1;
+  const labels = namedL.map(p => {
+    const x = toX(px(p)), y = toY(py(p)), t = short(p.key), w = t.length * 6 + 10, h = 17, r = size(p) / 2;
+    const side = x > W * .6 ? -1 : 1, d = r + 14;
+    const cand = [[0, -d - 8], [side * (d + w / 2), 0], [0, d + 8], [side * (d + w / 2 - 10), -d], [side * (d + w / 2 - 10), d], [-side * (d + w / 2), 0], [0, -d - 30], [0, d + 30]];
+    let best = null, bestScore = 1e9;
+    for(const [ox, oy] of cand){
+      const bx = {x0:x + ox - w / 2, x1:x + ox + w / 2, y0:y + oy - h / 2, y1:y + oy + h / 2};
+      let sc = (bx.x0 < 0 || bx.x1 > W || bx.y0 < 0 || bx.y1 > Hh) ? 100 : 0;
+      sc += boxes.filter(o => hit(o, bx)).length * 10 + dots.filter(o => hit({x0:o.x - o.r, x1:o.x + o.r, y0:o.y - o.r, y1:o.y + o.r}, bx)).length;
+      if(sc < bestScore){ bestScore = sc; best = [ox, oy, bx]; } if(!sc) break;
+    }
+    boxes.push(best[2]);
+    return {x:px(p), y:py(p), xref:'x', yref:'y', ax:best[0], ay:best[1], text:esc(t), showarrow:true, arrowhead:0, arrowwidth:1, arrowcolor:'#B8BFC8', standoff:r,
+      font:{size:10.5, color:PAL.crit}, bgcolor:'rgba(255,255,255,.94)', bordercolor:'#F0B9B9', borderwidth:1, borderpad:2};
+  });
+  const trace = (rs, name, color, op) => ({type:'scatter', mode:'markers', name, x:rs.map(px), y:rs.map(py),
     marker:{size:rs.map(size), symbol:rs.map(sym), color, opacity:op, line:{width:1.2, color:'#fff'}},
     customdata:rs.map(p => [p.key, p.sub, p.gmv, p.mkt, p.mktGmv, p.cm3Pct, isSku ? 'Bấm để mở chi tiết SKU' : 'Bấm để xem SKU của Main PL này']),
     hovertemplate:'<b>%{customdata[0]}</b> · %{customdata[1]}<br>%MKT/GMV %{customdata[4]:.1%} · CM3 %{customdata[5]:.1%}<br>GMV %{customdata[2]:$,.0f} · MKT %{customdata[3]:$,.0f}<br><i>%{customdata[6]}</i><extra></extra>'});
-  const q = (x, y, t, xa, ya, c) => ({xref:'paper', yref:'paper', x, y, xanchor:xa, yanchor:ya, text:t, showarrow:false, font:{size:10.5, color:c || PAL.muted}});
   const shapes = [{type:'rect', xref:'x', yref:'y', x0:mM, x1:xr[1], y0:yr[0], y1:mC, fillcolor:'rgba(214,69,69,.08)', line:{width:0}, layer:'below'},
     {type:'line', xref:'x', yref:'paper', x0:mM, x1:mM, y0:0, y1:1, line:{color:'#C9CED6', width:1.2}}, {type:'line', xref:'paper', yref:'y', x0:0, x1:1, y0:mC, y1:mC, line:{color:'#C9CED6', width:1.2}}];
   if(yr[0] < 0 && yr[1] > 0) shapes.push({type:'line', xref:'paper', yref:'y', x0:0, x1:1, y0:0, y1:0, line:{color:PAL.crit, width:1, dash:'dot'}});
-  draw('pvBurn', [trace(b.filter(p => !burn.has(p.key)), lname + ' khác', PAL.pos, .55), trace(b.filter(p => burn.has(p.key)), 'Đốt tiền', PAL.crit, .85)],
-    lay({xaxis:ax({tickformat:'.0%', range:xr, title:{text:'%MKT/GMV →', font:{size:11, color:PAL.muted}}}), yaxis:ax({tickformat:'.0%', range:yr, title:{text:'CM3 % →', font:{size:11, color:PAL.muted}}}),
-      legend:{orientation:'h', x:0, y:1.02, yanchor:'bottom', font:{size:11, color:PAL.muted}}, margin:{l:56, r:10, t:30, b:46}, hovermode:'closest', shapes,
-      annotations:[q(.01, .99, 'MKT thấp · CM3 cao', 'left', 'top'), q(.99, .99, 'MKT cao · CM3 cao', 'right', 'top'), q(.01, .01, 'MKT thấp · CM3 thấp', 'left', 'bottom'), q(.99, .01, '<b>Đốt tiền</b>: MKT cao · CM3 thấp', 'right', 'bottom', PAL.crit)]}));
+  draw('pvBurn', [trace(b.filter(p => !burn.has(p.key)), lname + ' khác', PAL.pos, .55), trace(b.filter(p => burn.has(p.key)), 'Đốt tiền: MKT cao · CM3 thấp (vùng đỏ)', PAL.crit, .85)],
+    lay({xaxis:ax({tickformat:'.0%', range:xr, title:{text:'%MKT/GMV (càng phải càng chi nhiều) →', font:{size:11, color:PAL.muted}}}), yaxis:ax({tickformat:'.0%', range:yr, title:{text:'CM3 % (càng cao càng lãi) →', font:{size:11, color:PAL.muted}}}),
+      legend:{orientation:'h', x:0, y:1.02, yanchor:'bottom', font:{size:11, color:PAL.muted}}, margin:{l:56, r:10, t:30, b:46}, hovermode:'closest', shapes, annotations:labels}));
   if(el.removeAllListeners) el.removeAllListeners('plotly_click');
   if(el.on) el.on('plotly_click', ev => { const k = ev.points[0].customdata[0]; if(!k) return; if(isSku) openSkuDetail(k); else pfOpen(k); });
 }
