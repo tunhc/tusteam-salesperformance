@@ -1829,12 +1829,14 @@ function invBlock(o){
     {type:'scatter', mode:'lines', x:wl, y:r.endAmz, name:'Tồn AMZ cuối tuần', texttemplate:'', line:{color:PAL.navy, width:1.6, dash:'dash'}, hovertemplate:'Tồn AMZ: %{y:,.0f}<extra></extra>'},
     {type:'scatter', mode:'lines', x:wl, y:r.dem, name:'Nhu cầu dự báo / tuần', texttemplate:'', line:{color:'#2a78d6', width:1.8, dash:'dot'}, hovertemplate:'Nhu cầu: %{y:,.0f}<extra></extra>'});
   const cats = [...hl, ...wl.filter(x => !hl.includes(x))];
+  // a little room under 0, so the red stock-out points at 0 sit inside the plot, not on the week labels
+  const top = Math.max(1, ...r.inc, ...r.end, ...r.dem, ...(H0 ? H0.y : [])) * 1.1;
   // history in a light band, so past and projection read apart
   const shapes = hl.length ? [{type:'rect', xref:'x', yref:'paper', x0:-.5, x1:hl.length - .5, y0:0, y1:1, fillcolor:'rgba(138,148,166,.07)', line:{width:0}, layer:'below'}] : [];
   const notes = hl.length ? [{xref:'x', yref:'paper', x:(hl.length - 1) / 2, y:1, yanchor:'bottom', text:'Đã bán', showarrow:false, font:{size:10, color:PAL.muted}},
     {xref:'x', yref:'paper', x:hl.length + (wl.length - 1) / 2, y:1, yanchor:'bottom', text:'Dự phóng', showarrow:false, font:{size:10, color:PAL.muted}}] : [];
   draw(el, tr, lay({barmode:'stack', bargap:.45, height:320, xaxis:ax({type:'category', categoryorder:'array', categoryarray:cats, tickfont:{size:10, color:PAL.muted}}),
-    yaxis:ax({title:{text:'Units', font:{color:PAL.muted, size:11}}, rangemode:'tozero', tickformat:'~s'}), shapes, annotations:notes,
+    yaxis:ax({title:{text:'Units', font:{color:PAL.muted, size:11}}, range:[-top * .06, top], tickformat:'~s', zeroline:true, zerolinecolor:'#D5DBE5'}), shapes, annotations:notes,
     margin:{l:52, r:8, t:18, b:40}, legend:{orientation:'h', y:-.16, x:0, traceorder:'normal', font:{color:PAL.muted, size:11}}, hovermode:'x unified'}));
 }
 // open the block on one SKU (its Main PL drilled in, the SKU charted)
