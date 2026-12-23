@@ -215,7 +215,7 @@ async function loadMonth(monthIso, raw){
     }
     const stockoutDate = Number.isFinite(docDays) && docDays > 0 ? addDaysIso(asOfDate, Math.round(docDays)) : null;
 
-    // Trend (Product Performance tab): trailing-7-day GMV vs the preceding
+    // Trend: trailing-7-day GMV vs the preceding
     // 7-day window. Uses this month's daily data PLUS the trailing-13-days
     // lookback fetched above, so the two 7-day windows are real calendar
     // windows ending at asOfDate — available from day 1 of a new month
@@ -369,11 +369,11 @@ document.getElementById('hdrAsOf').textContent = 'As of ' + DATA.asOfDate + ' (d
 // Each tab has its own page (DASH_PAGES in dash-shell.js). The left menu switches between them inside
 // this page (DashNav below): the URL changes, the data already loaded stays, the tab shows at once.
 if(window.V2) V2.activeTab = DASH_TAB;
-// Tracking Target, Ads and Product Performance are drawn only while shown: a call for a hidden one just
-// marks it, and it is drawn when opened. (They used to be drawn on every page; Tracking Target alone
-// then read ~10 more tables for its lost-sales card, Product Performance 4 more sales windows.)
+// Tracking Target and Ads are drawn only while shown: a call for a hidden one just marks it, and it is
+// drawn when opened. (They used to be drawn on every page; Tracking Target alone then read ~10 more
+// tables for its lost-sales card.) Product Performance is drawn by v2.js (V2.onTab), also only when shown.
 const STALE_TABS = new Set();
-const TAB_RENDER = {sales: () => renderAll(), ads: () => renderAdsTab(), perf: () => renderPerfTab()};
+const TAB_RENDER = {sales: () => renderAll(), ads: () => renderAdsTab()};
 function hiddenTab(tab){
   if(DASH_TAB === tab){ STALE_TABS.delete(tab); return false; }
   STALE_TABS.add(tab); return true;
@@ -433,9 +433,9 @@ function updateDependentSelects(){
   const rowsForSpl = mplVal ? rowsForMpl.filter(r=>r.mainPL===mplVal) : rowsForMpl;
   fillSelectPreserve('fSubPL', uniqFrom(rowsForSpl, 'subPL'), prevSpl);
 }
-// PIC filters of Tracking Target, Ads and Product Performance. A PIC opens them on their own name
+// PIC filters of Tracking Target and Ads (Product Performance does the same in v2.js). A PIC opens them on their own name
 // (ttMyPic in auth.js: role "pic" in team_members); managers / leaders keep All.
-const PIC_SELECTS = ['fPic','adsFPic','perfFPic'];
+const PIC_SELECTS = ['fPic','adsFPic'];
 function applyMyPic(values){
   const mine = window.ttMyPic ? ttMyPic() : '';
   PIC_SELECTS.forEach((id, i)=>{
@@ -816,10 +816,10 @@ document.getElementById('mocStrip').addEventListener('click', (e)=>{
   refocus(e.currentTarget, 'data-band', band);
 });
 
-// ---- Action Code Summary (Sales Performance tab) ----------------------
+// ---- Action Code Summary (Tracking Target tab) ----------------------
 // Independent rule-based flags over the same trend/DOC/ads fields already
 // computed per-row in loadMonth(). Unlike suggestAction() (one verdict per
-// SKU, used in the Product Performance detail table), these can overlap —
+// SKU, used in the Product Performance SKU table), these can overlap —
 // a SKU can be both "low cover" and "ads still running" at once, which is
 // exactly the kind of cross-cutting question Rachel asked for.
 let actionCodeFilter = null;
@@ -1630,188 +1630,6 @@ function renderAdsTab(){
   renderAdsDailyTable(rows, fromVal, toVal);
 }
 
-// ================= PRODUCT PERFORMANCE =================
-let perfSortKey = 'trendPct', perfSortDir = 1; // ascending by default: worst decliners float to the top
-
-function perfGetFilteredRows(){
-  const pic = document.getElementById('perfFPic').value;
-  const mpl = document.getElementById('perfFMainPL').value;
-  const lifecycle = document.getElementById('perfFLifecycle').value;
-  const trend = document.getElementById('perfFTrend').value;
-  const src = window.V3 && V3.perfApply ? V3.perfApply(ROWS) : ROWS;
-  return src.filter(r=>
-    (!pic || r.pic===pic) && (!mpl || r.mainPL===mpl) && (!lifecycle || r.lifecycle===lifecycle) && (!trend || r.trendLabel===trend) && (!window.V2 || V2.matchGS(r))
-  );
-}
-
-function refreshPerfSelects(){
-  document.getElementById('perfFPic').innerHTML = '<option value="">All</option>';
-  fillSelect('perfFPic', uniq('pic'));
-  document.getElementById('perfFMainPL').innerHTML = '<option value="">All</option>';
-  fillSelect('perfFMainPL', uniq('mainPL'));
-  document.getElementById('perfFLifecycle').innerHTML = '<option value="">All</option>';
-  fillSelect('perfFLifecycle', uniq('lifecycle'));
-}
-
-// ---- Product Health chip drill-down (Product Performance tab) ----------
-let perfHealthFilter = null;
-const PERF_HEALTH_TESTS = {
-  Declining: r=>r.trendLabel==='Declining',
-  Stable: r=>r.trendLabel==='Stable',
-  Growing: r=>r.trendLabel==='Growing',
-  atRisk: r=>r.docBand==='OOS' || r.docBand==='DOC <14d',
-  overstock: r=>r.docBand==='DOC >90d',
-};
-
-// Rule-based flag: stock risk first (can't sell what you don't have / dead
-// capital sitting in overstock), then trend, then whether ads spend lines up
-// with the trend. Meant as a starting point for the team to triage, not a
-// final verdict — always sanity-check against listing/competition context.
-function suggestAction(r){
-  if(r.docBand==='OOS') return {label:'Restock now — OOS', cls:'red'};
-  if(r.docBand==='DOC <14d') return {label:'Reorder soon (<14d cover)', cls:'red'};
-  if(r.trendLabel==='Declining' && r.docBand==='DOC >90d') return {label:'Overstock — push promo / clear', cls:'gray'};
-  const tacos = r.actualGMV ? (r.adsActual/r.actualGMV*100) : null;
-  if(r.trendLabel==='Declining' && r.adsActual>0 && tacos!==null && tacos>15) return {label:'Declining + high TACOS — review ads/price', cls:'amber'};
-  if(r.trendLabel==='Declining' && !(r.adsActual>0)) return {label:'Declining, no ads running — consider launching', cls:'amber'};
-  if(r.trendLabel==='Declining') return {label:'Declining — check listing/competition/price', cls:'amber'};
-  if(r.trendLabel==='Growing') return {label:'Growing — maintain / scale', cls:'green'};
-  if(r.trendLabel==='Stable') return {label:'Stable — monitor', cls:'gray'};
-  return {label:'Not enough data yet', cls:'gray'};
-}
-
-function renderPerfKpiStrip(rows){
-  const c = {Declining:0, Stable:0, Growing:0, atRisk:0, overstock:0};
-  rows.forEach(r=>{
-    if(r.trendLabel==='Declining') c.Declining++;
-    else if(r.trendLabel==='Stable') c.Stable++;
-    else if(r.trendLabel==='Growing') c.Growing++;
-    if(r.docBand==='OOS' || r.docBand==='DOC <14d') c.atRisk++;
-    if(r.docBand==='DOC >90d') c.overstock++;
-  });
-  const chips = [
-    {key:'Declining', n:c.Declining, label:'Declining', color:COLOR.red, bg:'#FBEAEA'},
-    {key:'Stable', n:c.Stable, label:'Stable', color:'#66707C', bg:'#EEF1F5'},
-    {key:'Growing', n:c.Growing, label:'Growing', color:COLOR.green, bg:'#E7F5EE'},
-    {key:'atRisk', n:c.atRisk, label:'Stock risk (OOS/<14d)', color:COLOR.red, bg:'#FBEAEA'},
-    {key:'overstock', n:c.overstock, label:'Overstock (>90d)', color:COLOR.navy, bg:'#E9EEF5'},
-  ];
-  document.getElementById('perfKpiStrip').innerHTML = '<span class="lbl">Product health (SKU) — click to filter</span>' +
-    chips.map(o=>{
-      const active = perfHealthFilter === o.key;
-      return `<span class="moc-chip clickable${active?' active':''}" data-health="${o.key}" style="background:${o.bg};color:${o.color}"><span class="n">${o.n}</span> ${o.label}</span>`;
-    }).join('') +
-    (perfHealthFilter ? `<span class="moc-chip clear-chip" data-clear="1" style="background:#fff;color:#66707C;border:1px dashed #C7CFDA">&times; Clear</span>` : '');
-}
-
-document.getElementById('perfKpiStrip').addEventListener('click', (e)=>{
-  const chip = e.target.closest('.moc-chip');
-  if(!chip) return;
-  if(chip.dataset.clear){ perfHealthFilter = null; renderPerfTab(); return; }
-  const key = chip.dataset.health;
-  if(!key) return;
-  perfHealthFilter = (perfHealthFilter === key) ? null : key;
-  renderPerfTab();
-});
-
-function perfMoverRowHTML(r, delta){
-  return `<tr><td><b>${r.sku}</b></td>
-    <td class="name-cell" title="${(r.productName||'').replace(/"/g,'&quot;')}">${r.productName||''}</td>
-    <td>${r.pic}</td>
-    <td class="num">${fmtMoney(r.prior7Gmv)}</td><td class="num">${fmtMoney(r.trailing7Gmv)}</td>
-    <td class="num" style="color:${delta<0?COLOR.red:COLOR.green};font-weight:700">${delta<0?'-':'+'}${fmtMoney(Math.abs(delta))}</td>
-    <td class="num" style="color:${delta<0?COLOR.red:COLOR.green};font-weight:700">${Number.isFinite(r.trendPct)?(r.trendPct>0?'+':'')+r.trendPct.toFixed(1)+'%':'new'}</td>
-  </tr>`;
-}
-
-function renderPerfMovers(rows){
-  const withTrend = rows.filter(r=>r.trendLabel!=='N/A');
-  const byDelta = withTrend.map(r=>({r, delta:+(r.trailing7Gmv - r.prior7Gmv).toFixed(2)}));
-  const decliners = byDelta.filter(x=>x.delta<0).sort((a,b)=>a.delta-b.delta).slice(0,10);
-  const growers = byDelta.filter(x=>x.delta>0).sort((a,b)=>b.delta-a.delta).slice(0,10);
-  document.getElementById('perfDeclinersBody').innerHTML = decliners.map(x=>perfMoverRowHTML(x.r, x.delta)).join('')
-    || '<tr><td colspan="7" style="text-align:center;padding:16px;color:#66707C">No decliners in this view</td></tr>';
-  document.getElementById('perfGrowersBody').innerHTML = growers.map(x=>perfMoverRowHTML(x.r, x.delta)).join('')
-    || '<tr><td colspan="7" style="text-align:center;padding:16px;color:#66707C">No growers in this view</td></tr>';
-}
-
-let lastSortedPerfRows = [];
-function renderPerfTable(rows){
-  const sorted = [...rows].sort((a,b)=>{
-    let va = a[perfSortKey], vb = b[perfSortKey];
-    if(perfSortKey==='tacos'){ va = a.actualGMV? a.adsActual/a.actualGMV*100 : -1; vb = b.actualGMV? b.adsActual/b.actualGMV*100 : -1; }
-    if(typeof va === 'string') return perfSortDir*va.localeCompare(vb);
-    va = Number.isFinite(va) ? va : (va===Infinity?1e15:-1e15);
-    vb = Number.isFinite(vb) ? vb : (vb===Infinity?1e15:-1e15);
-    return perfSortDir*((va||0)-(vb||0));
-  });
-  lastSortedPerfRows = sorted;
-  document.getElementById('perfTbody').innerHTML = sorted.map(r=>{
-    const skuCell = r.asin
-      ? `<a href="https://www.amazon.com/dp/${encodeURIComponent(r.asin)}" target="_blank" rel="noopener noreferrer" title="Open ${r.asin} on Amazon" style="color:var(--navy);font-weight:700;text-decoration:none;border-bottom:1px dashed var(--navy)">${r.sku}</a>`
-      : `<b>${r.sku}</b>`;
-    const trendCls = r.trendLabel==='Declining' ? 'red' : r.trendLabel==='Growing' ? 'green' : r.trendLabel==='Stable' ? 'gray' : 'gray';
-    const trendLbl = r.trendLabel==='N/A' ? 'N/A' : (Number.isFinite(r.trendPct) ? (r.trendPct>0?'+':'')+r.trendPct.toFixed(1)+'%' : 'new') + ' ' + r.trendLabel;
-    const docCls = r.docBand==='OOS' || r.docBand==='DOC <14d' ? 'red' : r.docBand==='DOC 14–30d' ? 'amber' : r.docBand==='DOC 30–90d' ? 'green' : 'gray';
-    const docLabel = r.docDays===null ? 'N/A' : r.docDays===0 ? 'OOS' : !Number.isFinite(r.docDays) ? '∞' : Math.round(r.docDays)+'d';
-    const tacos = r.actualGMV ? (r.adsActual/r.actualGMV*100) : null;
-    const action = suggestAction(r);
-    return `<tr>
-      <td>${r.pic}</td><td>${r.mainPL}</td>
-      <td>${skuCell}</td>
-      <td class="name-cell" title="${(r.productName||'').replace(/"/g,'&quot;')}">${r.productName||''}</td>
-      <td><span class="badge ${trendCls}">${trendLbl}</span></td>
-      <td><span class="badge ${docCls}">${docLabel}</span></td>
-      <td class="num">${tacos===null?'—':tacos.toFixed(1)+'%'}</td>
-      <td class="num">${fmtMoney2(r.adsActual)}</td>
-      <td class="num">${fmtMoney2(r.actualGMV)}</td>
-      <td><span class="badge ${action.cls}">${action.label}</span></td>
-    </tr>`;
-  }).join('') || '<tr><td colspan="10" style="text-align:center;padding:24px;color:#66707C">No SKU matches the current filters</td></tr>';
-}
-
-function renderPerfTab(){
-  if(hiddenTab('perf')) return;
-  if(!ROWS.length) return;
-  if(window.V3 && V3.perfEnsure && V3.perfEnsure()) return; // period data is loading; renders again when ready
-  const rows = perfGetFilteredRows();
-  document.getElementById('perfResultCount').textContent = rows.length + ' / ' + ROWS.length + ' SKU';
-  renderPerfKpiStrip(rows);
-  renderPerfMovers(rows);
-  let tableRows = perfHealthFilter ? rows.filter(PERF_HEALTH_TESTS[perfHealthFilter]) : rows;
-  if(document.getElementById('perfHideNoData').checked) tableRows = tableRows.filter(r => r.actualGMV > 0 || r.adsActual > 0 || r.trendLabel !== 'N/A');
-  renderPerfTable(tableRows);
-  if(window.V3 && V3.renderPerfCharts) V3.renderPerfCharts(rows);
-}
-
-function exportPerfTable(){
-  if(!window.XLSX) return ttWithXLSX(exportPerfTable);   // SheetJS loads on first use (dash-shell.js)
-  if(!lastSortedPerfRows.length){ alert('No rows to export — adjust your filters first.'); return; }
-  const data = lastSortedPerfRows.map(r=>{
-    const tacos = r.actualGMV ? (r.adsActual/r.actualGMV*100) : null;
-    return {
-      'PIC': r.pic, 'Main PL': r.mainPL, 'SKU': r.sku, 'Product Name': r.productName||'',
-      'Trend %': Number.isFinite(r.trendPct)?r.trendPct:'', 'Trend': r.trendLabel,
-      'DOC (days)': r.docDays===null?'N/A':r.docDays===0?'OOS':!Number.isFinite(r.docDays)?'999+':Math.round(r.docDays),
-      'TACOS %': tacos===null?'':+tacos.toFixed(1),
-      'Ads Spend (kỳ)': r.adsActual, 'GMV (kỳ)': r.actualGMV, 'Kỳ': (window.V3 && V3.perfLabel) ? V3.perfLabel() : '',
-      'Suggested Action': suggestAction(r).label,
-    };
-  });
-  const ws = XLSX.utils.json_to_sheet(data);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Product Performance');
-  XLSX.writeFile(wb, `Yes4All_Product_Performance_${document.getElementById('fMonth').value}_${new Date().toISOString().slice(0,10)}.xlsx`);
-}
-
-document.querySelectorAll('#perfTable thead th').forEach(th=>{
-  th.addEventListener('click', ()=>{
-    const k = th.dataset.k;
-    if(perfSortKey===k) perfSortDir *= -1; else { perfSortKey=k; perfSortDir=1; }
-    renderPerfTab();
-  });
-});
-
 // ================= PRODUCT DIARY (live — Supabase diary_entries/diary_followups) =================
 function todayISO(){
   const d = new Date();
@@ -2102,10 +1920,8 @@ async function boot(){
 
     refreshFilterSelects();
     refreshAdsPicSelect();
-    refreshPerfSelects();
     applyMyPic();   // a PIC opens every tab on their own products (auth.js ttMyPic), "All" stays one click away
     renderAdsTab();
-    renderPerfTab();
 
     monthSel.addEventListener('change', async ()=>{
       const keepPic = PIC_SELECTS.map(id=>document.getElementById(id).value);
@@ -2116,28 +1932,12 @@ async function boot(){
       setAdsDateBounds(monthSel.value);
       refreshFilterSelects();
       refreshAdsPicSelect();
-      refreshPerfSelects();
-      applyMyPic(keepPic);   // the PIC picked before the month change stays
+        applyMyPic(keepPic);   // the PIC picked before the month change stays
       adsExpanded.clear();
       renderAll();
       renderAdsTab();
-      renderPerfTab();
       if(window.V2 && V2.onMonthChange) V2.onMonthChange();
     });
-    document.getElementById('perfFPic').addEventListener('change', renderPerfTab);
-    document.getElementById('perfFMainPL').addEventListener('change', renderPerfTab);
-    document.getElementById('perfFLifecycle').addEventListener('change', renderPerfTab);
-    document.getElementById('perfFTrend').addEventListener('change', renderPerfTab);
-    document.getElementById('perfBtnReset').addEventListener('click', ()=>{
-      document.getElementById('perfFPic').value = '';
-      document.getElementById('perfFMainPL').value = '';
-      document.getElementById('perfFLifecycle').value = '';
-      document.getElementById('perfFTrend').value = '';
-      perfHealthFilter = null;
-      renderPerfTab();
-    });
-    document.getElementById('btnExportPerf').addEventListener('click', exportPerfTable);
-    document.getElementById('perfHideNoData').addEventListener('change', renderPerfTab);
     document.getElementById('adsFPic').addEventListener('change', ()=>{ renderAdsTab(); if(window.V2) V2.onAdsFilter(); });
     document.getElementById('adsFMainPL').addEventListener('change', ()=>{ renderAdsTab(); if(window.V2) V2.onAdsFilter(); });
     ['adsFDateFrom','adsFDateTo'].forEach(id=>document.getElementById(id).addEventListener('change', renderAdsTab));
