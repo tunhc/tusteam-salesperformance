@@ -1086,7 +1086,7 @@ function spBuild(){
         <div class="pp-tri" id="spHealth"></div>
         <div class="pp-tri" id="spActs"></div>
         <div class="pp-sum" id="spBHint"></div>
-        <div class="tablewrap" style="max-height:640px"><table id="spSkuTable" class="pp-tbl"></table></div></div>
+        <div class="tablewrap pp-sku6" style="max-height:290px"><table id="spSkuTable" class="pp-tbl"></table></div></div>
     </section>
 
     <section class="pp-sec" id="paProfit">
@@ -1895,6 +1895,16 @@ function spSkuTable(){
       || `<tr><td colspan="${SP_COLS.length}" class="v2-note" style="text-align:center;padding:24px">Không có SKU nào khớp bộ lọc hiện tại.</td></tr>`) + '</tbody>';
   $$('#spSkuTable th').forEach(th => th.onclick = () => { const k2 = th.dataset.k; if(SP.sortKey === k2) SP.sortDir *= -1; else { SP.sortKey = k2; SP.sortDir = TXT_COLS.includes(k2) || k2 === 'trendPct' ? 1 : -1; } spSkuTable(); });
   $$('#spSkuTable tr.clickable').forEach(tr => tr.onclick = () => openSkuDetail(tr.dataset.sku));
+  spSkuFit();
+}
+// at most 6 rows on screen, the rest scrolls under the sticky header (290px fallback while the table is hidden);
+// row heights change with the window width, so it is measured again after a resize
+let spFitT = 0;
+if(typeof window !== 'undefined') window.addEventListener('resize', () => { clearTimeout(spFitT); spFitT = setTimeout(spSkuFit, 150); });
+function spSkuFit(){
+  const wrap = $('#spSkuTable') && $('#spSkuTable').parentElement, rs = $$('#spSkuTable tbody tr'), hd = $('#spSkuTable thead');
+  if(!wrap || !hd || !hd.offsetHeight) return;
+  wrap.style.maxHeight = rs.length > 6 ? (hd.offsetHeight + rs.slice(0, 6).reduce((t, r) => t + r.offsetHeight, 0) + 2) + 'px' : '';
 }
 function spExport(){
   if(!window.XLSX) return ttWithXLSX(spExport);   // SheetJS loads on first use (dash-shell.js)
