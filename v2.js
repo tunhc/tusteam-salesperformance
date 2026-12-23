@@ -1056,7 +1056,7 @@ function spBuild(){
       ${head('Vì sao GMV thay đổi?', 'Do traffic, chuyển đổi hay giá bán, và GMV đang nằm ở nhóm nào?')}
       <div class="grid-5-7">
         <div class="card"><h3><span id="spWfTitle">Phân rã thay đổi GMV</span>${tipI(WF_TIP)}</h3><div class="pp-sum" id="spWfSum"></div><div id="spWf" class="plot"></div><div class="pp-foot" id="spWfHint"></div></div>
-        <div class="card" id="paMix"><h3>Cơ cấu GMV theo Main PL${tipI('Diện tích = GMV của kỳ đang chọn; màu càng đậm = chiếm càng nhiều GMV. Mỗi ô ghi GMV, % trên tổng và CM3 %. Main PL chiếm từ 3% GMV có ô riêng (tối đa 10; trên điện thoại từ 5%, tối đa 6), còn lại gộp vào ô xám “Khác”: bấm ô đó để mở từng Main PL bên trong (màu khi mở theo tỷ trọng trong nhóm Khác). Rê chuột để xem thêm.')}</h3><div class="pp-sum" id="spTreeHint"></div><div id="spTree" class="plot"></div></div>
+        <div class="card" id="paMix"><h3>Cơ cấu GMV theo Main PL${tipI('Diện tích = GMV của kỳ đang chọn; màu càng đậm = chiếm càng nhiều GMV. Mỗi ô ghi GMV, % trên tổng và CM3 %. Main PL chiếm từ 0,5% GMV có ô riêng (tối đa 15; trên điện thoại từ 5%, tối đa 6), còn lại gộp vào ô xám “Khác”: bấm ô đó để mở từng Main PL bên trong (màu khi mở theo tỷ trọng trong nhóm Khác). Rê chuột để xem thêm.')}</h3><div class="pp-sum" id="spTreeHint"></div><div id="spTree" class="plot"></div></div>
       </div>
     </section>
 
@@ -1519,9 +1519,9 @@ function spMovers(){
 function spTree(){
   // Treemap of GMV by Main PL, one hue: the darker the tile, the bigger its share of GMV (5 steps of the
   // dashboard blue; white text on the 2 dark steps, navy on the light ones, all >= 6:1 contrast).
-  // Up to 10 Main PLs with >= 3% of GMV get a tile; the rest fold into one grey "Khác" tile, so no tile is
+  // Up to 15 Main PLs with >= 0.5% of GMV get a tile; the rest fold into one grey "Khác" tile, so no tile is
   // too small to read. Long names on small tiles break onto two lines instead of shrinking.
-  const narrow = innerWidth < 760, scope = spScope('mpl'), TOP = narrow ? 6 : 10, MIN_SH = narrow ? .05 : .03;   // phones: fewer, bigger tiles
+  const narrow = innerWidth < 760, scope = spScope('mpl'), TOP = narrow ? 6 : 15, MIN_SH = narrow ? .05 : .005;   // phones: fewer, bigger tiles
   const cur = groupAgg(scope, r => r.mainPL || '(trống)', SP.cur), prev = groupAgg(scope, r => r.mainPL || '(trống)', SP.prev);
   const all = [...cur].filter(([, e]) => e.a.gmv > 0).sort((x, y) => y[1].a.gmv - x[1].a.gmv);
   const el = $('#spTree');

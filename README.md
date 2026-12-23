@@ -165,7 +165,7 @@ One page that scrolls top to bottom. Every section follows the period chosen in 
   - The separate 7-day KPI tiles, 7-day waterfall and Top Movers tables are gone; the 7-day preset covers them.
   - The YoY growth bar chart is gone; the SKU movers panel shows the same SKUs with $ and % change.
   - The log-scale *CM3 vs GMV* bubble chart became the *CM3 theo nhóm* bars (same CM3 estimate, read by group instead of by dot).
-- **Drill-down:** clicking a driver row, a movers row or a treemap tile filters the whole tab (Main PL → Old PL → SKU); the breadcrumb steps back up. In the treemap, Main PLs under 3% of GMV fold into a grey “Khác” tile; clicking it opens the group so each of them gets its own tile (“Quay lại” closes it), and picking one of them as the filter opens the group by itself. SKU rows open the SKU detail, which starts with the same Suggested Action, DOC and trend as the table.
+- **Drill-down:** clicking a driver row, a movers row or a treemap tile filters the whole tab (Main PL → Old PL → SKU); the breadcrumb steps back up. In the treemap, Main PLs beyond the 15 biggest (or under 0.5% of GMV) fold into a grey “Khác” tile; clicking it opens the group so each of them gets its own tile (“Quay lại” closes it), and picking one of them as the filter opens the group by itself. SKU rows open the SKU detail, which starts with the same Suggested Action, DOC and trend as the table.
 - **Nothing is collapsed or hidden behind a toggle.**
 - **Metrics and rules are unchanged** from the two old tabs:
   - The metric definitions and the RPCs (`sales_by_sku`, `sales_trend`).
