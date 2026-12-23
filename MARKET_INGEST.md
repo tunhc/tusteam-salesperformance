@@ -118,6 +118,8 @@ Write RPCs (members only, role checked, the email of the caller recorded):
 | `market_set_specs(line, asin, specs jsonb)` | manager, leader, pic | replaces the ASIN's `specs` |
 | `market_save_asin(line, asin, role, brand, sku, active)` | manager, leader, pic | adds an ASIN to an existing line or changes it (`source` 'manual') |
 | `market_set_line(line, spec_schema, main_sub, active)` | manager, leader | changes the line's configuration (`spec_schema` must hold a `specs` array) |
+| `market_patch_specs(line, asins[], set jsonb, unset text[], clear)` | manager, leader, pic | sets / removes some keys of `specs` on one or more ASINs of a line (`supabase_market_specs.sql`; what Classify ASINs calls) |
+| `market_save_schema(line, spec_schema, renames jsonb)` | manager, leader, pic | replaces the line's `spec_schema` (null = derived again); renamed specs keep the values set by hand (`supabase_market_specs.sql`) |
 | `market_hide_deal(asin, type, start, hidden, note)` | manager, leader, pic | hides a deal (or shows it again) |
 
 Existing tables stay untouched: `keepa_prices` and `keepa_rank_daily` (Keepa Excel export through
@@ -285,7 +287,7 @@ and its research specs, `keepa_products` (+ `sub_ranks` from `raw/*.json.gz`), `
   A PIC, leader or manager can permanently delete a competitor assignment from the current product line.
   A line-scoped exclusion prevents old imports and research tables from bringing it back. Other product
   lines and ASIN-level Keepa and Helium 10 history are preserved.
-  Classify ASINs edits still save locally in the browser.
+  Classify ASINs edits save in Supabase (`supabase_market_specs.sql`) for lines of the Market ASIN list, read from Supabase only; other lines keep a temporary browser copy.
 - `keepa_deals`: read only deals running or ended in the last 30 days (filter on `end_utc`), as the UI shows;
   hidden ones out of the list and the counts, with a "Đã ẩn (n)" toggle to see them; a hide button per row
   (`market_hide_deal`, optional note).

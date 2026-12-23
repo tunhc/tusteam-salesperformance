@@ -333,6 +333,7 @@ css.textContent = `
 .mk-chips input{border:1px dashed #B9C2CE !important;border-radius:14px !important;padding:3px 10px !important;min-width:190px}
 .mk-dr-foot{position:sticky;bottom:0;background:#fff;display:flex;gap:8px;justify-content:flex-end;align-items:center;padding:10px 0 14px;border-top:1px solid var(--line);margin-top:6px}
 .mk-dr-foot span{margin-right:auto;font-size:12px}
+.mk-dr-foot #mkDrSave{font-weight:700}
 .mk-g2{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:14px;align-items:stretch}
 .mk-g2>.card{margin-bottom:14px}
 .mk-g2.even{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
@@ -1108,20 +1109,93 @@ function defaultSchema(l){
   return {specs:[...keys].map(([key, vals]) => ({key, src:key, type:'single', values:[...vals].sort(natCmp), note:''})), main:'', sub:''};
 }
 function schemaOf(l){
-  const line = D.marketLines.get(l.name), s = SCHEMA[l.key] || line?.spec_schema;
+  const line = D.marketLines.get(l.name), s = dbLine(l) ? line.spec_schema : SCHEMA[l.key] || line?.spec_schema;
   if(s && Array.isArray(s.specs)) return s;
   if(!l.schema0) l.schema0 = {...defaultSchema(l), sub:line?.main_sub_category || ''};
   return l.schema0;
 }
-// Manual values take precedence over source attributes. A manual null clears the displayed value.
+// Manual values take precedence over source attributes. A manual null clears the displayed value. An ASIN of the Market
+// list reads Supabase only (specRow); the browser copy is for the rest.
 function rawSpec(l, it, s){
-  const local = OVR[l.key]?.[it.asin], shared = D.marketAsins.get(l.name)?.get(it.asin)?.specs;
+  const row = specRow(l, it.asin), local = row ? null : OVR[l.key]?.[it.asin], shared = row ? row.specs : D.marketAsins.get(l.name)?.get(it.asin)?.specs;
   if(local && Object.hasOwn(local, s.key)) return local[s.key];
   if(shared && Object.hasOwn(shared, s.key)) return shared[s.key];
   return it.attrs[s.src || s.key];
 }
-function setAttr(l, it, k, v){ const p = OVR[l.key] = OVR[l.key] || {}; (p[it.asin] = p[it.asin] || {})[k] = v; saveMap(); }
 function saveMap(){ try { localStorage.setItem(LS.map, JSON.stringify(OVR)); } catch(e){} }
+function saveSchemaLS(){ try { localStorage.setItem(LS.schema, JSON.stringify(SCHEMA)); } catch(e){} }
+// Classify ASINs is saved in Supabase (supabase_market_specs.sql) for a line of the Market ASIN list: its spec
+// configuration in market_lines.spec_schema, the specs set by hand in market_asins.specs, shared by the team, read from
+// Supabase only. The browser keeps a copy (SCHEMA / OVR) only for what Supabase has no row for: the lines not in that list,
+// the ASINs not in it, the local files (localhost).
+const dbLine = l => !!(MARKET_REMOTE && l && l.cat && D.marketLines && D.marketLines.has(l.cat));
+const specRow = (l, asin) => (dbLine(l) && D.marketAsins.get(l.cat)?.get(asin)) || null;
+const canClassify = l => !dbLine(l) || canEditMarket();
+// what was set by hand on an ASIN; null = nothing
+function manualOf(l, asin){
+  const r = specRow(l, asin), m = r ? r.specs || {} : OVR[l.key]?.[asin] || {};
+  return Object.keys(m).length ? m : null;
+}
+const sortedJson = o => JSON.stringify(Object.keys(o || {}).sort().map(k => [k, o[k]]));
+// changes: [{it, set:{spec: value}, unset:[spec]} | {it, clear:true}] (value null = cleared on purpose). An ASIN of a shared
+// line goes to market_patch_specs, one call per distinct change: the new value shows at once, an answer counts only for the
+// specs no later call has changed (row.ver = spec -> number of the last call on it), a call that fails puts its specs back.
+const SPEC_SAVE = {n: 0, err: '', line: '', seq: 0};
+function putSpecs(l, changes){
+  const groups = new Map();
+  changes.forEach(c => {
+    const asin = c.it.asin, row = specRow(l, asin);
+    if(!row){
+      const own = OVR[l.key] = OVR[l.key] || {};
+      if(c.clear) delete own[asin];
+      else { const o = own[asin] = own[asin] || {}; Object.assign(o, c.set || {}); (c.unset || []).forEach(k => delete o[k]); if(!Object.keys(o).length) delete own[asin]; }
+      if(!Object.keys(own).length) delete OVR[l.key];
+      return;
+    }
+    const prev = {...row.specs || {}}, keys = c.clear ? Object.keys(prev) : [...Object.keys(c.set || {}), ...(c.unset || [])];
+    row.specs = c.clear ? {} : Object.assign(Object.fromEntries(Object.entries(prev).filter(([k]) => !(c.unset || []).includes(k))), c.set || {});
+    const g = JSON.stringify([c.clear ? 1 : 0, c.set || {}, c.unset || []]);
+    if(!groups.has(g)) groups.set(g, {c, items: [], seq: ++SPEC_SAVE.seq});
+    const seq = groups.get(g).seq; row.ver = row.ver || {}; keys.forEach(k => { row.ver[k] = seq; });
+    groups.get(g).items.push({asin, row, prev, keys});
+  });
+  saveMap();
+  groups.forEach(({c, items, seq}) => sendSpecs(l, c, items, seq));
+}
+async function sendSpecs(l, c, items, seq){
+  SPEC_SAVE.n++; SPEC_SAVE.err = ''; SPEC_SAVE.line = l.key; drawDrSave();
+  let rows = null, err = '';
+  try { rows = await marketRpc('market_patch_specs', {p_line: l.cat, p_asins: items.map(x => x.asin), p_set: c.set || {}, p_unset: c.unset || [], p_clear: !!c.clear}); }
+  catch(e){ err = e.message || String(e); }
+  const by = new Map((rows || []).map(r => [r.asin, r]));
+  let changed = false, lost = 0;
+  items.forEach(x => {
+    const row = x.row, r = by.get(x.asin), mine = k => row.ver && row.ver[k] === seq, before = sortedJson(row.specs);
+    if(r){
+      // the server's specs, except those a later call has changed (answered or not: its answer, or the value it sent, is newer)
+      const later = Object.keys(row.ver || {}).filter(k => row.ver[k] > seq), next = {...r.specs || {}};
+      later.forEach(k => { if(Object.hasOwn(row.specs, k)) next[k] = row.specs[k]; else delete next[k]; });
+      Object.assign(row, {specs: next, specs_by: r.specs_by, specs_at: r.specs_at});
+    } else {
+      // not saved (the call failed, or the ASIN left the Market list meanwhile): put back what no later call changed
+      if(!err) lost++;
+      x.keys.forEach(k => { if(!mine(k)) return; if(Object.hasOwn(x.prev, k)) row.specs[k] = x.prev[k]; else delete row.specs[k]; });
+    }
+    if(sortedJson(row.specs) !== before) changed = true;
+  });
+  if(err || lost){
+    SPEC_SAVE.err = err ? 'Không lưu được: ' + err : `${lost} ASIN không còn trong danh sách Market, chưa lưu được.`; SPEC_SAVE.line = l.key;
+    H().toast(err ? 'Không lưu được spec: ' + err : SPEC_SAVE.err);
+  }
+  SPEC_SAVE.n--;
+  try { if(changed) redrawSpecs(l); drawDrSave(); } catch(e){ console.warn('market: redraw after save', e); }
+}
+// after a save answer: the drawer's rows when it shows this line, else the line itself (filters, Sales mix, Market mix)
+function redrawSpecs(l){
+  if(lineBy(S.line) !== l) return;
+  if(S.dr.open){ if(S.dr.tab === 'map' && el('mkDrRows')) drawDrRows(l); }
+  else if(root.V2.activeTab === 'mk') refreshLine();
+}
 function specDims(l){
   return schemaOf(l).specs.map(s => ({key:'spec:' + s.key, spec:s, label:s.key, type:s.type, note:s.note, values:() => s.values,
     get: it => { const v = rawSpec(l, it, s); if(s.type === 'multi') return (Array.isArray(v) ? v : v != null ? [v] : []).filter(x => s.values.includes(x)); return v != null && !Array.isArray(v) && s.values.includes(v) ? v : UNM; }}));
@@ -2702,8 +2776,9 @@ function calcCompute(){
     + (src && isNum(opt) && opt >= Math.max(...ps) * .995 ? ' Giá tối ưu đang ở mức cao nhất SKU từng bán: còn dư địa tăng giá nhưng chưa có dữ liệu kiểm chứng.' : '');
 }
 
-// ---------------------------------------------------------------- Classify ASINs drawer (specs per product line, saved in the browser)
-function openDrawer(tab, o){ const l = lineBy(S.line); if(!l || !l.items) return; S.dr = {open:true, tab:tab || 'map', q:(o && o.q) || '', only:!!(o && o.only), picked:new Set(), openMulti:null, draft:null, msg:'', bulkK:null}; drawDrawer(); }
+// ---------------------------------------------------------------- Classify ASINs drawer (specs per product line: Supabase for a line of
+// the Market ASIN list, else the browser; see putSpecs)
+function openDrawer(tab, o){ const l = lineBy(S.line); if(!l || !l.items) return; SPEC_SAVE.err = ''; S.dr = {open:true, tab:tab || 'map', q:(o && o.q) || '', only:!!(o && o.only), picked:new Set(), openMulti:null, draft:null, msg:'', bulkK:null}; drawDrawer(); }
 function closeDrawer(){ S.dr.open = false; el('mkDrawer').innerHTML = ''; refreshLine(); }
 function drawDrawer(){
   const host = el('mkDrawer'), R = S.dr, l = lineBy(S.line); if(!R.open || !l){ host.innerHTML = ''; return; }
@@ -2713,56 +2788,105 @@ function drawDrawer(){
     <div class="mk-dr-body" id="mkDrBody"></div></aside>`;
   if(R.tab === 'map') drawDrMap(l); else drawDrSchema(l);
 }
+function drawDrSave(){
+  const s = el('mkDrSave'); if(!s) return;
+  const err = SPEC_SAVE.line === S.line ? SPEC_SAVE.err : '';
+  s.className = err ? 'mk-dn' : '';
+  s.textContent = SPEC_SAVE.n ? ' · Đang lưu…' : err ? ' · ' + err : '';
+}
+const whoWhen = r => r && r.specs_by ? `${r.specs_by.replace(/@.*/, '')}${r.specs_at ? ', ' + String(r.specs_at).slice(8, 10) + '/' + String(r.specs_at).slice(5, 7) : ''}` : '';
+function mapNote(l){
+  if(!dbLine(l)) return 'Lưu tạm trên trình duyệt này' + (MARKET_REMOTE ? ' (line chưa có trong danh sách Market ASIN)' : '') + ' · viền cam = đã chỉnh tay · nền vàng = còn thiếu';
+  const n = (l.items || []).filter(it => !specRow(l, it.asin)).length;
+  return 'Lưu trên Supabase, dùng chung cả team' + (n ? ` · ${n} ASIN chưa có trong danh sách Market ASIN chỉ lưu tạm trên trình duyệt này` : '') +
+    (canEditMarket() ? '' : ' · chỉ PIC / leader / manager sửa được') + ' · viền cam = đã chỉnh tay · nền vàng = còn thiếu';
+}
 function drawDrMap(l){
   const R = S.dr, dims = specDims(l);
   el('mkDrBody').innerHTML = !dims.length ? pending('Chưa có spec', 'Product line này chưa có spec nào. Mở tab "Cấu hình spec" để thêm, ví dụ Size, Color, Material.') : `<div class="mk-prog" id="mkDrProg"></div>
     <div class="mk-tools"><input type="search" id="mkDrQ" placeholder="Tìm ASIN, brand, SKU, tên sản phẩm" value="${esc(R.q)}" aria-label="Tìm ASIN"><label class="mk-chk"><input type="checkbox" id="mkDrOnly"${R.only ? ' checked' : ''}> Chỉ ASIN còn thiếu spec</label></div>
     <div id="mkDrBulk"></div>
     <div class="tablewrap mk-map" style="max-height:none"><table><thead><tr><th style="width:28px"><input type="checkbox" id="mkDrAll" aria-label="Chọn tất cả ASIN đang hiện"></th><th>Brand</th><th>ASIN</th><th>Sản phẩm</th>${dims.map(d => `<th>${esc(d.label)}</th>`).join('')}<th></th></tr></thead><tbody id="mkDrRows"></tbody></table></div>
-    <div class="mk-dr-foot"><span class="v2-note">Lưu trên trình duyệt này · viền cam = đã chỉnh tay · nền vàng = còn thiếu</span><button type="button" class="btn small" data-act="dr-resetmap">Bỏ mọi chỉnh tay của line</button><button type="button" class="btn primary small" data-act="dr-close">Xong</button></div>`;
-  if(dims.length) drawDrRows(l);
+    <div class="mk-dr-foot"><span class="v2-note">${mapNote(l)}<b id="mkDrSave" aria-live="polite"></b></span>${canClassify(l) ? '<button type="button" class="btn small" data-act="dr-resetmap">Bỏ mọi chỉnh tay của line</button>' : ''}<button type="button" class="btn primary small" data-act="dr-close">Xong</button></div>`;
+  if(dims.length){ drawDrRows(l); drawDrSave(); }
 }
 function drRows(l){ const R = S.dr, q = R.q.trim().toLowerCase(); return l.items.filter(it => (!R.only || missingOf(l, it).length) && (!q || [it.asin, it.brand, it.sku, it.title].some(x => String(x || '').toLowerCase().includes(q)))).sort((a, b) => (b.y4a - a.y4a) || natCmp(a.brand, b.brand) || natCmp(a.asin, b.asin)); }
 function drawDrRows(l){
-  const R = S.dr, dims = specDims(l), rows = drRows(l), done = l.items.filter(it => !missingOf(l, it).length).length, ov = OVR[l.key] || {};
-  el('mkDrProg').innerHTML = `<span><b>${done}/${l.items.length}</b> ASIN đã đủ spec</span><div class="bar"><span style="width:${l.items.length ? done / l.items.length * 100 : 0}%"></span></div><span class="v2-note">${Object.keys(ov).length} ASIN đã chỉnh tay · đang hiện ${rows.length}</span>`;
+  const R = S.dr, dims = specDims(l), rows = drRows(l), done = l.items.filter(it => !missingOf(l, it).length).length, ed0 = canClassify(l), dis = ed0 ? '' : ' disabled';
+  const ov = new Map(l.items.map(it => [it.asin, manualOf(l, it.asin)]).filter(x => x[1]));
+  el('mkDrProg').innerHTML = `<span><b>${done}/${l.items.length}</b> ASIN đã đủ spec</span><div class="bar"><span style="width:${l.items.length ? done / l.items.length * 100 : 0}%"></span></div><span class="v2-note">${ov.size} ASIN đã chỉnh tay · đang hiện ${rows.length}</span>`;
   if(!dims.some(d => d.key === R.bulkK)) R.bulkK = dims[0].key;
   const bd = dims.find(d => d.key === R.bulkK);
-  el('mkDrBulk').innerHTML = R.picked.size ? `<div class="mk-bulk">Đã chọn <b>${R.picked.size}</b> ASIN: gắn <select id="mkDrBulkK" aria-label="Spec">${dims.map(d => `<option value="${esc(d.key)}"${d.key === R.bulkK ? ' selected' : ''}>${esc(d.label)}</option>`).join('')}</select> = <select id="mkDrBulkV" aria-label="Giá trị">${bd.values().map(v => `<option>${esc(v)}</option>`).join('')}</select>
+  el('mkDrBulk').innerHTML = R.picked.size && ed0 ? `<div class="mk-bulk">Đã chọn <b>${R.picked.size}</b> ASIN: gắn <select id="mkDrBulkK" aria-label="Spec">${dims.map(d => `<option value="${esc(d.key)}"${d.key === R.bulkK ? ' selected' : ''}>${esc(d.label)}</option>`).join('')}</select> = <select id="mkDrBulkV" aria-label="Giá trị">${bd.values().map(v => `<option>${esc(v)}</option>`).join('')}</select>
     <button type="button" class="btn small primary" data-act="dr-bulk">Gắn cho ${R.picked.size} ASIN</button><button type="button" class="mk-link" data-act="dr-unpick">Bỏ chọn</button></div>` : '';
-  el('mkDrAll').checked = rows.length > 0 && rows.every(it => R.picked.has(it.asin));
-  el('mkDrRows').innerHTML = rows.map(it => { const o = ov[it.asin] || {};
+  el('mkDrAll').checked = rows.length > 0 && rows.every(it => R.picked.has(it.asin)); el('mkDrAll').disabled = !ed0;
+  el('mkDrRows').innerHTML = rows.map(it => { const o = ov.get(it.asin) || {}, row = specRow(l, it.asin);
     const cells = dims.map(d => { const s = d.spec, v = d.get(it), ed = s.key in o;
-      if(s.type === 'multi'){ const id = it.asin + '|' + s.key; return `<td><details class="${v.length ? '' : 'miss'}${ed ? ' ed' : ''}"${R.openMulti === id ? ' open' : ''} data-multi="${esc(id)}"><summary>${v.length ? v.length + ' mục: ' + esc(v.slice(0, 2).join(', ')) + (v.length > 2 ? '…' : '') : 'Chưa gắn'} ▾</summary><div>${s.values.map(x => `<label><input type="checkbox" data-mspec="${esc(s.key)}" data-asin="${esc(it.asin)}" value="${esc(x)}"${v.includes(x) ? ' checked' : ''}>${esc(x)}</label>`).join('')}</div></details></td>`; }
-      return `<td><select data-spec="${esc(s.key)}" data-asin="${esc(it.asin)}" class="${v === UNM ? 'miss' : ''}${ed ? ' ed' : ''}" aria-label="${esc(s.key)} của ${esc(it.asin)}"><option value="">Chưa gắn</option>${s.values.map(x => `<option${x === v ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></td>`; }).join('');
-    return `<tr${it.y4a ? ' style="background:#FFF8F2"' : ''}><td><input type="checkbox" data-pick="${esc(it.asin)}"${R.picked.has(it.asin) ? ' checked' : ''} aria-label="Chọn ${esc(it.asin)}"></td><td style="font-weight:800;color:${it.y4a ? '#C2540A' : 'var(--ink)'};white-space:nowrap">${esc(it.brand)}</td><td style="white-space:nowrap">${amz(it.asin)}${it.sku ? `<br><small style="color:var(--muted)">${esc(it.sku)}</small>` : ''}</td>
-      <td style="min-width:200px;max-width:320px;font-size:11.8px;color:var(--muted)">${esc((it.title || '').slice(0, 110)) || '—'}</td>${cells}<td>${ov[it.asin] ? `<button type="button" class="mk-link" data-undo="${esc(it.asin)}">Hoàn tác</button>` : ''}</td></tr>`; }).join('')
+      if(s.type === 'multi'){ const id = it.asin + '|' + s.key; return `<td><details class="${v.length ? '' : 'miss'}${ed ? ' ed' : ''}"${R.openMulti === id ? ' open' : ''} data-multi="${esc(id)}"><summary>${v.length ? v.length + ' mục: ' + esc(v.slice(0, 2).join(', ')) + (v.length > 2 ? '…' : '') : 'Chưa gắn'} ▾</summary><div>${s.values.map(x => `<label><input type="checkbox" data-mspec="${esc(s.key)}" data-asin="${esc(it.asin)}" value="${esc(x)}"${v.includes(x) ? ' checked' : ''}${dis}>${esc(x)}</label>`).join('')}</div></details></td>`; }
+      return `<td><select data-spec="${esc(s.key)}" data-asin="${esc(it.asin)}"${dis} class="${v === UNM ? 'miss' : ''}${ed ? ' ed' : ''}" aria-label="${esc(s.key)} của ${esc(it.asin)}"><option value="">Chưa gắn</option>${s.values.map(x => `<option${x === v ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></td>`; }).join('');
+    return `<tr${it.y4a ? ' style="background:#FFF8F2"' : ''}><td><input type="checkbox" data-pick="${esc(it.asin)}"${R.picked.has(it.asin) ? ' checked' : ''}${dis} aria-label="Chọn ${esc(it.asin)}"></td><td style="font-weight:800;color:${it.y4a ? '#C2540A' : 'var(--ink)'};white-space:nowrap">${esc(it.brand)}</td><td style="white-space:nowrap">${amz(it.asin)}${it.sku ? `<br><small style="color:var(--muted)">${esc(it.sku)}</small>` : ''}</td>
+      <td style="min-width:200px;max-width:320px;font-size:11.8px;color:var(--muted)">${esc((it.title || '').slice(0, 110)) || '—'}</td>${cells}<td>${ov.has(it.asin) && ed0 ? `<button type="button" class="mk-link" data-undo="${esc(it.asin)}" title="Bỏ spec chỉnh tay của ASIN này${whoWhen(row) ? ' · sửa lần cuối: ' + esc(whoWhen(row)) : ''}">Hoàn tác</button>` : ''}</td></tr>`; }).join('')
     || `<tr><td colspan="${dims.length + 5}" class="v2-note" style="text-align:center;padding:18px">${R.only && !R.q ? 'Mọi ASIN đã đủ spec.' : 'Không ASIN nào khớp.'}</td></tr>`;
 }
 function drawDrSchema(l){
   const R = S.dr;
   if(!R.draft){ const s = schemaOf(l); R.draft = {specs:s.specs.map(x => ({key:x.key, orig:x.key, src:x.src || '', type:x.type, values:x.values.slice(), note:x.note || ''})), main:s.main || '', sub:s.sub || ''}; }
   const dr = R.draft;
-  el('mkDrBody').innerHTML = `<div class="v2-note" style="margin-bottom:10px">Spec dùng cho bộ lọc, Sales mix và Market mix · ${SCHEMA[l.key] ? 'đã chỉnh trên trình duyệt này' : D.marketLines.get(l.name)?.spec_schema ? 'cấu hình từ Supabase, thay đổi lưu trên trình duyệt này' : 'mặc định, lấy từ bảng đối thủ của file nghiên cứu'}</div>
+  el('mkDrBody').innerHTML = `<div class="v2-note" style="margin-bottom:10px">Spec dùng cho bộ lọc, Sales mix và Market mix · ${schemaNote(l)}</div>
     ${dr.specs.map((s, i) => `<div class="mk-scard"><div class="top"><input type="text" class="nm" data-sf="key" data-i="${i}" value="${esc(s.key)}" placeholder="Tên spec, ví dụ Size" aria-label="Tên spec"><select data-sf="type" data-i="${i}" aria-label="Kiểu spec"><option value="single"${s.type === 'single' ? ' selected' : ''}>Một giá trị cho mỗi ASIN</option><option value="multi"${s.type === 'multi' ? ' selected' : ''}>Nhiều giá trị cho mỗi ASIN</option></select><button type="button" class="mk-link" data-sdel="${i}">Xóa spec</button></div>
       <div class="mk-chips">${s.values.map((v, j) => `<span>${esc(v)}<button type="button" data-vdel="${i}|${j}" aria-label="Xóa ${esc(v)}">✕</button></span>`).join('')}<input type="text" data-vadd="${i}" placeholder="Thêm giá trị rồi Enter" aria-label="Thêm giá trị cho ${esc(s.key)}"></div>
       <input type="text" class="note" data-sf="note" data-i="${i}" value="${esc(s.note)}" placeholder="Ghi chú cách phân loại (tuỳ chọn)" aria-label="Ghi chú"></div>`).join('') || pending('Chưa có spec', 'Bấm "Thêm spec" để tạo spec đầu tiên cho product line này.')}
     <button type="button" class="btn small" data-act="dr-addspec">+ Thêm spec</button>
     <div class="mk-scard" style="margin-top:12px"><div class="top"><b style="color:var(--navy)">Amazon category của line</b><span class="mk-pill pend" title="Cần lịch sử BSR theo ngày của từng category">BSR theo category: pending data integration</span></div>
       <div class="top" style="margin-top:8px"><input type="text" data-cf="main" value="${esc(dr.main)}" placeholder="Main category, ví dụ Sports &amp; Outdoors" style="flex:1" aria-label="Main category"><input type="text" data-cf="sub" value="${esc(dr.sub)}" placeholder="Sub category, ví dụ Strength Training Pull-Down Attachments" style="flex:1.4" aria-label="Sub category"></div></div>
-    <div class="mk-dr-foot"><span id="mkDrMsg" class="${R.msg.startsWith('!') ? 'mk-dn' : 'mk-up'}">${esc(R.msg.replace(/^!/, ''))}</span><button type="button" class="btn small" data-act="dr-default">Khôi phục mặc định</button><button type="button" class="btn primary small" data-act="dr-saveschema">Lưu cấu hình</button></div>`;
+    <div class="mk-dr-foot"><span id="mkDrMsg" class="${R.msg.startsWith('!') ? 'mk-dn' : 'mk-up'}">${esc(R.msg.replace(/^!/, ''))}</span>${canClassify(l) ? `<button type="button" class="btn small" data-act="dr-default"${R.busy ? ' disabled' : ''}>Khôi phục mặc định</button><button type="button" class="btn primary small" data-act="dr-saveschema"${R.busy ? ' disabled' : ''}>${R.busy ? 'Đang lưu…' : 'Lưu cấu hình'}</button>` : '<span class="v2-note">Chỉ PIC / leader / manager sửa được</span>'}</div>`;
 }
-function saveSchema(l){
+function schemaNote(l){
+  const line = D.marketLines.get(l.cat || l.name);
+  if(!dbLine(l)) return (SCHEMA[l.key] ? 'đã chỉnh' : 'mặc định, lấy từ bảng đối thủ của file nghiên cứu') + ' · lưu tạm trên trình duyệt này';
+  const by = line.spec_schema && line.updated_by ? ` · sửa lần cuối: ${line.updated_by.replace(/@.*/, '')}${line.updated_at ? ', ' + String(line.updated_at).slice(8, 10) + '/' + String(line.updated_at).slice(5, 7) : ''}` : '';
+  return (line.spec_schema ? 'cấu hình trên Supabase, dùng chung cả team' : 'mặc định, lấy từ bảng đối thủ của file nghiên cứu · lưu sẽ ghi lên Supabase') + by;
+}
+async function saveSchema(l){
   const R = S.dr, dr = R.draft, names = dr.specs.map(s => s.key.trim());
+  if(R.busy || !canClassify(l)) return;
   if(names.some(n => !n)){ R.msg = '!Có spec chưa đặt tên.'; return drawDrSchema(l); }
   if(new Set(names.map(n => n.toLowerCase())).size !== names.length){ R.msg = '!Tên spec bị trùng.'; return drawDrSchema(l); }
   if(dr.specs.some(s => !s.values.length)){ R.msg = '!Mỗi spec cần ít nhất một giá trị.'; return drawDrSchema(l); }
+  const sch = {specs:dr.specs.map(s => ({key:s.key.trim(), src:s.src || (s.orig && s.orig !== s.key.trim() ? s.orig : '') || '', type:s.type, values:s.values.slice(), note:s.note.trim()})), main:dr.main.trim(), sub:dr.sub.trim()};
   // a renamed spec keeps the values already assigned by hand
+  const ren = {}; dr.specs.forEach(s => { const k = s.key.trim(); if(s.orig && s.orig !== k) ren[s.orig] = k; });
+  if(dbLine(l)){
+    R.busy = true; R.msg = ''; drawDrSchema(l);
+    try {
+      const row = await marketRpc('market_save_schema', {p_line: l.cat, p_schema: sch, p_renames: ren});
+      D.marketLines.set(l.cat, row);
+      // as on the server: a renamed spec wins over a spec that already had the new name
+      (D.marketAsins.get(l.cat) || new Map()).forEach(r => { const e = Object.entries(r.specs || {}); if(!e.some(([k]) => Object.hasOwn(ren, k))) return;
+        r.specs = Object.fromEntries([...e.filter(([k]) => !Object.hasOwn(ren, k)), ...e.filter(([k]) => Object.hasOwn(ren, k)).map(([k, v]) => [ren[k], v])]); });
+    } catch(e){ R.busy = false; R.msg = '!Không lưu được: ' + (e.message || e); return lineBy(S.line) === l && S.dr.open && R.tab === 'schema' ? drawDrSchema(l) : undefined; }
+    R.busy = false;
+  } else { SCHEMA[l.key] = sch; saveSchemaLS(); }
   const ov = OVR[l.key] || {};
-  dr.specs.forEach(s => { const k = s.key.trim(); if(s.orig && s.orig !== k) Object.values(ov).forEach(o => { if(s.orig in o){ o[k] = o[s.orig]; delete o[s.orig]; } }); });
-  SCHEMA[l.key] = {specs:dr.specs.map(s => ({key:s.key.trim(), src:s.src || (s.orig && s.orig !== s.key.trim() ? s.orig : '') || '', type:s.type, values:s.values.slice(), note:s.note.trim()})), main:dr.main.trim(), sub:dr.sub.trim()};
-  try { localStorage.setItem(LS.schema, JSON.stringify(SCHEMA)); } catch(e){}
-  saveMap(); S.sel[l.key] = {}; R.draft = null; R.msg = 'Đã lưu cấu hình spec.'; drawDrSchema(l);
+  Object.entries(ren).forEach(([a, b]) => Object.values(ov).forEach(o => { if(a in o){ o[b] = o[a]; delete o[a]; } }));
+  saveMap(); S.sel[l.key] = {}; l.schema0 = null; R.draft = null; R.msg = dbLine(l) ? 'Đã lưu cấu hình spec lên Supabase.' : 'Đã lưu cấu hình spec.';
+  if(S.dr.open && S.dr === R && lineBy(S.line) === l) drawDrawer();   // either tab: the map's columns follow the new specs
+}
+// back to the configuration derived from the research table (on Supabase too for a shared line)
+async function resetSchema(l){
+  const R = S.dr;
+  const shared = dbLine(l) && D.marketLines.get(l.cat)?.spec_schema;
+  if(R.busy || !canClassify(l) || !window.confirm('Khôi phục cấu hình spec mặc định của ' + l.name + '?' + (shared ? ' Cấu hình dùng chung trên Supabase của cả team cũng về mặc định.' : '') + ' Spec đã chỉnh tay cho từng ASIN vẫn được giữ.')) return;
+  const here = () => S.dr.open && S.dr === R && lineBy(S.line) === l;
+  if(shared){
+    R.busy = true; R.msg = ''; drawDrSchema(l);
+    try { D.marketLines.set(l.cat, await marketRpc('market_save_schema', {p_line: l.cat, p_schema: null, p_renames: {}})); }
+    catch(e){ R.busy = false; R.msg = '!Không lưu được: ' + (e.message || e); if(here() && R.tab === 'schema') drawDrSchema(l); else H().toast('Không khôi phục được cấu hình: ' + (e.message || e)); return; }
+    R.busy = false;
+  }
+  if(!dbLine(l)){ delete SCHEMA[l.key]; saveSchemaLS(); }
+  S.sel[l.key] = {}; l.schema0 = null; R.draft = null; R.msg = 'Đã về cấu hình mặc định.';
+  if(here()) drawDrawer();
 }
 
 // ---------------------------------------------------------------- shell, scope bar, orchestration
@@ -2929,12 +3053,14 @@ function act(name, b){
     case 'dr-close': return closeDrawer();
     case 'dr-unpick': R.picked = new Set(); return drawDrRows(l);
     case 'dr-bulk': { const d = specDims(l).find(x => x.key === R.bulkK), v = el('mkDrBulkV').value; if(!d || !v) return;
-      l.items.filter(it => R.picked.has(it.asin)).forEach(it => { if(d.type === 'multi'){ const cur = d.get(it); if(!cur.includes(v)) setAttr(l, it, d.spec.key, [...cur, v]); } else setAttr(l, it, d.spec.key, v); });
+      if(!canClassify(l)) return;
+      putSpecs(l, l.items.filter(it => R.picked.has(it.asin)).flatMap(it => { if(d.type !== 'multi') return [{it, set:{[d.spec.key]: v}}];
+        const cur = d.get(it); return cur.includes(v) ? [] : [{it, set:{[d.spec.key]: d.spec.values.filter(x => x === v || cur.includes(x))}}]; }));
       H().toast(`Đã gắn ${d.label} = ${v} cho ${R.picked.size} ASIN`); R.picked = new Set(); return drawDrRows(l); }
-    case 'dr-resetmap': if(OVR[l.key] && window.confirm('Bỏ mọi spec đã chỉnh tay của ' + l.name + '?')){ delete OVR[l.key]; saveMap(); drawDrRows(l); } return;
+    case 'dr-resetmap': { const its = l.items.filter(it => manualOf(l, it.asin)); if(canClassify(l) && its.length && window.confirm(`Bỏ mọi spec đã chỉnh tay của ${l.name} (${its.length} ASIN)?` + (dbLine(l) ? ' Bản dùng chung trên Supabase cũng bị xóa.' : ''))){ putSpecs(l, its.map(it => ({it, clear:true}))); drawDrRows(l); } return; }
     case 'dr-addspec': R.draft.specs.push({key:'', orig:'', src:'', type:'single', values:[], note:''}); R.msg = ''; return drawDrSchema(l);
-    case 'dr-default': if(window.confirm('Khôi phục cấu hình spec mặc định của ' + l.name + '? Spec đã chỉnh tay cho từng ASIN vẫn được giữ.')){ delete SCHEMA[l.key]; try { localStorage.setItem(LS.schema, JSON.stringify(SCHEMA)); } catch(e){} S.sel[l.key] = {}; R.draft = null; R.msg = 'Đã về cấu hình mặc định.'; drawDrSchema(l); } return;
-    case 'dr-saveschema': return saveSchema(l);
+    case 'dr-default': return void resetSchema(l);
+    case 'dr-saveschema': return void saveSchema(l);
   }
 }
 function onClick(e){
@@ -2959,7 +3085,7 @@ function onClick(e){
   if((b = q('[data-untag]'))){ const [k, val] = JSON.parse(b.dataset.untag), s = selOf(l)[k]; if(s) s.delete(val); return void refreshLine(); }
   if((b = q('[data-act]'))) return void act(b.dataset.act, b);
   if((b = q('[data-drtab]'))){ S.dr.tab = b.dataset.drtab; S.dr.msg = ''; return drawDrawer(); }
-  if((b = q('[data-undo]'))){ if(OVR[l.key]){ delete OVR[l.key][b.dataset.undo]; saveMap(); } return drawDrRows(l); }
+  if((b = q('[data-undo]'))){ const it = l.items.find(x => x.asin === b.dataset.undo); if(it && canClassify(l)) putSpecs(l, [{it, clear:true}]); return drawDrRows(l); }
   if((b = q('[data-vdel]'))){ const [i, j] = b.dataset.vdel.split('|').map(Number); S.dr.draft.specs[i].values.splice(j, 1); return drawDrSchema(l); }
   if((b = q('[data-sdel]'))){ S.dr.draft.specs.splice(+b.dataset.sdel, 1); return drawDrSchema(l); }
   if(q('.mk-drawer')) return;
@@ -3006,8 +3132,8 @@ function onChange(e){
   if(id === 'mkDrAll'){ drRows(l).forEach(it => { if(t.checked) R.picked.add(it.asin); else R.picked.delete(it.asin); }); return drawDrRows(l); }
   if(id === 'mkDrBulkK'){ R.bulkK = t.value; return drawDrRows(l); }
   if(t.dataset.pick){ if(t.checked) R.picked.add(t.dataset.pick); else R.picked.delete(t.dataset.pick); return drawDrRows(l); }
-  if(t.dataset.spec){ const it = l.items.find(x => x.asin === t.dataset.asin); if(it) setAttr(l, it, t.dataset.spec, t.value || null); return drawDrRows(l); }
-  if(t.dataset.mspec){ const it = l.items.find(x => x.asin === t.dataset.asin), d = specDims(l).find(x => x.spec.key === t.dataset.mspec); if(it && d){ const cur = new Set(d.get(it)); if(t.checked) cur.add(t.value); else cur.delete(t.value); setAttr(l, it, d.spec.key, d.spec.values.filter(x => cur.has(x))); R.openMulti = it.asin + '|' + d.spec.key; } return drawDrRows(l); }
+  if(t.dataset.spec){ const it = l.items.find(x => x.asin === t.dataset.asin); if(it && canClassify(l)) putSpecs(l, [{it, set:{[t.dataset.spec]: t.value || null}}]); return drawDrRows(l); }
+  if(t.dataset.mspec){ const it = l.items.find(x => x.asin === t.dataset.asin), d = specDims(l).find(x => x.spec.key === t.dataset.mspec); if(it && d && canClassify(l)){ const cur = new Set(d.get(it)); if(t.checked) cur.add(t.value); else cur.delete(t.value); putSpecs(l, [{it, set:{[d.spec.key]: d.spec.values.filter(x => cur.has(x))}}]); R.openMulti = it.asin + '|' + d.spec.key; } return drawDrRows(l); }
   if(t.dataset.sf && R.draft){ R.draft.specs[+t.dataset.i][t.dataset.sf] = t.value; return; }
   if(t.dataset.cf && R.draft){ R.draft[t.dataset.cf] = t.value; return; }
 }
