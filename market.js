@@ -156,6 +156,8 @@ css.textContent = `
 .mk-pid .tt{font-size:12px;color:var(--ink);line-height:1.32;margin:2px 0 6px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .mk-pid .mt{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;font-weight:800;color:var(--ink)}
 .mk-pid .mt span{font-weight:600;color:var(--muted)}
+.mk-amzb{display:inline-block;background:#CC0C39;color:#fff;font-size:11px;font-weight:700;line-height:1.3;padding:2px 7px;border-radius:4px;white-space:nowrap}
+.mk-pid .amzb{margin:0 0 6px}
 /* Daily: filter panel of the product line, grouped like the research reports (period, specs, market, Y4A SKU) */
 .mk-fpanel{margin-bottom:12px;padding:12px 14px}
 .mk-fpanel .ftop{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap;margin-bottom:10px}
@@ -1390,6 +1392,14 @@ const DEAL_KIND = {LIMITED_TIME_DEAL:'Limited time deal', PRIME_DAY:'Prime Day d
   CLEARANCE_NO_RETURNS:'Clearance', SPECIAL_EVENT_SALE:'Special event sale', GENERIC_OFFER_PROMO:'Promo'};
 const dealKind = x => x.type === 'coupon' ? 'cpn' : x.type === 'price_drop' ? 'drop' : x.type === 'lightning_deal' ? 'bd'
   : ['LIMITED_TIME_DEAL', 'COUNTDOWN_ENDS_IN'].includes(x.deal_type) ? 'bd' : /PRIME/.test((x.deal_type || '') + ' ' + (x.access_type || '')) ? 'prime' : 'amz';
+// the badge as Amazon shows it: Keepa's badge text; a countdown ("Ends in 23:24:53") counted again from its end time
+function amazonBadge(x){
+  if(!x || x.type !== 'amazon_deal') return '';
+  if(x.badge) return x.badge;
+  const left = x.ends_utc ? utcMs(x.ends_utc) - Date.now() : NaN;
+  if(x.deal_type === 'COUNTDOWN_ENDS_IN' && left > 0){ const s = Math.floor(left / 1000), p = n => String(n).padStart(2, '0'); return `Ends in ${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`; }
+  return '';
+}
 function dealLabel(x){
   if(x.type !== 'amazon_deal') return DEAL_T[x.type] || x.type;
   const t = DEAL_SHORT[x.deal_type] || x.badge || DEAL_KIND[x.deal_type] || String(x.deal_type || 'Amazon deal').replace(/_/g, ' ').toLowerCase().replace(/^./, c => c.toUpperCase());
@@ -1902,6 +1912,7 @@ function sortedDeals(l, rows, api){
     ams: s => dealAms(s.it.asin) || null,
     spec: s => specSummary(l, s.it),
     type: s => s.label || DEAL_T[s.type] || s.type,
+    badge: s => amazonBadge(s.deal) || null,
     ref: s => s.ref > 0 ? s.ref : null,
     avg: s => s.a30 > 0 ? s.a30 : null,
     price: s => s.cur > 0 ? s.cur : null,
@@ -1925,7 +1936,7 @@ function sortedDeals(l, rows, api){
 function dealTableHead(table, api, canEdit){
   const cols = [
     ['brand', 'Competitor / ASIN'], ['ams', 'AMS', true, DEAL_AMS_HELP], ['spec', 'Specs'],
-    [api ? 'type' : null, 'Loại deal'], ['ref', api ? 'Giá thường' : 'Giá tham chiếu (TB 90D)', true],
+    [api ? 'type' : null, 'Loại deal'], ...(api ? [['badge', 'Badge']] : []), ['ref', api ? 'Giá thường' : 'Giá tham chiếu (TB 90D)', true],
     ...(api ? [] : [['avg', 'TB 30D', true]]),
     ['price', api ? 'Giá deal' : 'Giá hiện tại', true], ['disc', 'Mức giảm', true],
     ['upd', api ? 'Bắt đầu' : 'Keepa cập nhật'], ...(api ? [['end', 'Kết thúc']] : []),
@@ -2026,7 +2037,7 @@ function drawDealsApi(l, c){
   const table = el('mkDeals'), colCount = dealTableHead(table, true, canEdit);
   table.tBodies[0].innerHTML = list.slice(0, 300).map(s => { const bc = colorOf(l, s.it.brand) === C.other ? C.ink : colorOf(l, s.it.brand);
     return `<tr><td><b style="color:${bc}">${esc(s.it.brand)}</b> <small style="color:var(--muted)">${amz(s.it.asin)}</small></td>${dealAmsCell(s.it.asin)}<td>${esc(specSummary(l, s.it)) || '<span class="mk-mut">—</span>'}</td>
-      <td><span class="mk-dk k-${dealKind(s.deal)}"${s.type === 'amazon_deal' ? ` title="Badge Amazon đang gắn trên trang sản phẩm: ${esc(s.deal.badge || s.deal.deal_type || '')} (Keepa ${esc(s.deal.deal_type || '')})"` : ''}>${esc(s.label || DEAL_T[s.type] || s.type)}${s.coupon ? ' ' + esc(s.coupon) : ''}</span>${isNum(+s.deal.percent_claimed) && s.deal.percent_claimed != null ? ` <small class="mk-mut">đã bán ${+s.deal.percent_claimed}%</small>` : ''}${s.deal.ends_utc && s.status !== 'ended' ? ` <small class="mk-mut">hết ${fTime(utcMs(s.deal.ends_utc))}</small>` : ''}</td><td class="num">${isNum(s.ref) && s.ref > 0 ? f$2(s.ref) : '—'}</td><td class="num"><b>${isNum(s.cur) && s.cur > 0 ? f$2(s.cur) : '—'}</b></td>
+      <td><span class="mk-dk k-${dealKind(s.deal)}"${s.type === 'amazon_deal' ? ` title="Badge Amazon đang gắn trên trang sản phẩm: ${esc(s.deal.badge || s.deal.deal_type || '')} (Keepa ${esc(s.deal.deal_type || '')})"` : ''}>${esc(s.label || DEAL_T[s.type] || s.type)}${s.coupon ? ' ' + esc(s.coupon) : ''}</span>${isNum(+s.deal.percent_claimed) && s.deal.percent_claimed != null ? ` <small class="mk-mut">đã bán ${+s.deal.percent_claimed}%</small>` : ''}${s.deal.ends_utc && s.status !== 'ended' ? ` <small class="mk-mut">hết ${fTime(utcMs(s.deal.ends_utc))}</small>` : ''}</td><td>${s.type === 'amazon_deal' && amazonBadge(s.deal) ? `<span class="mk-amzb">${esc(amazonBadge(s.deal))}</span>` : '<span class="mk-mut">—</span>'}</td><td class="num">${isNum(s.ref) && s.ref > 0 ? f$2(s.ref) : '—'}</td><td class="num"><b>${isNum(s.cur) && s.cur > 0 ? f$2(s.cur) : '—'}</b></td>
       <td class="num" style="font-weight:800;color:${isNum(s.d) && s.d <= -.1 ? '#B84E00' : 'var(--muted)'}">${isNum(s.d) ? pc(s.d) : '—'}</td><td>${fTime(s.t0)}</td>
       <td>${s.status === 'ended' ? fTime(s.t1) + ` <small class="mk-mut">${fDur(s.hours)}</small>` : `<small class="mk-mut">đã ${fDur((now - s.t0) / 36e5)}</small>`}</td><td><span class="mk-pill ${st[s.status][0]}">${st[s.status][1]}</span></td>
       ${canEdit ? `<td><button type="button" class="mk-link" data-act="toggle-deal" data-deal-at="${D.kx.deals.indexOf(s.deal)}"${dealWrites.has(s.deal) ? ' disabled' : ''}>${s.deal.hidden ? 'Hiện lại' : 'Ẩn deal'}</button></td>` : ''}</tr>`; }).join('')
@@ -3042,8 +3053,8 @@ function pidShow(e){
     isNum(k.monthly_sold) && k.monthly_sold > 0 ? `${fN(k.monthly_sold)}+ <span>/ tháng</span>` : ''].filter(Boolean);
   const tr = a.closest('[title]');
   if(tr && tr !== a){ tr.dataset.ttl = tr.title; tr.removeAttribute('title'); }
-  const c = pidCard();
-  c.innerHTML = `${img ? `<img src="${img}" alt="" referrerpolicy="no-referrer">` : '<div class="nb">Chưa có ảnh</div>'}<div class="bd"><div class="br${y4 ? ' y' : ''}">${esc(brand || '—')} · ${esc(asin)}</div><div class="tt">${esc(title || 'Chưa có tiêu đề')}</div>
+  const c = pidCard(), badge = amazonBadge((D.kx.deals || []).find(x => x.asin === asin && x.type === 'amazon_deal' && !x.end_utc));
+  c.innerHTML = `${img ? `<img src="${img}" alt="" referrerpolicy="no-referrer">` : '<div class="nb">Chưa có ảnh</div>'}<div class="bd"><div class="br${y4 ? ' y' : ''}">${esc(brand || '—')} · ${esc(asin)}</div><div class="tt">${esc(title || 'Chưa có tiêu đề')}</div>${badge ? `<div class="amzb"><span class="mk-amzb">${esc(badge)}</span></div>` : ''}
     ${meta.length ? `<div class="mt">${meta.map(x => `<b>${x}</b>`).join('')}</div>` : ''}</div>`;
   c.classList.add('show'); pidMove(e);
 }

@@ -271,6 +271,14 @@ const DW_KINDS = [['bd', 'BD / Countdown'], ['prime', 'Prime deal'], ['amz', 'De
 const dwKind = d => d.type === 'coupon' ? 'cpn' : d.type === 'price_drop' ? 'drop' : d.type === 'lightning_deal' ? 'bd'
   : ['LIMITED_TIME_DEAL', 'COUNTDOWN_ENDS_IN'].includes(d.dtype) ? 'bd' : /PRIME/.test((d.dtype || '') + ' ' + (d.access || '')) ? 'prime' : 'amz';
 const dwRank = k => DW_KINDS.findIndex(x => x[0] === k);
+// the badge as Amazon shows it: Keepa's badge text; a countdown ("Ends in 23:24:53") counted again from its end time
+const dwBadge = d => {
+  if(!d || d.type !== 'amazon_deal') return '';
+  if(d.badge) return d.badge;
+  const left = d.ends ? Date.parse(String(d.ends).replace(' ', 'T')) - Date.now() : NaN;
+  if(d.dtype === 'COUNTDOWN_ENDS_IN' && left > 0){ const s = Math.floor(left / 1000), p = n => String(n).padStart(2, '0'); return `Ends in ${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`; }
+  return '';
+};
 // one entry per ASIN that has a deal (an ASIN can have several: price drop + coupon…), deepest first
 function dealInfo(ds){
   const by = new Map(); ds.forEach(d => (by.get(d.asin) || by.set(d.asin, []).get(d.asin)).push(d));
@@ -303,12 +311,12 @@ function pidShow(e){
   const asin = a.dataset.pid, k = (DW.data.asins || {})[asin] || {};
   const ds = JSON.parse(a.dataset.deals || '[]');
   const price = isNum(+k.b) && k.b !== null ? +k.b : isNum(+k.n) && k.n !== null ? +k.n : NaN;
-  const img = keepaImg(k.i);
+  const img = keepaImg(k.i), badge = dwBadge(ds.find(d => d.type === 'amazon_deal'));
   const meta = [isNum(price) ? `${f$(price)}${k.b !== null ? '' : ' <span>New</span>'}` : '', k.r != null ? `★ ${(+k.r).toFixed(1)} <span>(${fN(k.rv || 0)})</span>` : '', +k.ms > 0 ? `${fN(+k.ms)}+ <span>/ tháng</span>` : ''].filter(Boolean);
   const dl = ds.map(d => `<div>${esc(dwType(d))}${dealPct(d) ? ' <b>' + esc(dealPct(d)) + '</b>' : ''}${+d.ref > 0 && +d.price > 0 ? ` · ${f$(+d.ref)} → <b>${f$(+d.price)}</b>` : ''} · từ ${String(d.start).slice(8, 10)}/${String(d.start).slice(5, 7)}</div>`).join('');
   if(!PIDC){ PIDC = document.createElement('div'); PIDC.className = 'hm-pid'; PIDC.setAttribute('role', 'tooltip'); document.body.appendChild(PIDC); }
   PIDC.innerHTML = `${img ? `<img src="${img}" alt="" referrerpolicy="no-referrer">` : '<div class="nb">Chưa có ảnh</div>'}<div class="bd"><div class="br">${esc(a.dataset.brand || k.br || '—')} · ${esc(asin)}</div>
-    <div class="tt">${esc(k.t || 'Chưa có tiêu đề')}</div>${meta.length ? `<div class="mt">${meta.map(x => `<b>${x}</b>`).join('')}</div>` : ''}<div class="dl">${dl}</div></div>`;
+    <div class="tt">${esc(k.t || 'Chưa có tiêu đề')}</div>${badge ? `<div class="amzb"><span>${esc(badge)}</span></div>` : ''}${meta.length ? `<div class="mt">${meta.map(x => `<b>${x}</b>`).join('')}</div>` : ''}<div class="dl">${dl}</div></div>`;
   PIDC.classList.add('show'); pidMove(e);
 }
 function pidHide(e){

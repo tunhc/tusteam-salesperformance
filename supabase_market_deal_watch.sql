@@ -5,7 +5,7 @@
 -- revenue over the last p_weeks weeks of the import (the "key" competitors; Yes4All excluded), plus every
 -- competitor brand that has a deal running now. A deal is a keepa_deals row of a competitor ASIN of the line
 -- with end_utc null and not hidden, i.e. the same rule as the Market tab's "Deals alert" (a price drop or lightning
--- deal of an ASIN with an Amazon deal running is left out: it is that deal; badge / dtype / access describe it). `lines` has every active
+-- deal of an ASIN with an Amazon deal running is left out: it is that deal; badge / dtype / access / ends describe it). `lines` has every active
 -- line, with brands [] when none is key or on deal, and `at` = the latest Keepa fetch of the line's competitor ASINs
 -- (the "Cập nhật lần cuối" note of the Home card: the most recent fetch, not one per ASIN).
 -- Returns null for a non-member. Read only: creates one function, touches no data.
@@ -38,7 +38,7 @@ language sql stable security definer set search_path = public as $$
       select cb.line, cb.k,
              jsonb_agg(jsonb_build_object('asin', d.asin, 'type', d.type, 'start', d.start_utc, 'drop', d.drop_pct, 'coupon', d.coupon,
                                           'price', d.deal_price, 'ref', d.ref_price, 'badge', d.badge, 'dtype', d.deal_type,
-                                          'access', d.access_type) order by d.start_utc desc) as deals
+                                          'access', d.access_type, 'ends', d.ends_utc) order by d.start_utc desc) as deals
       from cb join public.keepa_deals d on d.asin = cb.asin
       where d.end_utc is null and not d.hidden
         -- a price drop / lightning deal of an ASIN with an Amazon deal running is that deal (supabase_market_amazon_deal.sql)
