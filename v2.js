@@ -375,7 +375,7 @@ function initSearch(){
     hits = ROWS.filter(r => gsHay(r).includes(q))
       .sort((a, b) => (b.sku.toLowerCase() === q) - (a.sku.toLowerCase() === q) || (b.actualGMV || 0) - (a.actualGMV || 0)).slice(0, 14);
     hl = best ? -1 : hits.length ? 0 : -1;
-    const plRows = plHits.map(e => `<div class="gs-item gs-pl${e === best ? ' hl' : ''}" data-pl="${e.kind}" data-name="${esc(e.name)}"><b class="gs-tag">${e.tag}</b><span class="nm">${esc(e.name)}</span><span class="asin">${e.n} SKU</span>${e === best ? '<span class="gs-go" title="Enter chọn dòng này">↵ Enter</span>' : ''}</div>`).join('');
+    const plRows = plHits.map(e => `<div class="gs-item gs-pl${e === best ? ' hl' : ''}" data-pl="${e.kind}" data-name="${esc(e.name)}"><b class="gs-tag">${e.tag}</b><span class="nm">${esc(e.name)}</span><span class="asin">${e.n} SKU</span>${e === best ? '<span class="gs-go">↵ Enter</span>' : ''}</div>`).join('');
     drop.innerHTML = plRows + (hits.length ? hits.map((r, i) => `<div class="gs-item${i === hl ? ' hl' : ''}" data-sku="${esc(r.sku)}"><b>${esc(r.sku)}</b><span class="asin">${esc(r.asin || '')}</span><span class="nm">${esc(r.productName || '')}</span></div>`).join('') : plRows ? '' : '<div class="gs-item">Không tìm thấy</div>')
       + `<div class="gs-item" data-text="1" style="color:var(--muted)">↵ Lọc tất cả kết quả chứa “${esc(inp.value.trim())}”</div>`;
     drop.hidden = false;
@@ -568,22 +568,22 @@ function renderDocStats(rows){
   const ICON = {open: ico('<path d="m7 15 5 5 5-5M7 9l5-5 5 5"/>'), shut: ico('<path d="m7 20 5-5 5 5M7 4l5 5 5-5"/>'), info: ico('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>'), clock: ico('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')};
   const kpi = (k, label, val, chip, meta) => `<button type="button" role="tab" class="sc-kpi ${k}" id="scTab-${k}" data-tab="${k}" aria-selected="${tab === k}" aria-controls="scPanel" tabindex="${tab === k ? 0 : -1}">
       <span class="k"><i class="dot" aria-hidden="true"></i>${label}</span><span class="vr"><span class="v">${val}</span>${chip ? `<span class="c">${chip}</span>` : ''}</span><span class="m">${meta}</span></button>`;
-  const pick = `<select id="lsBase" title="Tồn kho + incoming dùng làm mốc forecast" aria-label="Mốc forecast">${D.opts.map(o => `<option value="${o.id}"${D.base && o.id === D.base.id ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`;
+  const pick = `<select id="lsBase" aria-label="Mốc forecast">${D.opts.map(o => `<option value="${o.id}"${D.base && o.id === D.base.id ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`;
   const segBtn = (v, t) => `<button type="button" data-eta="${v}" aria-pressed="${LS.eta === v}">${t}</button>`;
   const ctrl = `<div class="sc-set" role="group" aria-label="Giả định của mô phỏng"><span class="sc-set-t">Giả định</span>
       <label class="sc-opt"><span>Mốc forecast</span>${pick}</label>
-      <span class="sc-opt"><span id="lblEta">ETA hàng đã quá hạn</span><span class="sc-seg" role="group" aria-labelledby="lblEta" title="Hàng đã quá ETA / đến hạn tuần này: thận trọng = coi như về trễ thêm 1 tuần">${segBtn('safe', 'Thận trọng +1 tuần')}${segBtn('file', 'Theo tracker')}</span></span></div>`;
+      <span class="sc-opt"><span id="lblEta">ETA hàng đã quá hạn</span>${tipI('Hàng đã quá ETA / đến hạn tuần này: <b>Thận trọng</b> = coi như về trễ thêm 1 tuần; <b>Theo tracker</b> = giữ ngày trong file.')}<span class="sc-seg" role="group" aria-labelledby="lblEta">${segBtn('safe', 'Thận trọng +1 tuần')}${segBtn('file', 'Theo tracker')}</span></span></div>`;
   // split bar of the selected view: lost = late goods vs short even on plan; excess = GMV of SKUs > 90 days of cover vs the rest
   const split = (a, aLbl, aVal, bLbl, bVal, b) => { const t = a + b, pa = t > 0 ? a / t * 100 : 0;
     return `<div class="sc-split-w"><div class="sc-split" role="img" aria-label="${aLbl} ${Math.round(pa)}%, ${bLbl} ${Math.round(100 - pa)}%"><i style="width:${pa.toFixed(1)}%"></i><b style="width:${(100 - pa).toFixed(1)}%"></b></div>
       <div class="sc-leg"><span class="a"><u></u>${aLbl} <b>${aVal}</b></span><span class="b"><u></u>${bLbl} <b>${bVal}</b></span></div></div>`; };
   const e90 = E.filter(x => x.doc > 90).reduce((t, x) => t + x.potGmv, 0);
   const stats = tab === 'lost'
-    ? (D.base && totL > 0 ? split(totD, 'Do hàng trễ', f$(totD), 'Thiếu từ kế hoạch', f$(totL - totD), totL - totD) : '<span class="sc-note">Chưa có mốc forecast để tách nguyên nhân</span>') + (slipL ? `<span class="sc-slip" title="Hàng dự kiến về trong tháng nhưng ETA đã lùi sang tháng sau">${ICON.clock}<b>${n0(slipL)}</b> units bị lùi ETA khỏi tháng</span>` : '')
+    ? (D.base && totL > 0 ? split(totD, 'Do hàng trễ', f$(totD), 'Thiếu từ kế hoạch', f$(totL - totD), totL - totD) : '<span class="sc-note">Chưa có mốc forecast để tách nguyên nhân</span>') + (slipL ? `<span class="sc-slip">${ICON.clock}<b>${n0(slipL)}</b> units bị lùi ETA khỏi tháng</span>` : '')
     : (totE > 0 ? split(e90, 'DOC > 90 ngày', f$(e90), 'Còn lại', f$(totE - e90), totE - e90) : '<span class="sc-note">Không có SKU dư tồn</span>');
   const how = tab === 'lost'
-    ? `So với <b>target tuần</b> từ ${dm(addDaysIso(D.asOf, 1))} tới ${dm(D.mEnd)}: mỗi ngày, units target mà tồn hiện tại + hàng về (theo ETA) không đủ để bán × giá target (target GMV ÷ target units). <b>Do hàng trễ</b> = phần lost không có nếu hàng về đúng như mốc forecast; <b>thiếu từ kế hoạch</b> = vẫn thiếu dù hàng về đúng kế hoạch. <b>Δ tồn</b> = (tồn hiện tại + hàng về trong tháng + đã bán từ mốc) − (tồn mốc + hàng về trong tháng theo mốc).`
-    : `<b>Tồn dư cuối tháng</b> = tồn còn lại tới ${dm(D.mEnd)} sau khi bán đủ target tuần (cùng mô phỏng với Lost sales). <b>Potential GMV</b> = tồn dư × giá target: GMV có thể kéo thêm nếu đẩy deal / ads. Δ tồn dương = có nhiều hàng hơn lúc làm target. DOC (tồn ÷ tốc độ bán 5 tuần) để tham khảo mức dư.`;
+    ? `So với <b>target tuần</b> ${dm(addDaysIso(D.asOf, 1))} → ${dm(D.mEnd)}: mỗi ngày, phần target units mà tồn + hàng về (theo ETA) không đủ bán × giá target (target GMV ÷ units). <b>Do hàng trễ</b> = lost sẽ không có nếu hàng về đúng mốc forecast; <b>Thiếu từ kế hoạch</b> = vẫn thiếu dù hàng về đúng kế hoạch. <b>Δ tồn</b> = (tồn nay + hàng về + đã bán từ mốc) − (tồn mốc + hàng về theo mốc).`
+    : `<b>Tồn dư cuối tháng</b> = tồn còn lại tới ${dm(D.mEnd)} sau khi bán đủ target tuần (cùng mô phỏng với Lost sales). <b>Potential GMV</b> = tồn dư × giá target: GMV kéo thêm được nếu đẩy deal / ads. <b>Δ tồn</b> dương = nhiều hàng hơn lúc làm target. <b>DOC</b> = tồn ÷ tốc độ bán 5 tuần.`;
   const openSet = tab === 'lost' ? LS.open : LS.openX, groups = tab === 'lost' ? GL : GE, allOpen = groups.length > 0 && groups.every(g => openSet.has(g.pl));
   // ---- table of the selected tab
   let table;
@@ -591,8 +591,8 @@ function renderDocStats(rows){
     table = `<table class="ls-table"><thead><tr><th>Product line / SKU</th><th class="num">Tồn hiện tại</th><th class="num">Hàng về trong tháng</th><th class="num">Δ tồn vs forecast</th><th class="num">Units thiếu</th><th class="num">Lost GMV</th><th class="num">Do hàng trễ</th></tr></thead><tbody>
     ${GL.map(g => `<tr class="ls-pl clickable" data-pl="${esc(g.pl)}" tabindex="0" aria-expanded="${LS.open.has(g.pl)}"><td><span class="tw">${LS.open.has(g.pl) ? '▾' : '▸'}</span><b>${esc(g.pl)}</b> <span class="v2-note">${g.items.length} SKU</span></td><td class="num">${n0(g.stock)}</td><td class="num">${n0(g.inc)}</td>
         <td class="num" style="color:${g.delta < 0 ? 'var(--red)' : 'var(--green)'}">${sgn(g.delta)}</td><td class="num">${n0(g.units)}</td><td class="num">${red(g.gmv)}</td><td class="num">${g.delay >= 0.5 ? f$(g.delay) : '—'}</td></tr>` +
-      (LS.open.has(g.pl) ? g.items.sort((a, b) => b.lostGmv - a.lostGmv).map(x => `<tr class="ls-sku clickable" data-sku="${esc(x.sku)}" title="${esc(x.name)} · PIC ${esc(x.pic)} · mốc forecast: tồn ${n0(x.stockF)} + về ${n0(x.incF)} · đã bán từ mốc ${n0(x.sold)} · target còn lại ${n0(x.need)} · giá target ${f$2(x.price)}${x.firstShort ? ' · thiếu hàng từ ' + dm(x.firstShort) : ''} · bấm để lọc dashboard theo SKU này">
-          <td style="padding-left:30px">${skuLink(x.sku, x.asin)} <span class="v2-note">${esc(x.name.slice(0, 28))}</span>${x.slipOut ? ` <span class="rec p1" title="Hàng dự kiến về trong tháng nhưng ETA đã lùi sang tháng sau">${n0(x.slipOut)} u trễ ra khỏi tháng</span>` : ''}${x.overdue ? ` <span class="rec p2" title="Đã quá ETA mà chưa về">${n0(x.overdue)} u quá ETA</span>` : ''}</td>
+      (LS.open.has(g.pl) ? g.items.sort((a, b) => b.lostGmv - a.lostGmv).map(x => `<tr class="ls-sku clickable" data-sku="${esc(x.sku)}" title="${esc(x.name)} · PIC ${esc(x.pic)} · mốc forecast: tồn ${n0(x.stockF)} + về ${n0(x.incF)} · đã bán từ mốc ${n0(x.sold)} · target còn lại ${n0(x.need)} · giá target ${f$2(x.price)}${x.firstShort ? ' · thiếu hàng từ ' + dm(x.firstShort) : ''}">
+          <td style="padding-left:30px">${skuLink(x.sku, x.asin)} <span class="v2-note">${esc(x.name.slice(0, 28))}</span>${x.slipOut ? ` <span class="rec p1">${n0(x.slipOut)} u trễ ra khỏi tháng</span>` : ''}${x.overdue ? ` <span class="rec p2">${n0(x.overdue)} u quá ETA</span>` : ''}</td>
           <td class="num">${n0(x.stock)}</td><td class="num">${n0(x.incNow)}</td><td class="num" style="color:${x.delta < 0 ? 'var(--red)' : 'var(--green)'}">${sgn(x.delta)}</td><td class="num">${n0(x.lost)}${x.firstShort ? `<span class="v2-note" style="display:block">từ ${dm(x.firstShort)}</span>` : ''}</td><td class="num">${red(x.lostGmv)}</td><td class="num">${x.delayGmv >= 0.5 ? f$(x.delayGmv) : '—'}</td></tr>`).join('') : '')).join('')
       || '<tr><td colspan="7" class="sc-empty">Không SKU nào thiếu hàng so với target còn lại.</td></tr>'}
     ${GL.length ? `<tr class="ls-tot"><td>Tổng</td><td class="num">${n0(GL.reduce((t, g) => t + g.stock, 0))}</td><td class="num">${n0(GL.reduce((t, g) => t + g.inc, 0))}</td><td class="num">${sgn(GL.reduce((t, g) => t + g.delta, 0))}</td><td class="num">${n0(GL.reduce((t, g) => t + g.units, 0))}</td><td class="num" style="color:var(--red)">${f$(totL)}</td><td class="num">${f$(totD)}</td></tr>` : ''}
@@ -601,7 +601,7 @@ function renderDocStats(rows){
     table = `<table class="ls-table"><thead><tr><th>Product line / SKU</th><th class="num">Tồn hiện tại</th><th class="num">Δ tồn vs forecast</th><th class="num">Tồn dư cuối tháng</th><th class="num">Potential GMV</th><th class="num">DOC</th></tr></thead><tbody>
     ${GE.map(g => `<tr class="ls-pl clickable" data-plx="${esc(g.pl)}" tabindex="0" aria-expanded="${LS.openX.has(g.pl)}"><td><span class="tw">${LS.openX.has(g.pl) ? '▾' : '▸'}</span><b>${esc(g.pl)}</b> <span class="v2-note">${g.items.length} SKU</span></td><td class="num">${n0(g.stock)}</td>
         <td class="num" style="color:${g.delta < 0 ? 'var(--red)' : 'var(--green)'}">${sgn(g.delta)}</td><td class="num">${n0(g.units)}</td><td class="num"><b style="color:var(--green)">${f$(g.gmv)}</b></td><td class="num">${g.docN ? docTxt(g.docS / g.docN) : '—'}</td></tr>` +
-      (LS.openX.has(g.pl) ? g.items.sort((a, b) => b.potGmv - a.potGmv).map(x => `<tr class="ls-sku clickable" data-sku="${esc(x.sku)}" title="${esc(x.name)} · PIC ${esc(x.pic)} · hàng về trong tháng ${n0(x.incNow)} · target còn lại ${n0(x.need)} · giá target ${f$2(x.price)} · bấm để lọc dashboard theo SKU này">
+      (LS.openX.has(g.pl) ? g.items.sort((a, b) => b.potGmv - a.potGmv).map(x => `<tr class="ls-sku clickable" data-sku="${esc(x.sku)}" title="${esc(x.name)} · PIC ${esc(x.pic)} · hàng về trong tháng ${n0(x.incNow)} · target còn lại ${n0(x.need)} · giá target ${f$2(x.price)}">
           <td style="padding-left:30px">${skuLink(x.sku, x.asin)} <span class="v2-note">${esc(x.name.slice(0, 30))}</span></td><td class="num">${n0(x.stock)}</td><td class="num" style="color:${x.delta < 0 ? 'var(--red)' : 'var(--green)'}">${sgn(x.delta)}</td>
           <td class="num">${n0(x.surplus)}</td><td class="num">${f$(x.potGmv)}</td><td class="num"${x.doc > 90 ? ' style="color:var(--red);font-weight:800"' : ''}>${docTxt(x.doc)}</td></tr>`).join('') : '')).join('')
       || '<tr><td colspan="6" class="sc-empty">Không có SKU dư tồn.</td></tr>'}
@@ -616,7 +616,7 @@ function renderDocStats(rows){
     </div>
     <div class="sc-tools"><div class="sc-stats">${stats}</div>
       <div class="sc-acts">${groups.length ? `<button type="button" class="sc-btn" id="scToggleAll">${allOpen ? ICON.shut + 'Thu gọn tất cả' : ICON.open + 'Mở tất cả product line'}</button>` : ''}<button type="button" class="sc-btn${LS.how ? ' on' : ''}" id="scHow" aria-expanded="${LS.how}" aria-controls="scHowBox">${ICON.info}Cách tính</button></div></div>
-    <div class="sc-how" id="scHowBox"${LS.how ? '' : ' hidden'}>${how} Bấm product line để xem SKU; bấm mã SKU để mở listing Amazon, bấm dòng SKU để lọc dashboard theo SKU đó.</div>
+    <div class="sc-how" id="scHowBox"${LS.how ? '' : ' hidden'}>${how}</div>
     <div class="tablewrap sc-table" id="scPanel" role="tabpanel" aria-labelledby="scTab-${tab}" style="max-height:480px">${table}</div>`;
   const wrap = el.querySelector('.tablewrap'); if(wrap) wrap.scrollTop = keepTop;
   const b = $('#lsBase'); if(b) b.onchange = e => { LS.base = e.target.value; try { localStorage.setItem('lsBase', LS.base); } catch(_){} LS.key = ''; renderDocStats(LS.rows); };
@@ -741,7 +741,7 @@ V2.dailyTrend = function(arr, view, grain, elId){
     const share = rows.map(d => d.units > 0 ? `${(d.returns / d.units * 100).toFixed(1)}% units đặt cùng ngày` : 'ngày không có đơn');
     return [{type:'bar', x, y:v.map(n => -n), name:money ? 'Return (ước tính GMV)' : 'Return (units)', marker:{color:'#7B61B8'}, yaxis:'y', customdata:v.map((n, i) => [n, share[i]]), cliponaxis:false,
       text:thin(v, f).map(t => t ? '-' + t : ''), textposition:'outside', textfont:{size:9, color:'#7B61B8'},
-      hovertemplate:money ? 'Return ~%{customdata[0]:$,.0f} (ước tính = units return × ASP ngày) · %{customdata[1]}<extra></extra>' : 'Return %{customdata[0]:,.0f} units · %{customdata[1]}<extra></extra>'}];
+      hovertemplate:money ? 'Return ~%{customdata[0]:$,.0f} · %{customdata[1]}<extra></extra>' : 'Return %{customdata[0]:,.0f} units · %{customdata[1]}<extra></extra>'}];
   };
   let traces = [], panels = 2, titles = [];
   if(view === 'gmvBreakdown'){
@@ -874,9 +874,8 @@ V2.periodBar = function(elId, o){
 };
 
 // "i" icon next to a legend entry (Plotly legends have no tooltips): an HTML badge placed over the legend text, re-placed after every redraw.
-const LEGEND_INFO = ['Ads ghi nhận lớn hơn Tổng của ngày. Đây không phải do return.',
-  'Amazon ghi Ads theo ngày click (cửa sổ 7–14 ngày, gồm halo sang ASIN khác), còn Tổng tính theo ngày đặt hàng.',
-  'Có thể do cách chia SB: campaign SB gồm nhiều ASIN nên units/GMV bị chia lại cho từng SKU. Export hiện chưa tách SB nên chưa xác nhận được.'];
+const LEGEND_INFO = ['Ads lớn hơn Tổng của ngày (không phải do return).',
+  'Amazon tính Ads theo ngày click (7–14 ngày, gồm halo sang ASIN khác), Tổng theo ngày đặt hàng. SB chia units/GMV cho nhiều ASIN cũng có thể góp phần (chưa tách được).'];
 V2.legendInfo = function(elId, match){
   const gd = document.getElementById(elId); if(!gd) return;
   gd._infoMatch = match;
@@ -988,36 +987,33 @@ function spBuild(){
   <div class="section-title" id="spPeriodTitle">Tổng quan</div>
   <div class="tiles" id="spTiles"></div>
   <div class="card">
-    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><h3 style="margin:0">Trend explorer</h3>
+    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><h3 style="margin:0">Trend explorer${tipI('Cột = kỳ đang xem, đường chấm = kỳ so sánh. Kéo thanh dưới chart để chọn giai đoạn.')}</h3>
       <div class="cv-toggle" id="spGrain"><button class="cv-btn" data-g="auto" type="button">Tự động</button><button class="cv-btn" data-g="day" type="button">Ngày</button><button class="cv-btn" data-g="week" type="button">Tuần</button><button class="cv-btn" data-g="month" type="button">Tháng</button></div></div>
-    <div class="hint">Panel trên: chỉ số chính (cột = kỳ đang xem, đường chấm = kỳ so sánh). Panel dưới: tối đa 3 tỷ lệ %. Hai panel dùng chung trục thời gian, không dùng trục phụ. Kéo thanh bên dưới chart để chọn giai đoạn.</div>
     <div class="chipbar" id="spAbs" style="margin:6px 0 4px"><span class="lbl2">Chỉ số chính</span></div>
     <div class="chipbar" id="spRates"><span class="lbl2">Tỷ lệ (≤3)</span></div>
     <div id="spTrend" class="plot xl"></div>
   </div>
   <div class="grid-8-4">
-    <div class="card"><h3 style="margin:0 0 3px">Product mix · Old Product Line</h3><div class="hint">Diện tích = GMV, màu = CM3 % (đỏ âm, xám hòa vốn, xanh tốt; xám nhạt = chưa có cost stack). Rê chuột xem GMV, units, %MKT/GMV, ACOS, CM3. Bấm để lọc cả tab theo group.</div><div id="spTree" class="plot tall"></div></div>
-    <div class="card"><h3 style="margin:0 0 3px">Xếp hạng</h3><div class="hint">Bấm dòng để lọc.</div><div class="tablewrap" style="max-height:430px"><table id="spRank"></table></div></div>
+    <div class="card"><h3 style="margin:0 0 3px">Product mix · Old Product Line${tipI('Diện tích = GMV, màu = CM3 % (đỏ âm, xám hòa vốn, xanh tốt; xám nhạt = chưa có cost stack). Bấm ô để lọc cả tab theo group.')}</h3><div id="spTree" class="plot tall"></div></div>
+    <div class="card"><h3 style="margin:0 0 3px">Xếp hạng</h3><div class="tablewrap" style="max-height:430px"><table id="spRank"></table></div></div>
   </div>
   <div class="card">
-    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><h3 style="margin:0">Relationship explorer</h3>
+    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><h3 style="margin:0">Relationship explorer${tipI('Mỗi chấm là 1 group/SKU. Đường gạch là đường xu hướng; 2 đường xám là mức ở giữa (trung vị) của mỗi trục.<br>Chỉ cho thấy hai chỉ số đi cùng nhau, không chứng minh cái này gây ra cái kia.')}</h3>
       <div class="cv-toggle" id="spLevel"><button class="cv-btn" data-l="spl" type="button">Old PL</button><button class="cv-btn" data-l="mpl" type="button">Main PL</button><button class="cv-btn" data-l="sku" type="button">SKU</button></div></div>
-    <div class="hint">Mỗi chấm là một group hoặc SKU. Đường gạch là xu hướng (OLS); hai đường xám là trung vị. Đây là tương quan mô tả, không phải quan hệ nhân quả.</div>
     <div class="chipbar" id="spPreset" style="margin:6px 0"></div>
     <div class="chipbar" id="spCustom" hidden style="margin-bottom:6px">
       <div class="fld"><label for="spCx">Trục X</label><select id="spCx"></select></div><div class="fld"><label for="spCy">Trục Y</label><select id="spCy"></select></div><div class="fld"><label for="spCs">Kích thước</label><select id="spCs"></select></div></div>
     <div class="grid-8-4" style="margin:0"><div id="spRel" class="plot tall"></div><div><div class="corr" id="spCorr"></div><div class="readout" id="spRead"></div></div></div>
   </div>
   <div class="card">
-    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><h3 style="margin:0">Tồn kho vs nhu cầu</h3>
+    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><h3 style="margin:0">Tồn kho vs nhu cầu${tipI('Tồn Y4A + AMZ (USA Inventory) + incoming theo tuần về, trừ nhu cầu dự báo (6-month demand trong file target; SKU không có thì dùng tốc độ bán 5 tuần gần nhất).<br>Thiếu hàng = tồn chạm 0 trong horizon · Khỏe = cover cuối kỳ 4–16 tuần · Dư = &gt; 16 tuần.')}</h3>
       <div class="cv-toggle" id="spH"><button class="cv-btn" data-h="8" type="button">8 tuần</button><button class="cv-btn" data-h="12" type="button">12 tuần</button><button class="cv-btn" data-h="26" type="button">26 tuần</button></div></div>
     <div class="hint" id="spInvHint"></div>
     <div class="grid-7-5" style="margin:6px 0 10px"><div id="spCover" class="plot tall"></div><div><div id="spProjTitle" style="font-weight:800;color:var(--navy);font-size:13px"></div><div id="spProj" class="plot tall"></div></div></div>
     <div class="tablewrap" style="max-height:340px"><table id="spInvTable"></table></div>
   </div>
   <div class="card">
-    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><h3 style="margin:0">SKU breakdown</h3><button class="btn small" id="spExport" type="button">&#128190; Export to Excel</button></div>
-    <div class="hint">Bấm tiêu đề cột để sắp xếp. Bấm một dòng để mở chi tiết SKU (trend, tồn kho, khuyến nghị). Bấm mã SKU để mở listing Amazon.</div>
+    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><h3 style="margin:0">SKU breakdown${tipI('Bấm tiêu đề cột để sắp xếp · bấm một dòng để mở chi tiết SKU · bấm mã SKU để mở listing Amazon.')}</h3><button class="btn small" id="spExport" type="button">&#128190; Export to Excel</button></div>
     <div class="tablewrap"><table id="spSkuTable"></table></div>
   </div>`;
   // defaults
@@ -1092,10 +1088,10 @@ async function renderSP(refetch = true){
 function gvTile(k, c, p, to, cmpLabel, spark){
   const gvMax = V2.state.gvMax, sp = spark ? `<div class="spk" data-k="${k}"></div>` : '';
   const lbl = `<div class="k">${M[k].l}</div>`;
-  if(!(c.glance_views > 0)) return `<div class="tile">${lbl}<div class="v">—</div><div class="d"><span title="File daily có glance view${gvMax ? ' tới ' + dm(gvMax) : ''}; các ngày sau đó nạp từ file hourly (không có cột glance view)">kỳ này chỉ có file hourly (không có GV)${gvMax ? ' · GV có tới ' + dm(gvMax) : ''}</span></div>${sp}</div>`;
+  if(!(c.glance_views > 0)) return `<div class="tile">${lbl}<div class="v">—</div><div class="d"><span>kỳ này không có GV (chỉ file hourly)${gvMax ? ' · GV tới ' + dm(gvMax) : ''}</span></div>${sp}</div>`;
   const partial = gvMax && to > gvMax;
-  if(k === 'glance_views' && partial) return `<div class="tile">${lbl}<div class="v">${M[k].f(c[k])}</div><div class="d"><span>chỉ tính tới ${dm(gvMax)} (sau đó file hourly không có GV)</span></div>${sp}</div>`;
-  return `<div class="tile">${lbl}<div class="v">${M[k].f(c[k])}</div><div class="d">${deltaHtml(c[k], p[k], M[k].inv, M[k].rate)}<span>${cmpLabel}${partial ? ' · tính trên ngày có GV (tới ' + dm(gvMax) + ')' : ''}</span></div>${sp}</div>`;
+  if(k === 'glance_views' && partial) return `<div class="tile">${lbl}<div class="v">${M[k].f(c[k])}</div><div class="d"><span>GV chỉ có tới ${dm(gvMax)}</span></div>${sp}</div>`;
+  return `<div class="tile">${lbl}<div class="v">${M[k].f(c[k])}</div><div class="d">${deltaHtml(c[k], p[k], M[k].inv, M[k].rate)}<span>${cmpLabel}${partial ? ' · GV tới ' + dm(gvMax) : ''}</span></div>${sp}</div>`;
 }
 async function spTiles(scope){
   const c = aggFor(scope, SP.cur), p = aggFor(scope, SP.prev);
@@ -1198,12 +1194,12 @@ function spTree(){
   $$('#spRank tr.clickable').forEach(tr => tr.onclick = () => { SP.spl = SP.spl === tr.dataset.k ? '' : tr.dataset.k; $('#spSpl').value = SP.spl; SP.invSel = null; renderSP(false); });
 }
 const PRESETS = [
-  {id:'promoAds', l:'Promo vs Ads', x:'promo', y:'ads', s:'gmv', read:'Chấm cao (nhiều Ads) mà màu xanh dương = Ads đang hiệu quả; chấm lệch phải và đỏ = phụ thuộc Promo nhưng margin âm.'},
-  {id:'priceCm3', l:'Giá × chi phí MKT × CM3', x:'asp', y:'cm3Unit', s:'mktUnit', read:'Bong bóng to (MKT/unit cao) nằm dưới vạch 0 = marketing đang ăn hết margin. Giá cao không tự động đồng nghĩa CM3 tốt.'},
-  {id:'mktGrowth', l:'%MKT/GMV vs tăng trưởng', x:'mktGmv', y:'gmvYoy', s:'gmv', read:'Tương quan yếu nghĩa là chi thêm MKT không đi kèm tăng trưởng. Tìm các chấm góc dưới-phải (chi nhiều, tăng ít).'},
-  {id:'adsUnits', l:'Ads $ vs Ads units', x:'ads', y:'ads_units', s:'gmv', read:'Độ dốc là số unit mua được trên mỗi $ ads. Chấm nằm dưới đường xu hướng đang kém hiệu quả hơn mặt bằng chung.'},
+  {id:'promoAds', l:'Promo vs Ads', x:'promo', y:'ads', s:'gmv', read:'Chấm cao (nhiều Ads) mà xanh = Ads hiệu quả; chấm lệch phải và đỏ = phụ thuộc Promo, margin âm.'},
+  {id:'priceCm3', l:'Giá × chi phí MKT × CM3', x:'asp', y:'cm3Unit', s:'mktUnit', read:'Bong bóng to (MKT/unit cao) nằm dưới vạch 0 = marketing ăn hết margin. Giá cao không đồng nghĩa CM3 tốt.'},
+  {id:'mktGrowth', l:'%MKT/GMV vs tăng trưởng', x:'mktGmv', y:'gmvYoy', s:'gmv', read:'Tương quan yếu = chi thêm MKT không kéo theo tăng trưởng. Tìm các chấm góc dưới-phải (chi nhiều, tăng ít).'},
+  {id:'adsUnits', l:'Ads $ vs Ads units', x:'ads', y:'ads_units', s:'gmv', read:'Độ dốc = số unit mua được trên mỗi $ ads. Chấm dưới đường xu hướng = kém hiệu quả hơn mặt bằng chung.'},
   {id:'gvCr', l:'Glance view vs CR', x:'glance_views', y:'cr', s:'gmv', read:'Nhiều traffic mà CR thấp: xem lại giá, hình ảnh, review. Ít traffic mà CR cao: nên tăng ads.'},
-  {id:'tacosCm3', l:'TACOS vs CM3 %', x:'tacos', y:'cm3Pct', s:'gmv', read:'Tương quan âm mạnh nghĩa là CM3 nhạy với chi ads; nên đặt trần TACOS theo group.'},
+  {id:'tacosCm3', l:'TACOS vs CM3 %', x:'tacos', y:'cm3Pct', s:'gmv', read:'Tương quan âm mạnh = CM3 nhạy với chi ads; nên đặt trần TACOS theo group.'},
   {id:'custom', l:'Tùy chọn…'},
 ];
 function spRel(){
@@ -1236,7 +1232,7 @@ function spRel(){
   draw('spRel', data, lay({xaxis:ax({title:{text:mx.l, font:{color:PAL.muted, size:11}}, ...tick(mx)}), yaxis:ax({title:{text:my.l, font:{color:PAL.muted, size:11}}, ...tick(my)}), shapes, margin:{l:62, r:8, t:8, b:46}, hovermode:'closest'}));
   $('#spCorr').innerHTML = `<div class="box"><div class="t">Pearson r</div><div class="v">${isNum(r) ? r.toFixed(2) : '—'}</div><span class="badge ${Math.abs(r) >= .5 ? 'green' : Math.abs(r) >= .3 ? 'amber' : 'gray'}">${strength(r)}</span></div><div class="box"><div class="t">Spearman ρ</div><div class="v">${isNum(rho) ? rho.toFixed(2) : '—'}</div><div class="t">theo thứ hạng, ít bị outlier kéo</div></div><div class="box"><div class="t">R²</div><div class="v">${isNum(r) ? (r*r).toFixed(2) : '—'}</div><div class="t">n = ${pts.length}</div></div>`;
   const pr = PRESETS.find(p => p.id === SP.preset);
-  $('#spRead').innerHTML = `<b>Đọc nhanh:</b> tương quan ${strength(r)}${isNum(r) ? ` (${mx.l} càng cao thì ${my.l} càng ${r > 0 ? 'cao' : 'thấp'})` : ''}. ${pr && pr.read ? esc(pr.read) : ''}<br><span class="v2-note">Kích thước = ${esc(ms.l)}, màu = CM3 %.</span>`;
+  $('#spRead').innerHTML = `<b>Đọc nhanh:</b>${isNum(r) ? ` ${mx.l} càng cao thì ${my.l} càng ${r > 0 ? 'cao' : 'thấp'}.` : ''}${pr && pr.read ? ' ' + tipI(esc(pr.read)) : ''}<br><span class="v2-note">Size = ${esc(ms.l)} · màu = CM3 %</span>`;
 }
 
 // inventory vs demand ------------------------------------------------------
@@ -1272,7 +1268,7 @@ function spInv(){
   $$('#spH .cv-btn').forEach(b => b.classList.toggle('active', +b.dataset.h === SP.h));
   const {weeks, rows} = invRows();
   const S = V2.state;
-  $('#spInvHint').innerHTML = `Tồn Y4A + AMZ (USA Inventory${S.incomingAsOf ? ' ' + dm(S.incomingAsOf) : ''}) + incoming theo tuần về, trừ nhu cầu dự báo (6-month demand trong file target; SKU không có thì dùng tốc độ bán 5 tuần gần nhất). Thiếu hàng = tồn chạm 0 trong horizon; khỏe = 4–16 tuần cover cuối kỳ; dư = &gt; 16 tuần.`;
+  { const h = $('#spInvHint'); h.textContent = S.incomingAsOf ? 'Tồn kho tới ' + dm(S.incomingAsOf) : ''; h.style.display = S.incomingAsOf ? '' : 'none'; }
   const shown = rows.slice(0, 40);
   if(!shown.find(r => r.key === SP.invSel)) SP.invSel = shown.length ? shown[0].key : null;
   const col = st => ({short:PAL.crit, watch:PAL.warn, ok:PAL.good, over:PAL.other})[st];
@@ -1350,7 +1346,7 @@ async function openSkuDetail(sku){
     <h3 style="margin:0;color:var(--navy)">${esc(sku)} · ${esc(k.productName || '')}</h3>
     <div class="v2-note" style="margin:3px 0 10px">${esc(k.pic || '')} · ${esc(k.mainPL || '')} / ${esc(k.subPL || '')} · ${esc(k.channel || '')} · ${k.asin ? `<a href="https://www.amazon.com/dp/${encodeURIComponent(k.asin)}" target="_blank" rel="noopener noreferrer">Mở listing ${esc(k.asin)} ↗</a>` : ''} · ${dm(from)} → ${dm(to)}</div>
     <div class="tiles" id="sdTiles"></div><div id="sdTrend" class="plot tall"></div>
-    <div class="grid-7-5" style="margin-top:10px"><div><h4 style="margin:0 0 6px;color:var(--navy)">Khuyến nghị (rule, cập nhật theo data mới nhất)</h4><div id="sdRecs"></div>
+    <div class="grid-7-5" style="margin-top:10px"><div><h4 style="margin:0 0 6px;color:var(--navy)">Khuyến nghị${tipI('So 7 ngày gần nhất với 7 ngày liền trước, theo quy tắc cố định. Tự cập nhật khi có số mới.')}</h4><div id="sdRecs"></div>
       <button class="btn primary small" type="button" id="sdAsk" style="margin-top:8px">Hỏi AI cho SKU này</button><div class="ai-box" id="sdAI" hidden></div></div>
       <div><h4 style="margin:0 0 6px;color:var(--navy)">Tồn kho & incoming</h4><div id="sdInv" class="v2-note"></div></div></div></div>`;
   document.body.appendChild(wrap);
@@ -1426,41 +1422,37 @@ function wrBuild(){
   const v = $('#view-wr');
   v.innerHTML = `
   <div class="filterbar">
-    <div class="fld"><label for="wrWeek">Tuần review (CN → T7)</label><select id="wrWeek" style="min-width:300px"></select></div>
+    <div class="fld"><label for="wrWeek">Tuần review (CN → T7)${tipI('Tuần bán hàng tính từ Chủ nhật đến thứ Bảy. <b>Hạn nhập diễn giải: 17:00 thứ Ba tuần sau.</b><br>Trước giờ đó tab mở tuần vừa kết thúc; sau giờ đó mở tuần đang chạy (nhập sớm). Muốn nhập tuần khác thì đổi ở ô “Tuần review”.')}</label><select id="wrWeek" style="min-width:300px"></select></div>
     <div class="fld"><label for="wrPic">PIC</label><select id="wrPic"><option value="">Tất cả PIC</option></select></div>
     <div class="fld"><label for="wrPlSel">Product line</label><select id="wrPlSel" style="min-width:200px"></select></div>
-    <button class="btn" type="button" id="wrFreeze" title="Khóa số liệu tuần đã đủ 7 ngày để số không đổi khi data hourly/daily cập nhật sau đó. Hệ thống tự khóa khi đã có data thứ Hai tuần sau.">Khóa số liệu tuần (snapshot)</button>
+    <button class="btn" type="button" id="wrFreeze" title="Chụp snapshot số liệu tuần đã đủ 7 ngày để số không đổi khi data cập nhật. Hệ thống tự khóa khi có data thứ Hai tuần sau.">Khóa số liệu tuần (snapshot)</button>
     <span class="result-count" id="wrStatus"></span>
   </div>
-  <div class="v2-note" id="wrRule" style="margin:-4px 2px 10px"></div>
   <div class="lockbar" id="wrLock"></div>
   <div class="card"><h3 style="margin:0 0 3px" id="wrTargetTitle">Target theo tuần</h3>
-    <div class="hint" id="wrTargetHint"></div>
     <div class="tablewrap" style="max-height:340px"><table id="wrTarget"></table></div></div>
   <div class="review-layout">
     <div class="card" style="margin:0">
-      <h3 style="margin:0 0 3px">Snapshot tuần theo Main PL</h3>
-      <div class="hint">Số liệu đầy đủ của tuần (khóa khi đã chụp snapshot). Bấm ▸ để xem từng SKU kèm khuyến nghị; rê chuột lên nhãn khuyến nghị để đọc đầy đủ. Bấm tên group để mở ô diễn giải bên phải.</div>
+      <h3 style="margin:0 0 3px">Snapshot tuần theo Main PL${tipI('Số liệu đủ tuần (khóa sau khi chụp snapshot).<br>Bấm ▸ để xem từng SKU kèm khuyến nghị (rê chuột lên nhãn để đọc đủ); bấm tên group để mở ô diễn giải bên phải.')}</h3>
       <div class="tablewrap" style="max-height:680px"><table id="wrTable"></table></div>
     </div>
     <div class="card editor-card" style="margin:0" id="wrEditor"></div>
   </div>
   <div class="section-title">Nhật ký nhập liệu của PIC</div>
   <div class="card"><h3 style="margin:0 0 3px">Tổng hợp theo PIC</h3><div class="hint" id="wrLogHint"></div><div class="tablewrap" style="max-height:320px"><table id="wrLogSum"></table></div>
-    <h3 style="margin:14px 0 3px">Log từng lần lưu</h3><div class="hint">Mỗi lần PIC bấm “Lưu diễn giải” là một dòng. Nhập sớm = lưu khi tuần chưa kết thúc · Đúng hạn = trước 17:00 thứ Ba · Trễ = sau hạn.</div><div class="tablewrap" style="max-height:320px"><table id="wrLog"></table></div></div>
-  <div class="card"><h3 style="margin:0 0 3px">Toàn bộ nội dung PIC đã nhập</h3><div class="hint">Nguyên văn ô Vấn đề và Hành động của từng group trong tuần, theo bộ lọc PIC. Bấm “Sửa” để mở ô nhập bên trên.</div><div id="wrFull"></div></div>
-  <div class="card"><h3 style="margin:0 0 3px">Issue theo mã & theo dõi action đề xuất</h3><div class="hint">Trái: các issue PIC ghi, tự tách theo mã. Phải: action PIC đề xuất (từ ô Hành động) và action AI đề xuất (từ nút “Hỏi AI cho group này”); bấm “＋ Action” để đưa đề xuất AI vào Action tracker.</div><div class="grid2" style="margin-top:8px"><div id="wrIssueBreak"></div><div id="wrActTrack"></div></div></div>
+    <h3 style="margin:14px 0 3px">Log từng lần lưu</h3><div class="tablewrap" style="max-height:320px"><table id="wrLog"></table></div></div>
+  <div class="card"><h3 style="margin:0 0 3px">Toàn bộ nội dung PIC đã nhập</h3><div id="wrFull"></div></div>
+  <div class="card"><h3 style="margin:0 0 3px">Issue theo mã & theo dõi action đề xuất${tipI('Trái: issue PIC ghi, tự tách theo mã. Phải: action PIC đề xuất (ô Hành động) và AI đề xuất (nút “Hỏi AI cho group này”); bấm “＋ Action” để đưa đề xuất AI vào Action tracker.')}</h3><div class="grid2" style="margin-top:8px"><div id="wrIssueBreak"></div><div id="wrActTrack"></div></div></div>
   <div class="section-title">Knowledge hub</div>
   <div class="tiles" id="wrHubTiles"></div>
-  <div class="grid-7-5"><div class="card" style="margin:0"><h3 style="margin:0 0 3px">Vấn đề theo mã, theo tuần</h3><div class="hint">INV tồn kho · LIS listing · PRC giá · MKT ads/promo · Others. Tách tự động từ ô “Vấn đề” mỗi khi PIC lưu.</div><div id="wrIssuePlot" class="plot"></div></div>
-    <div class="card" style="margin:0"><h3 style="margin:0 0 3px">Vấn đề lặp lại (≥ 2 tuần)</h3><div class="hint">Cùng group + cùng mã xuất hiện nhiều tuần = vấn đề gốc cần xử lý dứt điểm.</div><div class="tablewrap" style="max-height:300px"><table id="wrRecur"></table></div></div></div>
-  <div class="card"><h3 style="margin:0 0 3px">Action tracker</h3><div class="hint">Deadline lấy từ “dd/mm:” trong ô Hành động; không ghi ngày thì mặc định thứ Bảy tuần kế tiếp.</div><div class="board" id="wrBoard" style="margin-top:8px"></div></div>`;
+  <div class="grid-7-5"><div class="card" style="margin:0"><h3 style="margin:0 0 3px">Vấn đề theo mã, theo tuần</h3><div class="hint">INV tồn kho · LIS listing · PRC giá · MKT ads/promo</div><div id="wrIssuePlot" class="plot"></div></div>
+    <div class="card" style="margin:0"><h3 style="margin:0 0 3px">Vấn đề lặp lại (≥ 2 tuần)</h3><div class="tablewrap" style="max-height:300px"><table id="wrRecur"></table></div></div></div>
+  <div class="card"><h3 style="margin:0 0 3px">Action tracker${tipI('Deadline lấy từ “dd/mm:” trong ô Hành động; không ghi ngày thì mặc định thứ Bảy tuần kế tiếp.')}</h3><div class="board" id="wrBoard" style="margin-top:8px"></div></div>`;
   const today = todayISO(); const thisSun = sundayOf(today);
   WR.weeks = Array.from({length: 10}, (_, i) => addDaysIso(thisSun, -7 * i));
   const sel = $('#wrWeek'); const act = activeWeek();
   WR.weeks.forEach(w => { const o = document.createElement('option'); o.value = w; o.textContent = wrWeekLabel(w, act); sel.appendChild(o); });
   WR.ws = act; sel.value = WR.ws;
-  $('#wrRule').innerHTML = `Quy tắc: tuần bán hàng CN → T7, <b>hạn nhập diễn giải 17:00 thứ Ba tuần kế tiếp</b>. Trước 17:00 thứ Ba, tab mặc định mở tuần vừa kết thúc; sau đó chuyển sang tuần đang chạy (PIC được nhập sớm). Đổi tuần ở ô “Tuần review” khi cần nhập lại tuần khác.`;
   [...new Set([...PIC_LIST, ...ROWS.map(r => r.pic).filter(p => p && p !== 'Unassigned')])].sort().forEach(p => { const o = document.createElement('option'); o.value = p; o.textContent = p; $('#wrPic').appendChild(o); });
   sel.onchange = () => { WR.ws = sel.value; WR.pl = null; WR.open.clear(); renderWR(); };
   $('#wrPic').onchange = () => { WR.pl = null; wrTable(); wrPlSelect(); wrEditor(); wrPanels(); wrTargetsDraw(); };
@@ -1616,10 +1608,8 @@ function wrTargetsDraw(){
       `${dm(w.ps)} → ${dm(w.pe)}${partial}${w.weekly ? '' : ' <span class="v2-note">· chia theo ngày</span>'}`, t, a, w.started);
   }).join('');
   const mLbl = WR.tw.month.slice(5, 7) + '/' + WR.tw.month.slice(0, 4);
-  $('#wrTargetTitle').textContent = `Target theo tuần · tháng ${mLbl}${pic ? ' · ' + pic : ''}`;
-  $('#wrTargetHint').innerHTML = (WR.tw.weeklyFile ? 'Target tuần lấy từ phân bổ theo tuần trong file target tháng (GMV tuần = units tuần × RRP); ' : 'Tháng này chưa có target tuần: target tháng chia theo số ngày; ')
-    + 'tuần cuối kéo tới ngày cuối tháng. Thực tế = số bán trong đúng các ngày đó. MKT budget (marketing fee) = Ads budget + Promo budget. Ads / Promo / MKT: dưới 100% budget là xanh. Bấm một dòng để mở tuần đó bên dưới.';
-  $('#wrTarget').innerHTML = `<thead><tr><th>Tuần</th><th>Ngày</th><th class="num g1">Target GMV</th><th class="num">GMV</th><th class="num">%</th><th class="num g1">Ads budget</th><th class="num">Ads</th><th class="num">%</th><th class="num g1">Promo budget</th><th class="num">Promo</th><th class="num">%</th><th class="num g1" title="Marketing fee budget = Ads budget + Promo budget">MKT budget</th><th class="num" title="Marketing fee thực tế = Ads + Promo">MKT</th><th class="num">%</th><th class="num g1">Target units</th><th class="num">Units</th><th class="num">%</th></tr></thead><tbody>`
+  $('#wrTargetTitle').innerHTML = `Target theo tuần · tháng ${mLbl}${pic ? ' · ' + esc(pic) : ''}` + tipI((WR.tw.weeklyFile ? 'Target tuần = phân bổ theo tuần trong file target tháng (GMV = units × RRP)' : 'Tháng này chưa có target tuần: lấy target tháng chia theo số ngày') + '.<br>Tuần cuối kéo tới cuối tháng. Thực tế = số bán đúng các ngày đó.<br>MKT = Ads + Promo; Ads / Promo / MKT dưới 100% budget là xanh.<br>Bấm một dòng để mở tuần đó bên dưới.');
+  $('#wrTarget').innerHTML = `<thead><tr><th>Tuần</th><th>Ngày</th><th class="num g1">Target GMV</th><th class="num">GMV</th><th class="num">%</th><th class="num g1">Ads budget</th><th class="num">Ads</th><th class="num">%</th><th class="num g1">Promo budget</th><th class="num">Promo</th><th class="num">%</th><th class="num g1">MKT budget</th><th class="num">MKT</th><th class="num">%</th><th class="num g1">Target units</th><th class="num">Units</th><th class="num">%</th></tr></thead><tbody>`
     + body + line('class="total" style="border-top:2px solid var(--navy)"', 'Tổng tháng', '', tot.t, tot.a, true) + '</tbody>';
   $$('#wrTarget tr[data-ws]').forEach(tr => tr.onclick = () => { const ws = tr.dataset.ws; const sel = $('#wrWeek');
     if(![...sel.options].some(o => o.value === ws)){ toast('Tuần này chưa tới'); return; }
@@ -1630,7 +1620,7 @@ function wrLock(){
   const complete = weekDone(ws);
   const phase = !complete ? 0 : !(WR.data && WR.data.frozen) ? 1 : now < due ? 2 : 3;
   const fdt = d => ['CN','T2','T3','T4','T5','T6','T7'][d.getDay()] + ' ' + String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-  const steps = [['Tuần bán hàng', dm(weekFrom(ws)) + ' → ' + dm(we), 'Data còn cập nhật, số còn thay đổi'], ['Khóa số liệu (snapshot)', WR.data && WR.data.frozen ? fdt(new Date(WR.data.frozen.frozen_at)) : 'khi có data ' + dm(addDaysIso(we, 2)), 'Tự khóa khi đã có data ngày thứ 2 sau khi tuần kết thúc (thường là thứ Hai), để số các ngày cuối tuần kịp cập nhật đủ (kiểm tra mỗi giờ)'], ['Hạn nhập diễn giải', fdt(due), 'PIC nhập trước hạn = On time'], ['Sau hạn', 'Vẫn mở', 'Nhập được, gắn nhãn Late, lưu mọi version']];
+  const steps = [['Tuần bán hàng', dm(weekFrom(ws)) + ' → ' + dm(we), 'Số còn thay đổi'], ['Khóa số liệu (snapshot)', WR.data && WR.data.frozen ? fdt(new Date(WR.data.frozen.frozen_at)) : 'khi có data ' + dm(addDaysIso(we, 2)), 'Tự khóa khi có data ngày thứ 2 sau tuần (thường T2)'], ['Hạn nhập diễn giải', fdt(due), 'PIC nhập trước hạn = On time'], ['Sau hạn', 'Vẫn mở', 'Gắn nhãn Late']];
   $('#wrLock').innerHTML = steps.map((s, i) => `<div class="step ${i < phase ? 'done' : ''} ${i === phase ? 'now' : ''}"><span class="lbl" style="font-size:10px;font-weight:800;color:var(--muted);text-transform:uppercase">${s[0]}</span><span class="when">${s[1]}</span><span class="v2-note">${s[2]}${i === phase ? ' · <b>đang ở bước này</b>' : ''}</span></div>`).join('');
 }
 // stock now (skus, refreshed by the tracker load) + incoming in the current week and the 3 next (incoming_weekly, new ETA)
@@ -1665,21 +1655,21 @@ function wrTable(){
     const cover = (c.units || 0) ? now / c.units : (now > 0 ? Infinity : NaN);
     const snapTip = `Tồn lúc ${WR.data && WR.data.frozen ? 'chốt tuần' : 'tải tuần'}: ${fN(e.stock)} (AMZ + Y4A)`;
     return `<td class="num g1${(e.amz || 0) <= 0 ? ' wr-zero' : ''}" title="${snapTip}">${fN(e.amz || 0)}</td><td class="num" title="${snapTip}">${fN(e.y4a || 0)}</td>
-      <td class="num" title="Hàng về (AMZ + Y4A) tuần này + 3 tuần tới, theo ETA của incoming tracker">${e.inc4 ? fN(e.inc4) : '—'}</td>
-      <td class="num" title="Số tuần tồn hiện tại (AMZ + Y4A) đủ bán theo số units của tuần đang xem"${isNum(cover) && cover < 2 ? ' style="color:var(--red);font-weight:700"' : ''}>${isNum(cover) ? (cover > 99 ? '>99' : cover.toFixed(1)) + 'w' : cover === Infinity ? '∞' : '—'}</td>
+      <td class="num" title="Hàng về (AMZ + Y4A) tuần này + 3 tuần tới">${e.inc4 ? fN(e.inc4) : '—'}</td>
+      <td class="num" title="Tồn AMZ + Y4A đủ bán bao nhiêu tuần theo units tuần này"${isNum(cover) && cover < 2 ? ' style="color:var(--red);font-weight:700"' : ''}>${isNum(cover) ? (cover > 99 ? '>99' : cover.toFixed(1)) + 'w' : cover === Infinity ? '∞' : '—'}</td>
       <td class="num g1">${t.gmv ? f$(t.gmv) : '—'}</td><td class="num">${f$(c.gmv)}</td><td class="num">${pctT(c.gmv, t.gmv)}</td><td class="num">${deltaHtml(c.gmv, p.gmv)}</td><td class="num">${fN(c.units)}${t.units ? `<span class="v2-note"> / ${fN(t.units)}</span>` : ''}</td><td class="num">${f$2(div(c.gmv, c.units))}</td>
       <td class="num g1">${t.ads ? f$(t.ads) : '—'}</td><td class="num">${f$(c.ads)}</td><td class="num">${pctB(c.ads, t.ads)}</td><td class="num">${fP(div(c.ads, c.ads_gmv), 0)}</td><td class="num">${fP(div(c.ads, c.gmv))}</td>
       <td class="num g1">${t.promo ? f$(t.promo) : '—'}</td><td class="num">${f$(c.promo)}</td><td class="num">${pctB(c.promo, t.promo)}</td>
       <td class="num g1">${fP(div(c.ads + c.promo, c.gmv))}${t.gmv ? `<span class="v2-note"> / ${fP(div((t.ads || 0) + (t.promo || 0), t.gmv))}</span>` : ''}</td>
       <td class="num g1">${fN(c.glance_views)} ${deltaHtml(c.glance_views, p.glance_views)}</td><td class="num">${fP(div(c.units, c.glance_views), 1)}</td>`; };
   const G = (label, n, tip) => `<th colspan="${n}" class="grp" title="${tip}">${label}</th>`;
-  $('#wrTable').innerHTML = `<thead><tr class="grp-row"><th colspan="3"></th>${G('Tồn kho (hiện tại)', 4, 'Tồn sellable hiện tại theo file tracker; hàng về 4 tuần theo ETA mới')}${G('GMV · so với target tuần', 6, 'Target tuần = phân bổ theo tuần trong file target (hoặc target tháng chia theo ngày nếu tháng đó chưa có)')}${G('Ads · so với budget tuần', 5, '')}${G('Promo · so với budget tuần', 3, '')}${G('MKT', 1, '')}${G('Traffic', 2, '')}<th colspan="2"></th></tr>
+  $('#wrTable').innerHTML = `<thead><tr class="grp-row"><th colspan="3"></th>${G('Tồn kho (hiện tại)', 4, '')}${G('GMV · so với target tuần', 6, '')}${G('Ads · so với budget tuần', 5, '')}${G('Promo · so với budget tuần', 3, '')}${G('MKT', 1, '')}${G('Traffic', 2, '')}<th colspan="2"></th></tr>
     <tr><th>Group / SKU</th><th>Diễn giải</th><th>Tự động</th>
       <th class="num g1">Tồn AMZ</th><th class="num">Tồn Y4A</th><th class="num">Về 4W</th><th class="num">Cover</th>
-      <th class="num g1">Target</th><th class="num">GMV</th><th class="num">% target</th><th class="num">WoW</th><th class="num" title="Units thực tế / target units tuần">Units / target</th><th class="num">ASP</th>
+      <th class="num g1">Target</th><th class="num">GMV</th><th class="num">% target</th><th class="num">WoW</th><th class="num">Units / target</th><th class="num">ASP</th>
       <th class="num g1">Budget</th><th class="num">Ads</th><th class="num">% budget</th><th class="num">ACOS</th><th class="num">TACOS</th>
       <th class="num g1">Budget</th><th class="num">Promo</th><th class="num">% budget</th>
-      <th class="num g1" title="(Ads + Promo) / GMV thực tế · sau dấu / là mức của target">%MKT/GMV</th>
+      <th class="num g1" title="(Ads + Promo) / GMV · sau dấu / là target">%MKT/GMV</th>
       <th class="num g1">Glance views</th><th class="num">CR</th><th>Khuyến nghị</th><th>PIC</th></tr></thead><tbody>` +
     stats.map(e => { const rv = reviewOf(WR.ws, e.pl); const st = autoSt(e.ach); const open = WR.open.has(e.pl);
       const note = rv ? `<span class="badge ${rv.is_late ? 'amber' : 'green'}">${rv.is_late ? 'Late' : 'Đã nhập'}</span>` : (st[0] === 'green' ? '<span class="badge gray">Không bắt buộc</span>' : '<span class="badge red">Thiếu</span>');
@@ -1694,7 +1684,7 @@ function wrEditor(){
   if(!e){ el.innerHTML = '<span class="v2-note">Chọn một group bên trái.</span>'; return; }
   const rv = reviewOf(WR.ws, e.pl) || {};
   const owners = [...new Set(ROWS.map(r => r.pic).filter(Boolean))].sort();
-  el.innerHTML = `<h3 style="margin:0">${esc(e.pl)}</h3><div class="v2-note" style="margin:2px 0 8px">GMV ${f$(e.c.gmv)} (${fP(div(e.c.gmv, e.p.gmv) - 1)} WoW) · target ${fP(e.ach, 0)} · Ads ${f$(e.c.ads)} · TACOS ${fP(e.c.tacos)} · GV ${fN(e.c.glance_views)}</div>
+  el.innerHTML = `<h3 style="margin:0 0 8px">${esc(e.pl)}</h3>
     <div style="display:flex;gap:8px;margin-bottom:8px"><div style="flex:1"><label class="lbl2" for="edSt">Trạng thái</label><select id="edSt">${['Đạt tiến độ','Cần chú ý','Chậm tiến độ'].map(s => `<option ${((rv.status || autoSt(e.ach)[1]) === s) ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
       <div style="flex:1"><label class="lbl2" for="edOw">Owner</label><select id="edOw">${[...new Set([...PIC_LIST, ...owners])].map(o => `<option ${((rv.owner || $('#wrPic').value || e.pic) === o) ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></div></div>
     <label class="lbl2" for="edIs">Vấn đề / Follow-up (mỗi ý một dòng)</label><textarea id="edIs" placeholder="VD: 5SU6 OOS, hàng về giữa tháng&#10;D5XI mất badge Best Deal">${esc(rv.issue_text || '')}</textarea>
@@ -1782,7 +1772,7 @@ function wrPanels(){
   const first = r => firstOf.get(r.id) || r.updated_at;
   const need = e => { const st = autoSt(e.ach)[0]; return st !== 'green' && st !== 'gray'; };
   const due = dueOf(ws), now = new Date();
-  $('#wrLogHint').innerHTML = `Tuần ${dm(weekFrom(ws))} → ${dm(weekEnd(ws))} · hạn ${fdow(due)} ${now > due ? '<span class="badge red">đã qua hạn</span>' : '<span class="badge amber">còn ' + Math.max(0, Math.ceil((due - now) / 36e5)) + ' giờ</span>'} · “Bắt buộc” = group chưa đạt tiến độ target tuần. Bấm một dòng để lọc theo PIC đó.`;
+  $('#wrLogHint').innerHTML = `Hạn ${fdow(due)} ${now > due ? '<span class="badge red">đã qua hạn</span>' : '<span class="badge amber">còn ' + Math.max(0, Math.ceil((due - now) / 36e5)) + ' giờ</span>'}` + tipI('“Bắt buộc” = group chưa đạt tiến độ target tuần.<br>Bấm một dòng để lọc theo PIC đó.');
   // summary per PIC
   const pics = [...new Set([...PIC_LIST, ...all.map(e => e.pic), ...weekRv.map(ownerOf)].filter(p => p && p !== 'Unassigned'))].sort();
   const sum = pics.map(p => {
@@ -1835,7 +1825,7 @@ function wrPanels(){
     <div class="tablewrap" style="max-height:460px"><table><thead><tr><th>Group</th><th>Nguồn</th><th>Action</th><th>Owner</th><th>Hạn</th><th>Trạng thái</th></tr></thead><tbody>` +
     acts.map(a => `<tr><td>${esc(a.main_pl)}</td><td>${a.created_by === 'AI' ? '<span class="badge gray">AI</span>' : a.review_id ? 'PIC' : 'Tạo tay'}</td><td style="white-space:normal;min-width:200px">${esc(a.text)}</td><td>${esc(a.owner || '')}</td><td>${dm(a.due_date)}</td><td>${stB(a)}</td></tr>`).join('') +
     aiRows.filter(r => !r.exists).map((r, i) => `<tr style="background:#FFF8F1"><td>${esc(r.pl)}</td><td><span class="badge amber">AI đề xuất</span></td><td style="white-space:normal;min-width:200px">${esc(r.text)}</td><td>${esc(plPic.get(r.pl) || '')}</td><td>—</td><td><button class="btn small" type="button" data-aiact="${i}">＋ Action</button></td></tr>`).join('') +
-    ((acts.length || aiRows.length) ? '' : '<tr><td colspan="6" class="v2-note">Chưa có action. PIC ghi ở ô Hành động, hoặc bấm “Hỏi AI cho group này” để có đề xuất.</td></tr>') + '</tbody></table></div>';
+    ((acts.length || aiRows.length) ? '' : '<tr><td colspan="6" class="v2-note">Chưa có action.</td></tr>') + '</tbody></table></div>';
   const pending = aiRows.filter(r => !r.exists);
   $$('#wrActTrack [data-aiact]').forEach(b => b.onclick = async () => { const r = pending[+b.dataset.aiact]; b.disabled = true;
     const {error} = await sb.from('review_actions').insert({review_id: null, week_start: ws, main_pl: r.pl, owner: plPic.get(r.pl) || null, text: r.text.slice(0, 500), due_date: addDaysIso(ws, 13), status: 'Open', created_by: 'AI',
@@ -1861,7 +1851,7 @@ function renderBoard(today, open, overdue){
   const col = (title, list, cls) => `<div class="bcol"><h4><span>${title}</span><span class="badge ${cls}">${list.length}</span></h4>${list.slice(0, 40).map(card).join('') || '<span class="v2-note">Trống</span>'}${list.length > 40 ? `<span class="v2-note">+${list.length - 40} action khác</span>` : ''}</div>`;
   const doneList = WR.actions.filter(a => a.status === 'Done').sort((a, b) => String(b.done_at || '').localeCompare(String(a.done_at || '')));
   const mpls = [...new Set(ROWS.map(r => r.mainPL).filter(Boolean))].sort();
-  $('#wrBoard').innerHTML = `<div style="grid-column:1/-1;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn primary small" type="button" id="newActBtn">＋ Tạo action mới</button><span class="v2-note">Bấm “Cập nhật” để ghi tiến độ, “Xong” để đóng action kèm tên PIC và thời gian.</span></div>
+  $('#wrBoard').innerHTML = `<div style="grid-column:1/-1;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn primary small" type="button" id="newActBtn">＋ Tạo action mới</button></div>
     <div id="newActForm" class="entry-form" style="grid-column:1/-1;margin:0" hidden>
       <div class="row"><div class="fld" style="flex:1;min-width:160px"><label for="naPl">Product group</label><select id="naPl">${mpls.map(m => `<option>${esc(m)}</option>`).join('')}</select></div>
         <div class="fld" style="width:170px"><label for="naOwner">Owner</label><select id="naOwner">${picOptions('')}</select></div>
@@ -1916,11 +1906,10 @@ function adsBuild(){
   const host = $('#adsV2'); if(!host || host.dataset.built) return;
   host.dataset.built = '1';
   host.innerHTML = `<div class="section-title">Ads trend & khuyến nghị theo product line</div>
-  <div class="card"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><h3 style="margin:0">Ads theo tuần</h3>
+  <div class="card"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><h3 style="margin:0">Ads theo tuần${tipI('Theo bộ lọc PIC / Product Line và ô tìm kiếm chung.<br>ACOS = Ads ÷ Ads GMV · TACOS = Ads ÷ tổng GMV · CTR = click ÷ impression · CR Ads = ads units ÷ click · CR = units ÷ GV.<br>Glance views và CR chỉ có ở các ngày nạp từ file daily.')}</h3>
     <div class="cv-toggle" id="adWeeks"><button class="cv-btn" data-w="8" type="button">8 tuần</button><button class="cv-btn" data-w="12" type="button">12 tuần</button><button class="cv-btn" data-w="26" type="button">26 tuần</button><button class="cv-btn" data-w="52" type="button">52 tuần</button></div></div>
-    <div class="hint">Theo bộ lọc PIC / Product Line ở trên và ô tìm kiếm chung. Panel 1: chi tiêu theo loại campaign. Panel 2: ACOS (Ads ÷ Ads GMV) và TACOS (Ads ÷ tổng GMV). Panel 3: CTR (click ÷ impression) và CR Ads (ads units ÷ click) — có cả trong file hourly. Panel 4–5: glance views và CR (units ÷ GV), chỉ có ở các ngày nạp từ file daily.</div>
     <div id="adTrend" class="plot xl"></div></div>
-  <div class="card"><h3 style="margin:0 0 3px">Khuyến nghị theo product line</h3><div class="hint" id="adRecHint"></div><div id="adRecs"></div></div>`;
+  <div class="card"><h3 style="margin:0 0 3px">Khuyến nghị theo product line${tipI('Gợi ý xét theo thứ tự ưu tiên:<br>1. Hết hàng mà vẫn chạy ads.<br>2. Lượt xem trang và CTR giảm cùng lúc với ads (nên kiểm tra campaign).<br>3. Tỷ lệ chuyển đổi (CR) giảm.<br>4. ACOS cao.<br>Lượt xem trang chỉ dùng được khi kỳ đó có file daily.')}</h3><div class="hint" id="adRecHint"></div><div id="adRecs"></div></div>`;
   $('#adWeeks').onclick = e => { const b = e.target.closest('[data-w]'); if(!b) return; AD.weeks = +b.dataset.w; renderAdsV2(); };
 }
 async function renderAdsV2(){
@@ -1956,7 +1945,7 @@ async function renderAdsV2(){
   try { [curA, prevA] = await Promise.all([rpcAll('sales_by_sku', {p_from: ws, p_to: mx}), rpcAll('sales_by_sku', {p_from: pws, p_to: addDaysIso(mx, -7)})]); }
   catch(e){ $('#adRecs').innerHTML = '<div class="notice">' + esc(e.message || e) + '</div>'; return; }
   const cur = new Map(curA.map(r => [r.sku, r])), prev = new Map(prevA.map(r => [r.sku, r]));
-  $('#adRecHint').innerHTML = `Dữ liệu mới nhất: 7 ngày ${dm(ws)}–${dm(mx)} so với 7 ngày trước (${dm(pws)}–${dm(addDaysIso(mx, -7))}). Có CTR (click ÷ impression) và CR Ads (ads units ÷ click) từ dữ liệu ads; glance view chỉ dùng khi kỳ có file daily. Rule ưu tiên: hết hàng vẫn chạy ads → glance view/CTR giảm cùng ads (check campaign) → CR giảm → ACOS cao.`;
+  $('#adRecHint').innerHTML = `${dm(ws)}–${dm(mx)} so với 7 ngày trước (${dm(pws)}–${dm(addDaysIso(mx, -7))})`;
   const byPl = new Map();
   rows.forEach(k => { const c = cur.get(k.sku), p = prev.get(k.sku); if(!c && !p) return;
     const cc = derive(addInto(emptyAgg(), c || {})), pp = derive(addInto(emptyAgg(), p || {}));

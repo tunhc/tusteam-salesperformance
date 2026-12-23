@@ -438,7 +438,7 @@ function build(host){
       <div class="fld"><label for="ivRisk">Rủi ro</label><select id="ivRisk"><option value="">All</option><option>OOS ≤2 tuần</option><option>OOS trong 8 tuần</option><option>Hàng quá ETA</option><option>ETA bị lùi</option><option>Tồn cao</option><option>OK</option></select></div>
       <div class="fld"><label for="ivEta">ETA</label><select id="ivEta"><option value="file">ETA trong file</option><option value="safe">ETA thận trọng (+ độ trễ TB)</option></select></div>
       <div class="fld"><label for="ivQ">Tìm SKU / tên</label><input id="ivQ" type="search" placeholder="VD: DXD3, Kettlebell…"></div>
-      <div class="fld"><label>&nbsp;</label><button class="btn small" id="ivReload" type="button" title="Tải lại toàn bộ từ database, kể cả số bán đang lưu tạm trên máy">↻ Tải lại</button></div>
+      <div class="fld"><label>&nbsp;</label><button class="btn small" id="ivReload" type="button" title="Tải lại từ database (kể cả số bán lưu tạm)">↻ Tải lại</button></div>
       <div class="fld"><label>&nbsp;</label><a class="btr-learn" href="handbooks.html?id=inventory&doc=eta" target="_blank" rel="noopener">&#128216; Hiểu thêm về ETA</a></div>
     </div>
     <div class="btr-src iv-asof" id="ivSrc"></div>
@@ -461,7 +461,7 @@ function build(host){
           <b>Ghi chú</b>
           <span class="iv-def-p">Chỉ tính các lô còn trong tracker (lô đã về thì không còn). Lô thiếu Original ETA được coi là đúng hạn (Original = Current).</span>
         </span></span>
-        <div class="cv-toggle" id="ivMode" role="group" aria-label="Chia màu theo"><button class="cv-btn" data-m="pl" type="button">Main PL</button><button class="cv-btn" data-m="sku" type="button">SKU</button><button class="cv-btn" data-m="stage" type="button">Hàng đang ở đâu</button></div></span></div></div>
+        <div class="cv-toggle" id="ivMode" role="group" aria-label="Chia màu theo"><button class="cv-btn" data-m="pl" type="button">Main PL</button><button class="cv-btn" data-m="sku" type="button">SKU</button><button class="cv-btn" data-m="stage" type="button">Hàng đang ở đâu</button></div>${tipI("Khi đã lọc 1 Main PL (hoặc 1 Old Product Line thuộc 1 Main PL), biểu đồ tự chia màu theo SKU. Khi lọc PIC thì chia theo Main PL.")}</span></div></div>
       <div class="hint" id="ivWeeklyHint" style="margin:6px 0 0"></div>
       <div class="iv-special" id="ivSpecial"></div>
       <div id="ivWeekly" class="plot" style="height:420px"></div>
@@ -475,24 +475,24 @@ function build(host){
       <div class="hint" id="ivTableHint"></div>
       <div class="tablewrap" style="max-height:640px"><table id="ivTable"><thead><tr>
         <th data-k="pic">PIC</th><th data-k="pl">Main PL</th><th data-k="sku">SKU</th>
-        <th data-k="tot" class="num" title="Tồn sellable on-hand kho Amazon + kho Y4A">SALABLE AMZ+Y4A</th>
-        <th data-k="y4a" class="num" title="Tồn sellable kho Y4A (06_ USA_Sellable INV)">SALABLE Y4A</th>
-        <th data-k="amz" class="num" title="Amazon sellable on-hand (AMZ sellable inv details, cột I, cộng các ASIN của SKU)">SALABLE AMZ</th>
-        <th data-k="amzIt" class="num" title="Amazon sellable in-transit (AMZ sellable inv details, cột M): hàng đã xuất tới kho Amazon, chưa nhận. Số nhỏ = phần chưa có trong incoming tracker, được tính như hàng về tuần này; phần còn lại đã nằm trong incoming (Pipeline / In land transit) theo ETA của lô">AMZ IN-TRANSIT</th>
-        <th data-k="inc4" class="num" title="Các lô chưa đến hạn có ETA trong tuần hiện tại + 3 tuần kế tiếp (tuần bắt đầu Chủ nhật), theo ETA đang chọn và kho đến đang lọc">Incoming 4W</th>
+        <th data-k="tot" class="num">SALABLE AMZ+Y4A</th>
+        <th data-k="y4a" class="num">SALABLE Y4A</th>
+        <th data-k="amz" class="num">SALABLE AMZ</th>
+        <th data-k="amzIt" class="num" title="Hàng đã xuất tới kho Amazon, chưa nhận. Số nhỏ = phần chưa có trong incoming tracker (tính như hàng về tuần này); phần còn lại đã nằm trong incoming theo ETA của lô">AMZ IN-TRANSIT</th>
+        <th data-k="inc4" class="num" title="Lô chưa đến hạn có ETA trong tuần này + 3 tuần tới (tuần bắt đầu CN), theo ETA và kho đến đang chọn">Incoming 4W</th>
         <th data-k="moc26" class="num" data-rule="1">MOC <span class="iv-yr">${yr}</span></th><th data-k="moc3" class="num" data-rule="1">MOC 3M</th>
         <th data-k="ams26" class="num" data-rule="1">AMS <span class="iv-yr">${yr}</span></th><th data-k="ams3" class="num" data-rule="1">AMS 3M</th>
-        <th data-k="mtd" class="num" title="Actual units bán từ đầu tháng tới ngày có dữ liệu sales gần nhất">MTD Sale</th>
-        <th data-k="oosSort" class="num" title="Dự phóng tồn cả 2 kho: tồn AMZ + Y4A + hàng về kho Amazon và kho Y4A theo ETA đang chọn − forecast mỗi tuần.&#10;Từ = tuần đầu tiên tổng tồn không đủ forecast · số tuần thiếu hàng trong 16 tuần tới · tuần có hàng lại.&#10;Mất = units forecast không đáp ứng được trong 16 tuần tới.&#10;Riêng kho Amazon hết trước (còn hàng ở Y4A) thì ghi “AMZ cần book DS”.">OOS (AMZ + Y4A)</th>
+        <th data-k="mtd" class="num">MTD Sale</th>
+        <th data-k="oosSort" class="num" title="Tồn AMZ + Y4A + hàng về (theo ETA đang chọn) − forecast mỗi tuần.&#10;Từ = tuần đầu thiếu hàng · số tuần thiếu trong 16 tuần tới · tuần có hàng lại.&#10;Mất = units forecast không đáp ứng được trong 16 tuần.&#10;Kho Amazon hết trước (Y4A còn) → “AMZ cần book DS”.">OOS (AMZ + Y4A)</th>
         <th data-k="flagRank">Flag</th>
       </tr></thead><tbody id="ivBody"></tbody></table></div>
     </div>
-    <div class="iv-sec"><div class="iv-sec-t">Dự phóng tồn kho 1 SKU</div><div class="iv-sec-d">Dùng khi một SKU có cờ: xem tồn AMZ dự phóng theo tuần và hàng về để quyết định kéo hàng Y4A, đẩy tồn sang Amazon hay giảm ads / promo. Bấm một dòng ở bảng SKU hoặc danh sách lô để mở.</div></div>
+    <div class="iv-sec"><div class="iv-sec-t">Dự phóng tồn kho 1 SKU</div><div class="iv-sec-d">Bấm một dòng ở bảng SKU hoặc danh sách lô để mở</div></div>
     <div class="card" id="ivDetail"></div>
-    <div class="iv-sec"><div class="iv-sec-t">Follow-up PO</div><div class="iv-sec-d">Dùng hằng ngày: tìm đúng PO / lô cần đuổi với Amazon, forwarder hoặc kho (đã đến hạn mà chưa về, bị lùi ETA).</div></div>
+    <div class="iv-sec"><div class="iv-sec-t">Follow-up PO</div></div>
     <div class="card" id="ivPoCard">
       <h3 style="margin:0">Incoming PO theo trạng thái</h3>
-      <div class="hint" style="margin-top:3px">Units đang về theo Delay Status trong tracker. Bấm một thanh, hoặc một cột / chip của chart Incoming theo tuần ở trên, để lọc danh sách lô bên dưới đúng các lô đó.</div>
+      <div class="hint" style="margin-top:3px">Bấm một thanh để lọc danh sách lô bên dưới</div>
       <div id="ivPoStatus" class="plot" style="height:230px;min-height:230px"></div>
       <div id="ivLots">
         <div class="iv-lots-head"><h3 style="margin:0;font-size:13.5px">Danh sách lô</h3><div id="ivLsum" style="font-size:12.5px"></div></div>
@@ -509,18 +509,18 @@ function build(host){
         <div id="ivLtable"></div>
       </div>
     </div>
-    <div class="iv-sec"><div class="iv-sec-t">Phân tích</div><div class="iv-sec-d">Dùng cho review tuần / báo cáo: tổng hợp theo PIC, product line nào hay trễ và ETA thường bị lùi bao lâu. Để nhìn xu hướng, không dùng để follow từng lô.</div></div>
-    <div class="card iv-pics-card"><div class="iv-pics-head"><h3 style="margin:0">Tổng hợp theo PIC</h3><span class="hint" style="margin:0">Bấm một dòng để lọc cả trang, bấm lại (hoặc dòng Tổng) để bỏ lọc. Cùng định nghĩa với bảng SKU.</span></div>
+    <div class="iv-sec"><div class="iv-sec-t">Phân tích</div></div>
+    <div class="card iv-pics-card"><div class="iv-pics-head"><h3 style="margin:0">Tổng hợp theo PIC</h3><span class="hint" style="margin:0">Bấm một dòng để lọc cả trang, bấm lại để bỏ lọc</span></div>
       <div class="tablewrap" style="max-height:none"><table id="ivPicTable"><thead><tr>
-        <th>PIC</th><th class="num">SKU</th><th class="num" title="Tồn sellable AMZ + Y4A">Tồn AMZ+Y4A</th>
-        <th class="num" title="Lô chưa đến hạn có ETA trong tuần này + 3 tuần tới">Về 4 tuần</th>
-        <th class="num" title="SKU hết hàng (AMZ + Y4A) trong 2 tuần tới">OOS ≤2 tuần</th><th class="num" title="SKU hết hàng (AMZ + Y4A) trong 3–8 tuần tới">OOS 8 tuần</th><th class="num" title="Units có ETA đã qua mà vẫn incoming">Quá ETA (u)</th>
-        <th class="num" title="Số SKU có MOC 3M (SALABLE AMZ+Y4A ÷ AMS 3M) lớn hơn 6 tháng">Tồn cao (MOC 3M &gt; 6)</th><th class="num" title="Units forecast không đáp ứng được trong 16 tuần, của các SKU OOS trong 8 tuần">Units có thể mất</th>
+        <th>PIC</th><th class="num">SKU</th><th class="num">Tồn AMZ+Y4A</th>
+        <th class="num">Về 4 tuần</th>
+        <th class="num">OOS ≤2 tuần</th><th class="num" title="Hết hàng trong 3–8 tuần tới">OOS 8 tuần</th><th class="num">Quá ETA (u)</th>
+        <th class="num" title="MOC 3M = SALABLE AMZ+Y4A ÷ AMS 3M (số tháng tồn)">Tồn cao (MOC 3M &gt; 6)</th><th class="num" title="Forecast không đáp ứng được trong 16 tuần, của SKU OOS trong 8 tuần">Units có thể mất</th>
       </tr></thead><tbody id="ivPicBody"></tbody></table></div></div>
     <div class="card iv-late" id="ivLate"><h3 style="margin:0">Phân tích hàng trễ</h3>
       <div class="iv-late-grid">
-        <div><div class="hint" style="margin:8px 0 4px"><b>Hàng trễ theo Main PL</b>: units ETA lùi so với ban đầu và đã quá ETA. Rê chuột để xem số SKU và số ngày trễ.</div><div id="ivPlDelay" class="plot" style="height:360px;min-height:360px"></div></div>
-        <div><div class="hint" style="margin:8px 0 4px"><b>ETA bị lùi bao nhiêu ngày</b>: phân bố ETA hiện tại − ETA ban đầu (theo units). Đây là "độ trễ TB" cộng thêm khi chọn ETA thận trọng.</div><div id="ivSlip" class="plot" style="height:360px;min-height:360px"></div></div>
+        <div><div class="hint" style="margin:8px 0 4px"><b>Hàng trễ theo Main PL</b>${tipI("Units có ETA lùi so với ban đầu và đã quá ETA. Rê chuột để xem số SKU và số ngày trễ.")}</div><div id="ivPlDelay" class="plot" style="height:360px;min-height:360px"></div></div>
+        <div><div class="hint" style="margin:8px 0 4px"><b>ETA bị lùi bao nhiêu ngày</b>${tipI("Phân bố ETA hiện tại − ETA ban đầu (theo units). Đây là độ trễ TB cộng thêm khi chọn ETA thận trọng.")}</div><div id="ivSlip" class="plot" style="height:360px;min-height:360px"></div></div>
       </div>
     </div>`;
   const $ = s => host.querySelector(s), re = () => paint();
@@ -559,16 +559,16 @@ function paint(){
   // data dates of every source
   const up = D.up, logA = maxOf(D.inc.filter(l => l.source === 'AMZ').map(l => l.log_date)), logY = maxOf(D.inc.filter(l => l.source === 'Y4A').map(l => l.log_date));
   const y4aAt = maxOf(D.sell.map(r => r.y4a_as_of)), amzAt = maxOf(D.asin.map(r => r.log_date)) || maxOf(D.sell.map(r => r.amz_as_of));
-  const st = (k, v, t) => `<span title="${h.esc(t || '')}">${k}: <b>${v}</b></span>`;
+  const st = (k, v, t, tip) => `<span${t ? ` title="${h.esc(t)}"` : ''}>${k}: <b>${v}</b>${tip ? tipI(tip) : ''}</span>`;
   document.getElementById('ivSrc').innerHTML =
-    st('Inventory as of', `Y4A ${mdy(y4aAt)} · AMZ ${mdy(amzAt)}`, 'Tồn Y4A: 06_ USA_Sellable INV · tồn AMZ (sellable on-hand): 04_AMZ_sellable details') +
-    st('Incoming as of', `AMZ ${mdy(logA)} · Y4A ${mdy(logY)}`, 'log_date của 01_AMZ_incoming_details / 02_Y4A_incoming_details') +
+    st('Inventory as of', `Y4A ${mdy(y4aAt)} · AMZ ${mdy(amzAt)}`, '') +
+    st('Incoming as of', `AMZ ${mdy(logA)} · Y4A ${mdy(logY)}`, '') +
     st('Sales through', (IV.daily ? mdy(IV.daily.maxDate) : IV.sales ? mdy(IV.sales.maxDate) : '—') + (IV.salesCachedAt ? ' <span class="iv-cache">· lưu tạm lúc ' + new Date(IV.salesCachedAt).toTimeString().slice(0, 5) + '</span>' : ''),
-      'Ngày có dữ liệu sales gần nhất (sales_daily)' + (IV.salesCachedAt ? '. Số bán đang dùng bản lưu tạm trên máy (tự làm mới khi có ngày sales mới hoặc sau ' + CACHE_H + ' giờ); bấm ↻ Tải lại để lấy lại ngay.' : '')) +
+      IV.salesCachedAt ? 'Số bán đang dùng bản lưu tạm trên máy (tự làm mới khi có ngày mới hoặc sau ' + CACHE_H + ' giờ); bấm ↻ Tải lại để lấy ngay' : '') +
     st('Forecast', IV.fcRun && IV.fcRun.week ? 'bản tuần ' + mdy(IV.fcRun.week) + (rows.some(r => r.f && r.f.temp) ? ` · ${rows.filter(r => r.f && r.f.temp).length} SKU tạm` : '') : 'tạm (chưa có bản tuần)',
-      'Forecast chạy 1 lần mỗi tuần (Chủ nhật 14:23 giờ Mỹ Pacific = sáng thứ Hai VN), mô hình và số giữ nguyên cả tuần.' + (IV.fcRun && IV.fcRun.at ? ' Lần chạy: ' + new Date(IV.fcRun.at).toLocaleString('vi-VN') + '.' : '') +
-      ' SKU chưa có trong bản tuần (SKU mới) được tính tạm trên trình duyệt bằng cùng mô hình.') +
-    (up ? `<span>Tự động cập nhật lần cuối: <b>${(d => `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`)(new Date(up.uploaded_at))}</b> (mỗi giờ)</span>` : '<span>Chưa có lần cập nhật nào: chờ flow tự động (mỗi giờ)</span>') +
+      '', 'Forecast chạy mỗi tuần (CN 14:23 giờ Pacific = sáng T2 VN), số giữ nguyên cả tuần.' + (IV.fcRun && IV.fcRun.at ? ' Lần chạy: ' + new Date(IV.fcRun.at).toLocaleString('vi-VN') + '.' : '') +
+      ' SKU mới chưa có trong bản tuần được tính tạm trên trình duyệt bằng cùng mô hình.') +
+    (up ? `<span>Cập nhật: <b>${(d => `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`)(new Date(up.uploaded_at))}</b> (mỗi giờ)</span>` : '<span>Chưa có lần cập nhật nào (chờ flow tự động)</span>') +
     `<span>USA · <b>${rows.length}</b>/${IV.rows.length} SKU của follow-up</span>`;
   paintWeekly(rows, lines);
   // KPIs
@@ -585,7 +585,7 @@ function paint(){
     ['Quá ETA, chưa về', fi(sumQ(od)) + ' u', `${new Set(od.map(l => l.sku)).size} SKU · quá TB ${odAvg.toFixed(0)} ngày`],
     ['Tồn sellable', fi(sum(rows, r => r.tot)) + ' u', `AMZ ${fi(sum(rows, r => r.amz))} · Y4A ${fi(sum(rows, r => r.y4a))} · AMZ in-transit ${fi(sum(rows, r => r.amzIt))} (${fi(sum(rows, r => r.amzItNew))} chưa có trong incoming)`],
     ['Nguy cơ OOS (AMZ + Y4A)', `${oos2 + oos8} SKU`, `${oos2} SKU ≤ 2 tuần · ${oos8} SKU trong 8 tuần · mất ~${fi(sum(rows.filter(r => r.oosWk !== null && r.oosWk < 8), r => r.lost))} u / ${HZN} tuần`],
-    ['Forecast', accRows.length ? (acc * 100).toFixed(0) + '%' : '—', accRows.length ? `1 − WAPE backtest · bias ${biasW > 0 ? '+' : ''}${(biasW * 100).toFixed(0)}% · ` + Object.entries(mix).sort((a, b) => b[1] - a[1]).map(([m, n]) => `${m} ${n}`).join(', ') : 'chưa có số bán'],
+    ['Forecast' + tipI('Số % = độ chính xác khi chạy thử lại trên dữ liệu quá khứ (100% trừ sai số WAPE).<br>bias = dự báo thường lệch bao nhiêu so với thực tế (tính trên dự báo 4 tuần).<br>Phần sau: số SKU theo từng mô hình.'), accRows.length ? (acc * 100).toFixed(0) + '%' : '—', accRows.length ? `bias ${biasW > 0 ? '+' : ''}${(biasW * 100).toFixed(0)}% · ` + Object.entries(mix).sort((a, b) => b[1] - a[1]).map(([m, n]) => `${m} ${n}`).join(', ') : 'chưa có số bán'],
   ].map(([k, v, s]) => `<div class="kpi"><div class="lbl">${k}</div><div class="val">${v}</div><div class="sub">${s}</div></div>`).join('');
   paintTable(rows);
   paintPo(lines);
@@ -771,15 +771,15 @@ function paintWeekly(rows, lines){
       `<button type="button" class="iv-chip plain" data-shift="${DWIN}"${k < HZN - DWIN ? '' : ' disabled'}><b>${fi(sumQ(af))} u</b> về sau ${md(dayAt(de))} <span>${af.length} lô · xem 4 tuần sau ▶</span></button>`;
     document.querySelectorAll('#ivSpecial button[data-shift]').forEach(b => b.onclick = () => shiftDay(+b.dataset.shift)); }
   document.querySelectorAll('#ivSpecial button[data-c]').forEach(b => b.onclick = () => openLots({kind: 'week', cat: b.dataset.c, group: null, mode: IV.mode}));
-  document.getElementById('ivWeeklyHint').innerHTML = `Chia màu theo <b>${MODE_VI[mode]}</b>${mode !== 'stage' && S.top && S.keys.includes(OTHER) ? ` (top ${S.top.size}, còn lại gộp vào “Khác”)` : ''}. ` +
-    `Lọc Main PL (hoặc Old Product Line chỉ thuộc 1 Main PL) → tự chuyển sang SKU; lọc PIC → theo Main PL. Cột đầu (nền vàng, sọc) là các lô ETA đã qua mà chưa về. Bấm cột để xem lô.` +
-    (IV.gran === 'day' ? ` Xem theo ngày: mỗi lần 4 tuần, dùng ◀ ▶ cạnh nút Tuần/Ngày để xem tiếp đến hết ${HZN} tuần (${md(addD(IV.d0, IV.nd - 1))}).` : '');
+  const wkHint = document.getElementById('ivWeeklyHint');
+  wkHint.innerHTML = mode !== 'stage' && S.top && S.keys.includes(OTHER) ? `Top ${S.top.size}, còn lại gộp vào “Khác”` : '';
   if(table){
-    document.getElementById('ivWeeklyHint').innerHTML = IV.grid === 'inc'
-      ? `Mỗi dòng 1 SKU, cột theo ${unitVi()} ${IV.etaMode === 'safe' ? '(ETA thận trọng)' : '(Current ETA)'}. <b style="color:#2a78d6">Xanh dương</b> = về kho Amazon, <b style="color:#1baf7a">xanh lá</b> = về kho Y4A · nền vàng = có lô bị lùi ETA · rê chuột xem lô, bấm ô để lọc danh sách lô.`
-      : `Tồn AMZ + Y4A cuối mỗi tuần sau khi cộng hàng về và trừ forecast · ô đỏ = tuần thiếu hàng (như cột OOS) · bấm SKU để xem dự phóng.`;
+    wkHint.innerHTML = IV.grid === 'inc'
+      ? `<b style="color:#2a78d6">Xanh dương</b> = về kho Amazon · <b style="color:#1baf7a">xanh lá</b> = về kho Y4A · nền vàng = có lô bị lùi ETA`
+      : `Tồn cuối tuần (sau hàng về, trừ forecast) · ô đỏ = tuần thiếu hàng`;
     paintGrid(rows, lines);
   }
+  wkHint.style.display = wkHint.innerHTML ? '' : 'none';
 }
 // Bảng hàng về theo tuần (the chart as a table): one row per SKU, one column per week
 function paintGrid(rows, lines){
@@ -850,13 +850,13 @@ function paintTable(rows){
     `${a.nData} ngày có dữ liệu · ${a.nMissing} ngày thiếu dữ liệu (bỏ qua)\n` +
     (a.note ? a.note : `Median ${a.median.toFixed(2)} u/ngày → ngưỡng OOS ${(a.median * OOS_SHARE).toFixed(2)} · loại ${a.nOos} ngày nghi OOS · còn ${a.nValid} ngày hợp lệ`) + '\n\n' + INV.AMS_RULE;
   const amsCell = (a, label, bg) => `<td class="num"${bg || ''} title="${h.esc(amsTip(a, label))}">${a && a.ams != null ? a.ams.toFixed(1) : '—'}${a && a.note === 'Không đủ baseline để xác định OOS' ? '<span class="vs">không đủ baseline</span>' : a && a.nOos ? `<span class="vs">loại ${a.nOos} ngày OOS</span>` : ''}</td>`;
-  const mocCell = (m, a, color) => `<td class="num"${color ? heat(m, SC_MOC) : ''} title="${m == null ? (a && a.ams === 0 ? 'AMS = 0' : 'Thiếu dữ liệu') : 'SALABLE AMZ+Y4A ÷ AMS' + (color ? ' · đỏ &lt; 1 tháng · xanh 2–4 tháng · cam ≥ 8 tháng (tồn cao)' : '')}">${m == null ? '—' : f1(m)}</td>`;
+  const mocCell = (m, a, color) => `<td class="num"${color ? heat(m, SC_MOC) : ''} title="${m == null ? (a && a.ams === 0 ? 'AMS = 0' : 'Thiếu dữ liệu') : (color ? 'Đỏ &lt; 1 tháng · xanh 2–4 · cam ≥ 8 (tồn cao)' : '')}">${m == null ? '—' : f1(m)}</td>`;
   const stockHeat = r => r.ams3 > 0 ? heat(r.tot / r.ams3, SC_STOCK) : '';
   // OOS AMZ: since which week, for how long, units lost (16-week projection, same as the old dashboard)
   const oosCell = r => {
     if(!r.fcW) return '<td class="num" title="Chưa có số bán để forecast">—</td>';
     const amzNote = r.oosWkAmz !== null && (r.oosWk === null || r.oosWkAmz < r.oosWk) ? `\nRiêng kho Amazon: hết từ tuần ${md(IV.weeks[r.oosWkAmz])} nếu không book DS từ Y4A (mất ~${fi(r.lostAmz)} u)` : '';
-    if(r.oosWk === null) return `<td class="num" title="${h.esc(`Tồn AMZ + Y4A cộng hàng về cả 2 kho đủ forecast trong ${HZN} tuần tới${amzNote}`)}">—${amzNote ? '<span class="vs">AMZ cần book DS</span>' : ''}</td>`;
+    if(r.oosWk === null) return `<td class="num" title="${h.esc(`Đủ hàng (AMZ + Y4A + hàng về) cho ${HZN} tuần forecast${amzNote}`)}">—${amzNote ? '<span class="vs">AMZ cần book DS</span>' : ''}</td>`;
     const now = r.oosWk === 0 && r.tot <= 0, from = now ? 'Đang hết' : 'Từ ' + md(IV.weeks[r.oosWk]);
     const back = r.pT.backWk !== null ? 'đủ hàng lại lần đầu tuần ' + md(IV.weeks[r.pT.backWk]) + (r.pT.nShort > r.pT.backWk - r.oosWk ? ', sau đó còn thiếu tiếp' : '') : `chưa đủ hàng lại trong ${HZN} tuần`;
     return `<td class="num iv-oos" title="${h.esc(`${from} · thiếu hàng ${r.pT.nShort}/${HZN} tuần · ${back}\nMất ~${fi(r.lost)} u (forecast ${r.fc4 == null ? '—' : r.fc4.toFixed(1)} u/tuần, mô hình ${r.model})${amzNote}`)}"><b style="color:var(--red)">${from}</b><span class="vs">${r.pT.nShort} tuần · mất ~${fi(r.lost)} u</span></td>`;
@@ -867,14 +867,17 @@ function paintTable(rows){
   const incHeat = r => !(r.ams3 > 0) || (r.moc3 != null && r.moc3 >= 2) ? '' : heat(r.inc4 / r.ams3, SC_INC);
   const incTitle = r => (r.ams3 > 0 ? `Bù được ${(r.inc4 / r.ams3).toFixed(1)} tháng bán (÷ AMS 3M)` + (r.moc3 != null && r.moc3 >= 2 ? ' · tồn hiện tại đã đủ ≥ 2 tháng nên không tô màu' : '') + '\n' : '') + incTip(r.inc4L);
   const incTip = L => L.map(l => `${l.source} ${fi(l.qty)} u · ETA ${md(l.eta_salable_date)}${l.etaUse && l.etaUse !== l.eta_salable_date ? ' (dùng ' + md(l.etaUse) + ')' : ''} · ${l.po_name}${l.container_number ? ' · ' + l.container_number : ''}`).join('\n');
-  document.getElementById('ivTableHint').innerHTML = `SALABLE = tồn sellable on-hand (AMZ: Amazon sellable on-hand theo ASIN). Incoming 4W = lô chưa đến hạn có ETA trong tuần ${md(IV.weeks[0])} → ${md(addD(IV.weeks[3], 6))}${IV.src ? ' · chỉ kho ' + IV.src : ''}. ` +
-    (DD ? `AMS ${yr}: ${md(IV.per.ytd.from)} → ${md(DD.maxDate)} · AMS 3M: ${md(IV.per.m3.from)} → ${md(DD.maxDate)} (90 ngày) · MTD: ${md(IV.per.mStart)} → ${md(DD.maxDate)}. Rê chuột vào tiêu đề AMS / MOC để xem rule, vào ô để xem số ngày bị loại. ` : '<b>Chưa tải được số bán theo ngày: AMS / MOC / MTD để trống.</b> ') +
-    'Bấm một dòng để xem chart theo SKU.<br>Màu ô (so với AMS 3M của chính SKU): ' + HEAT_LEGEND + ' · SALABLE và MOC ' + yr + ' = số tháng tồn, Incoming 4W = số tháng bán mà lô 4 tuần tới bù được. AMS ' + yr + ': <span class="iv-heat"><i style="background:rgb(' + HEAT.red + ')"></i>bán ít<i style="background:rgb(' + HEAT.yel + ')"></i>trung bình<i style="background:rgb(' + HEAT.grn + ')"></i>bán chạy</span> (xếp hạng giữa các SKU đang lọc).';
+  const dmd = DD ? md(DD.maxDate) : '';
+  document.getElementById('ivTableHint').innerHTML = (DD ? '' : '<b>Chưa tải được số bán theo ngày: AMS / MOC / MTD để trống.</b> ') + 'Màu ô: ' + HEAT_LEGEND + ' (so với AMS 3M của SKU)' +
+    tipI('SALABLE = tồn sellable on-hand (AMZ theo ASIN). Incoming 4W = lô chưa đến hạn, ETA tuần ' + md(IV.weeks[0]) + ' → ' + md(addD(IV.weeks[3], 6)) + (IV.src ? ' · chỉ kho ' + IV.src : '') + '.' +
+      (DD ? '<br>AMS ' + yr + ': ' + md(IV.per.ytd.from) + ' → ' + dmd + ' · AMS 3M: ' + md(IV.per.m3.from) + ' → ' + dmd + ' (90 ngày) · MTD: từ ' + md(IV.per.mStart) + '.' : '') +
+      '<br>SALABLE / MOC = số tháng tồn; Incoming 4W = số tháng bán mà lô 4 tuần tới bù được; màu AMS ' + yr + ' = xếp hạng giữa các SKU đang lọc (đỏ bán ít → xanh bán chạy).' +
+      '<br>Rê chuột vào ô AMS / MOC để xem rule và số ngày bị loại; bấm một dòng để xem chart SKU.');
   document.getElementById('ivBody').innerHTML = tr.slice(0, 600).map(r => `<tr class="main${IV.sel === r.sku ? ' sel' : ''}" data-sku="${h.esc(r.sku)}" style="cursor:pointer">
       <td>${h.esc(r.pic)}</td><td>${h.esc(r.pl)}${r.subPl && r.subPl !== 'Unclassified' ? `<span class="vs">${h.esc(r.subPl)}</span>` : ''}</td>
       <td>${link(r.sku)}<span class="vs" title="${h.esc(r.name)}">${h.esc(r.name.slice(0, 34))}</span></td>
       <td class="num"${stockHeat(r)} title="${r.ams3 > 0 ? 'Đủ bán ' + (r.tot / r.ams3).toFixed(1) + ' tháng theo AMS 3M · đỏ ≈ 0 · xanh ≥ 2 tháng' : 'Chưa có AMS 3M: không tô màu'}"><b>${fi(r.tot)}</b></td><td class="num">${fi(r.y4a)}</td>
-      <td class="num${r.amz <= 0 ? ' iv-zero' : ''}"${r.amzSrc === 'file' ? ' title="SKU không có dòng ASIN trong AMZ sellable inv details: dùng tồn AMZ của Sellable INV"' : ''}>${fi(r.amz)}</td>
+      <td class="num${r.amz <= 0 ? ' iv-zero' : ''}"${r.amzSrc === 'file' ? ' title="Không có dòng ASIN: dùng tồn AMZ của Sellable INV"' : ''}>${fi(r.amz)}</td>
       <td class="num" title="${r.amzIt ? h.esc(`In-transit ${fi(r.amzIt)} u · ${r.amzItNew ? fi(r.amzItNew) + ' u chưa có trong incoming → tính về tuần này · ' : ''}${fi(r.amzIt - r.amzItNew)} u đã có trong incoming (theo ETA lô)`) : ''}">${r.amzIt ? fi(r.amzIt) + (r.amzItNew ? `<span class="vs">+${fi(r.amzItNew)} về tuần này</span>` : '') : '—'}</td>
       <td class="num"${incHeat(r)} title="${h.esc(incTitle(r))}">${r.inc4 ? fi(r.inc4) : '—'}</td>
       ${mocCell(r.moc26, r.a26, true)}${mocCell(r.moc3, r.a3)}${amsCell(r.a26, 'AMS ' + yr, amsHeat(r.ams26))}${amsCell(r.a3, 'AMS 3M')}
@@ -955,16 +958,16 @@ function renderLots(lines){
   L.sort((a, b) => (b.overdue - a.overdue) || String(a.eta_salable_date || '9999').localeCompare(String(b.eta_salable_date || '9999')) || a.sku.localeCompare(b.sku));
   const badge = l => `<span class="badge ${l.on_time_status === 'delay vs current' ? 'red' : l.on_time_status === 'delay vs expected' ? 'amber' : l.on_time_status === 'normal' ? 'green' : 'gray'}">${h.esc(STATUS_VI[l.on_time_status] || l.on_time_status || '—')}</span>${l.due ? `<span class="vs">quá ${l.overdue} ngày</span>` : ''}`;
   const sgn = v => v == null ? '—' : v > 0 ? `<b style="color:var(--red)">+${v}</b>` : v < 0 ? `<b style="color:var(--green)">${v}</b>` : '0';
-  document.getElementById('ivLsum').innerHTML = `<b>${L.length}</b> lô · <b>${fi(sumQ(L))}</b> u${on ? ` <span style="color:var(--muted)">(đang lọc, trên tổng ${lines.length} lô)</span>` : ` <span style="color:var(--muted)">· tất cả lô trong phạm vi bộ lọc trang</span>`}`;
+  document.getElementById('ivLsum').innerHTML = `<b>${L.length}</b> lô · <b>${fi(sumQ(L))}</b> u${on ? ` <span style="color:var(--muted)">(lọc từ ${lines.length} lô)</span>` : ''}`;
   const J = wide ? '<th>Ngày đặt</th><th>Ship dự kiến</th><th>Ship thực tế</th><th title="ATA cảng nếu đã tới, không thì ETA cảng">ETA cảng</th>' : '';
   const shown = L.slice(0, 500);
   host.innerHTML = `<div class="tablewrap" style="max-height:460px"><table id="ivLotTable"><thead><tr><th>PO</th><th>SKU</th><th>Container</th><th>Kho đến</th><th class="num">Qty</th><th>Stage</th>${J}
-      <th>Original ETA</th><th>Current ETA</th><th class="num" title="Current ETA − Original ETA">Delay Days</th><th title="on_time_status trong tracker">Delay Status</th>${wide ? '<th title="Các lần ETA thay đổi qua các lần cập nhật tracker (ngày cập nhật trong ngoặc)">Lịch sử ETA</th>' : ''}</tr></thead>
+      <th>Original ETA</th><th>Current ETA</th><th class="num" title="Current ETA − Original ETA">Delay Days</th><th>Delay Status</th>${wide ? '<th title="Các lần ETA đổi (ngày cập nhật trong ngoặc)">Lịch sử ETA</th>' : ''}</tr></thead>
     <tbody>${shown.map((l, i) => `<tr data-sku="${h.esc(l.sku)}" style="cursor:pointer"><td>${h.esc(l.po_name)}</td><td>${link(l.sku)}<span class="vs">${h.esc(l.pic)} · ${h.esc(l.pl)}</span></td><td>${h.esc(l.container_number || '—')}</td>
       <td>${l.source === 'AMZ' ? 'Amazon' : 'Y4A'}${l.channel ? ' · ' + h.esc(l.channel) : ''}</td><td class="num">${fi(l.qty)}</td><td>${h.esc(l.physical_status || '—')}</td>
       ${wide ? `<td>${mdy(l.ordered_date)}</td><td>${mdy(l.expected_ship_date)}</td><td>${mdy(l.actual_ship_date)}</td><td>${mdy(l.ata_pod || l.eta_pod)}${l.ata_pod ? '<span class="vs">đã tới cảng</span>' : ''}</td>` : ''}
-      <td>${l.eta_salable_original ? mdy(l.eta_salable_original) : l.eta_salable_date ? mdy(l.eta_salable_date) + '<span class="vs">tracker trống: coi = Current</span>' : '—'}</td><td><b>${mdy(l.eta_salable_date)}</b></td><td class="num">${sgn(l.slip)}</td><td>${badge(l)}</td>${wide ? `<td class="iv-hist" data-i="${i}">…</td>` : ''}</tr>`).join('') || `<tr><td colspan="${wide ? 15 : 10}" style="color:var(--muted)">Không có lô nào khớp bộ lọc.</td></tr>`}</tbody></table></div>
-    ${L.length > 500 ? '<div class="hint">Hiện 500 lô đầu; lọc thêm hoặc Export Excel để xem đủ.</div>' : ''}`;
+      <td>${l.eta_salable_original ? mdy(l.eta_salable_original) : l.eta_salable_date ? mdy(l.eta_salable_date) + '<span class="vs">trống: coi = Current</span>' : '—'}</td><td><b>${mdy(l.eta_salable_date)}</b></td><td class="num">${sgn(l.slip)}</td><td>${badge(l)}</td>${wide ? `<td class="iv-hist" data-i="${i}">…</td>` : ''}</tr>`).join('') || `<tr><td colspan="${wide ? 15 : 10}" style="color:var(--muted)">Không có lô nào khớp bộ lọc.</td></tr>`}</tbody></table></div>
+    ${L.length > 500 ? '<div class="hint">Hiện 500 lô đầu · lọc thêm hoặc Export Excel</div>' : ''}`;
   host.querySelectorAll('tbody tr[data-sku]').forEach(t => t.onclick = () => { IV.sel = t.dataset.sku; detail(); document.getElementById('ivDetail').scrollIntoView({behavior: 'smooth', block: 'start'}); });
   if(wide) fillHistory(host, shown);
 }
@@ -1007,7 +1010,7 @@ function paintPic(){
   const lostCell = (v, total) => `<td class="num"${!total && v > 0 && maxLost > 0 ? heat(v / maxLost, SC_LOST) : ''}>${v ? fi(v) : '<span class="iv-z">—</span>'}</td>`;
   const row = (a, total) => {
     return `<tr data-pic="${total ? '' : h.esc(a.pic)}" class="${total ? 'iv-tot' : ''}${!total && IV.pic === a.pic ? ' sel' : ''}">
-      <td>${total ? '<b>Tổng team</b>' + (IV.pic ? '<span class="vs">bấm để bỏ lọc PIC</span>' : '') : `<b>${h.esc(a.pic)}</b>`}</td><td class="num">${a.n}</td><td class="num">${fi(a.tot)}</td><td class="num">${fi(a.inc4)}</td>
+      <td>${total ? '<b>Tổng team</b>' + (IV.pic ? '<span class="vs">bấm để bỏ lọc</span>' : '') : `<b>${h.esc(a.pic)}</b>`}</td><td class="num">${a.n}</td><td class="num">${fi(a.tot)}</td><td class="num">${fi(a.inc4)}</td>
       <td class="num">${cnt(a.o2, 'red')}</td><td class="num">${cnt(a.o8, 'amber')}</td><td class="num">${cnt(a.due, 'red')}</td>
       <td class="num">${a.high || '<span class="iv-z">—</span>'}</td>${lostCell(a.lost, total)}</tr>`; };
   body.innerHTML = pics.length ? pics.map(a => row(a, false)).join('') + row(all, true) : '<tr><td colspan="9" style="padding:14px;color:var(--muted)">Chưa có dữ liệu.</td></tr>';
@@ -1045,11 +1048,13 @@ const pct = v => v == null ? '—' : (v * 100).toFixed(0) + '%';
 const sgnPct = v => v == null ? '—' : (v > 0 ? '+' : '') + (v * 100).toFixed(0) + '%';
 function fcInfo(r){
   const h = H(), f = r.f, alt = Object.entries(f.scores || {}).sort((a, b) => a[1].score - b[1].score);
-  const metr = f.wape != null ? ` · WAPE <b>${pct(f.wape)}</b> · MAPE <b>${pct(f.mape)}</b> · Bias <b>${sgnPct(f.bias)}</b>` : '';
+  const metr = f.wape != null ? ` · WAPE <b>${pct(f.wape)}</b> · Bias <b>${sgnPct(f.bias)}</b>` : '';
   const cl = [f.nCens ? f.nCens + ' tuần nghi hết hàng' : '', f.nSpike ? f.nSpike + ' tuần sale đột biến' : ''].filter(Boolean).join(', ');
   const cmp = alt.length > 1 ? ` (so sánh điểm: ${alt.slice(0, 5).map(([m, x]) => h.esc(m) + ' ' + x.score.toFixed(2)).join(', ')})` : '';
-  const src = f.temp ? ' · <i>tạm, tính trên trình duyệt (chưa có trong bản tuần)</i>' : f.runWeek ? ' · bản tuần ' + md(f.runWeek) : '';
-  return `<span title="${h.esc(INV.FC_RULE)}">Forecast: <b>${h.esc(r.model)}</b>${metr}${cmp}${cl ? ' · đã làm sạch ' + cl : ''}${src}</span>`;
+  const src = f.temp ? ' · <i>tạm, tính trên trình duyệt</i>' : '';
+  const tip = h.esc(INV.FC_RULE) + (f.wape != null ? '<br>MAPE <b>' + pct(f.mape) + '</b>' : '') + (cmp ? '<br>So sánh điểm' + cmp.slice(' (so sánh điểm'.length, -1) : '') +
+    (cl ? '<br>Đã làm sạch ' + cl : '') + (f.runWeek && !f.temp ? '<br>Bản tuần ' + md(f.runWeek) : '');
+  return `<span>Forecast: <b>${h.esc(r.model)}</b>${tipI(tip)}${metr}${src}</span>`;
 }
 // ---------------------------------------------------------------- one SKU: weekly projection, Vendor Central metrics; its lots live in the Danh sách lô
 function detail(){
@@ -1058,7 +1063,7 @@ function detail(){
   const W = IV.weeks, wl = W.map(md);
   host.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:end;gap:10px;flex-wrap:wrap"><h3 style="margin:0">Chart theo SKU · ${link(r.sku)} · ${h.esc(r.name)}</h3>
       <div class="fld"><label for="ivSkuPick" style="font-size:10.5px;font-weight:800;color:var(--muted);display:block">Chọn SKU</label><select id="ivSkuPick">${filtered().slice().sort((a, b) => a.sku.localeCompare(b.sku)).map(x => `<option value="${h.esc(x.sku)}"${x.sku === r.sku ? ' selected' : ''}>${h.esc(x.sku)} · ${h.esc(x.name.slice(0, 40))}</option>`).join('')}</select></div></div>
-    <div class="hint">Tồn AMZ <b>${fi(r.amz)}</b> · AMZ in-transit <b>${fi(r.amzIt)}</b>${r.amzItNew ? ` (${fi(r.amzItNew)} chưa có trong incoming, tính về tuần này)` : ''} · tồn Y4A <b>${fi(r.y4a)}</b> · AMS 3M <b>${r.ams3 == null ? '—' : r.ams3.toFixed(1)}</b> · MOC 3M <b>${f1(r.moc3)}</b> · ${h.esc(r.pl)}${r.pic ? ' · PIC ' + h.esc(r.pic) : ''} · ${r.f ? fcInfo(r) : 'Chưa có số bán để forecast'}
+    <div class="hint">Tồn AMZ <b>${fi(r.amz)}</b> · AMZ in-transit <b>${fi(r.amzIt)}</b> · tồn Y4A <b>${fi(r.y4a)}</b> · AMS 3M <b>${r.ams3 == null ? '—' : r.ams3.toFixed(1)}</b> · MOC 3M <b>${f1(r.moc3)}</b> · ${h.esc(r.pl)}${r.pic ? ' · PIC ' + h.esc(r.pic) : ''} · ${r.f ? fcInfo(r) : 'Chưa có số bán để forecast'}
     ${r.why.length ? '<br>Gợi ý: ' + r.why.map(w => h.esc(w)).join(' · ') : ''}
     ${r.asins.length ? '<br>Vendor Central: ' + r.asins.map(a => `${h.esc(a.asin)} — on hand ${fi(a.sellable_on_hand_units)}, in transit ${fi(a.sellable_in_transit_units)}, open PO ${fi(a.open_po_units)}, aged 90+ ${fi(a.aged_90_units)}, confirm ${a.vendor_confirmation_rate == null ? '—' : (a.vendor_confirmation_rate * 100).toFixed(0) + '%'}, fill ${a.receive_fill_rate == null ? '—' : (a.receive_fill_rate * 100).toFixed(0) + '%'}, OOS ${a.procurable_oos_rate == null ? '—' : (a.procurable_oos_rate * 100).toFixed(1) + '%'}`).join('<br>') : ''}</div>
     <div id="ivDPlot" class="plot" style="height:340px"></div>

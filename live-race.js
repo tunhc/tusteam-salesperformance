@@ -64,7 +64,7 @@ css.textContent = `
 .live-k .d{font-size:11.5px;color:var(--mute);margin-top:2px}.live-k .d b.up{color:#3FD39B}.live-k .d b.dn{color:#FF7A6B}
 .live-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;position:relative}
 .live-card{background:rgba(255,255,255,.025);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
-.live-card h3{margin:0 0 2px;font-size:13px;font-weight:800;color:var(--ink)}.live-card .hint{color:var(--mute);font-size:11.5px;margin-bottom:8px}
+.live-card h3{margin:0 0 2px;font-size:13px;font-weight:800;color:var(--ink)}.live-card .hint{color:var(--mute);font-size:11.5px;margin-bottom:8px}.live-card .hint:empty{display:none}.live-card .tipi{color:var(--mute)}.live-card .tipi:hover,.live-card .tipi:focus,.live-card .tipi.on{color:var(--ink)}
 .lane{display:grid;grid-template-columns:150px minmax(0,1fr) 128px;gap:10px;align-items:center;padding:7px 0;border-bottom:1px dashed #1E2B44}
 .lane:last-child{border-bottom:0}
 .lane .nm{font-weight:800;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lane .nm small{display:block;color:var(--mute);font-weight:600;font-size:10.5px}
@@ -256,18 +256,18 @@ async function renderLive0(){
     host.dataset.built = '1';
     host.innerHTML = `<div class="live" role="region" aria-label="Live race">
       <div class="live-h"><span class="live-dot">LIVE</span><h2><em>Live race</em></h2>
-        <div class="live-clock" id="lvClock" title="Giờ Mỹ (Los Angeles, Pacific Time). Dashboard kiểm tra mỗi 5 phút và tự làm mới ngay khi có lần nạp dữ liệu mới."></div>
+        <div class="live-clock" id="lvClock" title="Giờ Mỹ (Pacific). Tự làm mới khi có dữ liệu mới, kiểm tra mỗi 5 phút."></div>
         <div class="live-ctl"><div class="seg" role="group" aria-label="Khoảng thời gian"><button type="button" data-mode="day">Ngày</button><button type="button" data-mode="mtd">MTD</button></div>
           <select id="lvDate" aria-label="Ngày"></select>
           <div class="seg" role="group" aria-label="Nhóm theo"><button type="button" data-by="pic">PIC</button><button type="button" data-by="pl">Product line</button></div>
           <div class="seg" role="group" aria-label="Target"><button type="button" data-tg="base">Base</button><button type="button" data-tg="stretch">Stretch</button></div>
-          <button type="button" id="lvPlay" title="Phát lại cuộc đua">▶ Replay</button></div></div>
+          <button type="button" id="lvPlay">▶ Replay</button></div></div>
       <div class="live-sub" id="lvSub"></div>
       <div class="live-kpis" id="lvKpis"></div>
-      <div class="live-grid"><div class="live-card"><h3>Đường đua GMV</h3><div class="hint" id="lvLaneHint"></div><div id="lvLanes"></div></div>
+      <div class="live-grid"><div class="live-card"><h3>Đường đua GMV<span id="lvLaneTip"></span></h3><div class="hint" id="lvLaneHint"></div><div id="lvLanes"></div></div>
         <div class="live-card"><h3 id="lvCumT"></h3><div class="hint" id="lvCumH"></div><div id="lvCum" class="plot"></div><div class="live-legend" id="lvLeg"></div></div></div>
-      <div class="live-row"><div class="live-card"><h3>Top Product line · GMV</h3><div class="hint" id="lvTopGH"></div><div id="lvTopG" class="plot sm"></div></div>
-        <div class="live-card"><h3>Top Product line · MKT spend</h3><div class="hint">Ads + promo; nhãn là %MKT/GMV — cao là đang đốt tiền. Rê chuột để xem SKU tốn nhất.</div><div id="lvTopM" class="plot sm"></div></div></div></div>`;
+      <div class="live-row"><div class="live-card"><h3>Top Product line · GMV</h3><div id="lvTopG" class="plot sm"></div></div>
+        <div class="live-card"><h3>Top Product line · MKT spend</h3><div class="hint">Ads + promo · nhãn = %MKT/GMV</div><div id="lvTopM" class="plot sm"></div></div></div></div>`;
     host.querySelector('#lvDate').onchange = e => { LV.date = e.target.value; LV.follow = e.target.selectedIndex === 0; LV.cur = null; renderLive(); };
     host.querySelectorAll('[data-by]').forEach(b => b.onclick = () => { LV.by = b.dataset.by; renderLive(); });
     host.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { if(LV.mode === b.dataset.mode || LV.playing) return; LV.mode = b.dataset.mode; LV.cur = null; renderLive(); });
@@ -288,11 +288,11 @@ async function renderLive0(){
   const T = liveTargets(d0);
   host.querySelectorAll('[data-tg]').forEach(b => {
     b.classList.toggle('on', (b.dataset.tg === 'stretch') === T.stretch);
-    if(b.dataset.tg === 'stretch'){ b.disabled = !liveHasStretch(); b.title = b.disabled ? 'Tháng này chưa có stretch target' : 'Đua theo stretch target'; }
+    if(b.dataset.tg === 'stretch'){ b.disabled = !liveHasStretch(); b.title = b.disabled ? 'Tháng này chưa có stretch target' : ''; }
   });
   const lastHour = LV.lastHour[d0] ?? -1, hh = x => String(x).padStart(2, '0');
   host.querySelector('#lvSub').textContent = (mtd ? `Từ ${h.dm(liveMonthStart(d0))} tới ${h.dm(d0)}` : `Ngày ${h.dm(d0)}`) +
-    (lastHour >= 0 ? ` · số tới ${hh(lastHour)}:59 ngày ${h.dm(d0)} (giờ trong file hourly)` : ' · chưa có số theo giờ cho ngày này') + ' · tự làm mới khi có dữ liệu mới (kiểm tra mỗi 5 phút)';
+    (lastHour >= 0 ? ` · số tới ${hh(lastHour)}:59` : ' · chưa có số theo giờ cho ngày này');
   // Plotly loads beside the page (index.html, ttPlotlyP): wait for it here, after the shell is up and the rows are in
   if(typeof Plotly === 'undefined' && window.ttPlotlyP) await window.ttPlotlyP.catch(() => {});
   if(mtd) liveRenderMtd(d0, lastHour, T); else liveRenderDay(d0, lastHour, T);
@@ -316,10 +316,10 @@ function liveRenderDay(d0, lastHour, T){
   // lanes: GMV of the day ÷ daily target (month target ÷ days); pace from yesterday's hourly curve
   const dim = liveDim(d0);
   const yc = liveCum(yday, 23), ytot = yc[23] || 0, pace = ytot ? (yc[Math.max(upto, 0)] || 0) / ytot : (upto + 1) / 24;
-  liveLanes(cur, T, 1 / dim, pace, T.ok ? `Vị trí = GMV ÷ ${T.lbl} ngày (${T.lbl} tháng ÷ ${dim}). Cờ 🏁 = 100%; vạch dọc = mức cần có tới ${hh}h (${Math.round(pace * 100)}% theo nhịp ngày hôm trước).` : '', '% target ngày');
+  liveLanes(cur, T, 1 / dim, pace, T.ok ? `Vị trí = GMV ÷ ${T.lbl} ngày (${T.lbl} tháng ÷ ${dim}).<br>Cờ 🏁 = 100%; vạch dọc = mức cần có tới ${hh}h (${Math.round(pace * 100)}% theo nhịp hôm trước).` : '', '% target ngày');
   const x = Array.from({length:24}, (_, i) => i);
   document.getElementById('lvCumT').textContent = 'GMV cộng dồn theo giờ';
-  document.getElementById('lvCumH').textContent = 'Đường cam = ngày đang xem · nét đứt = hôm trước · chấm = cùng ngày tuần trước.';
+  document.getElementById('lvCumH').textContent = '';
   document.getElementById('lvLeg').innerHTML = `<span style="--c:${LIVE_C.gmv2}">Ngày ${h.dm(d0)}</span><span style="--c:${LIVE_C.y}">Hôm trước</span><span style="--c:${LIVE_C.w}">Tuần trước</span>`;
   // no value labels on this chart (too busy): texttemplate:'' opts out of draw()'s valueLabels
   h.draw('lvCum', [
@@ -327,7 +327,6 @@ function liveRenderDay(d0, lastHour, T){
     {type:'scatter', texttemplate:'', mode:'lines', x, y:liveCum(yday, 23), name:'Hôm trước', line:{color:LIVE_C.y, width:1.8, dash:'dash'}, hovertemplate:'Hôm trước %{x}h: %{y:$,.0f}<extra></extra>'},
     {type:'scatter', texttemplate:'', mode:'lines+markers', x, y:liveCum(today, upto), name:'Ngày đang xem', line:{color:LIVE_C.gmv2, width:3, shape:'spline'}, marker:{size:6, color:LIVE_C.gmv2, line:{color:'#0B1220', width:2}}, fill:'tozeroy', fillcolor:'rgba(217,89,38,.12)', hovertemplate:'%{x}h: %{y:$,.0f}<extra></extra>'},
   ], liveLay({xaxis:liveAx({range:[-0.3, 23.3], dtick:3, ticksuffix:'h'}), yaxis:liveAx({tickprefix:'$', tickformat:'~s', rangemode:'tozero'}), hovermode:'x unified'}));
-  document.getElementById('lvTopGH').textContent = `Ngày ${h.dm(d0)}, tới ${hh}h. Rê chuột để xem SKU bán chạy nhất.`;
   liveTops(cur);
 }
 function liveRenderMtd(d0, lastHour, T){
@@ -345,7 +344,7 @@ function liveRenderMtd(d0, lastHour, T){
     ['%MKT / GMV', t.gmv ? (t.mkt / t.gmv * 100).toFixed(1) + '%' : '—', T.ok && T.mkt ? 'target ' + (T.mkt / T.gmv * 100).toFixed(1) + '%' : ''],
     ['CR (units/GV)', t.gv ? (t.units / t.gv * 100).toFixed(2) + '%' : '—', t.gv ? Math.round(t.gv).toLocaleString('en-US') + ' glance views' : ''],
   ]);
-  liveLanes(cur, T, frac, null, T.ok ? `Vị trí = GMV MTD ÷ ${T.lbl} tới ${h.dm(liveMonthStart(d0).slice(0, 8) + String(upto).padStart(2, '0'))} (target tháng × ${Math.round(frac * 100)}%). Cờ 🏁 = đúng tiến độ; qua cờ là đang vượt target. Số nhỏ bên phải: % tiến độ · % target cả tháng.` : '', '% tiến độ', frac);
+  liveLanes(cur, T, frac, null, T.ok ? `Vị trí = GMV MTD ÷ ${T.lbl} tới ${h.dm(liveMonthStart(d0).slice(0, 8) + String(upto).padStart(2, '0'))} (target tháng × ${Math.round(frac * 100)}%).<br>Cờ 🏁 = đúng tiến độ, qua cờ là vượt target.<br>Số nhỏ bên phải: % tiến độ · % target cả tháng.` : '', '% tiến độ', frac);
   // cumulative by day vs straight-line target
   const by = Array(dim).fill(0); cur.forEach(r => { by[liveDay(r.date) - 1] += +r.gmv || 0; });
   let c = 0; const act = by.map((v, i) => i < upto ? (c += v) : null);
@@ -357,10 +356,9 @@ function liveRenderMtd(d0, lastHour, T){
   tr.push({type:'scatter', texttemplate:'', mode:'lines+markers', x:xt, y:act.slice(0, xEnd), name:'Thực tế', line:{color:LIVE_C.gmv2, width:3}, marker:{size:6, color:LIVE_C.gmv2, line:{color:'#0B1220', width:2}}, fill:'tozeroy', fillcolor:'rgba(217,89,38,.12)',
     customdata:by.slice(0, xEnd).map((v, i) => i < upto ? v : null), hovertemplate:'Ngày %{x}: %{y:$,.0f} (trong ngày %{customdata:$,.0f})<extra></extra>'});
   document.getElementById('lvCumT').textContent = 'GMV cộng dồn theo ngày (MTD)';
-  document.getElementById('lvCumH').textContent = T.ok ? `Đường cam = thực tế · nét đứt = ${T.lbl} chia đều theo ngày (cả tháng ${liveMoney(T.gmv)}). Cam nằm trên nét đứt là đang vượt ${T.lbl}.` : 'Chưa có target cho tháng này (file target của tháng này chưa được nạp).';
+  document.getElementById('lvCumH').textContent = T.ok ? `Nét đứt = ${T.lbl} tháng ${liveMoney(T.gmv)} chia đều theo ngày` : 'Chưa có target tháng này';
   document.getElementById('lvLeg').innerHTML = `<span style="--c:${LIVE_C.gmv2}">Thực tế</span>` + (T.ok ? `<span style="--c:${LIVE_C.y}">${tName}</span>` : '');
   h.draw('lvCum', tr, liveLay({xaxis:liveAx({range:[0.5, xEnd + 0.5], dtick:xEnd > 14 ? 5 : 1}), yaxis:liveAx({tickprefix:'$', tickformat:'~s', rangemode:'tozero'}), hovermode:'x unified'}));
-  document.getElementById('lvTopGH').textContent = `Từ ${h.dm(liveMonthStart(d0))} tới ngày ${upto}. Rê chuột để xem SKU bán chạy nhất.`;
   liveTops(cur);
 }
 function liveKpiHtml(items){
@@ -377,7 +375,8 @@ function liveLanes(cur, T, tShare, pace, hint, pctLabel, monthFrac){
   list.forEach(a => { a.pct = a.t ? a.gmv / a.t : NaN; a.pos = hasT ? (a.t ? Math.min(1.15, a.pct) / 1.15 : 0) : a.gmv / maxG; });
   list.sort((a, b) => (hasT ? (isFinite(b.pct) ? b.pct : -1) - (isFinite(a.pct) ? a.pct : -1) : b.gmv - a.gmv) || b.gmv - a.gmv);
   list = list.slice(0, LV.by === 'pic' ? 8 : 12);
-  document.getElementById('lvLaneHint').innerHTML = hasT ? hint : 'Không có target cho tháng này: vị trí so với người dẫn đầu.';
+  document.getElementById('lvLaneHint').textContent = hasT ? '' : 'Chưa có target tháng này: vị trí so với người dẫn đầu';
+  document.getElementById('lvLaneTip').innerHTML = hasT && hint && window.tipI ? window.tipI(hint) : '';
   const pacePos = pace === null ? '0' : (Math.min(1.15, pace) / 1.15 * 100).toFixed(1);
   const num = a => `<b>${liveMoney(a.gmv)}</b><small>${hasT && a.t ? Math.round(a.pct * 100) + pctLabel + (monthFrac ? ' · ' + Math.round(a.pct * monthFrac * 100) + '% tháng' : '') : ''}</small>`;
   const nm = (a, i) => `${i === 0 && a.gmv > 0 ? '🥇 ' : ''}${h.esc(a.k)}<small>MKT ${liveMoney(a.mkt)}${a.gmv ? ' · ' + Math.round(a.mkt / a.gmv * 100) + '%' : ''}</small>`;

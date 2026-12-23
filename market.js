@@ -66,7 +66,7 @@ const LINE_SKUS = {
 // key, wording, months ('ytd' = January to the last month of the source), button text
 const PERIODS = [['1M', '1 tháng', 1, '1M'], ['3M', '3 tháng', 3, '3M'], ['6M', '6 tháng', 6, '6M'], ['YTD', 'YTD', 'ytd', 'YTD'], ['12M', '1 năm', 12, '1 Year'], ['24M', '2 năm', 24, '2 Years'], ['36M', '3 năm', 36, '3 Years']];
 const CHART_GRAINS = {auto:'Tự động', day:'Ngày', week:'Tuần', month:'Tháng', quarter:'Quý', year:'Năm'};
-const DAILY_ESTIMATE = 'Ước tính: số bán và doanh thu tuần chia đều cho 7 ngày. Tuần không đủ 7 ngày chia theo số ngày của nguồn.';
+const DAILY_ESTIMATE = 'Ước tính: số bán và doanh thu tuần chia đều cho 7 ngày (tuần thiếu ngày thì chia theo số ngày của nguồn).';
 const UNM = 'Chưa gắn';
 const DROP = 0.05;          // Buy Box thấp hơn giá tham chiếu từ 5% mới tính là giảm giá
 // Compare against the local exports on localhost, or add ?market-source=supabase to preview hosted data there.
@@ -156,7 +156,6 @@ css.textContent = `
 .mk-pid .tt{font-size:12px;color:var(--ink);line-height:1.32;margin:2px 0 6px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .mk-pid .mt{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;font-weight:800;color:var(--ink)}
 .mk-pid .mt span{font-weight:600;color:var(--muted)}
-.mk-pid .hn{font-size:10.5px;color:var(--muted);margin-top:5px}
 /* Daily: filter panel of the product line, grouped like the research reports (period, specs, market, Y4A SKU) */
 .mk-fpanel{margin-bottom:12px;padding:12px 14px}
 .mk-fpanel .ftop{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap;margin-bottom:10px}
@@ -411,7 +410,6 @@ css.textContent = `
 .mk-mc:hover .mk-pop,.mk-mc:focus-visible .mk-pop{display:block}
 .mk-mosaic-tip-title{display:block;font-size:14px;overflow-wrap:anywhere}
 .mk-mosaic-tip-meta{display:block;margin:3px 0 6px;color:#C3D3E7}
-.mk-mosaic-tip-foot{display:block;margin-top:7px;padding-top:6px;border-top:1px solid #FFFFFF33;color:#C3D3E7}
 .mk-mos-x{display:flex;gap:3px;margin-top:7px;grid-column:2}
 .mk-mos-x div{flex:1 1 0;min-width:12px;overflow:hidden;font-size:11.5px;line-height:1.3}
 .mk-mos-x b{display:block;color:var(--ink);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -572,7 +570,7 @@ function dataSpan(){
 function calOpen(v, btn){
   const pop = el('mkCalPop'), r = isCustom(v) ? S.range[v] : (S.lastRange && S.lastRange[v]) || null, sp = dataSpan();
   S.cal = {v, a:btn.id}; btn.setAttribute('aria-expanded', 'true');
-  el('mkCalPs').innerHTML = PERIODS.map(p => `<button type="button" class="cv-btn${!isCustom(v) && S.period[v] === p[0] ? ' active' : ''}" data-pset="${p[0]}" title="${esc(p[2] === 'ytd' ? 'Từ tháng 1 tới tháng mới nhất mà nguồn có dữ liệu' : p[1] + ' gần nhất mà nguồn có dữ liệu')}">${p[3]}</button>`).join('');
+  el('mkCalPs').innerHTML = PERIODS.map(p => `<button type="button" class="cv-btn${!isCustom(v) && S.period[v] === p[0] ? ' active' : ''}" data-pset="${p[0]}">${p[3]}</button>`).join('');
   ['mkCalFrom', 'mkCalTo'].forEach(id => { el(id).min = sp.min; el(id).max = sp.max; });
   el('mkCalFrom').value = r ? r.from : ''; el('mkCalTo').value = r ? r.to : '';
   el('mkCalTitle').textContent = 'Kỳ · ' + VIEWS[v];
@@ -595,10 +593,10 @@ function calPreview(){
   if(v === 'daily' && l && l.kind === 'asin' && days <= 100){
     const wk = l.weeks.filter(w => w >= addDaysIso(f, -3) && w <= addDaysIso(t, -3));
     pv.innerHTML = wk.length ? `Sẽ tính trên <b>${wk.length} tuần</b>: ${dmy(wk[0])} – ${dmy(addDaysIso(wk[wk.length - 1], 6))}` : `<span class="mk-warn">${esc(l.name)} không có tuần nào trong kỳ này.</span>`;
-    el('mkCalNt').textContent = 'Số thị trường của line này theo tuần: một tuần được tính khi có ít nhất 4 ngày nằm trong kỳ.';
+    el('mkCalNt').textContent = 'Tuần được tính khi có ≥ 4 ngày trong kỳ';
   } else {
     pv.innerHTML = `Sẽ tính trên <b>${ms.length} tháng</b>: ${winLabel(ms)}`;
-    el('mkCalNt').textContent = 'Số thị trường và sales nội bộ theo tháng: một tháng được tính khi kỳ phủ ít nhất nửa tháng.';
+    el('mkCalNt').textContent = 'Tháng được tính khi kỳ phủ ≥ nửa tháng';
   }
 }
 function calApply(){
@@ -607,7 +605,7 @@ function calApply(){
 }
 // the Kỳ buttons of a view: the presets, then the calendar
 const periodBtn = (v, id) => { const p = PERIODS.find(x => x[0] === S.period[v]), lab = isCustom(v) ? shortRange(S.range[v]) : p ? p[3] : '3M';
-  return `<button type="button" class="mk-pbtn" id="${id}" data-pmenu="${v}" aria-haspopup="dialog" aria-expanded="false" title="Chọn kỳ: mốc có sẵn hoặc ngày bắt đầu / kết thúc">${CAL_ICON}<b>${esc(lab)}</b><span class="car" aria-hidden="true">▾</span></button>`; };
+  return `<button type="button" class="mk-pbtn" id="${id}" data-pmenu="${v}" aria-haspopup="dialog" aria-expanded="false">${CAL_ICON}<b>${esc(lab)}</b><span class="car" aria-hidden="true">▾</span></button>`; };
 const cmpL = () => S.cmp === 'yoy' ? 'cùng kỳ năm trước' : 'kỳ liền trước';
 
 // ---------------------------------------------------------------- brands
@@ -733,7 +731,7 @@ function mergeKeepaProducts(){
 // Helium 10 weekly sales per ASIN (tools/h10_import.py), read like the Keepa API tables. They become research-style
 // weekly rows (market_asin_weekly shape) of each product line the ASIN list puts the ASIN in (the ASIN list already leaves
 // out removed ASINs). Rows with dup_of (a variation family's estimate repeated on a sibling) are counted once, on the sibling kept.
-const H10_SRC = 'Số bán theo tuần của từng ASIN từ Helium 10 Market Tracker (ước tính của Helium 10). Tuần cắt ngang 2 tháng được chia theo số ngày; ASIN con lặp lại số của cả variation family chỉ tính một lần.';
+const H10_SRC = 'Số bán tuần từng ASIN, ước tính của Helium 10 Market Tracker. Tuần cắt ngang 2 tháng chia theo số ngày; ASIN con trùng số variation family chỉ tính một lần.';
 const H10_BATCH_SIZE = 160, H10_PARALLEL = 4;
 // The series stay in IndexedDB under the catalog's version: a repeat visit downloads only the catalog until a
 // new Helium 10 import (or a change of the ASIN list) changes the version. The catalog call itself checks
@@ -958,7 +956,7 @@ function buildLines(){
 // ASINs = those the Keepa list puts in the line + the team's SKUs. units = Amazon's "bought in past month" averaged over
 // the month (a lower bound: about 60% of Helium 10 on Tricep Ropes, while the Yes4All share stayed within a few points),
 // rev = units × the month's mean price. Needs at least one competitor with sales, else there is nothing to compare with.
-const KEEPA_SRC = 'Ước tính từ Keepa: bán/tháng Amazon hiển thị (ngưỡng dưới, khoảng 60% số Helium 10 khi đối chiếu Tricep Ropes) × giá trung bình tháng, cộng các ASIN đối thủ và Yes4All của line. Share bám sát Helium 10 (lệch vài điểm), market size thấp hơn thực tế.';
+const KEEPA_SRC = 'Ước tính Keepa: bán/tháng Amazon hiển thị (ngưỡng dưới, ~60% Helium 10) × giá TB tháng. Share sát Helium 10, market size thấp hơn thực tế.';
 function keepaMarket(l){
   if(!D.kx.ok || !D.kx.monthly || !D.kx.monthly.size) return;
   const own = new Set(l.skus.map(r => r.asin).filter(Boolean)), asins = new Map();
@@ -1105,7 +1103,7 @@ function buildItems(l){
 function defaultSchema(l){
   const keys = new Map();
   (l.items || []).forEach(it => Object.entries(it.attrs).forEach(([k, v]) => { if(!keys.has(k)) keys.set(k, new Set()); keys.get(k).add(v); }));
-  return {specs:[...keys].map(([key, vals]) => ({key, src:key, type:'single', values:[...vals].sort(natCmp), note:'Lấy từ spec ghi trong danh sách ASIN của Market'})), main:'', sub:''};
+  return {specs:[...keys].map(([key, vals]) => ({key, src:key, type:'single', values:[...vals].sort(natCmp), note:''})), main:'', sub:''};
 }
 function schemaOf(l){
   const line = D.marketLines.get(l.name), s = SCHEMA[l.key] || line?.spec_schema;
@@ -1178,7 +1176,7 @@ function ddHTML(l, d, boxed){
   const set = selOf(l)[d.key] || new Set(), base = (l.items || []).filter(it => matches(l, it, d.key) && (!d.y4a || it.y4a));
   const vals = d.values().slice(); if(d.type !== 'multi' && d.key.startsWith('spec:') && base.some(it => d.get(it) === UNM)) vals.push(UNM);
   const cnt = v => base.filter(it => { const x = d.get(it); return d.type === 'multi' ? x.includes(v) : x === v; }).length;
-  const hint = [d.note, d.type === 'multi' ? 'ASIN phải có đủ các mục đã chọn' : '', d.y4a ? 'Chỉ lọc ASIN Yes4All, đối thủ giữ nguyên' : ''].filter(Boolean).join(' · ');
+  const hint = [d.note, d.type === 'multi' ? 'Khớp đủ các mục đã chọn' : '', d.y4a ? 'Chỉ lọc ASIN Yes4All' : ''].filter(Boolean).join(' · ');
   const btn = boxed ? `<span class="v">${set.size === 0 ? 'Tất cả' : set.size === 1 ? esc([...set][0]) : set.size + ' mục'}</span><span class="c">▾</span>` : `${esc(d.label)}${set.size ? `<span class="n">${set.size}</span>` : ''} ▾`;
   const dd = `<div class="mk-dd${set.size ? ' on' : ''}${S.openDD === d.key ? ' open' : ''}"><button type="button" data-dd="${esc(d.key)}" aria-expanded="${S.openDD === d.key}"${boxed ? ` aria-label="${esc(d.label)}"` : ''}>${btn}</button>
     <div class="mk-menu">${hint ? `<div class="hint">${esc(hint)}</div>` : ''}${vals.map(v => { const n = cnt(v); return `<label class="${n ? '' : 'zero'}"><input type="checkbox" data-k="${esc(d.key)}" data-val="${esc(v)}"${set.has(v) ? ' checked' : ''}><span>${esc(v)}</span><em>${n}</em></label>`; }).join('') || '<div class="hint" style="border:0;margin:0">Chưa có giá trị</div>'}
@@ -1191,13 +1189,13 @@ function drawLocal(host, l, c){
   const specs = specDims(l), items = l.items || [], vis = visible(l), miss = items.filter(it => missingOf(l, it).length).length;
   const tags = Object.entries(selOf(l)).flatMap(([k, s]) => [...s].map(v => `<button type="button" class="mk-tagx" data-untag="${esc(JSON.stringify([k, v]))}" title="Bỏ lọc">${esc(k.slice(k.indexOf(':') + 1))}: <b>${esc(v)}</b><span>✕</span></button>`));
   host.innerHTML = `<div class="mk-local">
-    <div class="cap"><b>Lọc trong product line</b>Chỉ áp dụng cho ${esc(l.name)}</div>
+    <div class="cap"><b>Lọc trong ${esc(l.name)}</b></div>
     <div class="mk-fg"><span>Specs</span>${specs.map(d => ddHTML(l, d)).join('') || '<span class="v2-note" style="text-transform:none;font-weight:400;letter-spacing:0">Chưa có spec</span>'}
-      <button type="button" class="mk-link${miss ? ' warn' : ''}" data-act="classify" title="Gắn / sửa spec cho từng ASIN, cấu hình spec của product line">✎ Classify ASINs${miss ? ` (${miss} chưa đủ)` : ''}</button></div>
+      <button type="button" class="mk-link${miss ? ' warn' : ''}" data-act="classify">✎ Classify ASINs${miss ? ` (${miss} chưa đủ)` : ''}</button></div>
     <div class="mk-fg"><span>Market</span>${mktDims(l).map(d => ddHTML(l, d)).join('')}</div>
     ${l.skus.length ? `<div class="mk-fg"><span title="Chỉ áp dụng cho ASIN Yes4All, đối thủ giữ nguyên">Y4A SKU</span>${y4Dims(l).filter(d => d.values().length).map(d => ddHTML(l, d)).join('')}</div>` : ''}
     <span class="result-count" style="margin-left:auto"><b>${vis.length}</b>/${items.length} ASIN</span>
-    ${tags.length || specFilterIgnored(l) ? `<div class="mk-tags">${tags.join('')}${tags.length ? '<button type="button" class="mk-link" data-act="clearsel">Bỏ hết lọc</button>' : ''}${specFilterIgnored(l) ? '<span class="v2-note" style="margin-left:auto">Nguồn của line này chỉ có số bán theo brand: lọc Specs / Y4A SKU áp dụng cho bảng ASIN và price-drop alerts, chart và KPI thị trường chỉ theo lọc Brand.</span>' : ''}</div>` : ''}
+    ${tags.length || specFilterIgnored(l) ? `<div class="mk-tags">${tags.join('')}${tags.length ? '<button type="button" class="mk-link" data-act="clearsel">Bỏ hết lọc</button>' : ''}${specFilterIgnored(l) ? `<span class="v2-note" style="margin-left:auto">Nguồn chỉ có số bán theo brand${info('Lọc Specs / Y4A SKU chỉ áp dụng cho bảng ASIN và price-drop alerts. Chart và KPI thị trường chỉ theo lọc Brand.')}</span>` : ''}</div>` : ''}
   </div>`;
 }
 
@@ -1215,18 +1213,17 @@ function drawFilterPanel(host, l, c){
     `<option value="${key}"${key === chosen ? ' selected' : ''}${chartGrainAvailable(l, source, key) ? '' : ' disabled'}>${label}</option>`).join('');
   host.innerHTML = `<section class="card mk-fpanel" aria-label="Bộ lọc của ${esc(l.name)}">
     <div class="ftop"><h3>Bộ lọc · ${esc(l.name)}</h3>
-      <div class="pr" title="Cùng một lựa chọn với &quot;Kỳ&quot; ở thanh Phạm vi"><span class="lb">Kỳ</span>${periodBtn('daily', 'mkPeriodF')}${c.label ? `<span class="hint"><b style="color:var(--navy)">${esc(c.label)}</b></span>` : c.grain ? '<span class="hint mk-warn">Kỳ này không có dữ liệu</span>' : ''}</div>
-      ${canGroup ? `<div class="mk-ctl" title="Cách nhóm thời gian trên biểu đồ. Ngày và tuần cần nguồn số bán theo tuần."><label for="mkBarGrain">Theo</label><select id="mkBarGrain">${grainOptions}</select>${chosen === 'day' ? info(DAILY_ESTIMATE, 'Cách tính ước tính theo ngày') : ''}</div>` : ''}
-      ${c.grain ? `<div class="mk-ctl" title="Cùng một lựa chọn với &quot;So với&quot; ở thanh Phạm vi"><label for="mkCmpF">So với</label><select id="mkCmpF"><option value="prev"${S.cmp === 'prev' ? ' selected' : ''}>Kỳ liền trước</option><option value="yoy"${S.cmp === 'yoy' ? ' selected' : ''}>Cùng kỳ năm trước</option></select><span class="hint" style="margin:0;font-size:11.5px">${c.prevOK ? esc(c.prevLabel) : 'chưa đủ dữ liệu kỳ so sánh'}</span></div>` : ''}
-      ${!c.grain && !l.vr.length ? '' : `<div class="mk-ctl" style="margin-left:auto" title="Cách hiển thị Sales mix và ASP / BSR bên dưới"><label for="mkBarStack">Stack theo</label><select id="mkBarStack"></select><span id="mkBarMetricW"></span><span id="mkBarViewW"></span><label class="mk-chk" style="padding:0"><input type="checkbox" id="mkBarAsp"${S.bar.asp ? ' checked' : ''}> Đường ASP</label></div>`}</div>
+      <div class="pr"><span class="lb">Kỳ</span>${periodBtn('daily', 'mkPeriodF')}${c.label ? `<span class="hint"><b style="color:var(--navy)">${esc(c.label)}</b></span>` : c.grain ? '<span class="hint mk-warn">Kỳ này không có dữ liệu</span>' : ''}</div>
+      ${canGroup ? `<div class="mk-ctl" title="Ngày và tuần cần nguồn số bán theo tuần"><label for="mkBarGrain">Theo</label><select id="mkBarGrain">${grainOptions}</select>${chosen === 'day' ? info(DAILY_ESTIMATE, 'Cách tính ước tính theo ngày') : ''}</div>` : ''}
+      ${c.grain ? `<div class="mk-ctl"><label for="mkCmpF">So với</label><select id="mkCmpF"><option value="prev"${S.cmp === 'prev' ? ' selected' : ''}>Kỳ liền trước</option><option value="yoy"${S.cmp === 'yoy' ? ' selected' : ''}>Cùng kỳ năm trước</option></select><span class="hint" style="margin:0;font-size:11.5px">${c.prevOK ? esc(c.prevLabel) : 'chưa đủ dữ liệu kỳ so sánh'}</span></div>` : ''}
+      ${!c.grain && !l.vr.length ? '' : `<div class="mk-ctl" style="margin-left:auto"><label for="mkBarStack">Stack theo</label><select id="mkBarStack"></select><span id="mkBarMetricW"></span><span id="mkBarViewW"></span><label class="mk-chk" style="padding:0"><input type="checkbox" id="mkBarAsp"${S.bar.asp ? ' checked' : ''}> Đường ASP</label></div>`}</div>
     <div class="mk-fgrid">
       ${grp('Specs', specs.map(d => ddHTML(l, d, true)).join('') || '<span class="hint" style="margin:0">Chưa có spec</span>',
-        `<button type="button" class="mk-link${miss ? ' warn' : ''}" data-act="classify" title="Gắn / sửa spec cho từng ASIN, cấu hình spec của product line">✎ Classify ASINs${miss ? ` (${miss} chưa đủ)` : ''}</button>`)}
+        `<button type="button" class="mk-link${miss ? ' warn' : ''}" data-act="classify">✎ Classify ASINs${miss ? ` (${miss} chưa đủ)` : ''}</button>`)}
       ${grp('Market', mktDims(l).concat(y4).map(d => ddHTML(l, d, true)).join(''))}
     </div>
-    <div class="mk-ffoot"><span><b>${vis.length}</b> / ${items.length} ASIN khớp bộ lọc</span>${tags.length ? `<div class="mk-tags">${tags.join('')}</div><button type="button" class="btn small" data-act="clearsel">Bỏ hết lọc</button>` : '<span>· chưa lọc</span>'}
-      <span class="hint" style="margin:0 0 0 auto">Áp dụng cho KPI phía trên, Sales mix, ASP / BSR, bảng ASIN và price-drop alerts của line này</span>
-      ${specFilterIgnored(l) ? '<span class="v2-note" style="flex-basis:100%">Nguồn của line này chỉ có số bán theo brand: lọc Specs / Y4A SKU áp dụng cho bảng ASIN và price-drop alerts, chart và KPI thị trường giữ theo brand</span>' : ''}</div>
+    <div class="mk-ffoot"><span><b>${vis.length}</b> / ${items.length} ASIN khớp bộ lọc${info('Bộ lọc áp dụng cho KPI, Sales mix, ASP / BSR, bảng ASIN và price-drop alerts của line này.', 'Phạm vi bộ lọc')}</span>${tags.length ? `<div class="mk-tags">${tags.join('')}</div><button type="button" class="btn small" data-act="clearsel">Bỏ hết lọc</button>` : '<span>· chưa lọc</span>'}
+      ${specFilterIgnored(l) ? `<span class="v2-note" style="flex-basis:100%">Nguồn chỉ có số bán theo brand${info('Lọc Specs / Y4A SKU chỉ áp dụng cho bảng ASIN và price-drop alerts. Chart và KPI thị trường chỉ theo lọc Brand.')}</span>` : ''}</div>
   </section>`;
 }
 
@@ -1240,9 +1237,9 @@ function buildDaily(){
       <div id="mkDShare"></div>
       <div class="mk-ribbon" id="mkDKpis"></div>
     </section>
-    <div class="mk-ch"><h2 id="mkActTitle">Việc cần chú ý</h2><p>Tín hiệu rút từ dữ liệu đang có của product line, theo bộ lọc hiện tại. Mỗi thẻ kèm con số đứng sau nó.</p></div>
+    <div class="mk-ch"><h2 id="mkActTitle">Việc cần chú ý</h2></div>
     <div class="mk-acts" id="mkActions" style="margin-bottom:14px"></div>
-    <div class="mk-ch"><h2>Thị trường vận động thế nào</h2><p>Cơ cấu số bán theo spec và giá, số bán theo thời gian của brand / ASIN trong product line.</p></div>
+    <div class="mk-ch"><h2>Thị trường vận động thế nào</h2></div>
     <div id="mkNoMkt" hidden></div>
     <div id="mkLocalD"></div>
     <div class="card" id="mkMixCard">
@@ -1257,7 +1254,7 @@ function buildDaily(){
       <div class="mk-sub" id="mkTblHead"><h4 id="mkTblLabel" tabindex="-1">ASIN matching the filter</h4></div>
       <div class="tablewrap mk-tbl" style="margin-top:8px"><table id="mkTbl"><thead></thead><tbody></tbody></table></div>
     </div>
-    <div class="mk-ch"><h2>Deals alert</h2><p>Đối thủ đang giảm giá, có coupon hoặc lightning deal theo lịch sử giá Keepa, trong product line và bộ lọc đang chọn.</p></div>
+    <div class="mk-ch"><h2>Deals alert</h2></div>
     <div class="card">
       <div class="mk-head"><div class="mk-tt"><h3 id="mkDealTitle">Competitor price-drop alerts</h3><span class="mk-ib" id="mkDealHint"></span></div>
         <div class="mk-ctl"><label for="mkDealF">Status</label><select id="mkDealF"><option value="active">Đang giảm</option><option value="new">Mới giảm</option><option value="ended">Đã về giá cũ</option><option value="all">Tất cả</option></select>
@@ -1352,7 +1349,7 @@ function drawDailyKpis(l, c){
   } else if(l.vr.length){
     const rev = l.vr.filter(r => r.metric === 'revenue' && !isPlan(r.brand)), size = sum(rev, r => +r.value || 0), y = sum(rev.filter(r => isY4A(r.brand)), r => +r.value || 0);
     t.push(tile('Market size', fN(size), `<span>theo file · ${esc(l.snapPeriod || '1 kỳ')}</span>`));
-    t.push(tile('Market share', size ? fP(y / size) : '—', '<span>Yes4All ÷ các brand trong file</span>'));
+    t.push(tile('Market share', size ? fP(y / size) : '—'));
     t.push(off('Xu hướng trong kỳ', 'Nguồn chỉ có 1 kỳ, chưa có chuỗi thời gian'));
     t.push(off('Price index', 'Nguồn không có units theo brand'));
   } else {
@@ -1362,7 +1359,7 @@ function drawDailyKpis(l, c){
   t.push(D.kx.ok
     ? tile('Deal đối thủ', actA, act.length ? `<span>${actA} ASIN đang có deal${actD.length ? ` · sâu nhất <b class="mk-y4a">${pc(Math.min(...actD))}</b>` : ''} · ${act.filter(s => s.status === 'new').length} mới</span>` : `<span>${c.vis.some(it => !it.y4a && D.kx.prod.has(it.asin)) ? 'Không ASIN đối thủ nào đang có deal' : 'Chưa có ASIN đối thủ trong Keepa API'}</span>`)
     : tile('Giảm giá đối thủ', act.length, act.length ? `<span>sâu nhất <b class="mk-y4a">${pc(Math.min(...actD))}</b> · ${act.filter(s => s.status === 'new').length} mới</span>` : `<span>${c.vis.some(it => !it.y4a && it.keepa) ? 'Không ASIN nào dưới TB 90 ngày ' + Math.round(DROP * 100) + '%' : 'Chưa có ASIN đối thủ trong Keepa'}</span>`));
-  t.push(tile('ASIN theo dõi', `${c.vis.length}<small> / ${(l.items || []).length}</small>`, `<span>${c.vis.filter(it => it.keepa).length} có trong Keepa</span>` + (miss ?`<button type="button" class="mk-link warn" data-act="classify-missing">${miss} ASIN chưa đủ spec</button>` : `<span>${specDims(l).length ? 'đã gắn đủ spec' : 'line chưa cấu hình spec'}</span>`)));
+  t.push(tile('ASIN theo dõi', `${c.vis.length}<small> / ${(l.items || []).length}</small>`, `<span>${c.vis.filter(it => it.keepa).length} có trong Keepa</span>` + (miss ?`<button type="button" class="mk-link warn" data-act="classify-missing">${miss} ASIN chưa đủ spec</button>` : (specDims(l).length ? '' : '<span>line chưa cấu hình spec</span>'))));
   el('mkDKpis').innerHTML = t.join('');
 }
 
@@ -1484,14 +1481,14 @@ function drawBar(l, c){
       series.set(key, (series.get(key) || 0) + (+r.value || 0));
     });
     segs = vals.map(v => ({name:v, color:col(v), vals:window.keys.map(k => by.get(v).get(k) || 0)}));
-    sub = `Market size theo ${d.vm} của toàn thị trường, lấy từ chart trong file nghiên cứu (không tách được Yes4All, không theo bộ lọc)`;
+    sub = `Market size theo ${d.vm} toàn thị trường, từ chart trong file nghiên cứu. Không tách Yes4All, không theo bộ lọc.`;
   } else if(!c.grain){
     const rev = l.vr.filter(r => r.metric === 'revenue' && !isPlan(r.brand)), bs = selOf(l)['mkt:Brand'];
     if(!rev.length){ h.draw(host, [], h.lay({annotations:[{text:'Data unavailable · product line này chưa có số bán theo brand hay variation', showarrow:false, font:{size:13, color:C.muted}}], xaxis:{visible:false}, yaxis:{visible:false}})); el('mkBarLegend').innerHTML = ''; el('mkBarStrip').innerHTML = ''; el('mkBarSub').innerHTML = ''; el('mkBarMetricW').innerHTML = ''; el('mkBarViewW').innerHTML = ''; el('mkBarTitle').textContent = 'Sales mix'; drawBarSub(l, c, d, null, [], [], {l:54, r:12}, grain); return; }
     labels = [...new Set(rev.map(r => r.variation))]; tips = labels; unit = 'variation'; metricL = 'market size (theo file)';
     const brands = brandsOf(l).filter(b => rev.some(r => brandName(r.brand) === b) && (!bs || !bs.size || bs.has(b)));
     segs = brands.map(b => ({name:b, color:colorOf(l, b), vals: labels.map(v => sum(rev.filter(r => brandName(r.brand) === b && r.variation === v), r => +r.value || 0))}));
-    sub = `Nguồn chỉ có 1 kỳ (${l.snapPeriod || 'snapshot'}): market size theo variation, stack theo brand`;
+    sub = `Nguồn chỉ có 1 kỳ (${l.snapPeriod || 'snapshot'}): market size theo variation.`;
   } else {
     const m = c.hasUnits && (B.metric === 'units' || l.unitOnly) ? 'u' : 'rev'; money = m === 'rev'; metricL = money ? 'Revenue' : 'Units'; unit = unitLabel;
     const weekday = l.weeks.length ? weekDay(l.weeks[0]) : 0;
@@ -1517,8 +1514,7 @@ function drawBar(l, c){
       c.obs.forEach(o => { if(!ps.has(o.key)) return; const v = d.get(o.ent); prevBy.set(v, (prevBy.get(v) || 0) + (isNum(o[m]) ? o[m] : 0)); });
     }
     if(c.hasUnits && !l.unitOnly && B.asp) asp = true;
-    sub = `${metricL} theo ${unit} trong kỳ ${isCustom('daily') ? 'tùy chọn' : periodL('daily')} (${c.label}), stack theo ${d.label} · bấm chú giải để ẩn / hiện`;
-    if(grain === 'day') sub += ' · ' + DAILY_ESTIMATE;
+    sub = grain === 'day' ? DAILY_ESTIMATE : '';
   }
   // Brand stack: Yes4All + the 5 biggest brands of the window, the rest folded into one group (one chip, one colour)
   const allSegs = segs;
@@ -1591,10 +1587,10 @@ function drawBarSub(l, c, d, buckets, labels, vis, mg, grain){
   const ok = {asp:aspOK, bsr:bsrOK, sr:srOK, kp:kpOK};
   let m = ok[B.sub] ? B.sub : ['asp', 'bsr', 'sr', 'kp'].find(k => ok[k]) || null;
   const why = !keys ? (d.vm ? 'Chart này lấy market size từ file nghiên cứu, không có giá hay BSR theo nhóm' : 'Nguồn của line này chỉ có 1 kỳ, chưa có chuỗi theo thời gian') : '';
-  el('mkSubMW').innerHTML = seg('mkSubM', [['asp', 'ASP', !aspOK, aspOK ? 'Giá bán bình quân = doanh thu ÷ units' : why || (l.unitOnly ? 'Nguồn của line này chỉ có units theo brand' : 'Nguồn của line này chưa có units')],
-    ['bsr', 'BSR', !bsrOK, bsrOK ? 'BSR theo ngày từ Keepa' : why || (l.ranksLoading ? 'Đang tải lịch sử BSR…' : 'Chưa có lịch sử BSR của ASIN nào trong nhóm')],
-    ['sr', 'Sub Rank', !srOK, srOK ? `Hạng trong sub-category ${sub.name} theo ngày từ Keepa` : why || (!sub.low ? 'Line chưa có sub-category: chọn trong Cấu hình line' : l.ranksLoading ? 'Đang tải lịch sử Sub Rank…' : `Chưa có lịch sử Sub Rank trong ${sub.name} của ASIN nào trong nhóm`)],
-    ['kp', 'Giá Keepa', !kpOK, kpOK ? 'Giá niêm yết theo ngày từ Keepa: giá New thấp nhất (≈ Buy Box), thiếu thì lấy Buy Box' : why || (l.ranksLoading ? 'Đang tải lịch sử giá Keepa…' : 'Chưa có lịch sử giá Keepa của ASIN nào trong nhóm')]], m);
+  el('mkSubMW').innerHTML = seg('mkSubM', [['asp', 'ASP', !aspOK, aspOK ? '' : why || (l.unitOnly ? 'Nguồn của line này chỉ có units theo brand' : 'Nguồn của line này chưa có units')],
+    ['bsr', 'BSR', !bsrOK, bsrOK ? '' : why || (l.ranksLoading ? 'Đang tải lịch sử BSR…' : 'Chưa có lịch sử BSR của ASIN nào trong nhóm')],
+    ['sr', 'Sub Rank', !srOK, srOK ? '' : why || (!sub.low ? 'Line chưa có sub-category: chọn trong Cấu hình line' : l.ranksLoading ? 'Đang tải lịch sử Sub Rank…' : `Chưa có lịch sử Sub Rank trong ${sub.name} của ASIN nào trong nhóm`)],
+    ['kp', 'Giá Keepa', !kpOK, kpOK ? '' : why || (l.ranksLoading ? 'Đang tải lịch sử giá Keepa…' : 'Chưa có lịch sử giá Keepa của ASIN nào trong nhóm')]], m);
   const unitL = grain ? CHART_GRAINS[grain].toLowerCase() : 'thời gian';
   el('mkSubTitle').textContent = (m === 'bsr' ? 'BSR' : m === 'sr' ? 'Sub Rank' : m === 'kp' ? 'Giá Keepa' : 'ASP') + ' theo ' + (d.vm ? d.vm : d.key === 'asin' ? 'ASIN' : d.label.toLowerCase()) + ' · theo ' + unitL;
   if(!m){
@@ -1611,7 +1607,7 @@ function drawBarSub(l, c, d, buckets, labels, vis, mg, grain){
       line:{color:s.color, width: isY4A(s.name) ? 2.6 : 1.6}, marker:{size:4, color:s.color}, customdata:keys.map((_, i) => (s.u ? s.u[i] : 0)), texttemplate:'', hovertemplate:`<b style="color:${s.color}">${esc(s.name)}</b> %{y:$.2f} (%{customdata:${decimals}} units)<extra></extra>`}));
     const U = keys.map((_, i) => sum(vis, s => (s.u ? s.u[i] : 0))), R = keys.map((_, i) => sum(vis, s => (s.r ? s.r[i] : 0)));
     data.push({type:'scatter', mode:'lines', name:'Tất cả', x:labels, y:U.map((u, i) => (u > 0 ? R[i] / u : null)), customdata:U, line:{color:C.ink, width:1.6, dash:'dash'}, texttemplate:'', hovertemplate:`<b>Tất cả đang hiện</b> %{y:$.2f} (%{customdata:${decimals}} units)<extra></extra>`});
-    setInfo('mkSubHint', 'ASP = doanh thu ÷ units (Helium 10) của các ASIN đang lọc trong mỗi nhóm: giá bán bình quân thực tế · cùng màu với cột phía trên · nét đứt = tất cả đang hiện');
+    setInfo('mkSubHint', 'ASP = doanh thu ÷ units (Helium 10) của các ASIN đang lọc trong mỗi nhóm · nét đứt = tất cả đang hiện');
   } else if(m === 'kp'){
     const idx = new Map(keys.map((k, i) => [k, i]));
     let first = '', last = '';
@@ -1627,7 +1623,7 @@ function drawBarSub(l, c, d, buckets, labels, vis, mg, grain){
       line:{color:s.color, width: isY4A(s.name) ? 2.6 : 1.6}, marker:{size:4, color:s.color}, customdata:r.n, texttemplate:'', hovertemplate:`<b style="color:${s.color}">${esc(s.name)}</b> %{y:$.2f} (%{customdata} ngày)<extra></extra>`}); });
     const all = series(vis.flatMap(memOf));
     if(data.length) data.push({type:'scatter', mode:'lines', name:'Tất cả', x:labels, y:all.y, line:{color:C.ink, width:1.6, dash:'dash'}, texttemplate:'', hovertemplate:'<b>Tất cả đang hiện</b> %{y:$.2f}<extra></extra>'});
-    setInfo('mkSubHint', `Giá Keepa = giá New thấp nhất mỗi ngày (≈ Buy Box, thiếu thì lấy Buy Box), trung vị các ASIN đang lọc trong nhóm rồi trung vị theo ${unitL} · giá niêm yết, khác ASP là giá bán bình quân theo Helium 10 · nét đứt = tất cả đang hiện${first ? ' · Keepa có từ ' + dmy(first) + ' tới ' + dmy(last) : ''}`);
+    setInfo('mkSubHint', `Giá Keepa = giá New thấp nhất mỗi ngày (≈ Buy Box, thiếu thì lấy Buy Box), trung vị các ASIN đang lọc trong nhóm rồi trung vị theo ${unitL} · là giá niêm yết, khác ASP · nét đứt = tất cả đang hiện${first ? ' · Keepa ' + dmy(first) + ' – ' + dmy(last) : ''}`);
   } else {
     const idx = new Map(keys.map((k, i) => [k, i])), get = m === 'sr' ? srk : rk;
     let first = '', last = '';
@@ -1641,8 +1637,8 @@ function drawBarSub(l, c, d, buckets, labels, vis, mg, grain){
     });
     const shown = vis.flatMap(memOf), inSub = shown.filter(it => subOwn(it.asin, sub)).length;
     setInfo('mkSubHint', m === 'sr'
-      ? `Sub Rank = hạng trong sub-category ${sub.name}: hạng tốt nhất trong nhóm mỗi ngày, lấy trung vị theo ${unitL} · chỉ tính ASIN có sub-category chính là ${sub.name} (${fN(inSub)}/${fN(shown.length)} ASIN đang hiện) · trục đảo: lên trên = bán tốt hơn · Keepa${first ? ' có từ ' + dmy(first) + ' tới ' + dmy(last) : ''}`
-      : `BSR tốt nhất trong nhóm mỗi ngày (ASIN xếp hạng cao nhất), lấy trung vị theo ${unitL} · trục đảo: lên trên = bán tốt hơn · Keepa${first ? ' có từ ' + dmy(first) + ' tới ' + dmy(last) : ''}`);
+      ? `Hạng trong sub-category ${sub.name}: hạng tốt nhất trong nhóm mỗi ngày, trung vị theo ${unitL} · chỉ ASIN có sub-category chính là ${sub.name} (${fN(inSub)}/${fN(shown.length)} đang hiện) · trục đảo: lên = tốt hơn · Keepa${first ? ' ' + dmy(first) + ' – ' + dmy(last) : ''}`
+      : `BSR tốt nhất trong nhóm mỗi ngày, trung vị theo ${unitL} · trục đảo: lên = tốt hơn · Keepa${first ? ' ' + dmy(first) + ' – ' + dmy(last) : ''}`);
   }
   // BSR within one decade reads better on a linear axis.
   let minRank = Infinity, maxRank = 0;
@@ -1674,7 +1670,7 @@ function ladderPlot(l, host, focus){
     shapes:vars.map(v => { const ps = prices.filter(r => r.variation === v).map(r => +r.value); return {type:'line', xref:'x', yref:'y', x0:Math.min(...ps), x1:Math.max(...ps), y0:v, y1:v, line:{color:'#E4E7EC', width:6}, layer:'below'}; })}));
   const yv = vars.map(v => { const y = prices.find(r => r.variation === v && isY4A(r.brand)), ps = prices.filter(r => r.variation === v && !isY4A(r.brand) && !isPlan(r.brand)).map(r => +r.value); return y && ps.length ? {v, d: +y.value / median(ps) - 1} : null; }).filter(Boolean);
   return {brands, vars,
-    sub:`Mỗi hàng là một variation, chấm đặt tại giá của brand, kích thước = share của brand trong variation (${l.snapPeriod || 'theo file'}). Vạch xám = khoảng giá thị trường.${brands.some(isPlan) ? ' Hình thoi = giá dự kiến của sản phẩm mới.' : ''}`,
+    sub:`Mỗi hàng = 1 variation · chấm = giá brand, kích thước = share trong variation (${l.snapPeriod || 'theo file'}) · vạch xám = khoảng giá thị trường${brands.some(isPlan) ? ' · hình thoi = giá dự kiến sản phẩm mới' : ''}`,
     read: yv.length ? `<b>Yes4All so với trung vị đối thủ cùng variation:</b> ${yv.map(x => `${esc(x.v)} <span class="${Math.abs(x.d) < .05 ? 'mk-mut' : x.d > 0 ? 'mk-warn' : 'mk-up'}">${pc(x.d)}</span>`).join(' · ')}` : 'File này chưa có giá Yes4All theo variation để so với đối thủ.'};
 }
 // ---- ASIN table
@@ -1787,7 +1783,7 @@ function subRankNow(asin, sub){
 }
 
 // ---- competitor price-drop alerts (Keepa)
-const DEAL_AMS_HELP = 'Lượt mua trong tháng qua do Amazon hiển thị, theo bản Keepa mới nhất. Dấu + là ngưỡng tối thiểu.';
+const DEAL_AMS_HELP = 'Lượt mua tháng qua do Amazon hiển thị (Keepa mới nhất) · dấu + = tối thiểu';
 function dealAms(asin){
   const sold = D.kx.prod.get(asin)?.monthly_sold;
   return isNum(sold) && sold > 0 ? sold : 0;
@@ -1796,7 +1792,7 @@ function dealAmsCell(asin){
   const sold = dealAms(asin);
   return sold
     ? `<td class="num">${fN(sold)}+</td>`
-    : '<td class="num mk-mut" title="Keepa chưa có số lượt mua trong tháng qua">—</td>';
+    : '<td class="num mk-mut">—</td>';
 }
 const dealDefaultDir = key => ['brand', 'spec', 'type', 'disc', 'status'].includes(key) ? 1 : -1;
 const dealRecent = (a, b, api) => api ? b.t0 - a.t0 : String(b.upd).localeCompare(String(a.upd));
@@ -1855,7 +1851,7 @@ function drawDeals(l, c){
   const list = sortedDeals(l, all.filter(s => F.f === 'all' || (F.f === 'active' ? s.status !== 'ended' : s.status === F.f)), false);
   el('mkDealF').value = F.f;
   const comp = c.vis.filter(it => !it.y4a), inK = comp.filter(it => it.keepa && it.keepa.buybox_current != null).length;
-  el('mkDealStrip').innerHTML = [['Đang giảm giá', act.length, `/${inK} ASIN đối thủ có giá Keepa`], ['Mới giảm', act.filter(s => s.status === 'new').length, 'dưới cả TB 30 ngày'], ['Giảm sâu nhất', act.length ? pc(Math.min(...act.map(s => s.d))) : '—', 'so với TB 90 ngày'], ['Đã về giá cũ', all.filter(s => s.status === 'ended').length, 'TB 30D thấp, giá nay đã lên lại']]
+  el('mkDealStrip').innerHTML = [['Đang giảm giá', act.length, `/${inK} ASIN đối thủ có giá Keepa`], ['Mới giảm', act.filter(s => s.status === 'new').length, 'dưới cả TB 30 ngày'], ['Giảm sâu nhất', act.length ? pc(Math.min(...act.map(s => s.d))) : '—', 'so với TB 90 ngày'], ['Đã về giá cũ', all.filter(s => s.status === 'ended').length, '']]
     .map(([k, v, s]) => `<div><small>${k}</small><b>${v}</b><span>${s}</span></div>`).join('');
   const st = {new:['new', 'MỚI GIẢM'], active:['act', 'ĐANG GIẢM'], ended:['end', 'ĐÃ VỀ GIÁ CŨ']};
   const table = el('mkDeals');
@@ -1897,7 +1893,7 @@ function drawDealsApi(l, c){
   const comp = c.vis.filter(it => !it.y4a), inK = comp.filter(it => D.kx.prod.has(it.asin)).length, actA = new Set(act.map(s => s.it.asin)).size;
   const types = Object.keys(DEAL_T).map(t => [t, act.filter(s => s.type === t).length]).filter(x => x[1]).map(([t, n]) => `${n} ${DEAL_T[t].toLowerCase()}`).join(' · ');
   el('mkDealTitle').innerHTML = act.length ? `${actA} ASIN đối thủ đang có deal` : 'Không ASIN đối thủ nào đang có deal';
-  setInfo('mkDealHint', `Từ lịch sử giá Keepa của ${inK}/${comp.length} ASIN đối thủ: giảm giá = giá Buy Box (hoặc New thấp nhất) dưới trung vị 30 ngày trước đó từ ${D.kx.meta ? D.kx.meta.deal_pct : 10}%, hiện ngay từ lần tải Keepa đầu tiên thấy giá đó; mỗi lần giảm là một deal; giá giữ ở mức mới thì deal kết thúc khi trung vị 30 ngày bắt kịp (khoảng 2 tuần); lightning deal và coupon theo Keepa. Giờ theo máy bạn. Dữ liệu Keepa tải lúc ${D.kx.meta ? fTime(Date.parse(D.kx.meta.built_at)) : '—'}.`);
+  setInfo('mkDealHint', `Từ lịch sử giá Keepa của ${inK}/${comp.length} ASIN đối thủ. Giảm giá = giá Buy Box (hoặc New thấp nhất) thấp hơn trung vị 30 ngày trước đó từ ${D.kx.meta ? D.kx.meta.deal_pct : 10}%; deal kết thúc khi trung vị 30 ngày bắt kịp giá mới (~2 tuần). Gồm cả lightning deal và coupon. Giờ theo máy bạn · Keepa tải lúc ${D.kx.meta ? fTime(Date.parse(D.kx.meta.built_at)) : '—'}.`);
   const ended = all.filter(s => s.status === 'ended');
   el('mkDealStrip').innerHTML = [['Đang có deal', actA, types || `/${inK} ASIN đối thủ có lịch sử Keepa`], ['Mới bắt đầu', act.filter(s => s.status === 'new').length, 'trong 3 ngày qua'],
     ['Giảm sâu nhất', act.some(s => isNum(s.d)) ? pc(Math.min(...act.map(s => s.d).filter(isNum))) : '—', 'trong các deal đang chạy'], ['Đã kết thúc', ended.length, `trong 30 ngày${ended.length ? ' · TB ' + fDur(sum(ended, s => s.hours || 0) / ended.length) : ''}`]]
@@ -1951,7 +1947,7 @@ function drawActions(l, c){
   }
   // 4) inventory limiting growth (live stock cover of the line's SKUs)
   { const low = y4Skus(l).filter(r => r.docBand === 'OOS' || r.docBand === 'DOC <14d').sort((a, b) => (a.docDays || 0) - (b.docDays || 0));
-    if(low.length) add('red', `${low.length} SKU Yes4All sắp hết hàng`, low.slice(0, 4).map(r => `${esc(r.sku)} ${r.docBand === 'OOS' ? 'OOS' : 'còn ' + Math.round(r.docDays) + ' ngày'}`).join(' · ') + (low.length > 4 ? ` · +${low.length - 4} SKU` : '') + ' · tồn hiện tại ÷ tốc độ bán 7 ngày');
+    if(low.length) add('red', `${low.length} SKU Yes4All sắp hết hàng`, low.slice(0, 4).map(r => `${esc(r.sku)} ${r.docBand === 'OOS' ? 'OOS' : 'còn ' + Math.round(r.docDays) + ' ngày'}`).join(' · ') + (low.length > 4 ? ` · +${low.length - 4} SKU` : ''));
     else if(l.skus.length) add('green', 'Tồn kho không giới hạn tăng trưởng', `Không SKU nào trong ${y4Skus(l).length} SKU của line có DOC dưới 14 ngày`);
     else add('gray', 'Tồn kho Yes4All', 'Line này không có SKU của team trong dashboard');
   }
@@ -2005,7 +2001,7 @@ function drawDailyHero(l, c){
     : Y > 0 ? `Yes4All chiếm <span class="y">${fP(share)}</span> thị trường <span class="nm">${esc(l.name)}</span>${isNum(prevY) ? `, share ${moveTxt(share - prevY, true)}` : ''}`
     : `Yes4All chưa có số bán trong thị trường <span class="nm">${esc(l.name)}</span> ở kỳ này`;
   if(T && rank.length) lede.push(Y > 0 ? `Yes4All đứng #${rank.indexOf('Yes4All') + 1}/${rank.length} brand${top ? `, lớn nhất là <b>${esc(top)}</b> với ${fP(by.get(top) / T)}` : ''}.` : top ? `Lớn nhất là <b>${esc(top)}</b> với ${fP(by.get(top) / T)}.` : '');
-  if(!T) lede.push(l.kind === 'tables' ? 'Chưa có số bán Helium 10 cho các ASIN của line này.' : 'Line này chưa có danh sách ASIN thị trường. Bên dưới là giá, BSR, rating hiện tại của ASIN từ Keepa.');
+  if(!T) lede.push(l.kind === 'tables' ? 'Chưa có số bán Helium 10 cho các ASIN của line này.' : 'Line này chưa có danh sách ASIN thị trường.');
   if(D.kx.ok){ const n = new Set(act.map(s => s.it.asin)).size; if(c.vis.some(it => !it.y4a && D.kx.prod.has(it.asin))) lede.push(n ? `<b>${n}</b> ASIN đối thủ đang có deal (giảm giá, lightning deal hoặc coupon).` : 'Không ASIN đối thủ nào đang có deal.'); }
   else if(c.vis.some(it => !it.y4a && it.keepa)) lede.push(act.length ? `<b>${act.length}</b> ASIN đối thủ đang bán dưới giá TB 90 ngày từ ${Math.round(DROP * 100)}%.` : 'Không ASIN đối thủ nào đang giảm giá sâu.');
   el('mkDLede').innerHTML = lede.filter(Boolean).join(' ');
@@ -2027,7 +2023,7 @@ function mosaicHTML(rows){
         ${marketTipValue('Quy mô thị trường', f$(s.size))}
         ${marketTipValue('Tỷ trọng trong phạm vi', fP(f))}
         ${marketTipValue('Share Yes4All', fP(s.share))}
-        ${compare}<span class="mk-mosaic-tip-foot">Bấm để mở deep dive</span>
+        ${compare}
       </span>
     </button>`; }).join('');
   const xs = rows.map(s => { const f = s.size / T; return `<div class="${s.key === S.line ? 'cur' : ''}" style="flex-grow:${f.toFixed(5)}">${f >= .045 ? `<b title="${esc(s.name)}">${esc(s.name)}</b><span>${f$(s.size)}${isNum(s.shareD) ? ` · <em class="${sgn(s.shareD)}" style="font-style:normal;font-weight:700">${pp(s.shareD)}</em>` : ''}</span>` : ''}</div>`; }).join('');
@@ -2074,7 +2070,7 @@ function drawHero(stats){
   el('mkHeroScope').innerHTML = info(esc(scope), 'Phạm vi và kỳ so sánh');
   el('mkHLede').innerHTML = R.join('');
   const left = stats.filter(s => (s.series && s.unitOnly) || s.snap).length, none = stats.filter(s => !s.series && !s.snap).length;
-  el('mkMosaic').innerHTML = ser.length ? mosaicHTML(ser) + `<div class="mk-key"><span><i style="background:var(--y4a)"></i>Share Yes4All</span><span><i style="background:var(--comp)"></i>Đối thủ</span><span><u></u>Share ${esc(cmpL())}</span><span>Độ rộng cột = market size. Bấm một cột để mở deep dive.</span>${left || none ? `<span>Không lên mosaic: ${[left ? left + ' line chỉ 1 kỳ hoặc tính theo units' : '', none ? none + ' line chưa có market data' : ''].filter(Boolean).join(', ')} (xem scorecard).</span>` : ''}</div>` : '';
+  el('mkMosaic').innerHTML = ser.length ? mosaicHTML(ser) + `<div class="mk-key"><span><i style="background:var(--y4a)"></i>Share Yes4All</span><span><i style="background:var(--comp)"></i>Đối thủ</span><span><u></u>Share ${esc(cmpL())}</span><span>Độ rộng cột = market size</span>${left || none ? `<span>Không lên mosaic: ${[left ? left + ' line chỉ 1 kỳ hoặc tính theo units' : '', none ? none + ' line chưa có market data' : ''].filter(Boolean).join(', ')}</span>` : ''}</div>` : '';
   animateOnce(el('mkHero'), 'mgr');
 }
 // Keepa daily history from the start of the chart period (a week of margin), and at least the last 40 days for the
@@ -2129,13 +2125,13 @@ function buildMgr(){
       <div id="mkMosaic"></div>
       <div class="mk-ribbon" id="mkMKpis"></div>
     </section>
-    <div class="mk-ch"><h2 id="mkQTitle">Chất lượng tăng trưởng</h2><p>Tăng share có đi kèm cải thiện CM3 không, và Yes4All đang tăng nhanh hay chậm hơn thị trường của từng line.</p></div>
+    <div class="mk-ch"><h2 id="mkQTitle">Chất lượng tăng trưởng</h2></div>
     <div class="mk-g2">
       <div class="card"><div class="mk-head"><div class="mk-tt"><h3>Market opportunity map</h3><span class="mk-ib" id="mkMapSub"></span></div><div class="mk-ctl"><span id="mkMapModeW"></span></div></div>
         <div id="mkMap" class="plot" style="min-height:420px"></div><div class="mk-note" id="mkMapNote"></div></div>
-      <div class="card mk-gapc"><div class="mk-tt"><h3 id="mkGapTitle">Growth gap theo product line</h3><span class="mk-ib">${info('Tăng trưởng Yes4All − tăng trưởng thị trường, cùng nguồn thị trường và cùng kỳ. Thanh dài = khoảng cách lớn, cùng một thang cho hai nhóm. Mỗi nhóm cuộn riêng; bấm một dòng để mở deep dive.')}</span></div><div id="mkGap"></div><div id="mkGapNote"></div></div>
+      <div class="card mk-gapc"><div class="mk-tt"><h3 id="mkGapTitle">Growth gap theo product line</h3><span class="mk-ib">${info('Tăng trưởng Yes4All − tăng trưởng thị trường, cùng nguồn và cùng kỳ; cùng một thang cho hai nhóm.')}</span></div><div id="mkGap"></div><div id="mkGapNote"></div></div>
     </div>
-    <div class="mk-ch"><h2><span id="mkScoreTitle">Portfolio scorecard</span><span class="mk-ib" id="mkScoreSub"></span></h2><p>Bấm tiêu đề cột để sort, bấm một dòng để mở deep dive.</p></div>
+    <div class="mk-ch"><h2><span id="mkScoreTitle">Portfolio scorecard</span><span class="mk-ib" id="mkScoreSub"></span></h2></div>
     <div class="card" style="padding:0 !important;overflow:hidden"><div class="tablewrap" id="mkScoreWrap" style="max-height:230px;border:0;border-radius:0"><table id="mkScore"><thead></thead><tbody></tbody></table></div></div>
     <section class="card mk-hero mk-deep" id="mkDeep">
       <div class="top"><div style="min-width:0;flex:1"><div class="mk-path" id="mkDeepPath"></div><h2 class="mk-verdict" id="mkDeepName"></h2></div><div class="mk-ctl" id="mkDeepCtl"></div></div>
@@ -2144,14 +2140,14 @@ function buildMgr(){
       <div id="mkLShare"></div>
       <div class="mk-ribbon" id="mkLKpis"></div>
     </section>
-    <div class="mk-ch"><h2 id="mkMixTitle2">Cơ cấu thị trường và vị thế giá</h2><p>Spec nào lớn, Yes4All có mặt ở đâu, và giá của Yes4All so với đối thủ.</p></div>
+    <div class="mk-ch"><h2 id="mkMixTitle2">Cơ cấu thị trường và vị thế giá</h2></div>
     <div class="mk-g2 mk-mixrow">
       <div class="card"><div class="mk-head"><div class="mk-tt"><h3 id="mkMixTitle">Market mix theo spec</h3><span class="mk-ib" id="mkMixSub"></span></div><div class="mk-ctl"><label for="mkMixDim">Theo</label><select id="mkMixDim"></select><span id="mkMixMetricW"></span></div></div>
         <div class="tablewrap" style="max-height:420px"><table id="mkMix"><thead></thead><tbody></tbody></table></div></div>
       <div class="card"><div class="mk-head"><div class="mk-tt"><h3 id="mkLandTitle">Giá vs số bán · competitive landscape</h3><span class="mk-ib" id="mkLandSub"></span></div><div class="mk-ctl"><span id="mkLandModeW"></span></div></div>
         <div class="mk-legend" id="mkLandLg" style="justify-content:flex-start;margin:0 0 4px"></div><div id="mkLand" class="plot" style="min-height:330px"></div><div class="readout" id="mkLandRead"></div></div>
     </div>
-    <div class="mk-ch"><h2>Nếu đổi giá, CM3 và số bán thay đổi ra sao</h2><p>Cost stack CM3 by Lane V9.8 của từng SKU, số bán ước tính theo độ co giãn giá.</p></div>
+    <div class="mk-ch"><h2>Nếu đổi giá, CM3 và số bán thay đổi ra sao<span class="mk-ib">${info('CM3 theo cost stack Lane V9.8 của từng SKU; số bán ước tính theo độ co giãn giá.')}</span></h2></div>
     <div class="card" id="mkCalcCard"></div>`;
 }
 const whyNoCm3 = s => !s.skus ? 'Không có SKU của team' : !D.int ? (D.intErr ? 'Data unavailable' : 'Đang tải sales nội bộ…') : !isNum(s.cm3) ? 'SKU chưa có cost stack' : '';
@@ -2198,15 +2194,15 @@ const mapHL = cols => ({bgcolor:'#fff', bordercolor:cols, align:'left', font:{si
 const mapD = (v, f) => (isNum(v) ? `<span style="color:${v > 5e-4 ? C.good : v < -5e-4 ? C.bad : C.muted}"><b>${f(v)}</b></span>` : '<span style="color:#98A2B3">—</span>');
 const mapD$ = v => mapD(v, x => (x >= 0 ? '+' : '−') + f$(Math.abs(x)));
 const mapSub = t => `<span style="color:#667085;font-size:11px">${t}</span>`;
-const mapTipQ = s => `<b style="font-size:13px">${esc(s.name)}</b><br><span style="color:${QUAD[s.q].col}"><b>● ${QUAD[s.q].label}</b></span>${mapSub(' · ' + QUAD[s.q].desc)}<br>`
+const mapTipQ = s => `<b style="font-size:13px">${esc(s.name)}</b><br><span style="color:${QUAD[s.q].col}"><b>● ${QUAD[s.q].label}</b></span><br>`
   + `<br>Share Yes4All  <b>${fP(s.share)}</b>  ${mapD(s.shareD, pp)}`
   + `<br>CM3 %  <b>${fP(s.cm3)}</b>  ${mapD(s.cm3D, pp)}   CM3 $ ${mapD$(s.cm3$D)}`
   + `<br>GMV Yes4All  <b>${f$(s.gmv)}</b>   Market  <b>${fSz(s.l, s.size)}</b>`
-  + `<br>${mapSub('Thay đổi so với ' + cmpL() + ' · bấm để mở deep dive')}`;
+  + `<br>${mapSub('Thay đổi so với ' + cmpL())}`;
 const mapTipA = s => `<b style="font-size:13px">${esc(s.name)}</b><br>`
   + `<br>Market  <b>${f$(s.size)}</b>  ${mapD(s.growth, pc)}`
   + `<br>Yes4All  <b>${f$(s.yRev)}</b>   share <b>${fP(s.share)}</b>  ${mapD(s.shareD, pp)}`
-  + `<br>${mapSub('Thay đổi so với ' + cmpL() + ' · bấm để mở deep dive')}`;
+  + `<br>${mapSub('Thay đổi so với ' + cmpL())}`;
 const SCORE_ROWS = 5;   // rows of the portfolio scorecard shown before it scrolls
 function drawMap(stats){
   const h = H(), host = el('mkMap'), mode = S.map, hi = s => s.key === S.line;
@@ -2234,7 +2230,7 @@ function drawMap(stats){
       shapes:[zone(0, xr[1], 0, yr[1], 'scale'), zone(0, xr[1], yr[0], 0, 'buy'), zone(xr[0], 0, 0, yr[1], 'invest'), zone(xr[0], 0, yr[0], 0, 'fix')],
       annotations: pts.length ? [corner(.99, .98, 'scale', 'right', 'top'), corner(.99, .02, 'buy', 'right', 'bottom'), corner(.01, .98, 'invest', 'left', 'top'), corner(.01, .02, 'fix', 'left', 'bottom')]
         : [note(!D.int && !D.intErr ? 'Đang tải sales nội bộ để tính CM3…' : 'Chưa có product line nào đủ cả Share Δ và Δ CM3 %')]});
-    setInfo('mkMapSub', 'Tăng share có đi kèm cải thiện CM3 không. Ngang = Share Δ, dọc = Δ CM3 % của SKU Yes4All cùng kỳ, bong bóng = GMV Yes4All. Nhãn chỉ hiện ở chỗ không bị chồng, rê chuột để xem line khác; bấm bong bóng để mở deep dive.<br><br>' + Object.values(QUAD).map(q => mapDot(q.col) + `<b>${q.label}</b>: ${q.desc}`).join('<br>'), true);
+    setInfo('mkMapSub', 'Ngang = Share Δ, dọc = Δ CM3 % của SKU Yes4All cùng kỳ, bong bóng = GMV Yes4All. Nhãn chỉ hiện khi không chồng, rê chuột để xem line khác; bấm bong bóng mở deep dive.<br><br>' + Object.values(QUAD).map(q => mapDot(q.col) + `<b>${q.label}</b>: ${q.desc}`).join('<br>'), true);
   } else {
     const pts = stats.filter(s => s.series && !s.unitOnly && isNum(s.growth) && s.size > 0), mx = Math.max(1, ...pts.map(s => s.yRev || 0));
     out = stats.filter(s => !pts.includes(s) && (s.series || s.snap)).map(s => [s.name, s.snap ? 'nguồn chỉ 1 kỳ' : s.unitOnly ? 'nguồn tính theo units' : 'thiếu kỳ so sánh']);
@@ -2250,7 +2246,7 @@ function drawMap(stats){
       xaxis:h.ax({type:'log', range:xrA, tickprefix:'$', tickformat:'~s', title:{text:'Market size (log)', font:{size:11, color:C.muted}}}),
       yaxis:h.ax({range:yrA, ticksuffix:'%', zeroline:true, zerolinecolor:'#A3ACB8', title:{text:'Market growth so với ' + cmpL(), font:{size:11, color:C.muted}}}),
       annotations: pts.length ? [] : [note('Chưa có product line nào đủ kỳ so sánh để tính tăng trưởng')]});
-    setInfo('mkMapSub', 'Thị trường nào lớn và đang tăng. Ngang = market size, dọc = tăng trưởng thị trường, bong bóng = doanh thu Yes4All theo nguồn thị trường (Helium 10, hoặc ước tính Keepa với line gắn nhãn Keepa). Nhãn chỉ hiện ở chỗ không bị chồng, rê chuột để xem line khác; bấm bong bóng để mở deep dive.<br><br>' + mapDot(C.good) + '<b>Yes4All tăng share</b><br>' + mapDot(C.bad) + '<b>Yes4All mất share</b><br>' + mapDot(C.other) + '<b>Chưa có kỳ so sánh share</b>', true);
+    setInfo('mkMapSub', 'Ngang = market size (log), dọc = tăng trưởng thị trường, bong bóng = doanh thu Yes4All theo nguồn thị trường (Helium 10, hoặc ước tính Keepa ở line gắn nhãn Keepa). Nhãn chỉ hiện khi không chồng, rê chuột để xem line khác; bấm bong bóng mở deep dive.<br><br>' + mapDot(C.good) + '<b>Yes4All tăng share</b><br>' + mapDot(C.bad) + '<b>Yes4All mất share</b><br>' + mapDot(C.other) + '<b>Chưa có kỳ so sánh share</b>', true);
   }
   // Plotly.react keeps stale text points when the point set changes (labels went missing): draw the map from scratch
   if(host._fullLayout && root.Plotly) { try { Plotly.purge(host); } catch(e){} }
@@ -2268,7 +2264,7 @@ function drawGap(stats){
   const none = stats.filter(s => (s.series || s.snap) && !isNum(s.gap));
   const faster = rows.filter(s => s.gap > 0).length;
   el('mkGapTitle').textContent = rows.length ? `${faster}/${rows.length} line: Yes4All tăng nhanh hơn thị trường` : 'Growth gap theo product line';
-  const bar = s => `<div class="mk-gb${s.key === S.line ? ' cur' : ''}" data-line="${esc(s.key)}" role="button" tabindex="0" title="Mở deep dive ${esc(s.name)}"><span class="nm">${esc(s.name)}</span>
+  const bar = s => `<div class="mk-gb${s.key === S.line ? ' cur' : ''}" data-line="${esc(s.key)}" role="button" tabindex="0"><span class="nm">${esc(s.name)}</span>
       <span class="tr"><i style="left:0;width:${(Math.abs(s.gap) / mx * 100).toFixed(1)}%;background:${s.gap > 0 ? C.good : C.bad}"></i></span><b class="${sgn(s.gap)}">${pp(s.gap)}</b>
       <small>Yes4All ${pc(s.yGrowth)} · thị trường ${pc(s.growth)}</small></div>`;
   const up = rows.filter(s => s.gap > 0), dn = rows.filter(s => !(s.gap > 0)).reverse();   // worst first
@@ -2295,7 +2291,7 @@ function drawScore(stats){
     const cm = isNum(s.gmv) && !why ? `<td class="num">${f$(s.gmv)}</td><td class="num"${s.cm3Cov < .8 ? ` title="CM3 tính trên ${fP(s.cm3Cov, 0)} GMV (SKU có cost stack)"` : ''}><b>${fP(s.cm3)}</b>${s.cm3Cov < .8 ? '<sup class="mk-warn">*</sup>' : ''}</td><td class="num">${sg(s.cm3D, pp)}</td><td class="num">${sg(s.cm3$D, usd)}</td>`
       : isNum(s.gmv) ? `<td class="num">${f$(s.gmv)}</td><td class="pend" colspan="3">${why}</td>` : `<td class="pend" colspan="4">${why || 'Sales nội bộ chưa phủ kỳ của nguồn'}</td>`;
     const q = s.q ? `<span class="mk-q" style="background:${QUAD[s.q].bg};color:${QUAD[s.q].col}" title="${esc(QUAD[s.q].desc)}">${QUAD[s.q].label}</span>` : `<span class="mk-mut" title="Cần cả Share Δ và Δ CM3 %">—</span>`;
-    return `<tr class="clickable${s.key === S.line ? ' cur' : ''}" data-line="${esc(s.key)}" title="Mở deep dive ${esc(s.name)}"><td><b>${esc(s.name)}</b>${l.src === 'h10' ? ` <span class="mk-pill end" title="${esc(H10_SRC + (l.dupOf ? ` Cùng đối thủ với ${l.dupOf}: không cộng vào tổng portfolio.` : ''))}">Helium 10${l.dupOf ? ' · trùng' : ''}</span>` : ''}${l.src === 'keepa' ? ` <span class="mk-pill pend" title="${esc(KEEPA_SRC + (l.kx.dupOf ? ` Cùng đối thủ với ${l.kx.dupOf}: không cộng vào tổng portfolio.` : ''))}">Keepa${l.kx.dupOf ? ' · trùng' : ''}</span>` : ''} <small style="color:var(--muted)">${s.skus ? s.skus + ' SKU' + (l.pic ? ' · ' + esc(l.pic) : '') : 'không có SKU của team'}</small></td>${mkt}${cm}<td>${q}</td>
+    return `<tr class="clickable${s.key === S.line ? ' cur' : ''}" data-line="${esc(s.key)}"><td><b>${esc(s.name)}</b>${l.src === 'h10' ? ` <span class="mk-pill end" title="${esc(H10_SRC + (l.dupOf ? ` Cùng đối thủ với ${l.dupOf}: không cộng vào tổng portfolio.` : ''))}">Helium 10${l.dupOf ? ' · trùng' : ''}</span>` : ''}${l.src === 'keepa' ? ` <span class="mk-pill pend" title="${esc(KEEPA_SRC + (l.kx.dupOf ? ` Cùng đối thủ với ${l.kx.dupOf}: không cộng vào tổng portfolio.` : ''))}">Keepa${l.kx.dupOf ? ' · trùng' : ''}</span>` : ''} <small style="color:var(--muted)">${s.skus ? s.skus + ' SKU' + (l.pic ? ' · ' + esc(l.pic) : '') : 'không có SKU của team'}</small></td>${mkt}${cm}<td>${q}</td>
       <td style="color:var(--muted);font-size:11.5px">${s.series ? esc(winLabel(s.w.cur)) : s.snap ? esc(l.snapPeriod) : s.iw && isNum(s.gmv) ? esc(winLabel(s.iw.cur)) + ' (nội bộ)' : '—'}</td></tr>`; }).join('')
     || `<tr><td colspan="${cols.length}" class="v2-note" style="text-align:center;padding:18px">Không có product line nào trong phạm vi PIC / Main PL này.</td></tr>`;
   const cov = stats.filter(s => s.series || s.snap).length;
@@ -2303,7 +2299,7 @@ function drawScore(stats){
   const st = el('mkScore'), five = [...st.tBodies[0].rows].slice(0, SCORE_ROWS).reduce((a, r) => a + r.offsetHeight, 0);
   if(five) el('mkScoreWrap').style.maxHeight = (st.tHead.offsetHeight + five + 1) + 'px';
   el('mkScoreTitle').textContent = `Portfolio scorecard: ${stats.length} product line, ${cov} có market data`;
-  setInfo('mkScoreSub', `Market size, growth, share lấy từ Helium 10, hoặc ước tính từ Keepa ở các line gắn nhãn Keepa (market size là ngưỡng dưới); GMV và CM3 từ sales nội bộ của SKU Yes4All trên cùng các tháng. Strategy = Share Δ × Δ CM3 %.${stats.some(s => s.cm3Cov < .8) ? ' <b>*</b> CM3 chỉ tính trên SKU có cost stack.' : ''}`, true);
+  setInfo('mkScoreSub', `Market size, growth, share: Helium 10, hoặc ước tính Keepa ở line gắn nhãn Keepa (market size là ngưỡng dưới). GMV, CM3: sales nội bộ của SKU Yes4All cùng các tháng. Strategy = Share Δ × Δ CM3 %.${stats.some(s => s.cm3Cov < .8) ? ' <b>*</b> CM3 chỉ tính trên SKU có cost stack.' : ''}`, true);
 }
 
 // ---- deep dive of one product line
@@ -2332,9 +2328,9 @@ function drawLKpis(l){
     R.push(s.yRev > 0 ? `Yes4All chiếm <b>${fP(s.share)}</b>, hạng #${s.rank}/${s.brands} brand${isNum(s.shareD) ? `, share ${moveTxt(s.shareD, true)}` : ''}${isNum(s.gap) ? `; doanh thu Yes4All ${moveTxt(s.yGrowth)}, ${s.gap >= 0 ? 'nhanh' : 'chậm'} hơn thị trường ${Math.abs(s.gap * 100).toFixed(1)}pp` : ''}.` : 'Yes4All chưa có doanh thu trong file nghiên cứu ở kỳ này.');
     if(s.byPrev && s.byPrev.size){ const tp = sum([...s.byPrev.values()]); prevY = tp ? (s.byPrev.get('Yes4All') || 0) / tp : NaN; }
   } else if(s.snap){
-    R.push(`Market size ${fN(s.size)} theo file nghiên cứu (${esc(l.snapPeriod || '1 kỳ')}), Yes4All chiếm <b>${fP(s.share)}</b>. Nguồn chỉ có 1 kỳ nên chưa có tăng trưởng.`);
+    R.push(`Market size ${fN(s.size)} theo file nghiên cứu (${esc(l.snapPeriod || '1 kỳ')}), Yes4All chiếm <b>${fP(s.share)}</b>.`);
     by = new Map(); l.vr.filter(r => r.metric === 'revenue' && !isPlan(r.brand)).forEach(r => { const b = brandName(r.brand); by.set(b, (by.get(b) || 0) + (+r.value || 0)); });
-  } else R.push(l.kind === 'tables' ? 'Chưa có số bán Helium 10 cho các ASIN của line này: market size, share và tăng trưởng chờ nguồn.' : 'Line này chưa có danh sách ASIN thị trường: market size, share và tăng trưởng chờ nguồn. GMV và CM3 nội bộ vẫn tính được.');
+  } else R.push(l.kind === 'tables' ? 'Chưa có số bán Helium 10 cho các ASIN của line này.' : 'Line này chưa có danh sách ASIN thị trường. GMV và CM3 nội bộ vẫn tính được.');
   if(isNum(s.cm3) && !why) R.push(`CM3 của SKU Yes4All ${fP(s.cm3)}${isNum(s.cm3D) ? `, ${moveTxt(s.cm3D, true)}` : ''}${s.q ? ` · <span class="mk-q" style="background:${QUAD[s.q].bg};color:${QUAD[s.q].col}" title="${esc(QUAD[s.q].desc)}">${QUAD[s.q].label}</span>` : ''}.`);
   el('mkDeepRead').innerHTML = R.join(' ');
   el('mkLShare').innerHTML = by ? shareBar(l, by, prevY, s.snap ? fN : fv) : '';
@@ -2373,7 +2369,7 @@ function drawMix(l){
     filteredMonthly(l).forEach(r => { const e = g.get(r.brand) || {v:r.brand, rev:0, u:0, prev:0}; if(cur.has(r.month)){ e.rev += r.rev; if(isNum(r.units)) e.u += r.units; } else if(prev && prev.has(r.month)) e.prev += units ? (isNum(r.units) ? r.units : 0) : r.rev; g.set(r.brand, e); });
     const cnt = b => (l.items ? visible(l).filter(it => it.brand === b).length : NaN);
     rows = [...g.values()].filter(e => e.rev > 0 || e.prev > 0).map(e => ({v:e.v, val: units ? e.u : e.rev, y: e.v === 'Yes4All' ? (units ? e.u : e.rev) : 0, asins:cnt(e.v), asp: e.u && !l.unitOnly ? e.rev / e.u : NaN, prev: prev ? e.prev : NaN, brandRow:true}));
-    sub = `${units ? 'Units' : 'Doanh thu'} theo brand, ${w.curOK ? winLabel(w.cur) : ''}. Bấm một brand để lọc cả deep dive theo brand đó.`;
+    sub = `${units ? 'Units' : 'Doanh thu'} theo brand, ${w.curOK ? winLabel(w.cur) : ''}. Bấm một brand để lọc deep dive.`;
   } else {
     const cur = new Set(w.cur), prev = w.prevOK ? new Set(w.prev) : null, g = new Map(); click = d.key !== 'lst:Listing' || true;
     visible(l).forEach(it => { const ms = itemMonths(l, it); if(!ms) return; const a = {rev:0, u:0}, b = {rev:0, u:0};
@@ -2384,7 +2380,7 @@ function drawMix(l){
     const order = d.values();
     rows = [...g.values()].map(e => ({v:e.v, val: units ? e.u : e.rev, y:e.y, asins:e.asins, asp: e.u ? e.rev / e.u : NaN, yAsp: e.yu ? e.yr / e.yu : NaN, prev: prev ? e.prev : NaN}))
       .sort((a, b) => (a.v === UNM) - (b.v === UNM) || (order.indexOf(a.v) < 0) - (order.indexOf(b.v) < 0) || order.indexOf(a.v) - order.indexOf(b.v));
-    sub = `${units ? 'Units' : 'Doanh thu'} theo ${d.label}, ${w.curOK ? winLabel(w.cur) : ''}, sau bộ lọc trong product line. Bấm một dòng để lọc deep dive theo giá trị đó.${d.type === 'multi' ? ' Spec nhiều giá trị: một ASIN được tính ở mọi giá trị của nó.' : ''}`;
+    sub = `${units ? 'Units' : 'Doanh thu'} theo ${d.label}, ${w.curOK ? winLabel(w.cur) : ''}, sau bộ lọc product line. Bấm một dòng để lọc deep dive.${d.type === 'multi' ? ' Spec nhiều giá trị: một ASIN tính ở mọi giá trị của nó.' : ''}`;
   }
   if(d.vr || d.brand){ T = sum(rows, r => r.val); Y = sum(rows, r => r.y); TP = sum(rows, r => (isNum(r.prev) ? r.prev : 0)); }
   if(d.brand) rows.sort((a, b) => (b.v === 'Yes4All') - (a.v === 'Yes4All') || b.val - a.val);
@@ -2400,9 +2396,9 @@ function drawMix(l){
   // compact columns: the share of the market sits next to the size, the ASIN / brand count next to the name,
   // and Yes4All's size and share of the group in one cell (its ASP in the tooltip)
   const cntL = d.vr ? 'brand' : 'ASIN';
-  t.tHead.innerHTML = `<tr><th>${esc(d.brand ? 'Brand' : d.vr ? 'Variation' : d.label)}</th><th title="Thanh = quy mô của nhóm; phần cam = Yes4All. % = phần của nhóm trong tổng đang hiện.">Thị trường · %</th>${hasPrev ? `<th class="num" title="So với ${cmpL()}">Tăng trưởng</th>` : ''}<th class="num" title="${d.vr ? 'Trung vị giá các brand' : 'Doanh thu ÷ units'}">${d.vr ? 'Giá' : 'ASP'}</th>${d.brand ? '' : '<th class="num" title="Doanh thu (hoặc units) của Yes4All trong nhóm và share của Yes4All trong nhóm">Yes4All · share</th>'}<th>Tín hiệu</th></tr>`;
+  t.tHead.innerHTML = `<tr><th>${esc(d.brand ? 'Brand' : d.vr ? 'Variation' : d.label)}</th><th title="% = phần của nhóm trong tổng đang hiện.">Thị trường · %</th>${hasPrev ? `<th class="num" title="So với ${cmpL()}">Tăng trưởng</th>` : ''}<th class="num" title="${d.vr ? 'Trung vị giá các brand' : 'Doanh thu ÷ units'}">${d.vr ? 'Giá' : 'ASP'}</th>${d.brand ? '' : '<th class="num" title="Yes4All trong nhóm: doanh thu (hoặc units) và share">Yes4All · share</th>'}<th>Tín hiệu</th></tr>`;
   t.tBodies[0].innerHTML = rows.map(r => { const g = isNum(r.prev) && r.prev > 0 ? r.val / r.prev - 1 : NaN, col = d.brand ? colorOf(l, r.v) : '#C9D3E0', cnt = d.vr ? r.n : r.asins;
-    return `<tr class="${click && r.v !== UNM ? 'clickable' : ''}${set.has(r.v) ? ' sel' : ''}"${click && r.v !== UNM ? ` data-mixv="${esc(JSON.stringify([d.key, r.v]))}" title="Lọc deep dive theo ${esc(r.v)}"` : ''}>
+    return `<tr class="${click && r.v !== UNM ? 'clickable' : ''}${set.has(r.v) ? ' sel' : ''}"${click && r.v !== UNM ? ` data-mixv="${esc(JSON.stringify([d.key, r.v]))}"` : ''}>
       <td><b${r.v === UNM ? ' class="mk-warn"' : ''}>${esc(r.v)}</b>${isNum(cnt) ? `<small>${cnt} ${cntL}</small>` : ''}</td>
       <td><div class="mk-mixbar"><span style="width:${Math.max(2, r.val / mx * 72).toFixed(0)}px;background:${d.brand && r.v !== 'Yes4All' ? col : '#C9D3E0'}"><i style="width:${r.val ? (r.y / r.val * 100).toFixed(1) : 0}%"></i></span><b style="font-variant-numeric:tabular-nums">${fv(r.val)}</b><small>${T ? fP(r.val / T) : ''}</small></div></td>
       ${hasPrev ? `<td class="num">${isNum(g) ? `<span class="${sgn(g)}">${pc(g)}</span>` : mut}</td>` : ''}
@@ -2528,11 +2524,11 @@ function drawLand(l){
   h.draw(host, data, h.lay({height:HT, showlegend:false, hovermode:'closest', margin:M, xaxis:X.ax, yaxis:Y.ax, annotations:ann,
     shapes: isNum(avgP) && pts.length > 1 ? [{type:'line', xref:'x', yref:'paper', x0:avgP, x1:avgP, y0:0, y1:1, line:{color:'#98A2B3', width:1, dash:'dot'}, layer:'below'}] : []}));
   // legend chips only where marks are not labelled one by one
-  const chip = (k, col, name, n, tip) => `<button type="button" class="mk-lg${focus && focus !== k ? ' off' : ''}" data-brand="${esc(k)}" style="border-left-color:${col};text-decoration:none" title="${esc(tip ? tip + ' · ' : '')}Bấm để làm nổi${k === OTHER_LG ? ' nhóm này' : ' brand này'}">${esc(name)}<em>${n} ASIN</em></button>`;
+  const chip = (k, col, name, n, tip) => `<button type="button" class="mk-lg${focus && focus !== k ? ' off' : ''}" data-brand="${esc(k)}" style="border-left-color:${col};text-decoration:none"${tip ? ` title="${esc(tip)}"` : ''}>${esc(name)}<em>${n} ASIN</em></button>`;
   el('mkLandLg').innerHTML = byBrand ? '' : brands.filter(b => keep.has(b)).map(b => chip(b, colorOf(l, b), b, nA(b))).join('') + (restB.length ? chip(OTHER_LG, C.other, `${restB.length} brand khác`, sum(restB, nA), restB.join(', ')) : '');
   setInfo('mkLandSub', byBrand
-    ? `Mỗi bong bóng là một brand trong ${perL}: ngang = giá bình quân (doanh thu ÷ units), dọc = units / tháng, kích thước và % = share doanh thu.${moved.length ? ` Mũi tên = dịch chuyển từ ${winLabel(w.prev)} (vòng rỗng).` : ''} Theo bộ lọc Brand của product line.`
-    : `Mỗi chấm là một ASIN: giá Buy Box bình quân và units / tuần trong ${perL}, sau bộ lọc trong product line.${fit ? ' Đường gạch = xu hướng giá–số bán giữa các ASIN.' : ''} Bấm chú giải để làm nổi một brand.`);
+    ? `Mỗi bong bóng = một brand trong ${perL}: ngang = giá bình quân (doanh thu ÷ units), dọc = units / tháng, kích thước và % = share doanh thu.${moved.length ? ` Mũi tên = dịch từ ${winLabel(w.prev)} (vòng rỗng).` : ''}`
+    : `Mỗi chấm = một ASIN: giá Buy Box bình quân và units / tuần trong ${perL}, sau bộ lọc của line.${fit ? ' Đường gạch = xu hướng giá–số bán giữa các ASIN.' : ''} Bấm chú giải để làm nổi brand.`);
   // readout
   const R = [], rankU = pts.slice().sort((a, b) => b.units - a.units), times = x => (x >= 10 ? x.toFixed(0) : x.toFixed(1));
   if(!pts.length) R.push(`Không có ${who} nào có số bán trong kỳ và bộ lọc này.`);
@@ -2546,11 +2542,10 @@ function drawLand(l){
     } else R.push(`Yes4All chưa có số bán trong file ở kỳ này. Giá các brand từ ${f$2(Math.min(...pts.map(p => p.price)))} đến ${f$2(Math.max(...pts.map(p => p.price)))}; bán nhiều nhất là <b>${esc(rankU[0].brand)}</b>: ${fN(rankU[0].units)} units / tháng ở giá ${f$2(rankU[0].price)}.`);
     const mv = pts.filter(p => p.prev).map(p => ({p, dp:p.price / p.prev.price - 1, du:p.units / p.prev.units - 1, abs:Math.abs(p.units - p.prev.units)})).sort((a, b) => b.abs - a.abs).slice(0, 3);
     if(mv.length) R.push(`<b>Thay đổi units lớn nhất so với ${winLabel(w.prev)}:</b> ${mv.map(m => `${esc(m.p.brand)} ${fN(m.p.prev.units)} → ${fN(m.p.units)} units / tháng (${pc(m.du)}), giá ${pc(m.dp)}`).join(' · ')}.`);
-    R.push(`<span class="mk-mut">File chỉ có ${pts.length} brand nên chart này không ước tính độ co giãn giá.</span>`);
-  } else if(!fit) R.push(`Chỉ có ${pts.length} ASIN có số bán trong phạm vi lọc (cần từ ${LAND_FIT_MIN}, với ít nhất 5 mức giá khác nhau) nên chưa vẽ xu hướng giá–số bán.`);
-  else if(!sound) R.push(`Giữa ${pts.length} ASIN trong phạm vi, giá gần như không giải thích được khác biệt số bán (hệ số ${fit.b.toFixed(2)}, R² = ${r2.toFixed(2)}), nên không đọc độ co giãn từ chart này.`);
+  } else if(!fit) R.push(`Chỉ ${pts.length} ASIN có số bán (cần ≥ ${LAND_FIT_MIN} ASIN, ≥ 5 mức giá) nên chưa vẽ xu hướng giá–số bán.`);
+  else if(!sound) R.push(`Giá gần như không giải thích được khác biệt số bán giữa ${pts.length} ASIN (hệ số ${fit.b.toFixed(2)}, R² = ${r2.toFixed(2)}), nên không đọc độ co giãn.`);
   else {
-    R.push(`<b>Độ co giãn ≈ ${fit.b.toFixed(2)}</b> (n = ${pts.length} ASIN, R² = ${r2.toFixed(2)}): ASIN giá cao hơn 10% thường bán ít hơn khoảng ${((1 - Math.pow(1.1, fit.b)) * 100).toFixed(0)}%. Đây là tương quan giữa các ASIN, chưa tách ảnh hưởng của review, ranking hay ads.`);
+    R.push(`<b>Độ co giãn ≈ ${fit.b.toFixed(2)}</b> (n = ${pts.length} ASIN, R² = ${r2.toFixed(2)}): ASIN giá cao hơn 10% thường bán ít hơn khoảng ${((1 - Math.pow(1.1, fit.b)) * 100).toFixed(0)}%. Chỉ là tương quan giữa các ASIN, chưa tách review / ranking / ads.`);
     const res = pts.filter(p => p.y4a).map(p => ({p, r:p.units / Math.exp(fit.a + fit.b * Math.log(p.price)) - 1})).sort((a, b) => Math.abs(b.r) - Math.abs(a.r)).slice(0, 4);
     if(res.length) R.push(`<b>Yes4All so với ASIN cùng tầm giá:</b> ${res.map(x => `${esc(x.p.tag || x.p.id)} ${f$2(x.p.price)} bán ${x.r >= 0 ? 'nhiều hơn' : 'ít hơn'} <span class="${sgn(x.r)}">${Math.abs(x.r * 100).toFixed(0)}%</span>`).join(' · ')}.`);
   }
@@ -2563,7 +2558,7 @@ const LANE_COL = {DI:'#1F5FBF', DS:'#7C3AED', SPT:'#0F766E'};
 const calcSkus = l => scopedSkus(l).filter(r => isNum(r.cm3Base)).sort((a, b) => (b.actualGMV || 0) - (a.actualGMV || 0));
 function drawCalc(l){
   const card = el('mkCalcCard'), skus = calcSkus(l), ok = root.V3 && root.V3.cm3Calc;
-  const head = ctl => `<div class="mk-head"><div><h3>Máy tính giá → CM3</h3><div class="hint">Thử một mức giá cho SKU Yes4All của line: CM3 / unit theo cost stack CM3 by Lane V9.8, số bán ước tính theo độ co giãn giá của chính SKU. Ads % và Promo % mặc định lấy 90 ngày gần nhất.</div></div>${ctl ? '<div class="mk-ctl"><button type="button" class="mk-link" data-act="calcreset">Về mặc định của SKU</button></div>' : ''}</div>`;
+  const head = ctl => `<div class="mk-head"><div class="mk-tt"><h3>Máy tính giá → CM3</h3><span class="mk-ib">${info('CM3 / unit theo cost stack CM3 by Lane V9.8; số bán ước tính theo độ co giãn giá của chính SKU. Ads % và Promo % mặc định = 90 ngày gần nhất.')}</span></div>${ctl ? '<div class="mk-ctl"><button type="button" class="mk-link" data-act="calcreset">Về mặc định của SKU</button></div>' : ''}</div>`;
   if(!skus.length || !ok){ card.dataset.sig = ''; CALC.tok++; CALC.sku = null; card.innerHTML = head(false) + pending('Data unavailable', l.skus.length ? 'Không SKU nào của line này (sau bộ lọc) có cost stack trong file CM3 V9.8.' : 'Line này không có SKU của team trong dashboard, nên chưa có cost stack để tính CM3.'); return; }
   const sig = l.key + '|' + skus.map(r => r.sku).join(',');
   if(card.dataset.sig !== sig){
@@ -2621,7 +2616,7 @@ function calcReset(){
 function calcCompute(){
   const h = H(), k = CALC.k, cm3Calc = root.V3.cm3Calc; if(!k || !el('mkcPrice')) return;
   const price = +el('mkcPrice').value || 0, lane = el('mkcLane').value, adsR = (+el('mkcAds').value || 0) / 100, promoR = (+el('mkcPromo').value || 0) / 100, rev = +el('mkcRev').value || 0, scale = el('mkcScale').value === '1';
-  const r = cm3Calc(k, lane, price, rev, adsR, promoR), info = h.skuInfo(CALC.sku) || {}, a90 = CALC.a90, p0 = CALC.def.price || price || 1;
+  const r = cm3Calc(k, lane, price, rev, adsR, promoR), a90 = CALC.a90, p0 = CALC.def.price || price || 1;
   const baseOf = ln => (ln === 'DI' ? k.rev_di : ln === 'DS' ? k.rev_ds : k.rev_spt);
   const revAt = (p, ln) => ln === lane ? (scale && price > 0 ? rev * p / price : rev) : baseOf(ln) * (scale && k.asp_canon > 0 ? p / k.asp_canon : 1);
   const cm3At = (p, ln) => cm3Calc(k, ln, p, revAt(p, ln), adsR, promoR).cm3;
@@ -2646,14 +2641,14 @@ function calcCompute(){
     ['MKT fee / unit', `<b>${f$2(mktUnit)}</b>`, lane === 'SPT' ? 'SPT không tính Ads / Promo' : `Ads ${fP(adsR)} + Promo ${fP(promoR)}`],
     ['Units / tháng (ước tính)', isNum(mo) ? `<b>${fN(mo)}</b>` : na, isNum(mo) ? `mức 4 tuần gần nhất ${fN(u4 * 30 / 7)}` : 'chưa đủ biến động giá để ước tính'],
     ['CM3 / tháng (ước tính)', isNum(mo) ? `<b class="${mo * r.cm3 < 0 ? 'mk-dn' : ''}">${usd(mo * r.cm3).replace('+', '')}</b>` : na, isNum(mo) ? `GMV ≈ ${f$(mo * price)}` : 'cần số bán ước tính'],
-    ['Giá hòa vốn · giá tối ưu', `<b>${isNum(bep) ? f$2(bep) : '—'}</b> <b style="color:var(--green)">${isNum(opt) ? '· ' + f$2(opt) : ''}</b>`, isNum(opt) ? `<button type="button" class="mk-link" data-act="optprice">Thử giá tối ưu</button>` : (isNum(bep) ? 'CM3 / unit = 0 ở lane ' + lane : 'không có điểm hòa vốn trong khoảng giá')],
+    ['Giá hòa vốn · giá tối ưu', `<b>${isNum(bep) ? f$2(bep) : '—'}</b> <b style="color:var(--green)">${isNum(opt) ? '· ' + f$2(opt) : ''}</b>`, isNum(opt) ? `<button type="button" class="mk-link" data-act="optprice">Thử giá tối ưu</button>` : (isNum(bep) ? 'hòa vốn ở lane ' + lane : 'không có điểm hòa vốn trong khoảng giá')],
   ].map(([a, v, d, key]) => `<div${key ? ' class="key"' : ''}><small>${a}</small>${v}<small style="font-weight:400">${d}</small></div>`).join('');
   const L = {fob:'FOB', tariff:'Thuế nhập khẩu', inb:'Inbound logistics', cirro:'Cirro unload', vt:'VT / Co-op', perf:'Performance 0.5%', stor:'Storage', pp:'Pick & pack', promo:'Promo', ads:'Ads', amex:'Amex hoàn ads'};
   const rowsC = [['Doanh thu sell-in', r.revenue], ...Object.entries(r.c).filter(([, v]) => Math.abs(v) > 1e-4).map(([q, v]) => [L[q] || q, v]), ['Chi phí vốn (financing)', r.fin], ['True-up', -r.tu]];
   const money = v => (v < 0 ? '−' : '') + '$' + Math.abs(v).toFixed(2);
   el('mkcCost').innerHTML = '<thead><tr><th>Cost stack / unit · lane ' + lane + '</th><th class="num">$</th><th class="num">% giá bán</th></tr></thead><tbody>' + rowsC.map(([n, v]) => `<tr><td>${n}</td><td class="num" style="color:${v < 0 ? 'var(--red)' : 'var(--ink)'}">${money(v)}</td><td class="num mk-mut">${price ? (v / price * 100).toFixed(1) + '%' : ''}</td></tr>`).join('') +
     `<tr class="tot"><td>CM3 / unit</td><td class="num" style="color:${r.cm3 < 0 ? 'var(--red)' : 'var(--green)'}">${money(r.cm3)}</td><td class="num">${price ? (r.cm3 / price * 100).toFixed(1) + '%' : ''}</td></tr></tbody>`;
-  el('mkcNote').innerHTML = `${esc(info.productName || '')} · cost stack ${esc(k.source || 'V9.8')}. 90 ngày gần nhất: ASP ${a90.units ? f$2(a90.gmv / a90.units) : '—'}, ${fN(a90.units)} units, TACOS ${fP(a90.gmv ? a90.ads / a90.gmv : NaN)}, Promo ${fP(a90.gmv ? a90.promo / a90.gmv : NaN)}${a90.gmv ? '' : ' (chưa có sales, Ads % để mặc định 7%)'}.`;
+  el('mkcNote').innerHTML = `90 ngày gần nhất: ASP ${a90.units ? f$2(a90.gmv / a90.units) : '—'}, ${fN(a90.units)} units, TACOS ${fP(a90.gmv ? a90.ads / a90.gmv : NaN)}, Promo ${fP(a90.gmv ? a90.promo / a90.gmv : NaN)}${a90.gmv ? '' : ' (chưa có sales, Ads % để mặc định 7%)'}`;
   // break-even per lane
   const lanes = ['DI', 'DS', 'SPT'].filter(ln => baseOf(ln) > 0), beps = new Map(lanes.map(ln => [ln, ln === lane ? bep : bepOf(ln)]));
   el('mkcBep').innerHTML = '<span class="v2-note">Giá hòa vốn theo lane:</span>' + lanes.map(ln => `<button type="button" data-bep="${ln}" class="${S.bep && S.bep.has(ln) ? 'on' : ''}" style="--lc:${LANE_COL[ln]}" title="Bấm để hiện / ẩn vạch hòa vốn trên chart">${ln} ${isNum(beps.get(ln)) ? f$2(beps.get(ln)) : '—'}</button>`).join('');
@@ -2672,11 +2667,11 @@ function calcCompute(){
     shapes:marks.map(m => ({type:'line', xref:'x', yref:'paper', x0:m.x, x1:m.x, y0:0, y1:1, line:{color:m.col, width:m.w, dash:m.dash}})),
     annotations:[...marks.map((m, i) => ({x:Math.log10(m.x), xref:'x', yref:'paper', y:1, yanchor:'bottom', yshift:(marks.length - 1 - i) * 15, text:m.text, showarrow:false, font:{size:10.5, color:m.col}, bgcolor:'rgba(255,255,255,.85)'})),
       ...(pts.length ? [] : [{text:'SKU chưa có tuần bán hàng nào trong 2 năm qua', showarrow:false, xref:'paper', yref:'paper', x:.5, y:.5, font:{size:13, color:C.muted}}])]}));
-  el('mkcRead').innerHTML = (src === 'sku' ? `<b>Độ co giãn ≈ ${b.toFixed(2)}</b> từ ${pts.length} tuần bán của chính SKU: giá tăng 10% thì số bán giảm khoảng ${((1 - Math.pow(1.1, b)) * 100).toFixed(0)}%.`
-      : src === 'line' ? `<b>Độ co giãn ≈ ${b.toFixed(2)}</b>, mượn từ xu hướng giá–số bán của ${l._elastN} ASIN trong product line, vì lịch sử của SKU ${own ? 'cho hệ số ' + own.b.toFixed(2) + ' (ngoài khoảng −8 đến −0.3 hoặc giá gần như không đổi)' : 'chưa đủ 6 tuần bán'}.`
-      : `<b>Chưa ước tính được số bán theo giá.</b> ${pts.length < 6 ? 'SKU chưa đủ 6 tuần bán hàng' : 'Giá của SKU gần như không đổi hoặc hệ số co giãn ' + (own ? own.b.toFixed(2) : '') + ' không hợp lý'}, và product line chưa có xu hướng giá–số bán giữa các ASIN để mượn. CM3 / unit và giá hòa vốn vẫn tính đủ.`)
-    + (src ? ` Đường cầu neo ở mức 4 tuần gần nhất (${fN(u4)} units / tuần tại ${f$2(p4)}). Giá tối ưu = giá cho CM3 / tháng cao nhất trong khoảng giá SKU đã từng bán (${f$2(Math.min(...ps))} – ${f$2(Math.max(...ps))}).${isNum(opt) && opt >= Math.max(...ps) * .995 ? ' Giá tối ưu đang nằm ở mức cao nhất SKU từng bán: mô hình cho thấy còn dư địa tăng giá, nhưng chưa có dữ liệu bán ở mức cao hơn để kiểm chứng.' : ''} Ước tính chưa tách mùa vụ, deal và ads.` : '')
-    + (scale ? '' : ' Đang giữ nguyên sell-in: giá bán cao hơn chỉ làm Ads và Promo theo % GMV tăng lên.');
+  const readTip = src ? info(`Đường cầu neo ở mức 4 tuần gần nhất (${fN(u4)} units / tuần tại ${f$2(p4)}). Giá tối ưu = giá cho CM3 / tháng cao nhất trong khoảng giá SKU đã bán (${f$2(Math.min(...ps))} – ${f$2(Math.max(...ps))}). Chưa tách mùa vụ, deal, ads.`) : '';
+  el('mkcRead').innerHTML = (src === 'sku' ? `<b>Độ co giãn ≈ ${b.toFixed(2)}</b>${readTip} từ ${pts.length} tuần bán của chính SKU: giá tăng 10% thì số bán giảm khoảng ${((1 - Math.pow(1.1, b)) * 100).toFixed(0)}%.`
+      : src === 'line' ? `<b>Độ co giãn ≈ ${b.toFixed(2)}</b>${readTip}, mượn từ ${l._elastN} ASIN trong product line vì SKU ${own ? 'cho hệ số ' + own.b.toFixed(2) + ' (ngoài −8…−0.3 hoặc giá gần như không đổi)' : 'chưa đủ 6 tuần bán'}.`
+      : `<b>Chưa ước tính được số bán theo giá:</b> ${pts.length < 6 ? 'SKU chưa đủ 6 tuần bán' : 'giá SKU gần như không đổi hoặc hệ số co giãn ' + (own ? own.b.toFixed(2) : '') + ' không hợp lý'}, line cũng chưa có xu hướng để mượn. CM3 / unit và giá hòa vốn vẫn tính đủ.`)
+    + (src && isNum(opt) && opt >= Math.max(...ps) * .995 ? ' Giá tối ưu đang ở mức cao nhất SKU từng bán: còn dư địa tăng giá nhưng chưa có dữ liệu kiểm chứng.' : '');
 }
 
 // ---------------------------------------------------------------- Classify ASINs drawer (specs per product line, saved in the browser)
@@ -2696,7 +2691,7 @@ function drawDrMap(l){
     <div class="mk-tools"><input type="search" id="mkDrQ" placeholder="Tìm ASIN, brand, SKU, tên sản phẩm" value="${esc(R.q)}" aria-label="Tìm ASIN"><label class="mk-chk"><input type="checkbox" id="mkDrOnly"${R.only ? ' checked' : ''}> Chỉ ASIN còn thiếu spec</label></div>
     <div id="mkDrBulk"></div>
     <div class="tablewrap mk-map" style="max-height:none"><table><thead><tr><th style="width:28px"><input type="checkbox" id="mkDrAll" aria-label="Chọn tất cả ASIN đang hiện"></th><th>Brand</th><th>ASIN</th><th>Sản phẩm</th>${dims.map(d => `<th>${esc(d.label)}</th>`).join('')}<th></th></tr></thead><tbody id="mkDrRows"></tbody></table></div>
-    <div class="mk-dr-foot"><span class="v2-note">Thay đổi lưu ngay trên trình duyệt này và áp dụng cho mọi chart của product line. Ô viền cam = đã chỉnh tay, nền vàng = còn thiếu.</span><button type="button" class="btn small" data-act="dr-resetmap">Bỏ mọi chỉnh tay của line</button><button type="button" class="btn primary small" data-act="dr-close">Xong</button></div>`;
+    <div class="mk-dr-foot"><span class="v2-note">Lưu trên trình duyệt này · viền cam = đã chỉnh tay · nền vàng = còn thiếu</span><button type="button" class="btn small" data-act="dr-resetmap">Bỏ mọi chỉnh tay của line</button><button type="button" class="btn primary small" data-act="dr-close">Xong</button></div>`;
   if(dims.length) drawDrRows(l);
 }
 function drRows(l){ const R = S.dr, q = R.q.trim().toLowerCase(); return l.items.filter(it => (!R.only || missingOf(l, it).length) && (!q || [it.asin, it.brand, it.sku, it.title].some(x => String(x || '').toLowerCase().includes(q)))).sort((a, b) => (b.y4a - a.y4a) || natCmp(a.brand, b.brand) || natCmp(a.asin, b.asin)); }
@@ -2720,7 +2715,7 @@ function drawDrSchema(l){
   const R = S.dr;
   if(!R.draft){ const s = schemaOf(l); R.draft = {specs:s.specs.map(x => ({key:x.key, orig:x.key, src:x.src || '', type:x.type, values:x.values.slice(), note:x.note || ''})), main:s.main || '', sub:s.sub || ''}; }
   const dr = R.draft;
-  el('mkDrBody').innerHTML = `<div class="v2-note" style="margin-bottom:10px">Mỗi product line có bộ spec riêng (ví dụ Tricep Ropes: Size, Color, Type). Spec dùng cho bộ lọc, chart Sales mix và bảng Market mix. ${SCHEMA[l.key] ? 'Đang dùng cấu hình đã chỉnh trên trình duyệt này.' : D.marketLines.get(l.name)?.spec_schema ? 'Đang dùng cấu hình từ Supabase. Thay đổi lưu trên trình duyệt này.' : 'Đang dùng cấu hình mặc định, lấy từ bảng đối thủ của file nghiên cứu.'}</div>
+  el('mkDrBody').innerHTML = `<div class="v2-note" style="margin-bottom:10px">Spec dùng cho bộ lọc, Sales mix và Market mix · ${SCHEMA[l.key] ? 'đã chỉnh trên trình duyệt này' : D.marketLines.get(l.name)?.spec_schema ? 'cấu hình từ Supabase, thay đổi lưu trên trình duyệt này' : 'mặc định, lấy từ bảng đối thủ của file nghiên cứu'}</div>
     ${dr.specs.map((s, i) => `<div class="mk-scard"><div class="top"><input type="text" class="nm" data-sf="key" data-i="${i}" value="${esc(s.key)}" placeholder="Tên spec, ví dụ Size" aria-label="Tên spec"><select data-sf="type" data-i="${i}" aria-label="Kiểu spec"><option value="single"${s.type === 'single' ? ' selected' : ''}>Một giá trị cho mỗi ASIN</option><option value="multi"${s.type === 'multi' ? ' selected' : ''}>Nhiều giá trị cho mỗi ASIN</option></select><button type="button" class="mk-link" data-sdel="${i}">Xóa spec</button></div>
       <div class="mk-chips">${s.values.map((v, j) => `<span>${esc(v)}<button type="button" data-vdel="${i}|${j}" aria-label="Xóa ${esc(v)}">✕</button></span>`).join('')}<input type="text" data-vadd="${i}" placeholder="Thêm giá trị rồi Enter" aria-label="Thêm giá trị cho ${esc(s.key)}"></div>
       <input type="text" class="note" data-sf="note" data-i="${i}" value="${esc(s.note)}" placeholder="Ghi chú cách phân loại (tuỳ chọn)" aria-label="Ghi chú"></div>`).join('') || pending('Chưa có spec', 'Bấm "Thêm spec" để tạo spec đầu tiên cho product line này.')}
@@ -2750,10 +2745,10 @@ function buildShell(v){
       <div class="fld key f-line"><label for="mkLine" id="mkLineLbl">Product line</label><select id="mkLine"></select></div>
       <div class="fld"><label id="mkPeriodLbl">Kỳ</label><span id="mkPeriodW"></span></div>
       <div class="fld f-cmp"><label for="mkCmp">So với</label><select id="mkCmp"><option value="prev">Kỳ liền trước</option><option value="yoy">Cùng kỳ năm trước</option></select></div>
-      <label class="mk-chk" title="Bỏ các SKU kênh SPT khỏi số nội bộ (CM3, tồn kho) và khỏi ASIN Yes4All. Lọc Channel trong product line sẽ thay cho lựa chọn này."><input type="checkbox" id="mkNoSpt"> Exclude SPT</label>
-      <label class="mk-chk" id="mkLiveW" hidden title="Managerial view: bỏ khỏi portfolio, map, scorecard và danh sách deep dive các product line không còn SKU Yes4All đang bán (mọi SKU đã Inactived / Withdrawal / Obsoleted, hoặc line chưa có SKU Yes4All)."><input type="checkbox" id="mkLive"> <span id="mkLiveT">Ẩn line đã withdrawal / không có SKU Y4A</span></label>
+      <label class="mk-chk" title="Bỏ SKU kênh SPT khỏi số nội bộ (CM3, tồn kho) và ASIN Yes4All; lọc Channel trong line sẽ thay thế"><input type="checkbox" id="mkNoSpt"> Exclude SPT</label>
+      <label class="mk-chk" id="mkLiveW" hidden title="Bỏ khỏi portfolio, map, scorecard và deep dive các line không còn SKU Yes4All đang bán (mọi SKU Inactived / Withdrawal / Obsoleted, hoặc chưa có SKU Y4A)"><input type="checkbox" id="mkLive"> <span id="mkLiveT">Ẩn line đã withdrawal / không có SKU Y4A</span></label>
     </div>
-    <div class="mk-under"><span><b>Phạm vi</b> · <span id="mkCap"></span></span><div class="mk-fresh" id="mkFresh"></div></div>
+    <div class="mk-under"><div class="mk-fresh" id="mkFresh"></div></div>
     <div id="mkMsg"></div><div id="mkDaily"></div><div id="mkMgr" hidden></div>
     <div id="mkDrawer"></div>
     <div class="mk-calpop" id="mkCalPop" hidden role="dialog" aria-labelledby="mkCalTitle">
@@ -2782,17 +2777,16 @@ function drawScope(){
   el('mkCmp').value = S.cmp; el('mkNoSpt').checked = S.nospt;
   el('mkLiveW').hidden = !mgr; el('mkLive').checked = S.liveOnly;
   if(mgr){ const nDead = D.lines.filter(l => inScope(l) && !liveLine(l)).length; el('mkLiveT').textContent = `Ẩn line đã withdrawal / không có SKU Y4A${nDead ? ` (${nDead})` : ''}`; }
-  el('mkCap').textContent = mgr ? 'bộ lọc trên áp dụng cho cả portfolio; Product line chọn line để deep dive' : 'bộ lọc trên áp dụng cho mọi khối bên dưới';
-  el('mkPic').title = el('mkMain').title = 'Product line không có SKU của team chỉ hiện khi để Tất cả PIC và Tất cả Main PL';
+  el('mkPic').title = el('mkMain').title = 'Line không có SKU của team chỉ hiện khi chọn Tất cả PIC / Main PL';
   const l = lineBy(S.line), today = todayISO(), old = d => d && (Date.parse(today) - Date.parse(d)) / 864e5 > 45, chips = [];
   // Helium 10: the last day of the export, and the last complete month the monthly numbers use
   const hm = D.h10meta, hTip = hm ? ` Export Helium 10: ${dmy(hm.period_from)} – ${dmy(hm.period_to)}, ${hm.asins} ASIN, nhập lúc ${dmy(String(hm.imported_at).slice(0, 10))}.` : '';
-  if(l && l.src === 'h10') chips.push(`<span class="mk-src${old(l.asOf) ? ' old' : ''}" title="${esc(H10_SRC + hTip + (l.months.length ? ` Số theo tháng tính tới tháng đủ ngày cuối cùng: ${mLab(l.months[l.months.length - 1])}.` : ''))}">Market <b>Helium 10</b> tới <b>${dmy(l.asOf)}</b>${l.months.length ? ` · tháng đủ: ${mLab(l.months[l.months.length - 1])}` : ''}</span>`);
+  if(l && l.src === 'h10') chips.push(`<span class="mk-src${old(l.asOf) ? ' old' : ''}" title="${esc(H10_SRC + hTip)}">Market <b>Helium 10</b> tới <b>${dmy(l.asOf)}</b>${l.months.length ? ` · tháng đủ: ${mLab(l.months[l.months.length - 1])}` : ''}</span>`);
   else if(l && l.src === 'keepa') chips.push(`<span class="mk-src" title="${esc(KEEPA_SRC)} ${l.kx.comp} ASIN đối thủ có số bán.">Market <b>ước tính Keepa</b> tới <b>${dmy(l.asOf)}</b></span>`);
   else if(l) chips.push(l.asOf ? `<span class="mk-src${old(l.asOf) ? ' old' : ''}" title="Kỳ được tính lùi từ tháng cuối mà nguồn của product line có dữ liệu, không phải từ hôm nay.">Market data tới <b>${dmy(l.asOf)}</b></span>`
     : l.vr.length ? `<span class="mk-src old" title="Nguồn chỉ có 1 kỳ">Market data <b>${esc(l.snapPeriod || '1 kỳ')}</b></span>` : `<span class="mk-src old">Market data <b>chưa có</b></span>`);
   if(hm && mgr && !(l && l.src === 'h10')) chips.push(`<span class="mk-src${old(hm.period_to) ? ' old' : ''}" title="${esc(H10_SRC + hTip)}">Helium 10 tới <b>${dmy(hm.period_to)}</b></span>`);
-  if(l && l.unitOnly) chips.push('<span class="mk-src old" title="Số theo brand trong file nghiên cứu của line này là units, không phải doanh thu (đã đối chiếu với units nội bộ của Yes4All). Share và tăng trưởng tính theo units; line không cộng vào tổng market size $.">Nguồn tính theo <b>units</b></span>');
+  if(l && l.unitOnly) chips.push('<span class="mk-src old" title="Số theo brand trong file của line này là units, không phải doanh thu. Share và tăng trưởng tính theo units; line không cộng vào market size $.">Nguồn tính theo <b>units</b></span>');
   if(D.keepaAt) chips.push(`<span class="mk-src${old(D.keepaAt.slice(0, 10)) ? ' old' : ''}" title="Buy Box, BSR, rating hiện tại từ file Keepa">Keepa <b>${dmy(D.keepaAt.slice(0, 10))}</b></span>`);
   if(mgr) chips.push(D.intLast ? `<span class="mk-src" title="Tháng đủ ngày gần nhất của sales nội bộ, dùng cho GMV và CM3">Sales nội bộ tới <b>${mLab(D.intLast)}</b></span>` : `<span class="mk-src">${D.intErr ? 'Sales nội bộ: không tải được' : 'Đang tải sales nội bộ…'}</span>`);
   el('mkFresh').innerHTML = chips.join('');
@@ -2876,7 +2870,7 @@ function pidShow(e){
   if(tr && tr !== a){ tr.dataset.ttl = tr.title; tr.removeAttribute('title'); }
   const c = pidCard();
   c.innerHTML = `${img ? `<img src="${img}" alt="" referrerpolicy="no-referrer">` : '<div class="nb">Chưa có ảnh</div>'}<div class="bd"><div class="br${y4 ? ' y' : ''}">${esc(brand || '—')} · ${esc(asin)}</div><div class="tt">${esc(title || 'Chưa có tiêu đề')}</div>
-    ${meta.length ? `<div class="mt">${meta.map(x => `<b>${x}</b>`).join('')}</div>` : ''}<div class="hn">Bấm ASIN để mở Amazon</div></div>`;
+    ${meta.length ? `<div class="mt">${meta.map(x => `<b>${x}</b>`).join('')}</div>` : ''}</div>`;
   c.classList.add('show'); pidMove(e);
 }
 function pidMove(e){

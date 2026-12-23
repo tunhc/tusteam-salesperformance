@@ -518,7 +518,7 @@ function syncTargetToggle(){
     b.setAttribute('aria-pressed', active ? 'true' : 'false');
     if(b.dataset.mode === 'stretch'){
       b.disabled = !HAS_STRETCH;
-      b.title = HAS_STRETCH ? 'Xem tiến độ so với stretch target' : 'Tháng này chưa có stretch target';
+      b.title = HAS_STRETCH ? '' : 'Tháng này chưa có stretch target';
     }
   });
 }
@@ -618,7 +618,7 @@ function initRangeField(box){
       d.classList.toggle('in', on); d.classList.toggle('edge', !!r && (v === r[0] || v === r[1]));
       d.setAttribute('aria-pressed', !!r && (v === r[0] || v === r[1]));
     });
-    pop.querySelector('.rf-hint').textContent = pend ? 'Chọn ngày kết thúc' : 'Chọn ngày bắt đầu, rồi ngày kết thúc';
+    pop.querySelector('.rf-hint').textContent = pend ? 'Chọn ngày kết thúc' : 'Chọn ngày bắt đầu → kết thúc';
   }
   function build(){
     const {min, max} = bounds(), y = +min.slice(0,4), m = +min.slice(5,7), first = (new Date(y, m-1, 1).getDay() + 6) % 7, n = new Date(y, m, 0).getDate();
@@ -860,7 +860,7 @@ function renderSbMeta(shown, total){
   const invOn = document.getElementById('qfInvPositive').checked, rrOn = document.getElementById('qfRunratePositive').checked;
   document.getElementById('sbCount').textContent = shown === total ? total + ' SKU' : shown + ' / ' + total + ' SKU';
   document.getElementById('sbIssueSlot').innerHTML = issue
-    ? `<button type="button" class="fchip" data-clear-issue="1" aria-pressed="true" style="--c:${COLOR.amber};--bg:#FBF3DF" title="Đang lọc theo vấn đề từ trang chủ — bấm để bỏ">Vấn đề: ${issue.label} <span aria-hidden="true">&times;</span></button>` : '';
+    ? `<button type="button" class="fchip" data-clear-issue="1" aria-pressed="true" style="--c:${COLOR.amber};--bg:#FBF3DF">Vấn đề: ${issue.label} <span aria-hidden="true">&times;</span></button>` : '';
   document.getElementById('sbClear').hidden = !(mocBandFilter || actionCodeFilter || issue || invOn || rrOn);
 }
 function clearSbFilters(){
@@ -888,15 +888,15 @@ function renderKPIs(rows, fullRows){
   const st = stretch ? 'Stretch ' : '';
   document.getElementById('targetSectionTitle').textContent = periodLabel;   // the Base / Stretch switch in front of it names the target
   document.getElementById('actualSectionTitle').textContent = (RANGE_ACTIVE
-    ? ('Actual — ' + RANGE_LABEL + ' (with run-rate projection)')
-    : 'Actual — Month-to-date (with run-rate projection)') + (stretch ? ' · vs stretch target' : '');
+    ? ('Actual — ' + RANGE_LABEL)
+    : 'Actual — Month-to-date') + (stretch ? ' · vs stretch target' : '');
 
   const kc = 'kpi target' + (stretch ? ' stretch' : '');
   document.getElementById('kpiTargetRow').innerHTML = `
-    <div class="${kc}"><div class="lbl">${st}GMV Target</div><div class="val">${fmtMoney(t.targetGMV)}</div><div class="sub">${periodLabel}</div></div>
-    <div class="${kc}"><div class="lbl">${stretch ? 'Stretch Marketing Budget' : 'Marketing Budget Target'}</div><div class="val">${fmtMoney(t.mktTarget)}</div><div class="sub">Ads + Promo, ${RANGE_ACTIVE?'this range':'full month'}</div></div>
-    <div class="${kc}"><div class="lbl">% MKT / GMV ${stretch ? 'Stretch' : 'Target'}</div><div class="val">${mktGmvTargetPct.toFixed(1)}%</div><div class="sub">Planned marketing efficiency</div></div>
-    <div class="${kc}"><div class="lbl">${st}Target Sales Units</div><div class="val">${fmtInt(t.targetUnits)}</div><div class="sub">${periodLabel}</div></div>
+    <div class="${kc}"><div class="lbl">${st}GMV Target</div><div class="val">${fmtMoney(t.targetGMV)}</div></div>
+    <div class="${kc}"><div class="lbl">${stretch ? 'Stretch Marketing Budget' : 'Marketing Budget Target'}</div><div class="val">${fmtMoney(t.mktTarget)}</div><div class="sub">Ads + Promo</div></div>
+    <div class="${kc}"><div class="lbl">% MKT / GMV ${stretch ? 'Stretch' : 'Target'}</div><div class="val">${mktGmvTargetPct.toFixed(1)}%</div></div>
+    <div class="${kc}"><div class="lbl">${st}Target Sales Units</div><div class="val">${fmtInt(t.targetUnits)}</div></div>
   `;
 
   const gmvRR = runratePct(t.actualGMV, t.targetGMV);
@@ -928,12 +928,12 @@ function renderKPIs(rows, fullRows){
     <div class="gkpi">
       <div class="lbl">GMV Actual</div><div class="gaugewrap"><canvas id="gGMV"></canvas></div>
       <div class="figures">Actual <b>${fmtMoney(t.actualGMV)}</b> / Target ${fmtMoney(t.targetGMV)}</div>
-      <div class="gauge-caption"><span class="dash"></span>forecast run-rate ${gmvRR.toFixed(0)}%</div>
+      <div class="gauge-caption"><span class="dash"></span>run-rate ${gmvRR.toFixed(0)}%</div>
     </div>
     <div class="gkpi">
       <div class="lbl">Marketing $ Actual</div><div class="gaugewrap"><canvas id="gMKT"></canvas></div>
       <div class="figures">Actual <b>${fmtMoney(t.mktActual)}</b> / Target ${fmtMoney(t.mktTarget)}</div>
-      <div class="gauge-caption"><span class="dash"></span>forecast run-rate ${mktRR.toFixed(0)}%</div>
+      <div class="gauge-caption"><span class="dash"></span>run-rate ${mktRR.toFixed(0)}%</div>
     </div>
     <div class="gkpi">
       <div class="lbl">% MKT/GMV Actual (Index)</div><div class="gaugewrap"><canvas id="gIDX"></canvas></div>
@@ -943,7 +943,7 @@ function renderKPIs(rows, fullRows){
     <div class="gkpi">
       <div class="lbl">Sales Units Actual</div><div class="gaugewrap"><canvas id="gUNIT"></canvas></div>
       <div class="figures">Actual <b>${fmtInt(t.actualUnits)}</b> / Target ${fmtInt(t.targetUnits)}</div>
-      <div class="gauge-caption"><span class="dash"></span>forecast run-rate ${unitsRR.toFixed(0)}%</div>
+      <div class="gauge-caption"><span class="dash"></span>run-rate ${unitsRR.toFixed(0)}%</div>
     </div>
   `;
 
@@ -1156,19 +1156,29 @@ function renderCharts(rows){
 // Glance Views / Conversion Rate, without cramming a long month.
 let lastDailyArr = [];
 let dailyChartView = 'gmvMkt';
+// Text of the (i) next to the 'Daily Trends' title, per view ('' = no tip). The old grey line under the title is gone.
 const DAILY_CHART_HINTS = {
-  gmvMkt: 'Columns = GMV per day &middot; Line = total Marketing fee (Ads + Promo) per day &middot; Scroll horizontally on long months',
-  gmvBreakdown: 'Cột = Tổng GMV, chia 2 màu: xám Organic, cam Ads GMV (tối đa bằng Tổng) &middot; Tam giác đỏ &quot;+x&quot; = phần Ads ghi nhận vượt Tổng (Amazon tính theo ngày click, cửa sổ 7–14 ngày, gồm halo; không phải return) &middot; Đường = % GMV từ Ads',
-  spend: 'Columns = Ads $ vs Promo $ per day &middot; Line = combined Marketing fee (Ads + Promo)',
-  units: 'Cột = Tổng units, chia 2 màu: xám Organic, cam units từ Ads (tối đa bằng Tổng) &middot; Tam giác đỏ &quot;+x&quot; = phần Ads ghi nhận vượt Tổng (attribution theo ngày click, không phải return) &middot; Đường = ASP',
-  glance: 'Columns = Glance Views per day (Amazon detail-page views) &middot; Line = Conversion Rate (Units &divide; Glance Views). Ngày chưa có glance view để trống; ngày file daily chưa chốt traffic dùng GV tạm từ file hourly.',
+  gmvMkt: '',
+  gmvBreakdown: 'Tam giác đỏ &quot;+x&quot; = Ads ghi nhận vượt Tổng GMV (Amazon tính theo ngày click, cửa sổ 7–14 ngày, gồm halo; không phải return).<br>Cột Organic/Ads GMV chồng tối đa bằng Tổng · Đường = % GMV từ Ads',
+  spend: '',
+  units: 'Tam giác đỏ &quot;+x&quot; = units Ads ghi nhận vượt Tổng (attribution theo ngày click, không phải return).<br>Cột Organic/Ads chồng tối đa bằng Tổng · Đường = ASP',
+  glance: 'CR = Units &divide; Glance Views. Ngày chưa có glance view để trống; ngày file daily chưa chốt traffic dùng GV tạm từ file hourly.',
 };
+// Puts the tip next to the card title (the shell's grey #dailyChartHint line is kept empty and hidden).
+function setDailyChartTip(html){
+  const line = document.getElementById('dailyChartHint'); if(!line) return;
+  line.innerHTML = ''; line.style.display = 'none';
+  const ttl = line.parentNode.querySelector('h3'); if(!ttl) return;
+  let slot = document.getElementById('dailyChartTip');
+  if(!slot){ slot = document.createElement('span'); slot.id = 'dailyChartTip'; ttl.appendChild(slot); }
+  slot.innerHTML = html && window.tipI ? tipI(html) : '';
+}
 
 let dailyGrain = 'day';
 function renderDailyChart(){
   if(window.V2 && V2.dailyTrend && typeof Plotly !== 'undefined'){
-    const rt = (dailyChartView === 'units' || dailyChartView === 'gmvBreakdown') && lastDailyArr.some(d => d.returns > 0) ? ' &middot; Cột tím dưới 0 = Return' + (dailyChartView === 'units' ? ' (units)' : ' (GMV ước tính = units return × ASP ngày)') + ', chỉ có ở ngày đã có file daily' : '';
-    document.getElementById('dailyChartHint').innerHTML = DAILY_CHART_HINTS[dailyChartView] + rt + ' &middot; Kéo khung ở thanh bên dưới chart để chọn giai đoạn';
+    const rt = (dailyChartView === 'units' || dailyChartView === 'gmvBreakdown') && lastDailyArr.some(d => d.returns > 0) ? '<br>Cột tím dưới 0 = Return (' + (dailyChartView === 'units' ? 'units' : 'GMV ước tính = units return × ASP ngày') + '), chỉ có ở ngày đã có file daily' : '';
+    setDailyChartTip(DAILY_CHART_HINTS[dailyChartView] + rt);
     V2.dailyTrend(lastDailyArr, dailyChartView, dailyGrain, 'dailyPlot');
     return;
   }
@@ -1177,7 +1187,7 @@ function renderDailyChart(){
   const dailyArr = lastDailyArr;
   const labels = dailyArr.map(d=>d.date);
 
-  document.getElementById('dailyChartHint').innerHTML = DAILY_CHART_HINTS[dailyChartView];
+  setDailyChartTip(DAILY_CHART_HINTS[dailyChartView]);
 
   // Widen the scroll container on long months (~34px/day) so bars never get
   // crammed; short months just fill the card at 100% width.
@@ -1277,8 +1287,8 @@ function renderTable(rows){
   if(gvNote){
     const g = [...gvDays].sort(), dmy = iso => iso.slice(8,10) + '/' + iso.slice(5,7);
     gvNote.hidden = !allDays.size || [...allDays].every(d => gvDays.has(d));
-    gvNote.textContent = !gvDays.size ? `⚠ Chưa có glance view cho ${allDays.size} ngày đang xem — cột Glance views / CR để trống.`
-      : `⚠ Glance view chỉ có ${gvDays.size}/${allDays.size} ngày đang xem (${dmy(g[0])}${g.length > 1 ? ' → ' + dmy(g[g.length-1]) : ''}). CR chỉ tính trên những ngày có glance view.`;
+    gvNote.textContent = !gvDays.size ? `⚠ Chưa có glance view cho ${allDays.size} ngày đang xem — cột Glance views / CR để trống`
+      : `⚠ Glance view chỉ có ${gvDays.size}/${allDays.size} ngày (${dmy(g[0])}${g.length > 1 ? ' → ' + dmy(g[g.length-1]) : ''}) — CR chỉ tính trên các ngày này`;
   }
   document.getElementById('skuTbody').innerHTML = sorted.map(r=>{
     const gmvPace = paceInfo(r.gmvRunratePct);
@@ -1290,7 +1300,7 @@ function renderTable(rows){
     const docCls = r.docBand==='OOS' || r.docBand==='DOC <14d' ? 'red' : r.docBand==='DOC 14–30d' ? 'amber' : r.docBand==='DOC 30–90d' ? 'green' : 'gray';
     const docLabel = r.docDays===null ? 'N/A' : r.docDays===0 ? 'OOS' : !Number.isFinite(r.docDays) ? '∞' : Math.round(r.docDays)+'d';
     const docTitle = r.docDays===null ? 'No sales data this month to compute velocity'
-      : r.docDays===0 ? 'Out of stock (0 units salable)'
+      : r.docDays===0 ? ''
       : !Number.isFinite(r.docDays) ? 'No sales in the last 7 days — has stock, will not run out at current pace'
       : `Trailing 7-day velocity: ${r.docVelocity.toFixed(2)} units/day. Projected stockout: ${r.stockoutDate}`;
     const docCell = `<span class="badge ${docCls}" title="${docTitle}">${docLabel}</span>`;
@@ -1503,7 +1513,7 @@ function renderAdsTimeStrip(){
   document.getElementById('adsTimeStrip').innerHTML =
     '<span class="lbl">' + monthLabel(monthIso) + '</span>' +
     `<span class="moc-chip" style="background:#E7F5EE;color:${COLOR.green}">Actual: <span class="n" style="margin:0 3px">${dmy(f)} → ${dmy(t)}</span> (data tới ${dmy(DATA.asOfDate)})</span>` +
-    (timegone > 0 && timegone < 5 ? `<span class="moc-chip" style="background:#FBF3DF;color:#B8860B">Tháng này mới có ${timegone} ngày data — chọn tháng trước ở ô Tháng để xem cả tháng</span>` : '') +
+    (timegone > 0 && timegone < 5 ? `<span class="moc-chip" style="background:#FBF3DF;color:#B8860B">Tháng này mới có ${timegone} ngày data</span>` : '') +
     `<span class="moc-chip" style="background:#E9EEF5;color:${COLOR.navy}"><span class="n">${timegone}</span> Timegone</span>` +
     `<span class="moc-chip" style="background:#FBF3DF;color:#B8860B"><span class="n">${dayLeft}</span> Day Left</span>` +
     `<span class="moc-chip" style="background:#EEF1F5;color:#66707C"><span class="n">${DATA.daysInMonth}</span> Days in month</span>`;
@@ -1686,7 +1696,7 @@ function renderPerfKpiStrip(rows){
     {key:'atRisk', n:c.atRisk, label:'Stock risk (OOS/<14d)', color:COLOR.red, bg:'#FBEAEA'},
     {key:'overstock', n:c.overstock, label:'Overstock (>90d)', color:COLOR.navy, bg:'#E9EEF5'},
   ];
-  document.getElementById('perfKpiStrip').innerHTML = '<span class="lbl">Product health (this view, SKU count) — click a bucket to filter the detail table below</span>' +
+  document.getElementById('perfKpiStrip').innerHTML = '<span class="lbl">Product health (SKU) — click to filter</span>' +
     chips.map(o=>{
       const active = perfHealthFilter === o.key;
       return `<span class="moc-chip clickable${active?' active':''}" data-health="${o.key}" style="background:${o.bg};color:${o.color}"><span class="n">${o.n}</span> ${o.label}</span>`;

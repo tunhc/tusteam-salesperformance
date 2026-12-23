@@ -143,7 +143,7 @@ function renderRail(){
     const open = (cur.parent && cur.parent.id === n.id) || n.id === 'sales';
     h += `<div class="grp ${open ? 'open' : ''}"><button class="nav ${cur.parent && cur.parent.id === n.id ? 'on' : ''}" type="button" data-grp>${svg(n.icon)}<span>${n.label}</span><svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg></button><div class="sub">${n.kids.map(k => `<a class="nav ${cur.id === k.id ? 'on' : ''}" href="${k.href}"><span>${k.label}</span></a>`).join('')}</div></div>`;
   });
-  h += `<div class="rail-foot"><span class="dot"></span>Đã đăng nhập trên trình duyệt này<br><span id="railUser"></span></div>`;
+  h += `<div class="rail-foot"><span class="dot"></span>Đã đăng nhập<br><span id="railUser"></span></div>`;
   const rail = document.getElementById('rail'); rail.innerHTML = h;
   rail.onclick = e => { const g = e.target.closest('[data-grp]'); if (g){ g.parentElement.classList.toggle('open'); if (document.getElementById('app').classList.contains('collapsed')) document.getElementById('app').classList.remove('collapsed'); } };
   document.getElementById('crumb').innerHTML = cur.parent ? `${cur.parent.label} <i>/</i> <b>${cur.label}</b>` : `<b>${cur.label}</b>`;
@@ -169,7 +169,7 @@ function renderUser(){
 function openPasswordDialog(){
   const d = document.getElementById('drawer');
   d.innerHTML = `<div class="cv" style="background:linear-gradient(120deg,#002859,#0B3E7A)"><button class="ib x" data-close aria-label="Đóng">✕</button></div>
-  <div class="bd"><h2>Đổi mật khẩu</h2><p style="color:var(--muted)">Mật khẩu mới có hiệu lực ngay; các trình duyệt khác vẫn đăng nhập cho tới khi phiên hết hạn.</p>
+  <div class="bd"><h2>Đổi mật khẩu</h2><p style="color:var(--muted)">Các trình duyệt khác vẫn đăng nhập tới khi phiên hết hạn.</p>
     <form id="pwForm" class="pwf"><label>Mật khẩu mới<input type="password" id="pw1" autocomplete="new-password" minlength="8" required></label>
     <label>Nhập lại<input type="password" id="pw2" autocomplete="new-password" minlength="8" required></label><div id="pwMsg"></div>
     <button class="btn pri" type="submit">Lưu mật khẩu</button></form></div>`;
@@ -202,7 +202,7 @@ PAGES.home = () => {
     <div class="hero-l">
       <div class="eyebrow" style="color:#FFB077">TusTeam Portal · ${today}</div>
       <h1>${hi}${name ? ', ' + esc(name) : ''} <span class="wave" aria-hidden="true">👋</span></h1>
-      ${me ? `<p class="hero-role"><b>${esc(me.role)}</b>${(me.lines || []).map(l => `<span class="hero-pill">${esc(l)}</span>`).join('')}</p>` : '<p>Sales, tồn kho, thị trường và tài liệu của team SSO Amazon US ở một nơi.</p>'}
+      ${me ? `<p class="hero-role"><b>${esc(me.role)}</b>${(me.lines || []).map(l => `<span class="hero-pill">${esc(l)}</span>`).join('')}</p>` : ''}
       <div class="acts">
         <a class="btn pri" href="${DASH_PAGE.sales}">${svg('target')}Mở Tracking Target</a>
         <a class="btn" href="${DASH_PAGE.wr}">${svg('edit')}Điền Weekly Review</a>
@@ -219,7 +219,7 @@ PAGES.home = () => {
 
   <div class="g g-8-4 mt">
     <div id="hmNews"></div>
-    <div class="card"><div class="ch"><div><h3>Knowledge Hub</h3><div class="hint">${HANDBOOKS.length} handbook · ${QA.length} câu hỏi Q&A · ${TERMS.length} thuật ngữ</div></div><a class="btn" href="handbooks.html">Tất cả</a></div>
+    <div class="card"><div class="ch"><div><h3>Knowledge Hub</h3></div><a class="btn" href="handbooks.html">Tất cả</a></div>
       <div class="feed">${HANDBOOKS.map(hb => `<a class="it" href="${hb.link || 'handbooks.html?id=' + hb.id}" ${hb.link ? 'target="_blank"' : ''}><span class="dot" style="background:${hb.c}1A;color:${hb.c}">${svg(hb.ic, 'width="16" height="16"')}</span><div><div class="t">${hb.t}</div><div class="s">${hb.docs ? hb.docs.length + ' tài liệu' : hb.sec.length + ' mục'}</div></div></a>`).join('')}</div>
     </div>
   </div>`;
@@ -257,9 +257,8 @@ function subtree(id){
   }
   return nodeHTML(p) + inner;
 }
-PAGES.org = () => header('Team', 'SSO ASC Team · Org chart', 'Kéo để di chuyển, cuộn + Ctrl để zoom. Bấm một người để xem hồ sơ và phạm vi phụ trách.',
+PAGES.org = () => header('Team', 'SSO ASC Team · Org chart', 'Kéo để di chuyển · Ctrl + cuộn để zoom',
   `<input type="search" id="orgSearch" placeholder="Tìm người, product line…" style="width:220px"><div class="seg" id="orgView"><button class="on" data-v="tree">Sơ đồ</button><button data-v="grid">Thẻ</button></div>`) + `
-  <div class="legend" style="margin-bottom:10px"><span><i style="background:var(--navy);height:10px;width:10px;border-radius:3px"></i>Grade (layer G)</span></div>
   <div id="orgHost"></div>`;
 function drawOrg(view){
   const host = document.getElementById('orgHost');
@@ -295,7 +294,7 @@ PAGES.org.after = () => {
   document.getElementById('orgView').onclick = e => { const b = e.target.closest('button'); if (!b) return; document.querySelectorAll('#orgView button').forEach(x => x.classList.toggle('on', x === b)); view = b.dataset.v; drawOrg(view); highlightOrg(); };
   const s = document.getElementById('orgSearch'); s.value = orgQuery; s.oninput = () => { orgQuery = s.value; highlightOrg(); };
 };
-PAGES.people = () => header('Team', 'Portfolio nhân sự', 'Mỗi thành viên: group phụ trách, trách nhiệm thêm và dấu mốc công việc.') +
+PAGES.people = () => header('Team', 'Portfolio nhân sự') +
   `<div class="cards-grid">${PEOPLE.map(p => `<div class="pcard" data-person="${p.id}"><div class="cv" style="background:linear-gradient(120deg,${p.c[0]},${p.c[1]})"></div><div class="bd">${avatar(p, 60)}<div style="margin-top:8px;font-weight:700;font-size:15px">${p.name}</div><div style="color:var(--muted);font-size:12.5px">${p.role} · ${p.grade}</div>
     <div class="tags">${p.focus.map(t => `<span>${t}</span>`).join('')}</div></div></div>`).join('')}</div>`;
 
@@ -318,7 +317,7 @@ function infoHTML(p){
     ${row('Sinh nhật', fmtDate(i.birthday))}
     ${row('Ngày onboard', fmtDate(i.onboard_date))}
     ${row('Thâm niên', tenure(i.onboard_date))}</div>
-    ${p.info ? '' : '<div class="hint" style="margin-top:6px">Chưa tải được thông tin từ bảng team_members.</div>'}`;
+    ${p.info ? '' : '<div class="hint" style="margin-top:6px">Chưa tải được thông tin cá nhân.</div>'}`;
 }
 async function loadTeamInfo(sb){
   try{
@@ -372,7 +371,7 @@ const HANDBOOKS = [
          {id:'btr', t:'Amazon Born To Run (BTR)', d:'Sell-through Period, Retention Fee, Returns, Flex', src:'born-to-run.html', ic:'run', dash:'btr', dashLabel:'BTR Tracking'}]},
 ];
 const docUrl = (hb, doc) => `handbooks.html?id=${hb}&doc=${doc}`;
-PAGES.handbooks = () => header('Knowledge Hub', 'Handbooks', 'Tài liệu chuẩn của team về Amazon.',
+PAGES.handbooks = () => header('Knowledge Hub', 'Handbooks', '',
   `<input type="search" id="hbSearch" placeholder="Tìm trong handbook…" style="width:240px"><button class="btn pri">${svg('plus')}Handbook mới</button>`) + `
   <div class="g g3" id="hbGrid">${HANDBOOKS.map(h => `<a class="card hb" href="${h.link || 'handbooks.html?id=' + h.id}" ${h.link ? 'target="_blank"' : ''} data-q="${esc((h.t + ' ' + h.d + ' ' + (h.docs || []).map(d => d.t).join(' ')).toLowerCase())}"><div class="cover" style="background:linear-gradient(130deg,${h.c},${h.c}CC)">${svg(h.ic)}${h.t.toUpperCase()}</div><h3>${h.t}${h.link ? ' ↗' : ''}</h3><div class="hint" style="margin:0">${h.d}</div><div class="m" style="display:flex;align-items:center;gap:6px;margin-top:4px">${h.docs ? (h.cats ? h.cats.length + ' danh mục · ' : '') + h.docs.length + ' tài liệu' : h.sec.length ? h.sec.length + ' mục' : ''}</div>${h.docs ? `<div class="tags" style="margin-top:2px">${(h.cats || h.docs).map(d => `<span>${esc(d.t)}</span>`).join('')}</div>` : ''}</a>`).join('')}</div>`;
 PAGES.handbooks.after = () => { document.getElementById('hbSearch').oninput = e => { const q = e.target.value.toLowerCase(); document.querySelectorAll('#hbGrid .hb').forEach(a => a.style.display = a.dataset.q.includes(q) ? '' : 'none'); }; };
@@ -393,7 +392,7 @@ function docsReader(h){
   const href = d => cat ? `handbooks.html?id=${h.id}&cat=${cat.id}&doc=${d.id}` : docUrl(h.id, d.id);
   const tools = doc ? `<button class="btn" id="dlHtml" title="Tải bài này thành 1 file HTML, mở được không cần mạng">${svg('dl')}Tải HTML</button>
       <button class="btn" id="dlPdf" title="Mở hộp thoại in → chọn “Lưu dưới dạng PDF”">${svg('pdf')}Tải PDF</button>` : '';
-  return `<div class="ph"><div><div class="eyebrow"><a href="handbooks.html" style="text-decoration:none">Knowledge Hub / Handbooks</a></div><h1>${h.t} handbook</h1><p>${h.d}</p></div>
+  return `<div class="ph"><div><div class="eyebrow"><a href="handbooks.html" style="text-decoration:none">Knowledge Hub / Handbooks</a></div><h1>${h.t} handbook</h1></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">${doc && doc.dash ? `<a class="btn" href="${DASH_PAGE[doc.dash]}">${svg('sales')}Mở ${doc.dashLabel}</a>` : ''}${tools}</div></div>
   ${cat ? `<div class="cattabs" role="tablist" aria-label="Danh mục">${h.cats.map(c => { const n = h.docs.filter(d => docCats(d).includes(c.id)).length;
       return `<a role="tab" aria-selected="${c === cat}" class="ct ${c === cat ? 'on' : ''} ${n ? '' : 'empty'}" href="handbooks.html?id=${h.id}&cat=${c.id}">${esc(c.t)}<span class="n">${n || 'sắp có'}</span></a>`; }).join('')}</div>` : ''}
@@ -532,7 +531,7 @@ PAGES.glossary = () => {
   const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
   const has = new Set(TERMS.map(t => t[0][0].toUpperCase()));
   const tags = [...new Set(TERMS.map(t => t[5]))].sort();
-  return header('Knowledge Hub', 'Từ điển thuật ngữ', `${TERMS.length} thuật ngữ Amazon và của team, sắp xếp A–Z. Gõ để tìm, bấm chữ cái để nhảy. Câu hỏi thường gặp nằm ở <a href="qa.html">Q&A</a>.`,
+  return header('Knowledge Hub', 'Từ điển thuật ngữ', `${TERMS.length} thuật ngữ Amazon và của team · Câu hỏi thường gặp: <a href="qa.html">Q&A</a>`,
     `<input type="search" id="gSearch" placeholder="Tìm: ACOS, tồn kho, deal…" style="width:260px"><button class="btn pri">${svg('plus')}Thêm thuật ngữ</button>`) + `
   <div class="filters" id="gTags"><span class="chip neu" style="cursor:pointer;background:var(--navy);color:#fff" data-tag="">Tất cả</span>${tags.map(t => `<span class="chip neu" style="cursor:pointer" data-tag="${t}">${t}</span>`).join('')}</div>
   <div class="az" id="az">${letters.map(l => `<button ${has.has(l) ? '' : 'disabled'} data-l="${l}">${l}</button>`).join('')}</div>
@@ -592,7 +591,7 @@ const QA = [
   {t:'Tài khoản & portal', q:'Quên mật khẩu hoặc tài khoản bị khóa?',
    a:'Liên hệ quản lý team để được đặt lại. Tài khoản mới dùng mật khẩu chung sẽ được yêu cầu đổi mật khẩu ở lần đăng nhập đầu.'},
 ];
-PAGES.qa = () => header('Knowledge Hub', 'Q&A · Hỏi đáp', `${QA.length} câu hỏi thường gặp về dashboard, cảnh báo SKU, tồn kho và portal. Không thấy câu trả lời? Hỏi AI ở góc phải hoặc tra <a href="glossary.html">Từ điển</a>.`,
+PAGES.qa = () => header('Knowledge Hub', 'Q&A · Hỏi đáp', `${QA.length} câu hỏi thường gặp · Tra thêm ở <a href="glossary.html">Từ điển</a>`,
     `<input type="search" id="qaSearch" placeholder="Tìm câu hỏi: MOC, OPR, target…" style="width:260px">`) + `
   <div class="filters" id="qaTags"><span class="chip neu on" data-t="">Tất cả</span>${QA_TOPICS.map(t => `<span class="chip neu" data-t="${t}">${t}</span>`).join('')}</div>
   <div id="qaList"></div>`;

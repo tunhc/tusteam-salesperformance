@@ -16,7 +16,7 @@ css.textContent = `
 [hidden]{display:none !important}
 .typing{align-self:flex-start;color:var(--muted);font-size:12px;font-style:italic}
 .wf-note{font-size:11.5px;color:var(--muted)}
-.proj-quick textarea{width:100%;min-height:110px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:12.8px Calibri, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif;resize:vertical}
+.proj-quick textarea{margin-top:10px;width:100%;min-height:110px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:12.8px Calibri, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif;resize:vertical}
 .pparse{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.pparse span{background:#F1F3F6;border-radius:8px;padding:4px 9px;font-size:11.8px}.pparse span b{color:var(--navy)}
 .pst{font-size:10.5px;font-weight:800;border-radius:20px;padding:2px 9px;white-space:nowrap}
 .pst.Done{background:var(--green-bg);color:var(--green)}.pst.Issue{background:var(--red-bg);color:var(--red)}.pst.Pending{background:var(--amber-bg);color:var(--amber)}.pst.Planned{background:#EEF1F5;color:var(--muted)}.pst.In-progress{background:#E6EEFB;color:#1F5FBF}.rs-src{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px}.rs-src .s{background:#F4F6F9;border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:11.8px;line-height:1.35}.rs-src .s b{color:var(--navy)}
@@ -95,7 +95,7 @@ function ppBar(){
   const fi = bar.querySelector('#ppFrom'), ti = bar.querySelector('#ppTo');
   fi.value = f; ti.value = t; fi.max = mx; ti.max = mx;
   const n = Math.round((new Date(t) - new Date(f)) / 864e5) + 1;
-  bar.querySelector('#ppInfo').innerHTML = PP.loading ? 'Đang tải số liệu…' : `${h.dm(f)} → ${h.dm(t)} · ${n} ngày · so với cùng kỳ năm trước · data tới ${h.dm(mx)}`;
+  bar.querySelector('#ppInfo').innerHTML = PP.loading ? 'Đang tải số liệu…' : `${n} ngày · so với cùng kỳ năm trước · data tới ${h.dm(mx)}`;
 }
 // true while the period's numbers are being fetched (renderPerfTab waits and is called again)
 V3.perfEnsure = function(){
@@ -137,10 +137,10 @@ V3.renderPerfCharts = async function(rows){
   if(!host.dataset.built){
     host.dataset.built = '1';
     host.innerHTML = `<div class="tiles" id="pvTiles"></div>
-      <div class="grid2"><div class="card" style="margin:0"><h3 style="margin:0 0 3px">CM3 vs GMV</h3><div class="hint">Mỗi chấm là một SKU, số liệu của kỳ đang chọn. Kích thước = MKT fee, màu = CM3 %. Dưới đường 0 = đang lỗ sau marketing.</div><div id="pvCm3" class="plot tall"></div></div>
-        <div class="card" style="margin:0"><h3 style="margin:0 0 3px">Tăng trưởng GMV so với cùng kỳ năm trước</h3><div class="hint">25 SKU thay đổi GMV lớn nhất (theo $). Vạch giữa là 0%: bên phải tăng, bên trái giảm.</div><div id="pvYoy" class="plot tall"></div></div></div>
-      <div class="grid2" style="margin-top:14px"><div class="card" style="margin:0"><h3 style="margin:0 0 3px">%MKT/GMV vs CM3 % · tìm SKU “đốt tiền”</h3><div class="hint">Góc dưới-phải (vùng đỏ nhạt) = chi MKT cao hơn trung vị nhưng CM3 % thấp hơn trung vị.</div><div id="pvBurn" class="plot tall"></div></div>
-        <div class="card" style="margin:0"><h3 style="margin:0 0 3px">SKU chi MKT cao, CM3 thấp</h3><div class="hint">Xếp theo MKT fee. Đề xuất xem lại bid/deal hoặc giá.</div><div class="tablewrap" style="max-height:420px"><table id="pvBurnTbl"></table></div></div></div>`;
+      <div class="grid2"><div class="card" style="margin:0"><h3 style="margin:0 0 8px">CM3 vs GMV${tipI('Mỗi chấm = 1 SKU (kỳ đang chọn). Kích thước = MKT fee, màu = CM3 %. Dưới đường 0 = lỗ sau marketing.')}</h3><div id="pvCm3" class="plot tall"></div></div>
+        <div class="card" style="margin:0"><h3 style="margin:0 0 3px">Tăng trưởng GMV so với cùng kỳ năm trước${tipI('Top 25 SKU thay đổi GMV lớn nhất (theo $), chỉ tính SKU còn bán kỳ này. Vạch giữa = 0%: phải tăng, trái giảm.')}</h3><div class="hint" style="display:none"></div><div id="pvYoy" class="plot tall"></div></div></div>
+      <div class="grid2" style="margin-top:14px"><div class="card" style="margin:0"><h3 style="margin:0 0 8px">%MKT/GMV vs CM3 % · tìm SKU “đốt tiền”${tipI('Góc dưới-phải (vùng đỏ nhạt) = SKU có %MKT/GMV cao hơn mức ở giữa (trung vị) nhưng CM3 % lại thấp hơn mức ở giữa.')}</h3><div id="pvBurn" class="plot tall"></div></div>
+        <div class="card" style="margin:0"><h3 style="margin:0 0 3px">SKU chi MKT cao, CM3 thấp</h3><div class="hint">Xếp theo MKT fee · xem lại bid/deal hoặc giá</div><div class="tablewrap" style="max-height:420px"><table id="pvBurnTbl"></table></div></div></div>`;
   }
   const token = ++perfToken;
   const lyBy = PP.data ? PP.data.ly : new Map();
@@ -164,7 +164,7 @@ V3.renderPerfCharts = async function(rows){
   // 2) YoY diverging bars
   const stopped = pts.filter(p => p.ly > 50 && p.gmv <= 0);
   const y = pts.filter(p => p.ly > 50 && p.gmv > 0 && h.isNum(p.yoy)).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 25).sort((a, b) => a.yoy - b.yoy);
-  const yh = document.querySelector('#pvYoy').previousElementSibling; if(yh) yh.innerHTML = `25 SKU thay đổi GMV lớn nhất (theo $), chỉ tính SKU còn bán kỳ này. Vạch giữa là 0%: phải tăng, trái giảm.${stopped.length ? ` <b>${stopped.length} SKU không còn doanh số</b> so với cùng kỳ (GMV năm trước ${h.f$(stopped.reduce((t, p) => t + p.ly, 0))}): ${stopped.sort((a, b) => b.ly - a.ly).slice(0, 8).map(p => h.esc(p.sku)).join(', ')}${stopped.length > 8 ? '…' : ''}.` : ''}`;
+  const yh = document.querySelector('#pvYoy').previousElementSibling; if(yh) yh.innerHTML = `${stopped.length ? `<b>${stopped.length} SKU không còn doanh số</b> so với cùng kỳ (GMV năm trước ${h.f$(stopped.reduce((t, p) => t + p.ly, 0))}): ${stopped.sort((a, b) => b.ly - a.ly).slice(0, 8).map(p => h.esc(p.sku)).join(', ')}${stopped.length > 8 ? '…' : ''}.` : ''}`; if(yh) yh.style.display = stopped.length ? '' : 'none';
   h.draw('pvYoy', [{type:'bar', orientation:'h', y:y.map(p => p.sku), x:y.map(p => Math.max(-1, Math.min(2, p.yoy))), marker:{color:y.map(p => p.yoy >= 0 ? '#2a78d6' : '#D64545')},
     text:y.map(p => (p.yoy >= 0 ? '+' : '') + (p.yoy * 100).toFixed(0) + '%'), textposition:'outside', textfont:{size:10, color:h.PAL.muted}, cliponaxis:false,
     customdata:y.map(p => [p.name.slice(0, 55), p.gmv, p.ly, p.d]), hovertemplate:'<b>%{y}</b> %{customdata[0]}<br>GMV %{customdata[1]:$,.0f} vs LY %{customdata[2]:$,.0f}<br>Δ %{customdata[3]:$,.0f}<extra></extra>'}],
@@ -241,14 +241,13 @@ async function renderProjects(){
   const h = H(); const host = document.getElementById('projV3'); if(!host) return;
   if(!host.dataset.built){
     host.dataset.built = '1';
-    host.innerHTML = `<div class="card proj-quick"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h3 style="margin:0">Cập nhật nhanh dự án / sản phẩm mới</h3><button class="btn small" type="button" id="pjTpl">Chèn mẫu</button></div>
-      <div class="hint">Gõ một khối như tin nhắn chat. Có thể dùng mẫu “Topic / Nhóm / Trạng thái / Ngày / Nội dung”, hoặc gõ tự do (VD: <i>Soft KB launch - đang chờ listing live, 05/10 chạy coupon</i>); hệ thống tự tách topic, nhóm sản phẩm, trạng thái, ngày. Ctrl+Enter để lưu.</div>
+    host.innerHTML = `<div class="card proj-quick"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h3 style="margin:0">Cập nhật nhanh dự án / sản phẩm mới${tipI('Gõ như tin nhắn chat, theo mẫu Topic / Nhóm / Trạng thái / Ngày / Nội dung hoặc gõ tự do (VD: <i>Soft KB launch - đang chờ listing live, 05/10 chạy coupon</i>); hệ thống tự tách topic, nhóm, trạng thái, ngày.<br>Trạng thái nhận diện: Done · In progress · Issue · Pending · Planned.<br>Ctrl+Enter để lưu.')}</h3><button class="btn small" type="button" id="pjTpl">Chèn mẫu</button></div>
       <textarea id="pjText" placeholder="${h.esc(TEMPLATE)}"></textarea>
       <div class="pparse" id="pjParsed"></div>
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn primary" type="button" id="pjSave">Lưu cập nhật</button><span class="wf-note">Trạng thái nhận diện: Done · In progress · Issue · Pending · Planned</span></div></div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn primary" type="button" id="pjSave">Lưu cập nhật</button></div></div>
       <div class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><h3 style="margin:0">Trạng thái dự án</h3>
         <div class="cv-toggle" id="pjFilter"><button class="cv-btn active" data-s="" type="button">Tất cả</button>${['In progress','Issue','Pending','Planned','Done'].map(s => `<button class="cv-btn" data-s="${s}" type="button">${s}</button>`).join('')}</div></div>
-        <div class="hint">Mỗi topic lấy cập nhật mới nhất. Bấm ▸ để xem lịch sử.</div><div class="tablewrap"><table id="pjTable"></table></div></div>`;
+        <div class="tablewrap" style="margin-top:10px"><table id="pjTable"></table></div></div>`;
     const ta = document.getElementById('pjText');
     const preview = () => { const p = parseProject(ta.value); document.getElementById('pjParsed').innerHTML = ta.value.trim() ? [['Topic', p.topic], ['Nhóm', p.group || '—'], ['Trạng thái', p.status], ['Ngày', p.date.split('-').reverse().join('/')], ['Người', p.author || '—'], ['Nội dung', (p.content || '—').slice(0, 120)]].map(([k, v]) => `<span><b>${k}:</b> ${h.esc(v)}</span>`).join('') : ''; };
     ta.addEventListener('input', preview);
@@ -329,7 +328,6 @@ V3.renderResearch = async function(host, cat){
   if(!d.tbl.length){ host.innerHTML = ''; return; }
   if(!RS.openG){ RS.openG = new Set(); d.tbl.slice(0, 3).forEach(t => RS.open.add(String(t.id))); }
   host.innerHTML = `<div class="card"><h3 style="margin:0 0 3px">Dữ liệu thị trường & đối thủ — ${h.esc(cat)}</h3>
-    <div class="hint">Bảng market size, giá theo brand/variation, danh sách đối thủ (ASIN, giá, rating), keyword, buy box — trích từ file nghiên cứu.</div>
     <div class="rs-src">${srcs.map(r => `<div class="s"><b>${h.esc(r.title && !/^STRATEGY PLAN/i.test(r.title) ? r.title : r.source)}</b><br>${[r.kind, r.product_line, r.pic ? 'PIC ' + r.pic : '', r.plan_date ? 'Plan ' + r.plan_date : ''].filter(Boolean).map(h.esc).join(' · ')}</div>`).join('')}</div>
     <div class="rs-bar"><span class="result-count" style="margin:0">${d.tbl.length} bảng</span>
       <select id="rsSrc"><option value="">Tất cả file (${srcs.length})</option>${srcs.map(r => `<option value="${h.esc(r.source)}">${h.esc(r.source)}</option>`).join('')}</select>
@@ -355,7 +353,7 @@ function rsDraw(host, d){
   const openG = k => q ? true : RS.openG ? RS.openG.has(k) : false;
   if(!RS.openG || !RS.openG.size) RS.openG = new Set(groups.map(g => g.k));
   let n = 0;
-  body.innerHTML = `<div class="hint" style="margin:0 0 4px">${groups.length} mục · bấm tiêu đề để mở/đóng · <a href="#" id="rsAll">mở tất cả</a> · <a href="#" id="rsNone">đóng tất cả</a></div>` + groups.map(g => {
+  body.innerHTML = `<div class="hint" style="margin:0 0 4px">${groups.length} mục · <a href="#" id="rsAll">mở tất cả</a> · <a href="#" id="rsNone">đóng tất cả</a></div>` + groups.map(g => {
     const inner = RS.view === 'ins'
       ? g.list.map(x => { const i = n++; const long = x.content.length > 600;
           return `<div class="rs-ins">${x.label ? `<div class="lb">${h.esc(x.label)}</div>` : ''}<div class="tx${long ? ' clip' : ''}" id="rsi${i}">${h.esc(x.content)}</div>${long ? `<button class="rs-more" type="button" data-i="${i}">Xem thêm</button>` : ''}</div>`; }).join('')
@@ -503,17 +501,16 @@ V3.renderBtr = async function(){
       <div class="btr-src" id="btrSrc"></div>
       <div class="kpis btr-kpis" id="btrKpis"></div>
       <div class="btr-grid">
-        <div class="card"><h3>Tiến độ bán so với thời gian</h3><div class="hint">% số lượng submit đã bán (số bán thực tế của SKU), và ước tính tới ST End theo run-rate. Hình thoi = % thời gian đã trôi qua: thanh cam ngắn hơn hình thoi là đang chậm. Vạch cam = ước tính nếu giữ nhịp bán 7 ngày gần nhất.</div><div id="btrProg" class="plot"></div></div>
-        <div class="card"><h3>Tồn kho hiện có vs số còn phải bán</h3><div class="hint">Tồn AMZ trên ASIN BTR, trên các ASIN khác của cùng SKU, và tồn Y4A. Hình thoi đỏ = số còn phải bán để hết số lượng submit (Submitted − Sold).</div><div id="btrInv" class="plot"></div></div>
+        <div class="card"><h3 style="margin:0 0 8px">Tiến độ bán so với thời gian${tipI('Thanh cam = % số lượng submit đã bán được.<br>Thanh nhạt = dự kiến bán được tới ST End nếu giữ nhịp bán từ đầu tới giờ.<br>Hình thoi = % thời gian đã trôi qua: thanh cam ngắn hơn hình thoi nghĩa là đang chậm.<br>Vạch cam = dự kiến nếu giữ nhịp bán 7 ngày gần nhất.')}</h3><div id="btrProg" class="plot"></div></div>
+        <div class="card"><h3>Tồn kho hiện có vs số còn phải bán</h3><div class="hint">Hình thoi đỏ = còn phải bán (Submitted − Sold)</div><div id="btrInv" class="plot"></div></div>
       </div>
       <div class="card">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h3 style="margin:0">SKU Breakdown</h3>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h3 style="margin:0">SKU Breakdown${tipI('Đánh giá theo SKU (các ASIN submit BTR).<br><b>Sold</b>: số bán thực tế của SKU (mọi ASIN) từ ST Start tới nay (tối đa tới ST End), cập nhật mỗi giờ. Số nhỏ bên dưới là phần của ASIN BTR.<br><b>Est End Qty</b>: số bán dự kiến tới ST End = Sold ÷ số ngày đã chạy × tổng số ngày ST. <b>Est %</b> = Est End Qty ÷ Submitted Qty. <b>7N</b>: cách tính tương tự nhưng theo nhịp bán 7 ngày gần nhất.<br><b>Est. Retention</b> = (Vendor responsible qty − Est End Qty) × giá vốn × tỷ lệ phí (file Amazon).<br>Dòng xám = ASIN khác của SKU (lỗi listing Amazon); ASIN inactive hết tồn được ẩn. Ngày dạng mm/dd.')}</h3>
           <button class="btn small" id="btrExport" type="button">&#128190; Export to Excel</button></div>
-        <div class="hint">Đánh giá theo SKU (ASIN được submit BTR, viền cam). File Amazon chỉ dùng cho thông tin chiến dịch (ST Start / ST End, số lượng submit, giá vốn, tỷ lệ retention). Sold = số bán thực tế của SKU (sales daily / hourly, mọi ASIN) từ ST Start tới nay, tối đa tới ST End, cập nhật mỗi giờ; số nhỏ bên dưới là phần bán trên ASIN BTR. Tồn kho là tồn thực tế của mình. Dòng xám là ASIN khác của SKU (lỗi listing của Amazon) để theo dõi tồn và số bán; ASIN inactive không còn tồn được ẩn. Est % = Est End Qty ÷ Submitted Qty. Run-rate = Sold ÷ số ngày đã chạy; Est End Qty = run-rate × tổng số ngày ST. "7N" = ước tính nếu giữ nhịp bán 7 ngày gần nhất (Sold + nhịp 7 ngày × số ngày còn lại). Est. Retention = (Vendor responsible qty − Est End Qty) × giá vốn × tỷ lệ phí từ file Amazon. Ngày dạng mm/dd. Bấm tiêu đề cột để sắp xếp.</div>
-        <div class="tablewrap" style="max-height:640px"><table id="btrTable"><thead><tr>
+        <div class="tablewrap" style="max-height:640px;margin-top:10px"><table id="btrTable"><thead><tr>
           <th data-k="pic">PIC</th><th data-k="sku">SKU</th><th data-k="asin">ASIN</th><th data-k="name">Product Name</th><th data-k="pl">Product Line</th>
           <th data-k="stStart">ST Start</th><th data-k="stEnd">ST End</th><th data-k="daysLeft" class="num">Days Left</th>
-          <th data-k="submitted" class="num" title="Submitted quantity (Vendor responsible qty bên dưới)">Submitted Qty</th><th data-k="sold" class="num">Sold</th>
+          <th data-k="submitted" class="num">Submitted Qty</th><th data-k="sold" class="num">Sold</th>
           <th data-k="pctDays" class="num">% Days</th><th data-k="est" class="num" title="Số bán ước tính tới ST End theo run-rate">Est End Qty</th><th data-k="estPct" class="num">Est %</th>
           <th data-k="estRet" class="num">Est. Retention</th><th data-k="mkt" class="num">Current MKT fee</th>
           <th data-k="mktPerUnit" class="num" title="MKT fee ÷ số đã bán">MKT / unit bán</th><th data-k="retPerUnit" class="num" title="Phí retention cho mỗi unit không bán được = giá vốn × tỷ lệ phí">Retention / unit</th>
@@ -563,8 +560,8 @@ function btrRender(){
   // sources
   const o0 = (rows.length ? rows.map(r => r.o) : D.offers).reduce((m, o) => String(o.file_updated_at || '') > String(m.file_updated_at || '') ? o : m), invAt = (D.inv || []).map(r => r.snapshot_at).filter(Boolean).sort().pop();
   const partial = D.lastTs && D.lastTs.slice(0, 10) === D.lastDay;
-  document.getElementById('btrSrc').innerHTML = `<span>Số bán thực tế của SKU (sales daily / hourly) từ ST Start: <b>${D.lastDay ? 'tới ' + (partial ? D.lastTs.slice(11, 13) + ':59 ' : '') + dmy(D.lastDay) : 'chưa có'}</b> · tự cập nhật mỗi giờ</span>` +
-    `<span>File Amazon BTR: <b>${o0.file_updated_at ? dmy(String(o0.file_updated_at).slice(0, 10)) + ' ' + String(o0.file_updated_at).slice(11, 16) : '—'}</b> (chỉ lấy ST Start / ST End, số lượng submit, giá vốn, tỷ lệ retention)</span>` +
+  document.getElementById('btrSrc').innerHTML = `<span>Số bán SKU: <b>${D.lastDay ? 'tới ' + (partial ? D.lastTs.slice(11, 13) + ':59 ' : '') + dmy(D.lastDay) : 'chưa có'}</b></span>` +
+    `<span>File Amazon BTR: <b>${o0.file_updated_at ? dmy(String(o0.file_updated_at).slice(0, 10)) + ' ' + String(o0.file_updated_at).slice(11, 16) : '—'}</b></span>` +
     `<span>Tồn kho: <b>${invAt ? dmy(String(invAt).slice(0, 10)) + ' ' + String(invAt).slice(11, 16) : 'chưa có'}</b></span>`;
   // KPIs
   const S = k => rows.reduce((t, r) => t + (r[k] || 0), 0);
@@ -574,7 +571,7 @@ function btrRender(){
     [BT.state === 'active' ? 'SKU đang chạy BTR' : BT.state === 'expired' ? 'SKU BTR đã kết thúc' : 'SKU BTR', rows.length, `${rows.filter(r => r.alert === 'High').length} High · ${rows.filter(r => r.alert === 'Medium').length} Medium`],
     ['Submitted Qty', fi(base), `Vendor responsible ${fi(S('vr'))}`],
     ['Đã bán', fi(sold), `${fp(base ? sold / base : 0)} số submit · thời gian đã qua ${fp(days)}`],
-    ['Est % tới ST End', fp(base ? est / base : 0), `≈ ${fi(est)} units theo run-rate cả kỳ · nhịp 7 ngày: ${fp(base ? S('est7') / base : 0)}`],
+    ['Est % tới ST End', fp(base ? est / base : 0), `≈ ${fi(est)} units · nhịp 7 ngày: ${fp(base ? S('est7') / base : 0)}`],
     ['Est. Retention', fm(ret), `≈ ${fi(S('unsold'))} units không bán được`],
     ['MKT đã chi (ST)', fm(mkt), sold ? `${fm(mkt / sold)} / unit bán · retention TB ${fm(ret / (S('unsold') || 1))} / unit` : ''],
   ].map(([k, v, s]) => `<div class="kpi"><div class="lbl">${k}</div><div class="val">${v}</div><div class="sub">${s}</div></div>`).join('');
@@ -611,19 +608,19 @@ function btrRender(){
       <td class="name-cell" title="${h.esc(r.name)}">${h.esc(r.name)}</td><td>${h.esc(r.pl)}</td>
       <td>${dmy(r.stStart)}</td><td>${dmy(r.stEnd)}</td><td class="num">${Math.round(r.daysLeft)}</td>
       <td class="num">${fi(r.submitted)}${r.vr !== r.submitted ? `<span class="vs" title="Vendor responsible qty: số unit Amazon tính retention">VR ${fi(r.vr)}</span>` : ''}</td>
-      <td class="num" title="Số bán thực tế của SKU (mọi ASIN) từ ${dmy(r.stStart)}${r.btrUnits !== null ? '; riêng ASIN BTR ' + fi(r.btrUnits) : ''}."><b>${fi(r.sold)}</b>${r.btrUnits !== null ? `<span class="vs">ASIN BTR ${fi(r.btrUnits)}</span>` : ''}</td>
+      <td class="num"><b>${fi(r.sold)}</b>${r.btrUnits !== null ? `<span class="vs">ASIN BTR ${fi(r.btrUnits)}</span>` : ''}</td>
       <td class="num">${fp(r.pctDays)}</td>
-      <td class="num" title="Cả kỳ: ${r.ratePerDay.toFixed(1)} units/ngày → ${fi(r.est)}. Nhịp 7 ngày gần nhất: ${r.rate7.toFixed(1)} units/ngày → ${fi(r.est7)} (${fp(r.est7Pct)}). Cần ${r.needPerDay === null ? '—' : r.needPerDay.toFixed(1)}/ngày để hết số submit.">${fi(r.est)}<span class="vs">${r.ratePerDay.toFixed(1)}/ngày · 7N ${r.rate7.toFixed(1)} · cần ${r.needPerDay === null ? '—' : r.needPerDay.toFixed(1)}</span></td>
-      <td class="num"><span class="badge ${pctCls(r.estPct, 0.8)}">${fp(r.estPct)}</span><span class="vs" title="Ước tính theo nhịp 7 ngày gần nhất">7N: ${fp(r.est7Pct)}</span></td>
+      <td class="num">${fi(r.est)}<span class="vs">${r.ratePerDay.toFixed(1)}/ngày · 7N ${r.rate7.toFixed(1)} · cần ${r.needPerDay === null ? '—' : r.needPerDay.toFixed(1)}</span></td>
+      <td class="num"><span class="badge ${pctCls(r.estPct, 0.8)}">${fp(r.estPct)}</span><span class="vs">7N: ${fp(r.est7Pct)}</span></td>
       <td class="num" title="${fi(r.unsold)} units × giá vốn $${r.cost.toFixed(2)} × ${(r.rate * 100).toFixed(1)}%${r.rateFromFile ? '' : ' (tỷ lệ trung vị, file không có)'}">${fm(r.estRet)}</td>
-      <td class="num" title="Ads + promo thực tế của SKU từ ${dmy(r.stStart)}.">${fm(r.mkt)}</td>
+      <td class="num">${fm(r.mkt)}</td>
       <td class="num">${r.mktPerUnit === null ? '—' : '$' + r.mktPerUnit.toFixed(2)}</td>
       <td class="num">$${r.retPerUnit.toFixed(2)}<span class="vs" style="color:${cheaper ? 'var(--green)' : 'var(--red)'}">${r.mktPerUnit === null ? '' : cheaper ? 'đẩy bán rẻ hơn' : 'MKT/unit cao hơn'}</span></td>
       <td class="num">${fi(r.amzBtr)}</td><td class="num">${fi(r.y4a)}</td><td>${badge(r.alert)}</td></tr>`;
     const subs = r.asins.filter(a => !a.btr).map(a => `<tr class="sub"><td></td><td class="sub">↳ ${h.esc(r.sku)}</td>
       <td class="sub"><a href="https://www.amazon.com/dp/${encodeURIComponent(a.asin)}" target="_blank" rel="noopener noreferrer" style="color:inherit">${a.asin}</a><span class="asin-tag off">${h.esc(a.asin_status || '?')}</span></td>
-      <td class="sub" colspan="6">ASIN khác của cùng SKU — theo dõi tồn kho và số bán</td>
-      <td class="sub num" title="Bán trên ASIN này từ ${dmy(r.stStart)} (đã nằm trong Sold của SKU)">${a.after.units ? '(' + fi(a.after.units) + ')' : ''}</td>
+      <td class="sub" colspan="6">ASIN khác của SKU</td>
+      <td class="sub num" title="Đã nằm trong Sold của SKU">${a.after.units ? '(' + fi(a.after.units) + ')' : ''}</td>
       <td class="sub" colspan="7"></td><td class="sub num">${fi(+a.salable_amz || 0)}</td><td class="sub"></td><td class="sub"></td></tr>`).join('');
     return main + (exp ? '' : subs);
   };
