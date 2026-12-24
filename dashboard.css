@@ -607,6 +607,8 @@ nav.tabs{overflow:visible}   /* no tab buttons to scroll any more; auto clipped 
 nav.tabs .dacct{position:relative;flex:none;align-self:center;margin-left:10px}
 nav.tabs .dtheme{margin-left:10px}   /* dark / light switch, left of the account button as on the portal pages */
 nav.tabs .dme{width:36px;height:36px;padding:0;border:0;border-radius:50%;background:linear-gradient(135deg,#FF7000,#C85400);color:#fff;font-family:inherit;font-weight:700;font-size:13px;letter-spacing:.3px;display:grid;place-items:center;cursor:pointer}
+nav.tabs .dme{position:relative}
+nav.tabs .dme img{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;object-fit:cover;object-position:50% 20%;display:block}
 nav.tabs .dme:hover{background:linear-gradient(135deg,#FF7000,#C85400);color:#fff;box-shadow:0 0 0 3px #FFE3CC}
 nav.tabs .dme:focus-visible{outline:2px solid var(--navy);outline-offset:2px}
 .dme-menu{position:absolute;right:0;top:44px;width:240px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-lg);padding:6px;z-index:90}

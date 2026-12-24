@@ -69,7 +69,12 @@ const PEOPLE = [
 ];
 const P = Object.fromEntries(PEOPLE.map(p => [p.id, p]));
 const initials = n => { const w = n.split(' '); return (w[w.length-2][0] + w[w.length-1][0]).toUpperCase(); };
-const avatar = (p, size=40) => `<div class="av" style="width:${size}px;height:${size}px;font-size:${Math.round(size*.36)}px;background:linear-gradient(135deg,${p.c[0]},${p.c[1]})">${initials(p.name)}</div>`;
+// Photos are assets/team/<id>.jpg (square, face in the upper middle). The initials stay underneath: they show while the photo loads
+// and when a person has none (or the file is not deployed), so nothing jumps or breaks.
+const PHOTO_IDS = new Set(['qa', 'nhu', 'nhi', 'thu', 'khang', 'an']);
+const photoOf = p => PHOTO_IDS.has(p.id) ? `assets/team/${p.id}.jpg?v=1` : '';
+const photoImg = (p, size) => photoOf(p) ? `<img src="${photoOf(p)}" alt="${esc(p.name)}" width="${size}" height="${size}" loading="lazy" decoding="async" onerror="this.remove()">` : '';
+const avatar = (p, size=40) => `<div class="av" style="width:${size}px;height:${size}px;font-size:${Math.round(size*.36)}px;background:linear-gradient(135deg,${p.c[0]},${p.c[1]})">${initials(p.name)}${photoImg(p, size)}</div>`;
 
 const PLS = [
   {pl:'Standard Dumbbells', pic:'nhi'},
@@ -152,6 +157,7 @@ function renderUser(){
   const ini = n.split(/\s+/).filter(Boolean).slice(-2).map(w => w[0]).join('').toUpperCase();
   const btn = document.getElementById('meBtn'), menu = document.getElementById('meMenu');
   btn.textContent = ini; btn.title = n;
+  const mine = myPerson(); if (mine && photoOf(mine)) btn.insertAdjacentHTML('beforeend', photoImg(mine, 36));
   document.getElementById('railUser').textContent = n;
   menu.innerHTML = `<div class="who"><b>${esc(n)}</b><small>${esc(u)}${TT_AUTH && TT_AUTH.profile ? ' · ' + esc(TT_AUTH.profile.role) : TT_AUTH && TT_AUTH.guest ? ' · khách (chỉ xem)' : ''}</small></div>
     <button type="button" data-act="pass">${svg('key')}Đổi mật khẩu</button>
@@ -240,6 +246,7 @@ function nodeHTML(p){
         <div class="hd2">${avatar(p, isLead ? 48 : 42)}<div><div class="nm">${p.name}</div><div class="role"><span class="gr">${p.grade}</span>${p.role}</div></div></div>
     ${p.scope ? `<div class="own own-scope">${p.scope.map(([k, v]) => `<div><span>${k}</span><b>${v.join(', ')}</b></div>`).join('')}</div>`
       : `<div class="own">${p.id === 'qa' ? 'Leader · ' : 'Group: '}<b>${p.lines.join(', ')}</b>${p.extra ? `<br>+ ${p.extra}` : ''}</div>`}
+    ${p.pic ? `<div class="org-pls" data-pls="${p.id}"></div>` : ''}
     ${kids.length ? `<span class="tog" data-tog="${p.id}" title="Thu gọn / mở rộng">${orgCollapsed.has(p.id) ? '+' : '−'}</span>` : ''}
   </div>`;
 }
@@ -281,6 +288,7 @@ function drawOrg(view){
   wrap.addEventListener('click', e => { const t = e.target.closest('[data-tog]'); if (!t) return; e.stopPropagation();
     const id = t.dataset.tog; orgCollapsed.has(id) ? orgCollapsed.delete(id) : orgCollapsed.add(id); drawOrg('tree'); }, true);
   highlightOrg();
+  if (window.TEAM && TEAM.ready) TEAM.decorateOrg();
 }
 function highlightOrg(){
   const q = orgQuery.trim().toLowerCase();
@@ -290,12 +298,16 @@ function highlightOrg(){
 }
 PAGES.org.after = () => {
   let view = 'tree'; drawOrg(view);
+  if (window.TEAM) TEAM.ensure(TT_AUTH.sb).then(() => TEAM.decorateOrg()).catch(() => {});
   document.getElementById('orgView').onclick = e => { const b = e.target.closest('button'); if (!b) return; document.querySelectorAll('#orgView button').forEach(x => x.classList.toggle('on', x === b)); view = b.dataset.v; drawOrg(view); highlightOrg(); };
   const s = document.getElementById('orgSearch'); s.value = orgQuery; s.oninput = () => { orgQuery = s.value; highlightOrg(); };
 };
-PAGES.people = () => header('Team', 'Portfolio nhân sự') +
-  `<div class="cards-grid">${PEOPLE.map(p => `<div class="pcard" data-person="${p.id}"><div class="cv" style="background:linear-gradient(120deg,${p.c[0]},${p.c[1]})"></div><div class="bd">${avatar(p, 60)}<div style="margin-top:8px;font-weight:700;font-size:15px">${p.name}</div><div style="color:var(--muted);font-size:12.5px">${p.role} · ${p.grade}</div>
-    <div class="tags">${p.focus.map(t => `<span>${t}</span>`).join('')}</div></div></div>`).join('')}</div>`;
+/* Portfolio nhân sự: who runs which Product Line, with pictures. Built by team.js from live data (skus, sales_daily, targets_monthly, keepa_products). */
+PAGES.people = () => header('Team', 'Portfolio nhân sự', 'Ai đang quản Product Line nào. Ảnh của mỗi Product Line là SKU chủ lực (GMV 30 ngày cao nhất) · bấm một ô để xem chi tiết') + `<div id="tmRoot" aria-live="polite"></div>`;
+PAGES.people.after = () => {
+  if (window.TEAM) TEAM.mount(TT_AUTH.sb);
+  else document.getElementById('tmRoot').innerHTML = '<div class="card">Không tải được team.js.</div>';
+};
 
 /* Personal info lives in Supabase (team_members), not in this public file:
    loaded after login and shown only to logged-in members. */
@@ -330,13 +342,14 @@ async function loadTeamInfo(sb){
 function openPerson(id){
   const p = P[id]; if (!p) return;
   const mgr = p.reports ? P[p.reports] : null, kids = PEOPLE.filter(c => c.reports === id);
-  const pls = PLS.filter(x => x.pic === id);
+  const pls = PLS.filter(x => x.pic === id), livePls = window.TEAM && TEAM.ready ? TEAM.plsOf(id) : null;
   const d = document.getElementById('drawer');
   d.innerHTML = `<div class="cv" style="background:linear-gradient(120deg,${p.c[0]},${p.c[1]})"><button class="ib x" data-close aria-label="Đóng">✕</button></div>
   <div class="bd">${avatar(p, 84)}
     <h2>${p.name}</h2><div style="color:var(--muted)">${p.role} · <b style="color:var(--ink)">${p.grade}</b> · ${p.unit}</div>
     <div style="display:flex;gap:8px;margin-top:12px"><a class="btn" href="mailto:${esc(loginEmail(p))}">✉ Email</a><a class="btn" href="${DASH_PAGE.sales}">Xem dashboard</a></div>
-    ${pls.length ? `<div class="sec"><h4>Product line</h4><div class="tags">${pls.map(x => `<span>${x.pl}</span>`).join('')}</div></div>` : ''}
+    ${livePls && livePls.length ? `<div class="sec"><h4>Product line · ${livePls.length}</h4><div class="tm-sks">${livePls.map(x => `<div class="tm-sk" data-pl="${esc(x.pl)}" style="cursor:pointer"><span class="tm-img sm">${x.img ? `<img src="${x.img}" alt="" width="46" height="46" loading="lazy" decoding="async" onerror="this.style.display='none'">` : ''}</span><div><b>${esc(x.pl)}</b><small>${x.n} SKU</small></div><em>${fmt$(x.g30)}</em></div>`).join('')}</div></div>`
+    : pls.length ? `<div class="sec"><h4>Product line</h4><div class="tags">${pls.map(x => `<span>${x.pl}</span>`).join('')}</div></div>` : ''}
     <div class="sec"><h4>Phụ trách</h4>${p.scope ? `<div class="scope-list">${p.scope.map(([k, v]) => `<div><span>${k}</span><div class="tags">${v.map(t => `<span>${t}</span>`).join('')}</div></div>`).join('')}</div>`
       : `<div class="tags">${[...p.lines, ...(p.extra ? [p.extra] : []), ...p.focus].map(t => `<span>${t}</span>`).join('')}</div>`}</div>
     <div class="sec"><h4>Quan hệ báo cáo</h4>${mgr ? `<div class="person" data-person="${mgr.id}" style="display:inline-flex">${avatar(mgr, 28)}<div><b>${mgr.short}</b><small>Quản lý trực tiếp</small></div></div>` : '<span style="color:var(--muted)">—</span>'}

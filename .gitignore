@@ -13,3 +13,6 @@ sql_out/
 
 # team accounts + personal info (see LOGIN_SETUP.md) — never commit
 *team_seed*.sql
+
+# Team photos (assets/team): personal photos of colleagues, kept off this public repo; deploy them some other way
+assets/team/
