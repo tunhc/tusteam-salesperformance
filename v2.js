@@ -1388,18 +1388,47 @@ function stripCell(k, c, p){
   else if(isNum(p[k]) && !title) title = 'Kỳ so sánh: ' + M[k].f(p[k]);
   return `<div class="pp-sc"${title ? ` title="${esc(title)}"` : ''}><span class="k">${M[k].l}</span><b>${v}</b>${d}</div>`;
 }
+// Return text at the top right of the Units tile: customer_returns of the daily export, counted on the return date (days that only have the hourly
+// file count 0). Read from sales_daily apart from the aggregate RPCs (only rows with a return, 2 columns) and kept per period,
+// so a filter change only re-sums it.
+const RET_ICO = '<svg viewBox="0 0.8 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3 2.5 6.5 6 10"/><path d="M2.5 6.5H10a3.5 3.5 0 0 1 0 7H7"/></svg>';
+const RET_BAD = 0.08;   // return rate above this turns the chip red
+async function spReturns(scope, c, p, cmp){
+  const [pf, pt] = spComparePeriod(), key = [SP.from, SP.to, pf, pt].join('|');
+  const paint = () => {
+    const el = $('#spRet'); if(!el) return;
+    const R = SP.ret, put = (a, b, t, bad) => { el.classList.toggle('bad', !!bad); el.innerHTML = `${RET_ICO}Return ${a}${b ? ' ' + b : ''}`; el.title = t; };
+    if(!R || R.key !== key){ put('…', '', 'Đang tải return'); return; }
+    if(R.err){ put('—', '', 'Chưa tải được return'); return; }
+    const sum = m => scope.reduce((t, r) => t + (m.get(r.sku) || 0), 0), cu = sum(R.cur), pu = sum(R.prev);
+    const cr = div(cu, c.units), pr = div(pu, p.units);
+    const bad = isNum(cr) && cr > RET_BAD;
+    put(fN(cu), '· ' + fP(cr), (bad ? `Return rate trên ${RET_BAD * 100}%. ` : '') + `Return units (customer_returns của file daily) · rate = return / units kỳ này. ${cmp}: ${fN(pu)} · ${fP(pr)}. Tính theo ngày hoàn, không phải ngày đặt; ngày chỉ có file hourly tính 0, nên kỳ rất gần hiện tại thường thấp hơn thực tế.`, bad);
+  };
+  paint();
+  if(SP.ret && SP.ret.key === key) return;
+  const tok = SP.tok, load = (f, t) => selectAll('sales_daily', q => q.gt('customer_returns', 0).gte('date', f).lte('date', t).order('id'), 'sku,customer_returns')
+    .then(rows => { const m = new Map(); rows.forEach(r => m.set(r.sku, (m.get(r.sku) || 0) + (+r.customer_returns || 0))); return m; });
+  try {
+    const [cur, prev] = await Promise.all([load(SP.from, SP.to), load(pf, pt)]);
+    if(tok !== SP.tok) return;
+    SP.ret = {key, cur, prev};
+  } catch(e){ if(tok !== SP.tok) return; console.warn('returns', e); SP.ret = {key, err:true}; }
+  paint();
+}
 async function spTiles(scope){
   const c = aggFor(scope, SP.cur), p = aggFor(scope, SP.prev), cmp = cmpLabel();
   const tile = (k, big) => {
     if(k === 'glance_views' || k === 'cr') return gvTile(k, c, p, SP.to, cmp, true);
     let d = deltaHtml(c[k], p[k], M[k].inv, M[k].rate), t = '';
     if(!M[k].rate && isNum(c[k]) && isNum(p[k]) && p[k] > 0 && p[k] < Math.abs(c[k]) * .05){ d = '<span class="dl flat">kỳ so sánh ≈ 0</span>'; t = ` title="Kỳ so sánh chỉ có ${esc(M[k].f(p[k]))}, % thay đổi không có ý nghĩa"`; }
-    return `<div class="tile${big ? ' pp-kpi' : ''}${k === 'gmv' ? ' pp-hero' : ''}"${t}><div class="k">${M[k].l}</div><div class="v">${M[k].f(c[k])}</div><div class="d">${d}<span>${cmp}${big ? ' · ' + M[k].f(p[k]) : ''}</span></div><div class="spk" data-k="${k}"></div></div>`;
+    return `<div class="tile${big ? ' pp-kpi' : ''}${k === 'gmv' ? ' pp-hero' : ''}"${t}><div class="k${k === 'units' ? ' pp-kr' : ''}">${M[k].l}${k === 'units' ? '<span class="pp-ret" id="spRet"></span>' : ''}</div><div class="v">${M[k].f(c[k])}</div><div class="d">${d}<span>${cmp}${big ? ' · ' + M[k].f(p[k]) : ''}</span></div><div class="spk" data-k="${k}"></div></div>`;
   };
   const grow = SP.rows.filter(r => r.prevGmv > 0 && r.gmv - r.prevGmv > 0).length, decl = SP.rows.filter(r => r.prevGmv > 0 && r.gmv - r.prevGmv < 0).length;
   $('#spTiles').innerHTML = KPI_MAIN.map(k => tile(k, true)).join('');
   const skuUD = `<div class="pp-sc" title="Số SKU có GMV ở kỳ so sánh mà GMV kỳ này cao hơn / thấp hơn"><span class="k">SKU tăng / giảm</span><b><span class="pp-pos">${grow}</span> / <span class="pp-neg">${decl}</span></b><span class="pp-sc-n">SKU có data kỳ so sánh</span></div>`;
   $('#spStrip').innerHTML = KPI_MORE.map(g => `<div class="pp-strip-l">${g.l}<small>${g.d} · ${cmp}</small></div>` + g.ks.map(k => k === 'skuUD' ? skuUD : stripCell(k, c, p)).join('')).join('');
+  spReturns(scope, c, p, cmp);
   const tok = SP.tok;
   try {
     const to = SP.to, from = addMonths(to.slice(0, 8) + '01', -11);

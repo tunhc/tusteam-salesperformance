@@ -370,6 +370,10 @@ button.pp-crumb.on{cursor:pointer}
 .pp-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
 .pp-kpi{padding:12px 14px 8px}
 .pp-kpi .v{font-size:22px}
+.pp-kr{display:flex;justify-content:space-between;align-items:center;gap:6px;white-space:nowrap}
+.pp-ret{margin:-3px 0;display:inline-flex;align-items:center;gap:4px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px;font-weight:800;letter-spacing:0;text-transform:none;color:var(--navy);background:#EEF1F5;border-radius:6px;padding:1px 7px;font-variant-numeric:tabular-nums}
+.pp-ret.bad{color:var(--red);background:var(--red-bg)}
+.pp-ret svg{flex:none;width:11px;height:11px;position:relative;top:-1px}
 .pp-hero{background:linear-gradient(135deg,var(--navy) 0%,#0B3E7A 100%);border-color:var(--navy);box-shadow:0 6px 18px rgba(0,40,89,.18)}
 .pp-hero .k{color:rgba(255,255,255,.78)}
 .pp-hero .v{color:#fff;font-size:26px}
