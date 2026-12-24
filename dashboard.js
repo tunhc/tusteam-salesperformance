@@ -271,6 +271,17 @@ const fmtInt = n => Math.round(n).toLocaleString('en-US');
 const fmtMoney = n => '$' + (n<0?'-':'') + Math.abs(Math.round(n)).toLocaleString('en-US');
 const fmtMoney2 = n => '$' + (n<0?'-':'') + Math.abs(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 const COLOR = {orange:'#FF7000', navy:'#002859', grey:'#E4E5E6', green:'#1E8E5A', red:'#D64545', amber:'#B8860B', line:'#E4E5E6'};
+// Chart.js draws on a canvas, so the dark theme (CSS) cannot recolour it: the fixed light colours of the canvas charts come from CV,
+// which follows the theme, and the dashboard is redrawn when the theme is switched (dash-shell.js sends tt-theme).
+const CV = {navy:'#002859', grey:'#E4E5E6', line:'#E4E5E6', track:'#EEF1F5', sub:'#66707C', label:'#5B6573', stackTxt:'#1B2733'};
+function applyChartTheme(){
+  const dark = document.documentElement.dataset.theme === 'dark';
+  Object.assign(CV, dark ? {navy:'#C9DCF5', grey:'#2C3D56', line:'#24334A', track:'#1F2D42', sub:'#9DAABB', label:'#9DAABB', stackTxt:'#E7EDF5'}
+                         : {navy:'#002859', grey:'#E4E5E6', line:'#E4E5E6', track:'#EEF1F5', sub:'#66707C', label:'#5B6573', stackTxt:'#1B2733'});
+  if(window.Chart){ Chart.defaults.color = dark ? '#9DAABB' : '#666'; Chart.defaults.borderColor = dark ? '#24334A' : 'rgba(0,0,0,0.1)'; }
+}
+applyChartTheme();
+window.addEventListener('tt-theme', () => { applyChartTheme(); if(typeof renderAll === 'function') renderAll(); });
 
 // ---------------- center-text plugin for gauges ----------------
 const centerTextPlugin = {
@@ -283,12 +294,12 @@ const centerTextPlugin = {
     const cy = chartArea.top + chartArea.height/2 + (opts.offsetY||14);
     ctx.save();
     ctx.font = '800 20px Calibri, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif';
-    ctx.fillStyle = opts.color || COLOR.navy;
+    ctx.fillStyle = opts.color || CV.navy;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(opts.text, cx, cy);
     if(opts.sub){
       ctx.font = '700 10px Calibri, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif';
-      ctx.fillStyle = opts.subColor || '#66707C';
+      ctx.fillStyle = opts.subColor || CV.sub;
       ctx.fillText(opts.sub, cx, cy + 16);
     }
     ctx.restore();
@@ -313,7 +324,7 @@ const gaugeMarkerPlugin = {
     const x2 = cx + rOuter*Math.cos(theta), y2 = cy + rOuter*Math.sin(theta);
     const {ctx} = chart;
     ctx.save();
-    ctx.strokeStyle = opts.color || COLOR.navy;
+    ctx.strokeStyle = opts.color || CV.navy;
     ctx.lineWidth = 3;
     ctx.setLineDash([3,2]);
     ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
@@ -341,7 +352,7 @@ const valueLabelPlugin = {
       const title = String((scale.options && scale.options.title && scale.options.title.text) || ds.label || '');
       const fmt = title.includes('%') ? v => v.toFixed(1) + '%' : title.includes('$') ? v => (v < 0 ? '-$' : '$') + fmtCompact(Math.abs(v)) : fmtCompact;
       const isBar = meta.type === 'bar', stacked = isBar && !!ds.stack;
-      const color = typeof ds.borderColor === 'string' && !isBar ? ds.borderColor : (ds.backgroundColor === COLOR.grey ? '#5B6573' : ds.backgroundColor);
+      const color = typeof ds.borderColor === 'string' && !isBar ? ds.borderColor : (ds.backgroundColor === CV.grey ? CV.label : ds.backgroundColor);
       meta.data.forEach((el, i)=>{
         const v = ds.data[i];
         if(v === null || v === undefined || isNaN(v) || (isBar && !v)) return;
@@ -349,7 +360,7 @@ const valueLabelPlugin = {
         if(stacked){
           const {base} = el.getProps(['base'], true);
           if(Math.abs(base - y) < 12) return;
-          ctx.fillStyle = color === COLOR.orange ? '#fff' : '#1B2733'; ctx.textBaseline = 'middle';
+          ctx.fillStyle = color === COLOR.orange ? '#fff' : CV.stackTxt; ctx.textBaseline = 'middle';
           ctx.fillText(fmt(v), x, (y + base) / 2);
         } else {
           ctx.fillStyle = color; ctx.textBaseline = 'bottom';
@@ -966,12 +977,12 @@ function makeGauge(canvasId, literalPct, markerPct, lowerIsBetter, displayValOve
   const hasMarker = (markerPct!==null && markerPct!==undefined);
   return new Chart(document.getElementById(canvasId), {
     type:'doughnut',
-    data:{ datasets:[{ data:[clamped, 100-clamped], backgroundColor:[color, '#EEF1F5'], borderWidth:0 }] },
+    data:{ datasets:[{ data:[clamped, 100-clamped], backgroundColor:[color, CV.track], borderWidth:0 }] },
     options:{
       circumference:180, rotation:270, cutout:'72%', responsive:true, maintainAspectRatio:false,
       plugins:{ legend:{display:false}, tooltip:{enabled:false},
         centerText:{ text: shown.toFixed(1)+'%', sub: subText || 'of target', color: color },
-        gaugeMarker: hasMarker ? { pct: markerPct, color: COLOR.navy } : undefined }
+        gaugeMarker: hasMarker ? { pct: markerPct, color: CV.navy } : undefined }
     }
   });
 }
@@ -980,13 +991,13 @@ function barChart(ctx, labels, target, actual){
   return new Chart(ctx, {
     type:'bar',
     data:{ labels, datasets:[
-      {label:'Target', data:target, backgroundColor: COLOR.grey, borderRadius:4, barThickness:12},
+      {label:'Target', data:target, backgroundColor: CV.grey, borderRadius:4, barThickness:12},
       {label:'Actual MTD', data:actual, backgroundColor: COLOR.orange, borderRadius:4, barThickness:12},
     ]},
     options:{
       indexAxis:'y', responsive:true, maintainAspectRatio:false,
       plugins:{ legend:{position:'bottom', labels:{boxWidth:10, font:{size:10.5, family:'Calibri, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif'}}} },
-      scales:{ x:{ grid:{color:COLOR.line} }, y:{ grid:{display:false} } }
+      scales:{ x:{ grid:{color:CV.line} }, y:{ grid:{display:false} } }
     }
   });
 }
@@ -1199,45 +1210,45 @@ function renderDailyChart(){
     const organic = dailyArr.map(d=>+(d.gmv-d.adsGmv).toFixed(2));
     const adsGmv = dailyArr.map(d=>+d.adsGmv.toFixed(2));
     datasets = [
-      {type:'bar', label:'Organic GMV', data:organic, backgroundColor:COLOR.grey, yAxisID:'y', stack:'gmv', borderRadius:4, order:2},
+      {type:'bar', label:'Organic GMV', data:organic, backgroundColor:CV.grey, yAxisID:'y', stack:'gmv', borderRadius:4, order:2},
       {type:'bar', label:'Ads GMV', data:adsGmv, backgroundColor:COLOR.orange, yAxisID:'y', stack:'gmv', borderRadius:4, order:2},
-      {type:'line', label:'Total GMV', data:dailyArr.map(d=>+d.gmv.toFixed(2)), borderColor:COLOR.navy, backgroundColor:COLOR.navy, yAxisID:'y', tension:.3, pointRadius:3, pointBackgroundColor:COLOR.navy, order:1},
+      {type:'line', label:'Total GMV', data:dailyArr.map(d=>+d.gmv.toFixed(2)), borderColor:CV.navy, backgroundColor:CV.navy, yAxisID:'y', tension:.3, pointRadius:3, pointBackgroundColor:COLOR.navy, order:1},
     ];
-    scales = { y:{ position:'left', grid:{color:COLOR.line}, title:{display:true,text:'GMV $',font:{size:10}}, stacked:true } };
+    scales = { y:{ position:'left', grid:{color:CV.line}, title:{display:true,text:'GMV $',font:{size:10}}, stacked:true } };
   } else if(dailyChartView === 'spend'){
     datasets = [
       {type:'bar', label:'Ads $', data:dailyArr.map(d=>+d.ads.toFixed(2)), backgroundColor:COLOR.orange, yAxisID:'y', borderRadius:4, order:3},
-      {type:'bar', label:'Promo $', data:dailyArr.map(d=>+d.promo.toFixed(2)), backgroundColor:COLOR.grey, yAxisID:'y', borderRadius:4, order:3},
-      {type:'line', label:'Marketing fee $ (Ads + Promo)', data:dailyArr.map(d=>+d.mkt.toFixed(2)), borderColor:COLOR.navy, backgroundColor:COLOR.navy, yAxisID:'y', tension:.3, pointRadius:3, pointBackgroundColor:COLOR.navy, order:1},
+      {type:'bar', label:'Promo $', data:dailyArr.map(d=>+d.promo.toFixed(2)), backgroundColor:CV.grey, yAxisID:'y', borderRadius:4, order:3},
+      {type:'line', label:'Marketing fee $ (Ads + Promo)', data:dailyArr.map(d=>+d.mkt.toFixed(2)), borderColor:CV.navy, backgroundColor:CV.navy, yAxisID:'y', tension:.3, pointRadius:3, pointBackgroundColor:COLOR.navy, order:1},
     ];
-    scales = { y:{ position:'left', grid:{color:COLOR.line}, title:{display:true,text:'$',font:{size:10}} } };
+    scales = { y:{ position:'left', grid:{color:CV.line}, title:{display:true,text:'$',font:{size:10}} } };
   } else if(dailyChartView === 'units'){
     datasets = [
-      {type:'bar', label:'Units sold', data:dailyArr.map(d=>+d.units.toFixed(0)), backgroundColor:COLOR.grey, yAxisID:'y', borderRadius:4, order:2},
+      {type:'bar', label:'Units sold', data:dailyArr.map(d=>+d.units.toFixed(0)), backgroundColor:CV.grey, yAxisID:'y', borderRadius:4, order:2},
       {type:'line', label:'Ads-driven units', data:dailyArr.map(d=>+d.adsUnits.toFixed(0)), borderColor:COLOR.orange, backgroundColor:COLOR.orange, yAxisID:'y', tension:.3, pointRadius:3, pointBackgroundColor:COLOR.orange, order:1},
     ];
-    scales = { y:{ position:'left', grid:{color:COLOR.line}, title:{display:true,text:'Units',font:{size:10}} } };
+    scales = { y:{ position:'left', grid:{color:CV.line}, title:{display:true,text:'Units',font:{size:10}} } };
   } else if(dailyChartView === 'glance'){
     // days without glance views stay blank (no stand-in from ad impressions / clicks)
     const gv = d => d.glanceViews > 0 ? d.glanceViews : null;
     const cvr = dailyArr.map(d=> d.glanceViews > 0 ? +(d.units/d.glanceViews*100).toFixed(2) : null);
     datasets = [
-      {type:'bar', label:'Glance Views', data:dailyArr.map(d=>gv(d) === null ? null : +gv(d).toFixed(0)), backgroundColor:COLOR.grey, yAxisID:'y', borderRadius:4, order:2},
-      {type:'line', label:'Conversion Rate %', data:cvr, borderColor:COLOR.navy, backgroundColor:COLOR.navy, yAxisID:'y1', tension:.3, pointRadius:3, pointBackgroundColor:COLOR.navy, order:1},
+      {type:'bar', label:'Glance Views', data:dailyArr.map(d=>gv(d) === null ? null : +gv(d).toFixed(0)), backgroundColor:CV.grey, yAxisID:'y', borderRadius:4, order:2},
+      {type:'line', label:'Conversion Rate %', data:cvr, borderColor:CV.navy, backgroundColor:CV.navy, yAxisID:'y1', tension:.3, pointRadius:3, pointBackgroundColor:COLOR.navy, order:1},
     ];
     scales = {
-      y:{ position:'left', grid:{color:COLOR.line}, title:{display:true,text:'Glance Views',font:{size:10}} },
+      y:{ position:'left', grid:{color:CV.line}, title:{display:true,text:'Glance Views',font:{size:10}} },
       y1:{ position:'right', grid:{display:false}, title:{display:true,text:'Conversion Rate %',font:{size:10}}, ticks:{callback:v=>v+'%'} },
     };
   } else { // gmvMkt (default)
     const dailyPctMktGmv = dailyArr.map(d=> d.gmv ? +(d.mkt/d.gmv*100).toFixed(2) : 0);
     datasets = [
-      {type:'bar', label:'GMV', data:dailyArr.map(d=>+d.gmv.toFixed(2)), backgroundColor:COLOR.grey, yAxisID:'y', borderRadius:4, order:3},
+      {type:'bar', label:'GMV', data:dailyArr.map(d=>+d.gmv.toFixed(2)), backgroundColor:CV.grey, yAxisID:'y', borderRadius:4, order:3},
       {type:'line', label:'Marketing fee $', data:dailyArr.map(d=>+d.mkt.toFixed(2)), borderColor:COLOR.orange, backgroundColor:COLOR.orange, yAxisID:'y1', tension:.3, pointRadius:4, pointBackgroundColor:COLOR.orange, order:1},
-      {type:'line', label:'% MKT/GMV', data:dailyPctMktGmv, borderColor:COLOR.navy, backgroundColor:COLOR.navy, borderDash:[5,3], yAxisID:'y2', tension:.3, pointRadius:3, pointBackgroundColor:COLOR.navy, order:0},
+      {type:'line', label:'% MKT/GMV', data:dailyPctMktGmv, borderColor:CV.navy, backgroundColor:CV.navy, borderDash:[5,3], yAxisID:'y2', tension:.3, pointRadius:3, pointBackgroundColor:COLOR.navy, order:0},
     ];
     scales = {
-      y:{ position:'left', grid:{color:COLOR.line}, title:{display:true,text:'GMV $',font:{size:10}} },
+      y:{ position:'left', grid:{color:CV.line}, title:{display:true,text:'GMV $',font:{size:10}} },
       y1:{ position:'right', grid:{display:false}, title:{display:true,text:'Marketing fee $',font:{size:10}} },
       y2:{ position:'right', grid:{display:false}, title:{display:true,text:'% MKT/GMV',font:{size:10}}, ticks:{callback:v=>v+'%'} },
     };
