@@ -189,6 +189,33 @@
   // TT_AUTH.profile stays null (no team_members row)
   window.ttIsGuest = () => !!TT_AUTH.guest;
 
+  // Photos of the team live in the private bucket team-avatars (supabase_team_avatars.sql). Markup carries
+  // <img data-ph="nhu"> with no src; once signed in we get one batch of signed URLs (cached for the tab) and
+  // fill every such img, also the ones rendered later (a MutationObserver). A photo that does not load is removed,
+  // the initials underneath stay.
+  const PH_IDS = ['nhu', 'nhi', 'thu', 'khang', 'qa', 'an'], PH_KEY = 'tt-photos', PH_TTL = 50 * 60 * 1000;
+  function fillPhotos(root){
+    const m = TT_AUTH.photos; if(!m) return;
+    (root.querySelectorAll ? root.querySelectorAll('img[data-ph]:not([src])') : []).forEach(im => {
+      const u = m[im.dataset.ph]; if(u){ im.onerror = () => im.remove(); im.src = u; }
+    });
+  }
+  async function ttLoadPhotos(sb){
+    try{
+      let c = null; try{ c = JSON.parse(sessionStorage.getItem(PH_KEY) || 'null'); }catch(_){}
+      if(c && c.exp > Date.now() && c.u === TT_AUTH.user.id) TT_AUTH.photos = c.m;
+      else {
+        const {data} = await sb.storage.from('team-avatars').createSignedUrls(PH_IDS.map(i => i + '.jpg'), 3600);
+        const m = {}; (data || []).forEach(r => { if(r.signedUrl && !r.error) m[r.path.replace(/\.jpg$/, '')] = r.signedUrl; });
+        TT_AUTH.photos = m;
+        try{ sessionStorage.setItem(PH_KEY, JSON.stringify({exp: Date.now() + PH_TTL, u: TT_AUTH.user.id, m})); }catch(_){}
+      }
+      fillPhotos(document);
+      new MutationObserver(ms => ms.forEach(r => r.addedNodes.forEach(n => { if(n.nodeType === 1) fillPhotos(n.matches && n.matches('img[data-ph]') ? n.parentNode : n); })))
+        .observe(document.body, {childList: true, subtree: true});
+    }catch(_){}
+  }
+
   window.ttRequireLogin = async function(sb){
     TT_AUTH.sb = sb;
     const {data: {session}} = await sb.auth.getSession();
@@ -212,6 +239,7 @@
     document.getElementById('tt-login')?.remove();
     if(TT_AUTH.guest) document.body.classList.add('tt-guest');
     TT_AUTH.ready = true;   // profile / guest known: TT_AUTH.user alone is set before that
+    ttLoadPhotos(sb);
     sb.auth.onAuthStateChange(ev => { if(ev === 'SIGNED_OUT') showLogin(sb); });
     return u;
   };

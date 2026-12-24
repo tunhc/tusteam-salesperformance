@@ -81,15 +81,15 @@ try { var ttTheme = localStorage.getItem('tt-theme'); if(ttTheme) document.docum
     try { localStorage.setItem('tt-theme', d.dataset.theme); } catch(e){}
     paintTheme(); window.dispatchEvent(new CustomEvent('tt-theme', {detail: d.dataset.theme})); };
   var escH = function(v){ return String(v == null ? '' : v).replace(/[&<>"]/g, function(c){ return {'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;'}[c]; }); };
-  var TT_PHOTO = {anhtq1:'qa', nhublt:'nhu', nhidt:'nhi', thula:'thu', khangtb:'khang', antt1:'an'};   // login name → photo in assets/team
+  var TT_PHOTO = {anhtq1:'qa', nhublt:'nhu', nhidt:'nhi', thula:'thu', khangtb:'khang', antt1:'an'};   // login name → photo id in the private bucket team-avatars
   var me = document.getElementById('dMe'), meMenu = document.getElementById('dMeMenu');
   function paintAccount(){
     var A = window.TT_AUTH || {}, n = A.name || 'Bạn', u = A.username || '';
     me.textContent = n.split(/\s+/).filter(Boolean).slice(-2).map(function(w){ return w[0]; }).join('').toUpperCase();
     me.title = n;
-    // photo of the person (assets/team/<id>.jpg); the initials stay underneath if there is none or it fails to load
+    // photo of the person (team-avatars/<id>.jpg); the initials stay underneath if there is none or it fails to load
     var ph = TT_PHOTO[(u || '').toLowerCase()];
-    if(ph) me.insertAdjacentHTML('beforeend', '<img src="assets/team/' + ph + '.jpg?v=1" alt="" width="36" height="36" decoding="async" onerror="this.remove()">');
+    if(ph) me.insertAdjacentHTML('beforeend', '<img data-ph="' + ph + '" alt="" width="36" height="36" decoding="async">');   // src filled by auth.js (signed URL)
     meMenu.innerHTML = '<div class="who"><b>' + escH(n) + '</b><small>' + escH(u) + (A.profile ? ' · ' + escH(A.profile.role) : A.guest ? ' · khách (chỉ xem)' : '') + '</small></div>'
       + (A.guest ? '' : '<button type="button" data-act="pass">' + ico('<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3"/>') + 'Đổi mật khẩu</button>')
       + '<a href="index.html">' + ico('<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>') + 'Về trang chủ</a>'

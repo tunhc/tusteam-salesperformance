@@ -69,11 +69,12 @@ const PEOPLE = [
 ];
 const P = Object.fromEntries(PEOPLE.map(p => [p.id, p]));
 const initials = n => { const w = n.split(' '); return (w[w.length-2][0] + w[w.length-1][0]).toUpperCase(); };
-// Photos are assets/team/<id>.jpg (square, face in the upper middle). The initials stay underneath: they show while the photo loads
+// Photos are team-avatars/<id>.jpg in Supabase Storage (square, face in the upper middle). The initials stay underneath: they show while the photo loads
 // and when a person has none (or the file is not deployed), so nothing jumps or breaks.
 const PHOTO_IDS = new Set(['qa', 'nhu', 'nhi', 'thu', 'khang', 'an']);
-const photoOf = p => PHOTO_IDS.has(p.id) ? `assets/team/${p.id}.jpg?v=1` : '';
-const photoImg = (p, size) => photoOf(p) ? `<img src="${photoOf(p)}" alt="${esc(p.name)}" width="${size}" height="${size}" loading="lazy" decoding="async" onerror="this.remove()">` : '';
+const photoOf = p => PHOTO_IDS.has(p.id) ? p.id : '';
+// no src here: auth.js fills data-ph with a signed URL of the private bucket team-avatars once signed in
+const photoImg = (p, size) => photoOf(p) ? `<img data-ph="${p.id}" alt="" width="${size}" height="${size}" decoding="async">` : '';
 const avatar = (p, size=40) => `<div class="av" style="width:${size}px;height:${size}px;font-size:${Math.round(size*.36)}px;background:linear-gradient(135deg,${p.c[0]},${p.c[1]})">${initials(p.name)}${photoImg(p, size)}</div>`;
 
 const PLS = [
