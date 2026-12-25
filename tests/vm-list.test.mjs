@@ -37,7 +37,7 @@ globalThis.V2 = {clearMemo(){}, h: {rpcAll, selectAll, selectPar: selectAll, esc
 globalThis.ROWS = []; globalThis.GS = {};
 run(cut(source('v2.js'), 'let plMap', 'V2.matchGS = matchGS'));   // the real quick-search match
 run(source('inventory.js'));
-['vm-list.js', 'event-pick.js', 'target-file.js', 'file-steps.js', 'deal-rules.js', 'vm-quote.js', 'vm-decide.js', 'vm-budget.js', 'vm-offer.js'].forEach(f => run(source(f)));   // as v2.js loads them
+['vm-list.js', 'event-pick.js', 'target-file.js', 'file-steps.js', 'deal-rules.js', 'vm-quote.js', 'vm-decide.js', 'vm-budget.js', 'vm-offer.js', 'vm-final.js', 'vm-lock.js'].forEach(f => run(source(f)));   // as v2.js loads them
 const VL = globalThis.VmList, INV = globalThis.INV;
 
 // ---------------- sample data: 90 days up to 24/12/2026, 100 units a month = 10 units on 30 of the 90 days would trip the stock-out rule, so 10/3 a day ----------------

@@ -45,24 +45,28 @@ const UNREAD = '<i class="vo-lack">chưa tải được</i>';
 async function extras(row, month, today){
   const day = row.start || VL.startDay(month, today), first = month.slice(0, 8) + '01', soft = p => p.catch(e => { console.error(e); return null; });
   const [k, weeks, months, before, past] = await Promise.all([soft(selectAll('keepa_products', q => q.eq('asin', row.asin), 'asin,image')), soft(selectAll('targets_weekly', q => q.eq('sku', row.sku), 'week_start,period_start,period_end,target_units')),
-    soft(selectAll('targets_monthly', q => q.eq('sku', row.sku).eq('month', first), 'target_units')), soft(selectAll('vm_deal_asins', q => q.eq('sku', row.sku).eq('status', 'accepted').lt('end_date', today), 'asin,end_date')), soft(pastDeals(row.sku, today))]);
+    soft(selectAll('targets_monthly', q => q.eq('sku', row.sku).eq('month', first), 'target_units')), soft(selectAll('vm_deal_asins', q => q.eq('sku', row.sku).or('status.eq.accepted,final.eq.run').lt('end_date', today), 'asin,end_date')), soft(pastDeals(row.sku, today))]);
   return {past, failed: !k || !weeks || !months || !before || !past, noImage: !k, image: k && k[0] && k[0].image, noTarget: !weeks || !months, target: weeks && months ? WD.dailyTarget(weeks, months[0], day) : null, before};
 }
 
 // ---------------- every round of the ASIN ----------------
 // what vm_deal_value() kept of a decision; also in the history of the month
 const usd2 = v => v === undefined || v === null ? '—' : usd(+v);
-const dealText = v => `${v.ask_price === undefined ? `giá ${usd2(v.price)}, funding ${usd2(v.funding)}` : `đề nghị ${usd2(v.ask_price)} / ${usd2(v.ask_funding)} (VM báo ${usd2(v.price)} / ${usd2(v.funding)})`}, vòng ${+v.round}, ${v.start ? `${dm(v.start)}–${dm(v.end)}` : 'chưa có ngày'}, CM3 ${v.cm3 === undefined ? 'thiếu cost' : usd2(v.cm3)}${v.units === undefined ? '' : `, ${int(v.units)} unit, tổng funding $${int(v.total_funding || 0)}`}${v.reason ? `. Lý do: ${esc(v.reason)}` : ''}${v.note ? `. Ghi chú: ${esc(v.note)}` : ''}${v.warnings ? `<small class="sk-was">Cảnh báo lúc đó: ${v.warnings.map(esc).join('; ')}</small>` : ''}`;
+const dealText = v => `${v.ask_price === undefined ? `giá ${usd2(v.price)}, funding ${usd2(v.funding)}` : `đề nghị ${usd2(v.ask_price)} / ${usd2(v.ask_funding)} (VM báo ${usd2(v.price)} / ${usd2(v.funding)})`}, ${v.round === undefined ? 'giá nhập sau khi khóa kỳ' : `vòng ${+v.round}`}, ${v.start ? `${dm(v.start)}–${dm(v.end)}` : 'chưa có ngày'}, CM3 ${v.cm3 === undefined ? 'thiếu cost' : usd2(v.cm3)}${v.units === undefined ? '' : `, ${int(v.units)} unit, tổng funding $${int(v.total_funding || 0)}`}${v.reason ? `. Lý do: ${esc(v.reason)}` : ''}${v.note ? `. Ghi chú: ${esc(v.note)}` : ''}${v.warnings ? `<small class="sk-was">Cảnh báo lúc đó: ${v.warnings.map(esc).join('; ')}</small>` : ''}`;
+// what vm_final_value() kept of an ASIN of a locked month
+const finalText = v => v.final === 'run' ? `Sẽ chạy, ${dealText(v)}` : v.final === 'wait' ? VQ.FINAL.wait[0] : `Không chạy. Lý do: ${esc(v.why)}`;
 const DID = {accept: v => `Đồng ý: ${dealText(v)}`, counter: v => `Trả giá: ${dealText(v)}`, decline: v => `Từ chối: ${dealText(v)}`, return: v => `<b>Leader trả về</b>. Lý do: ${esc(v.return_reason)}`, dates: v => `Đổi ngày, số tính lại: ${dealText(v)}`,
-  fill: v => `Đã có cost, CM3 ${usd2(v.cm3)}${v.status === 'pending' ? ': âm nên cần lý do' : ''}`};
+  fill: v => `Đã có cost, CM3 ${usd2(v.cm3)}${v.status === 'pending' ? ': âm nên cần lý do' : ''}`,
+  lock: v => `<b>Khóa kỳ</b>: ${finalText(v)}`, late: v => `<b>Nhập giá VM</b>: ${finalText(v)}`, drop: v => `<b>Leader không cho chạy</b>: ${finalText(v)}`};
+const AFTER = ['lock', 'late', 'drop'];   // no round of the VM: below all of them
 // The rounds in order, under each what was decided on its price. A decision knows its round, so the order does not hang on two clocks
 async function pastHtml(row, month){
   const of = (t, cols, key, q) => selectAll(t, x => q(x.eq('month', month)).order(key), cols), [rounds, lines, log] = await Promise.all([of('vm_quote_rounds', 'round_no,loaded_at,loaded_by_name', 'round_no', q => q), of('vm_quote_lines', 'round_no,price,funding', 'round_no', q => q.eq('asin', row.asin)),
-    of('vm_list_changes', 'id,changed_at,action,changed_by_name,new_value', 'id', q => q.eq('sku', row.sku).in('action', Object.keys(DID)))]);
-  const did = log.flatMap(c => (c.action === 'dates' ? (c.new_value || {}).deals || [] : [c.new_value]).filter(v => v && v.asin === row.asin).map(v => ({c, v})));
+    of('vm_list_changes', 'id,changed_at,action,changed_by_name,new_value', 'id', q => q.or(`sku.eq."${row.sku.replace(/["\\]/g, '\\$&')}",action.eq.lock`).in('action', Object.keys(DID)))]);
+  const did = log.flatMap(c => (c.action === 'dates' ? (c.new_value || {}).deals || [] : c.action === 'lock' ? c.new_value.items : [c.new_value]).filter(v => v && v.asin === row.asin).map(v => ({c, v})));
   const tr = (no, t, who, what) => `<tr><td>${no}</td><td>${t ? clock(t) : '—'}</td><td>${esc(who || '—')}</td><td class="sk-why">${what}</td></tr>`;
   return `<section><h4>Các vòng đã qua</h4><div class="tablewrap"><table><thead><tr><th>Vòng</th><th>Lúc</th><th>Ai</th><th>Việc</th></tr></thead><tbody>${lines.sort((a, b) => a.round_no - b.round_no).map(l => { const r = rounds.find(x => x.round_no === l.round_no) || {};
-    return tr(`<b>${l.round_no}</b>`, r.loaded_at, r.loaded_by_name, l.price === null ? 'VM chưa báo giá' : `VM báo giá <b>${usd(l.price)}</b>, funding <b>${usd(l.funding)}</b>`) + did.filter(x => +x.v.round === l.round_no).sort((a, b) => a.c.id - b.c.id).map(x => tr('', x.c.changed_at, x.c.changed_by_name, DID[x.c.action](x.v))).join(''); }).join('')}</tbody></table></div></section>`;
+    return tr(`<b>${l.round_no}</b>`, r.loaded_at, r.loaded_by_name, l.price === null ? 'VM chưa báo giá' : `VM báo giá <b>${usd(l.price)}</b>, funding <b>${usd(l.funding)}</b>`) + did.filter(x => +x.v.round === l.round_no && !AFTER.includes(x.c.action)).sort((a, b) => a.c.id - b.c.id).map(x => tr('', x.c.changed_at, x.c.changed_by_name, DID[x.c.action](x.v))).join(''); }).join('')}${did.filter(x => AFTER.includes(x.c.action)).sort((a, b) => a.c.id - b.c.id).map(x => tr('', x.c.changed_at, x.c.changed_by_name, DID[x.c.action](x.v))).join('')}</tbody></table></div></section>`;
 }
 
 // ---------------- the budget of the PL ----------------
@@ -89,7 +93,7 @@ function budgetHtml(a, stored){
   return `<h4>Ngân sách ${esc(a.pl) || 'Chưa có Main PL'}</h4>${a.why ? `<p>Deal này chưa tính được vào ngân sách: ${esc(a.why)}.</p>` : ''}
     <div class="tablewrap"><table><thead><tr><th>Tháng</th><th>Mức</th><th class="num">Promo dự kiến</th><th class="num">Target promo</th><th class="num">Chênh lệch promo</th><th class="num">Ads + promo dự kiến</th><th class="num">Target MKT</th><th class="num">Chênh lệch MKT</th></tr></thead>
     <tbody>${a.months.map(m => line(m.month, 'chưa tính deal này', m.before) + line(m.month, 'nếu chạy deal này', m.after, true)).join('')}</tbody></table></div>
-    <p class="hint">Gồm số đã chi, deal VC, VM deal đã đồng ý và ASIN có Manual PO. Chỉ cảnh báo, vẫn đồng ý được.${stored ? ' Deal này tính theo số đã lưu lúc đồng ý.' : ''}</p>`;
+    <p class="hint">Gồm số đã chi, deal VC, VM deal đã đồng ý hoặc sẽ chạy và ASIN có Manual PO. ${stored === 'lúc khóa kỳ' ? '' : 'Chỉ cảnh báo, vẫn đồng ý được.'}${stored ? ` Deal này tính theo số đã lưu ${stored}.` : ''}</p>`;
 }
 
 // ---------------- what it looks like ----------------
@@ -116,6 +120,14 @@ function decisionHtml(row){
   const t = WD.terms(row), cm3 = row.cm3 ?? null, cost = row.numbers && row.numbers.missing.find(m => m.startsWith('thiếu cost'));
   return `<div class="vo-was"><b>${VQ.STATUS[row.status === 'returned' ? 'accepted' : row.status][0]}</b> · ${esc(row.decidedBy)} ${clock(row.decidedAt)}<br>${row.status === 'counter' ? 'Đề nghị' : 'Giá'} ${usd(t.price)}, funding ${usd(t.funding)} · CM3 ${cm3 === null ? cost ? esc(cost) : LACK : usd(cm3)} · ${row.units === null ? 'chưa có unit' : `${int(row.units)} unit, tổng funding ${money(row.total)}`}
     ${row.reason ? `<br>Lý do: ${esc(row.reason)}` : ''}${row.picNote ? `<br>Ghi chú: ${esc(row.picNote)}` : ''}${row.warnings.filter(w => w.startsWith('Ngân sách')).map(w => `<br>${esc(w)}`).join('')}<small>Số lưu lúc quyết định. Bên dưới là số của hôm nay.</small></div>`;
+}
+// what the lock made of it, and what it runs with
+function finalHtml(row){
+  const back = row.status === 'returned' ? ` (${esc(row.returnReason)})` : '', was = row.status === 'accepted' ? '' : `<br>Lúc khóa: ${VQ.STATUS[row.status][0]}${back}`;
+  if(row.final !== 'run') return `<div class="notice"><span><b>${VQ.FINAL[row.final][0]}</b>${row.finalWhy ? `: ${esc(row.finalWhy)}` : ''}<br>${esc(row.finalBy)}, ${clock(row.finalAt)}. ${row.final === 'wait' ? 'Leader nhập giá hoặc bấm Không chạy ở bảng.' : 'Kỳ đã khóa nên không quyết định được nữa.'}${row.final === 'skip' ? was : ''}</span></div>`;
+  const cost = row.numbers.missing.find(m => m.startsWith('thiếu cost'));
+  return `<div class="vo-was"><b>${VQ.FINAL.run[0]}</b> · ${esc(row.finalBy)} ${clock(row.finalAt)}<br>Giá ${usd(row.price)}, funding ${usd(row.funding)} · CM3 ${row.cm3 === null ? cost ? esc(cost) : LACK : usd(row.cm3)} · ${row.units === null ? 'thiếu giá đang bán, chưa có unit' : `${int(row.units)} unit, GMV ${money(row.gmv)}, tổng funding ${money(row.total)}`}
+    ${row.reason ? `<br>Lý do: ${esc(row.reason)}` : ''}${was}${row.warnings.map(w => `<small>${esc(w)}</small>`).join('')}<small>Số lưu lúc khóa kỳ. Bên dưới là số của hôm nay.</small></div>`;
 }
 function head(row, x, lane){
   const img = x && x.image ? `<img src="https://m.media-amazon.com/images/I/${encodeURIComponent(String(x.image).replace(/\.[a-z]+$/i, ''))}._SL200_.jpg" alt="">` : `<div class="vo-noimg">${!x ? '…' : x.noImage ? 'chưa tải được ảnh' : 'thiếu ảnh'}</div>`;
@@ -152,24 +164,24 @@ function lastItems(x, f, ended, today){
 // ---------------- the dialog ----------------
 // page: {month, today, now: the row as it is now, nums, ready, can, busy, dialog, ask, save…} of vm-deal.js
 async function open(row, page){
-  const may = page.can(row), priced = row.status !== 'waiting', back = row.status === 'accepted' && page.lead(), month = page.month(), today = page.today();
+  const may = page.can(row), priced = row.status !== 'waiting', back = row.status === 'accepted' && page.lead() && !row.final, month = page.month(), today = page.today();
   let b = null, x = null, money, wait = 0, working = false;   // money: undefined = being read, null = could not be read
   const buttons = [['Đóng', d => d.close()], ...(may ? [['Chọn ngày, event', d => { if(!working){ d.close(); page.dates(row); } }]] : []),
     ...(back ? [['Trả về PIC', () => giveBack(), true]] : []),
     ...(may && priced ? [['Từ chối', () => answer('decline')], ['Trả giá', () => answer('counter')], [`Đồng ý giá ${usd(row.price)}`, () => answer('accept'), !back]] : [])];
-  const d = page.dialog(`${row.sku} · ${VQ.STATUS[row.status][0]}`, `<div id="voHead">${head(row, null)}</div>
+  const d = page.dialog(`${row.sku} · ${VQ.LABELS[row.state][0]}`, `<div id="voHead">${head(row, null)}</div>
     <p class="vo-day">Ngày chạy: <b>${row.start ? `${dmy(row.start)} – ${dmy(row.end)}` : 'chưa chọn'}</b> · Event: <b>${esc(page.eventName(row)) || 'không có'}</b></p>
-    ${priced ? returnedHtml(row) + decisionHtml(row) : '<div class="notice"><span><b>Chờ giá VM.</b> Có giá rồi mới quyết định được, giờ chỉ chọn ngày và event.</span></div>'}
+    ${row.final ? finalHtml(row) + (row.final === 'skip' && row.status !== 'returned' ? decisionHtml({...row, needsReason: false}) : '') : priced ? returnedHtml(row) + decisionHtml(row) : '<div class="notice"><span><b>Chờ giá VM.</b> Có giá rồi mới quyết định được, giờ chỉ chọn ngày và event.</span></div>'}
     <div id="voSum" role="status"><p>Đang lấy giá, cost, tồn kho và số bán…</p></div>
     <section id="voMoney" class="vo-bud" aria-live="polite"></section>
     ${may && priced ? `<div class="sk-form vo-try"><label>Thử giá khác ($)<input id="voPrice" inputmode="decimal" maxlength="12" autocomplete="off" placeholder="${row.price.toFixed(2)}"></label><label>Thử funding khác ($ mỗi unit)<input id="voFunding" inputmode="decimal" maxlength="12" autocomplete="off" placeholder="${row.funding.toFixed(2)}"></label>
       <label class="wide"><span id="voNoteLabel">Lý do hoặc ghi chú</span><textarea id="voNote" rows="2" maxlength="2000"></textarea></label></div>` : ''}
-    <div id="voMore" class="vo-more"></div>${priced ? '<div id="voPast" class="vo-more"></div>' : ''}`, buttons);
+    <div id="voMore" class="vo-more"></div>${priced || row.final ? '<div id="voPast" class="vo-more"></div>' : ''}`, buttons);
   d.classList.add('vo');
   const say = msg => page.dlgSay(d, msg), typed = () => WD.trial(may && priced ? {price: $('voPrice').value, funding: $('voFunding').value} : {}, row);
   const inert = on => { working = on; d.querySelectorAll('.dpw-act button, .vo-try input, .vo-try textarea').forEach(e => { e.disabled = on; }); };
   // the PL without and with this deal at t. An accepted one that nobody changes counts as stored, as on Kế hoạch deal; kept = what is about to be saved
-  const isStored = t => row.status === 'accepted' && t.same;
+  const isStored = t => (row.status === 'accepted' || row.final === 'run') && t.same;
   function budgetAt(r, t, kept){
     let deal = entry(row, month, row.start, row.end, r);
     if(!kept && isStored(t) && money) deal = money.deals.find(q => DR.sameVm(q, deal)) || deal;
@@ -179,11 +191,12 @@ async function open(row, page){
   function drawMoney(r, t){
     const say = text => `<h4>Ngân sách của PL</h4><p>${text}</p>`;
     let html;
-    if(!priced) html = say('Có giá VM rồi mới tính được ngân sách với deal này.');
+    if(row.final && row.final !== 'run') html = say('Kỳ đã khóa và ASIN này không chạy, nên không tính vào ngân sách của PL.');
+    else if(!priced) html = say('Có giá VM rồi mới tính được ngân sách với deal này.');
     else if(!row.start) html = say('Chọn ngày chạy để xem PL có vượt ngân sách không.');
     else if(!r || !r.ok) html = say('Sửa giá và funding đang thử để xem ngân sách.');
     else if(money === undefined) html = say('Đang tính ngân sách của PL…');
-    else try { html = budgetHtml(budgetAt(r, t), isStored(t)); } catch(e){ html = say('Chưa đọc được ngân sách. Vẫn quyết định được, đóng rồi mở lại để thử lại.'); }
+    else try { html = budgetHtml(budgetAt(r, t), !isStored(t) ? '' : row.final ? 'lúc khóa kỳ' : 'lúc đồng ý'); } catch(e){ html = say('Chưa đọc được ngân sách. Vẫn quyết định được, đóng rồi mở lại để thử lại.'); }
     const at = $('voMoney').querySelector('.tablewrap'), left = at ? at.scrollLeft : 0;
     $('voMoney').innerHTML = html;
     if(left && $('voMoney').querySelector('.tablewrap')) $('voMoney').querySelector('.tablewrap').scrollLeft = left;
@@ -237,10 +250,10 @@ async function open(row, page){
       {p_month: month, p_asin: row.asin, p_version: row.version, p_action: action, p_numbers: r.numbers, p_warnings: [...r.issues, ...(line ? [line] : [])].map(i => i.text), p_note: note || null, p_price: action === 'counter' ? t.price : null, p_funding: action === 'counter' ? t.funding : null},
       () => { d.close(); page.saved(`${done} ${row.sku}`); }, bad => { if(bad.code === '22023') say(bad.message); else { d.close(); page.say(bad.message); } });
   }
-  if(priced) pastHtml(row, month).catch(e => { console.error(e); return `<section><h4>Các vòng đã qua</h4>${UNREAD}</section>`; }).then(html => { if(d.isConnected) $('voPast').innerHTML = html; });
+  if(priced || row.final) pastHtml(row, month).catch(e => { console.error(e); return `<section><h4>Các vòng đã qua</h4>${UNREAD}</section>`; }).then(html => { if(d.isConnected) $('voPast').innerHTML = html; });
   readBudget().then(() => { if(d.isConnected && !working) draw(); });
   try { await read(); if(d.isConnected) draw(); }
   catch(e){ console.error(e); if(d.isConnected) $('voSum').innerHTML = `<div class="notice"><span>Chưa lấy được giá, cost hoặc số bán: ${esc(String((e && e.message) || e))}. Đóng rồi mở lại để thử lại.</span></div>`; }
 }
-return {open, recount, budgetTexts, dealText, usd2};
+return {open, recount, basis, assess, verdict, issuesHtml, budgetTexts, dealText, finalText, usd2};
 })();

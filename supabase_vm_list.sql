@@ -30,6 +30,9 @@ alter table vm_lists add column if not exists closed_at      timestamptz;       
 alter table vm_lists add column if not exists closed_by      text;
 alter table vm_lists add column if not exists closed_by_name text;
 alter table vm_lists add column if not exists round_no       int not null default 0;   -- rounds of VM quotes (supabase_vm_quote.sql); from the first on it stays closed
+alter table vm_lists add column if not exists locked_at      timestamptz;              -- "Khóa kỳ" (supabase_vm_final.sql), once and for good: null = not locked
+alter table vm_lists add column if not exists locked_by      text;                     -- email; not readable from the browser
+alter table vm_lists add column if not exists locked_by_name text;
 
 create table if not exists vm_list_items (
   month           date not null references vm_lists (month),
@@ -102,7 +105,8 @@ create table if not exists vm_list_changes (
 );
 alter table vm_list_changes drop constraint if exists vm_list_changes_action_check;
 alter table vm_list_changes add constraint vm_list_changes_action_check check (action in ('open', 'add', 'remove', 'restore', 'dates', 'done', 'close', 'reopen', 'quote',
-  'accept', 'counter', 'decline', 'fill', 'return', 'ask_file'));   -- the last six: decide_vm_deal(), fill_vm_cm3(), return_vm_deal() and take_vm_counters() in supabase_vm_quote.sql
+  'accept', 'counter', 'decline', 'fill', 'return', 'ask_file',   -- these six: decide_vm_deal(), fill_vm_cm3(), return_vm_deal() and take_vm_counters() in supabase_vm_quote.sql
+  'lock', 'late', 'drop', 'final_file'));   -- and these: lock_vm_month(), price_vm_late(), drop_vm_late() and take_vm_final() in supabase_vm_final.sql
 create index if not exists idx_vm_list_changes_month on vm_list_changes (month, id desc);
 -- the lists opened before there was a history
 insert into vm_list_changes (changed_at, month, action, new_value, changed_by, changed_by_name)
@@ -123,6 +127,16 @@ language sql stable security definer set search_path = public as $$
     when coalesce(s.asin, '') !~ '\S' then format('SKU %s chưa có ASIN. Bổ sung ASIN ở trang Chỉnh SKU trước.', p_sku) end
   from (select p_sku k) x left join skus s on s.sku = x.k
 $$;
+
+-- Every function that changes a month asks this after it has locked the row of vm_lists: once the month is locked only those of supabase_vm_final.sql write.
+-- Volatile: it must see what a lock that was just waited for has stored
+create or replace function vm_not_locked(p_month date) returns void
+language plpgsql set search_path = public as $$
+begin
+  if exists (select 1 from vm_lists where month = p_month and locked_at is not null) then
+    raise exception using errcode = 'PT409', message = format('Kỳ %s đã khóa nên không đổi được nữa. Chỉ leader xử lý được VM deal của kỳ đã khóa.', to_char(p_month, 'MM/YYYY'));
+  end if;
+end $$;
 
 -- p_month = the first day of the month. Months go by US Pacific, like the days a deal runs.
 create or replace function open_vm_list(p_month date) returns jsonb
@@ -172,6 +186,7 @@ begin
     select x into v_bad from unnest(v_skus) x where not exists (select 1 from skus s where s.sku = x and s.pic = v_mine) limit 1;
     if found then raise exception using errcode = '42501', message = format('SKU %s không thuộc bạn.', v_bad); end if;
   end if;
+  perform vm_not_locked(p_month);
   if v_list.status = 'closed' and not v_run then
     raise exception using errcode = 'PT409', message = format('Danh sách tháng %s đã chốt, không thêm hay bớt ASIN được nữa.', to_char(p_month, 'MM/YYYY'));
   end if;
@@ -323,6 +338,7 @@ begin
   select * into v_list from vm_lists where month = p_month for update;
   if not found then raise exception using errcode = '22023', message = 'Tháng này chưa mở danh sách VM.'; end if;
   if v_list.status <> 'closed' then raise exception using errcode = 'PT409', message = format('Danh sách tháng %s đang mở.', to_char(p_month, 'MM/YYYY')); end if;
+  perform vm_not_locked(p_month);
   if v_list.round_no > 0 then raise exception using errcode = 'PT409', message = format('Tháng %s đã có báo giá của VM, không mở lại danh sách được nữa.', to_char(p_month, 'MM/YYYY')); end if;
   update vm_lists set status = 'open', rev = rev + 1, closed_at = null, closed_by = null, closed_by_name = null where month = p_month;
   insert into vm_list_changes (month, action, old_value, new_value, changed_by, changed_by_name)
@@ -333,7 +349,7 @@ end $$;
 -- Access: signed-in people read everything but the emails; only the functions above write
 do $$
 declare t text; c text; f text; cols jsonb := '{
-  "vm_lists": "month, status, opened_at, opened_by_name, rev, close_no, closed_at, closed_by_name, round_no",
+  "vm_lists": "month, status, opened_at, opened_by_name, rev, close_no, closed_at, closed_by_name, round_no, locked_at, locked_by_name",
   "vm_list_items": "month, sku, added, removed, start_date, end_date, event_id, rev, updated_at, updated_by_name",
   "vm_list_done": "month, pic, skus, changed, done_at, done_by_name",
   "vm_list_lines": "month, close_no, sku, asin, product_name, pic, main_pl, sub_pl, lifecycle, channel, added, why, start_date, end_date, event_id, event_name, y4a, amz, inc, ams, moc, moc_after",
@@ -358,6 +374,7 @@ begin
   end loop;
   revoke all on function vm_my_name() from public, anon, authenticated;
   revoke all on function vm_sku_bad(text) from public, anon, authenticated;
+  revoke all on function vm_not_locked(date) from public, anon, authenticated;
 end $$;
 notify pgrst, 'reload schema';
 

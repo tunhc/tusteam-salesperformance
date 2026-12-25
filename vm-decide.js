@@ -48,24 +48,26 @@ function trial(form, row){
 const DECIDED = ['accepted', 'counter', 'declined', 'returned'];
 const decided = row => DECIDED.includes(row.status) && !!row.decidedAt;
 // the price and funding the decision of an ASIN rests on
-const terms = row => row.status === 'counter' ? {price: row.askPrice, funding: row.askFunding} : {price: row.price, funding: row.funding};
+const terms = row => row.status === 'counter' && row.final !== 'run' ? {price: row.askPrice, funding: row.askFunding} : {price: row.price, funding: row.funding};
 const dealOf = (row, {price, funding}) => ({sku: row.sku, type: 'VM Deal', price, funding, start_date: row.start || null, end_date: row.end || null});
 // the moment for DealCalc.load: a deal that runs already takes the average before its first day
 const loadAt = (row, now) => row.start ? DR.loadAt(row.start, now) : now;
 
 // row: VmQuote.term(), with the dates to look at; offer: {price, funding}; facts: DealCalc.load(); lowest: lows(); stock: a row of VmList.build(), null = not known;
 // deals: Vendor Central deals (rows of deal_plan); today: US Pacific.
+// row.must, or row.final 'run': a Manual PO at the lock of the month or after it. It runs, so an overlap and a first day that is over are only named
 // → {ok: false, errors} or {ok, numbers: as stored with the decision, gmv, total, marks, needsReason, issues: [{text, stop}]}; stop = it cannot be accepted with this
 function assess({row, offer, facts, lowest, stock, deals, today}, DC, cm3Calc){
   const deal = dealOf(row, offer), again = (!!row.needsReason || row.status === 'returned') && !!row.numbers && row.decidedStart === row.start,   // it was accepted on these days and only lacks its reason, or the leader sent it back
-    running = !!row.start && row.start < today && !!row.numbers && (row.status === 'accepted' || again);   // its selling price is the deal price now: it keeps what it was decided on, like a VC deal
-  const r = DR.work(facts, deal, running ? row.numbers : null, DC, cm3Calc);
+    running = !!row.start && row.start < today && !!row.numbers && (row.status === 'accepted' || row.final === 'run' || again);   // its selling price is the deal price now: it keeps what it was decided on, like a VC deal
+  const must = !!row.must || row.final === 'run', r = DR.work(facts, deal, running ? row.numbers : null, DC, cm3Calc);
   if(!r.ok) return r;
   const n = r.numbers, issues = [], add = (text, stop = false) => issues.push({text, stop}), checks = marks(offer.price, lowest);
   if(!row.start) add('Chưa chọn ngày chạy', true);
+  else if(row.start < today && must) add(`Ngày bắt đầu ${dmy(row.start)} đã qua (giờ US Pacific)`);
   else if(row.start < today && row.status !== 'accepted' && !again) add(`Ngày bắt đầu ${dmy(row.start)} đã qua (giờ US Pacific), cần chọn lại ngày`, true);
   const clash = row.start ? DR.overlaps(deals, {...deal, status: 'New'}, null) : [];
-  if(clash.length) add(`Trùng ngày với deal VC: ${clash.map(d => `${d.type} ${span(d)}`).join(', ')}. Dời hoặc bỏ deal đó ở Kế hoạch deal, hoặc đổi ngày`, true);
+  if(clash.length) add(`Trùng ngày với deal VC: ${clash.map(d => `${d.type} ${span(d)}`).join(', ')}. Dời hoặc bỏ deal đó ở Kế hoạch deal${must ? '' : ', hoặc đổi ngày'}`, !must);
   if(n.cm3_deal !== null && n.cm3_deal < 0) add('CM3 âm');
   n.missing.forEach(m => add(m.startsWith('thiếu cost') ? `Thiếu cost, không tính được CM3${m.slice('thiếu cost'.length)}` : 'Thiếu giá đang bán, chưa tính được unit'));
   checks.filter(m => m.state !== 'ok').forEach(m => add(m.text));
@@ -75,8 +77,8 @@ function assess({row, offer, facts, lowest, stock, deals, today}, DC, cm3Calc){
   return {ok: true, numbers: n, gmv: n.units === null ? null : n.units * offer.price, total: n.units === null ? null : n.units * offer.funding, marks: checks, clash, issues, needsReason: n.cm3_deal !== null && n.cm3_deal < 0 && !row.po};
 }
 
-// an accepted ASIN that had no cost: the numbers stored with it and the CM3 of now; null = still none
-const lacksCost = row => row.status === 'accepted' && row.cm3 === null && !!row.numbers;
+// an accepted ASIN, or one that runs after the lock, that had no cost: the numbers stored with it and the CM3 of now; null = still none
+const lacksCost = row => (row.status === 'accepted' || row.final === 'run') && row.cm3 === null && !!row.numbers;
 function withCost(row, facts, DC, cm3Calc){
   const r = DR.work(facts, dealOf(row, row), row.numbers, DC, cm3Calc);
   return r.ok && r.numbers.cm3_deal !== null ? r.numbers : null;
@@ -89,7 +91,8 @@ function dailyTarget(weeks, monthly, day){
   return monthly && +monthly.target_units > 0 ? +monthly.target_units / span(first, last) : null;
 }
 // the ASINs somebody has to decide on: their own; a leader also those of nobody
-const waits = (row, me, lead) => (row.status === 'pending' || row.status === 'returned') && ((!!me && row.pic === me) || (lead && row.pic === VL.NOBODY));
+// nobody once the month is locked
+const waits = (row, me, lead) => !row.final && (row.status === 'pending' || row.status === 'returned') && ((!!me && row.pic === me) || (lead && row.pic === VL.NOBODY));
 
 return {lows, marks, since, trial, assess, decided, terms, loadAt, lacksCost, withCost, dailyTarget, waits, usd};
 })();

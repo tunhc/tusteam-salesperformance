@@ -2775,12 +2775,12 @@ function loadSkuList(){
   SKUPload = Promise.all([addScript('target-file.js'), addScript('file-steps.js')]).then(() => addScript('sku-file.js')).then(() => addScript('sku-list.js')).then(() => { if(isSkuTab(V2.activeTab)) SKUP.render(); })
     .catch(e => { console.error(e); SKUPload = null; if(v) v.innerHTML = '<div class="notice">Không tải được trang này. Tải lại trang để thử lại.</div>'; });
 }
-// VM deal: vm-list.js, vm-quote.js, deal-rules.js and vm-decide.js (the rules; the quote file is read with target-file.js), deal-actual.js (the last deal) and event-pick.js, then vm-budget.js (the budget of the PL), vm-offer.js (one ASIN) and vm-deal.js (window.VMD), the same way
+// VM deal: vm-list.js, vm-quote.js, deal-rules.js and vm-decide.js (the rules; the quote file is read with target-file.js), deal-actual.js (the last deal) and event-pick.js, then vm-budget.js (the budget of the PL), vm-offer.js (one ASIN), vm-final.js and vm-lock.js (locking the month) and vm-deal.js (window.VMD), the same way
 let VMload = null;
 function loadVmDeal(){
   if(VMload) return;
   const v = document.getElementById('view-vm'); if(v) v.innerHTML = '<div class="v2-note" style="padding:14px 4px">Đang tải trang VM deal…</div>';
-  VMload = Promise.all(['vm-list.js', 'event-pick.js', 'target-file.js', 'file-steps.js', 'deal-rules.js', 'deal-actual.js'].map(addScript)).then(() => Promise.all(['vm-quote.js', 'vm-decide.js', 'vm-budget.js'].map(addScript))).then(() => addScript('vm-offer.js')).then(() => addScript('vm-deal.js')).then(() => { if(V2.activeTab === 'vm') VMD.render(); })
+  VMload = Promise.all(['vm-list.js', 'event-pick.js', 'target-file.js', 'file-steps.js', 'deal-rules.js', 'deal-actual.js'].map(addScript)).then(() => Promise.all(['vm-quote.js', 'vm-decide.js', 'vm-budget.js'].map(addScript))).then(() => Promise.all(['vm-offer.js', 'vm-final.js'].map(addScript))).then(() => addScript('vm-lock.js')).then(() => addScript('vm-deal.js')).then(() => { if(V2.activeTab === 'vm') VMD.render(); })
     .catch(e => { console.error(e); VMload = null; if(v) v.innerHTML = '<div class="notice">Không tải được trang VM deal. Tải lại trang để thử lại.</div>'; });
 }
 // Kế hoạch deal: deal-rules.js (the rules), deal-actual.js (sold against planned) and event-pick.js, then vm-budget.js (the VM deals in the budget) and deal-plan.js (window.DPL), with deal-calendar.js (the calendar), the same way

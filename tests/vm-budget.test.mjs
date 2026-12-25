@@ -82,6 +82,11 @@ test('E05-REQ-52: an accepted ASIN as stored; a Manual PO at the latest price of
   assert.deepEqual([po.start_date, po.units, po.cost], [soon(5), 132, 264]);   // 10 a day × 10 days × 1.1 for 17% off × 1.2 for a VM deal
   assert.equal(nodate.why, 'chưa có ngày chạy'); assert.deepEqual(seen, ['po'], 'only what is needed is read');
 });
+test('E05-REQ-52, a locked month: what runs counts as the lock stored it, also a Manual PO nobody accepted; the rest does not count', async () => {
+  B.forget(); const on = {start_date: soon(5), end_date: soon(6)}; db({vm_deal_asins: [raw('acc', {status: 'accepted', final: 'run', ...on, units: 11, total_funding: 33}), raw('po', {status: 'counter', final: 'run', ...on, units: 7, total_funding: 14}), raw('skip', {final: 'skip'}), raw('wait', {status: 'waiting', final: 'wait', price: null, funding: null})], vm_list_items: ['po', 'skip', 'wait'].map(sku => ({month: MONTH, sku, start_date: soon(8), end_date: soon(9)}))});
+  const seen = [], list = await B.vm(DC({}, seen)), of = sku => list.find(d => d.sku === sku); assert.deepEqual(['acc', 'po'].map(k => [of(k).units, of(k).cost, of(k).start_date, of(k).why]), [[11, 33, soon(5), ''], [7, 14, soon(5), '']]);
+  assert.ok(!of('skip')); assert.equal(of('wait').why, 'chưa có giá VM'); assert.deepEqual(seen, [], 'nothing is worked out again');
+});
 test('dates about to be saved, a read that fails, tables that are not there', async () => {
   B.forget(); db({vm_deal_asins: [raw('po')], vm_list_items: []});
   const [d] = await B.vm(DC({}), {month: MONTH, skus: new Set(['po']), start: soon(5), end: soon(5)}); assert.deepEqual([d.start_date, d.why], [soon(5), '']);
