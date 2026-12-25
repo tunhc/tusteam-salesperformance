@@ -1022,7 +1022,7 @@ button.dp-tile{cursor:pointer;transition:border-color .15s,box-shadow .15s}butto
 .dp-s,.dp-chips{font-size:12px;color:var(--muted)}.dp-chips{display:flex;flex-wrap:wrap;gap:6px}
 .dp-chip{border:0;border-radius:20px;padding:3px 10px;background:var(--red-bg);color:var(--red-ink);font:inherit;font-weight:700;cursor:pointer;min-height:24px}.dp-chip:hover{text-decoration:underline}
 .dp-chip[aria-pressed="true"]{background:var(--red-ink);color:#fff}
-.dp-go{position:absolute;right:14px;top:14px;font-size:12px;font-weight:700;color:var(--navy);text-decoration:underline;text-underline-offset:3px}
+.dp-go{position:absolute;right:14px;top:45px;font-size:12px;font-weight:700;color:var(--navy);text-decoration:underline;text-underline-offset:3px}
 .dp-main-h{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-bottom:12px}.dp-main-h h3{margin:0;font-size:16px}.dp-main-h #dpCols{margin-left:auto}
 .deal-ui .dp-main .filterbar{padding:0;border:0;box-shadow:none;background:transparent;margin-bottom:12px;gap:10px}
 #view-plan .dp-main .filterbar .fld{flex:1 1 150px}#view-plan .dp-main .filterbar .fld.dp-find{flex:1.4 1 220px}
