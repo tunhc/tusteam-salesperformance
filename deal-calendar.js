@@ -83,12 +83,13 @@ function bar(i, month){
   return `<button type="button" class="dc-bar ${i.status}${i.vm ? ' vm' : ''}" data-deal="${esc(i.deal.id)}" style="grid-column:${i.a}/${i.b + 1};grid-row:${i.lane + 1}" aria-label="${esc(say)}" title="${esc(say)}">${i.words === 'before' ? text : ''}<span class="dc-b${i.before ? ' before' : ''}${i.after ? ' after' : ''}" style="width:${+(len / total * 100).toFixed(3)}%">${i.before ? '<i aria-hidden="true">«</i>' : ''}${icon(i.status)}${i.words === 'in' ? text : ''}${i.after ? '<i class="dc-on" aria-hidden="true">»</i>' : ''}</span>${i.words === 'after' ? text : ''}</button>`;
 }
 // open = the PLs that show their SKUs. An open PL has its bars in the rows of the SKUs, so every deal is there once
-function calendarHtml(list, month, today, open){
+// pic(sku) = html of its picture; a closed PL shows those of its first SKUs
+function calendarHtml(list, month, today, open, pic = () => ''){
   const n = size(month), now = today.slice(0, 7) === month ? +today.slice(8) : 0, line = now ? `<span class="dc-now" style="left:${(now - 1) / n * 100}%;width:${100 / n}%"></span>` : '';
   const track = items => `<div class="dc-track">${line}${items.map(i => bar(i, month)).join('')}</div>`;
   return `<div class="dc-cal" style="--dc-n:${n}"><div class="dc-in"><div class="dc-row dc-head"><div class="dc-name">Main PL</div><div class="dc-days">${Array.from({length: n}, (_, i) => `<span${i + 1 === now ? ' class="now" title="Hôm nay"' : ''}>${i + 1 === now ? '<b>Hôm nay</b>' : ''}${i + 1}</span>`).join('')}</div></div>
-    ${list.map(p => { const on = open.has(p.pl); return `<div class="dc-row dc-pl"><div class="dc-name"><button type="button" data-open="${esc(p.pl)}" aria-expanded="${on}"><span aria-hidden="true">${on ? '▾' : '▸'}</span> <b>${esc(name(p.pl))}</b></button><small>${p.count} deal${p.short ? `, <span class="dp-bad">${STATUS.short[0]} ${p.short} đang hụt</span>` : ''}</small></div>${track(on ? [] : p.items)}</div>
-      ${on ? p.skus.map(s => `<div class="dc-row dc-sku"><div class="dc-name">${esc(s.sku)}</div>${track(s.items)}</div>`).join('') : ''}`; }).join('')}</div></div>`;
+    ${list.map(p => { const on = open.has(p.pl); return `<div class="dc-row dc-pl"><div class="dc-name"><button type="button" data-open="${esc(p.pl)}" aria-expanded="${on}"><span aria-hidden="true">${on ? '▾' : '▸'}</span> <b>${esc(name(p.pl))}</b></button><small>${p.count} deal${p.short ? `, <span class="dp-bad">${STATUS.short[0]} ${p.short} đang hụt</span>` : ''}</small>${on ? '' : `<span class="dc-pics">${p.skus.slice(0, 5).map(s => pic(s.sku)).join('')}</span>`}</div>${track(on ? [] : p.items)}</div>
+      ${on ? p.skus.map(s => `<div class="dc-row dc-sku"><div class="dc-name">${pic(s.sku)}${esc(s.sku)}</div>${track(s.items)}</div>`).join('') : ''}`; }).join('')}</div></div>`;
 }
 const legendHtml = () => `<div class="dc-legend"><b>Chú thích:</b>${Object.entries(STATUS).map(([k, [, label]]) => `<span><span class="dc-key ${k}">${icon(k)}</span>${label}</span>`).join('')}<span><span class="dc-key vm"></span>VM deal, viền đứt</span><span><b>« »</b> còn tiếp ở tháng khác</span><span><span class="dc-key now"></span>Hôm nay</span></div>`;
 function chartHtml(list){

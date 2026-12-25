@@ -10,6 +10,7 @@ const dm = d => d.slice(8, 10) + '/' + d.slice(5, 7), days = d => dm(d.start_dat
 // ---------------- CM3 without and with the deal ----------------
 const FIRST = 15;   // so many deals before "Xem hết"
 const SPT = 'CM3 của SPT chưa gồm funding';
+// deal.pl = its Main PL: cm3Html puts the deals of a PL together, the PL with the lowest CM3 first; left out = one list. pic(deal) = html of its picture
 // entries: [{deal: {id, sku, type, start_date, end_date, cm3_normal, cm3_deal, missing, lane}, channel}]: the deals of the calendar, with the two numbers stored with each.
 // Only those that begin in the month. → {deals: that can be drawn, the lowest CM3 at the deal price first; loss: how many of them lose money; lacks: [{deal, why}]; spt: how many}
 function cm3(entries, month){
@@ -24,18 +25,19 @@ function axis(values){
   const from = Math.floor(lo / step + 1e-9), to = Math.max(from + 1, Math.ceil(hi / step - 1e-9)), dec = step >= 1 ? 0 : 2;
   return {ticks: Array.from({length: to - from + 1}, (_, i) => +((from + i) * step).toFixed(6)), at: v => (v / step - from) / (to - from) * 100, label: v => usd(v, dec)};
 }
-function cm3Html(c, all){
+function cm3Html(c, all, pic = () => ''){
   const x = axis(c.deals.flatMap(d => [d.cm3_normal, d.cm3_deal])), pos = v => `left:${x.at(v).toFixed(2)}%`, list = all ? c.deals : c.deals.slice(0, FIRST);
   const grid = x.ticks.map(t => `<i class="ch-t${t === 0 ? ' zero' : ''}" style="${pos(t)}"></i>`).join('');
   const line = d => { const loss = d.cm3_deal < 0, dealLeft = d.cm3_deal <= d.cm3_normal, kind = loss ? ' loss' : '', diff = d.cm3_normal - d.cm3_deal, change = `${diff < 0 ? 'thêm' : 'giảm'} ${usd(Math.abs(diff))} mỗi unit`;
     const num = (v, left, html, cls) => `<span class="ch-v ${left ? 'l' : 'r'}${cls}" style="${pos(v)}">${html}</span>`, say = `SKU ${d.sku}, ${d.type}, ${days(d)}: CM3 thường ${usd(d.cm3_normal)}, CM3 tại giá deal ${usd(d.cm3_deal)}${loss ? ', lỗ' : ''}, ${change}`;
-    return `<button type="button" class="ch-deal" data-cm3="${esc(d.id)}" aria-label="${esc(say)}" title="${esc(say)}"><span class="ch-n"><b>${esc(d.sku)}</b> <small>${esc(d.type)}, ${days(d)}</small></span><span class="ch-plot">${grid}
+    return `<button type="button" class="ch-deal" data-cm3="${esc(d.id)}" aria-label="${esc(say)}" title="${esc(say)}"><span class="ch-n">${pic(d)}<span><b>${esc(d.sku)}</b> <small>${esc(d.type)}, ${days(d)}</small></span></span><span class="ch-plot">${grid}
       <i class="ch-link${kind}" style="left:${Math.min(x.at(d.cm3_normal), x.at(d.cm3_deal)).toFixed(2)}%;width:${Math.abs(x.at(d.cm3_normal) - x.at(d.cm3_deal)).toFixed(2)}%"></i><i class="ch-dot was" style="${pos(d.cm3_normal)}"></i><i class="ch-dot${kind}" style="${pos(d.cm3_deal)}"></i>
       ${num(d.cm3_normal, !dealLeft, usd(d.cm3_normal), '')}${num(d.cm3_deal, dealLeft, `${loss ? '<b>Lỗ</b> ' : ''}<b>${usd(d.cm3_deal)}</b>`, kind)}</span></button>`; };
+  const head = pl => { const own = c.deals.filter(d => d.pl === pl), loss = own.filter(d => d.cm3_deal < 0).length; return pl ? `<div class="ch-pl"><b>${esc(pl)}</b> <small>${own.length} deal${loss ? `, <span class="dp-bad">${loss} lỗ</span>` : ''}</small></div>` : ''; };
   const out = [c.lacks.length && `<details${c.lacks.length > 5 ? '' : ' open'}><summary>${c.lacks.length} deal chưa vẽ được vì thiếu số</summary><ul>${c.lacks.map(({deal: d, why}) => `<li><b>${esc(d.sku)}</b> ${esc(d.type)}, ${days(d)}: ${esc(why)}</li>`).join('')}</ul></details>`, c.spt && `<p>${c.spt} deal SPT không vẽ: ${SPT}.</p>`].filter(Boolean).join('');
   return `${c.deals.length ? `<p class="ch-sum"><b${c.loss ? ' class="dp-bad"' : ''}>${c.loss}/${c.deals.length} deal lỗ</b></p>
     <div class="dc-legend"><span><span class="ch-key was"></span>CM3 thường: giá thường, chưa có funding</span><span><span class="ch-key"></span>CM3 tại giá deal: đã trừ funding</span><span><span class="ch-key loss"></span>Lỗ: CM3 tại giá deal dưới $0</span></div>
-    <div class="ch-cm3"><div class="ch-axis" aria-hidden="true"><span class="ch-n"></span><span class="ch-plot">${x.ticks.map(t => `<span class="ch-l${t === 0 ? ' zero' : ''}" style="${pos(t)}">${x.label(t)}</span>`).join('')}</span></div>${list.map(line).join('')}</div>
+    <div class="ch-cm3"><div class="ch-axis" aria-hidden="true"><span class="ch-n"></span><span class="ch-plot">${x.ticks.map(t => `<span class="ch-l${t === 0 ? ' zero' : ''}" style="${pos(t)}">${x.label(t)}</span>`).join('')}</span></div>${[...new Set(list.map(d => d.pl))].map(pl => head(pl) + list.filter(d => d.pl === pl).map(line).join('')).join('')}</div>
     ${c.deals.length > FIRST ? `<button type="button" class="btn small" data-cm3all="">${all ? `Chỉ xem ${FIRST} deal đầu` : `Xem hết ${c.deals.length} deal`}</button>` : ''}` : c.lacks.length || c.spt ? '' : '<div class="empty">Không có deal nào bắt đầu trong tháng này</div>'}${out ? `<div class="ch-out">${out}</div>` : ''}`;
 }
 

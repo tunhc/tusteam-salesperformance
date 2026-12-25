@@ -85,3 +85,7 @@ test('text of the plan is no html', () => {
   const html = C.calendarHtml(r, M, TODAY, new Set()) + C.calendarHtml(r, M, TODAY, new Set(['<img src=x>'])) + C.chartHtml(C.compare([e], M));
   assert.doesNotMatch(html, /<img|"><b>"/);
 });
+test('pictures: on the PL while it is closed, on its SKUs once it is open', () => {
+  const r = bars([deal('A1', d(1), d(3)), deal('A2', d(5), d(6))]), n = open => (C.calendarHtml(r, M, TODAY, open, sku => `<i data-pic="${sku}"></i>`).match(/data-pic=/g) || []).length;
+  assert.equal(n(new Set()), 2); assert.equal(n(new Set(r.map(p => p.pl))), 2);
+});

@@ -42,6 +42,11 @@ test('E07-REQ-53: only deals that begin in the month', () => {
   const c = CH.cm3([deal('S1', 6, 1, {start_date: '2026-11-28'}), deal('S2', 6, 1, {start_date: '2026-12-31', end_date: '2027-01-03'}), deal('S3', 6, 1, {start_date: '2027-01-01', end_date: '2027-01-02'})], M);
   assert.deepEqual(c.deals.map(d => d.sku), ['S2']); assert.match(CH.cm3Html(CH.cm3([], M), false), /Không có deal nào bắt đầu trong tháng này/);
 });
+test('with Main PLs the deals of a PL are together, the PL with the lowest CM3 first, each with its picture', () => {
+  const c = CH.cm3([['S1', 1, 'PL A'], ['S2', -1, 'PL <B>'], ['S3', 3, 'PL <B>'], ['S4', 2, 'PL A']].map(([sku, v, pl]) => { const e = deal(sku, 9, v); e.deal.pl = pl; return e; }), M), html = CH.cm3Html(c, false, d => `<i data-pic="${d.sku}"></i>`);
+  assert.deepEqual([...html.matchAll(/data-pic="(\w+)"/g)].map(m => m[1]), ['S2', 'S3', 'S1', 'S4']);
+  assert.match(html, /PL &lt;B&gt;<\/b> <small>2 deal, <span class="dp-bad">1 lỗ/); assert.match(html, /PL A<\/b> <small>2 deal<\/small>/);
+});
 test('texts of the data are escaped', () => assert.doesNotMatch(CH.cm3Html(CH.cm3([deal('<b>x', 6, 1), deal('<b>y', null, null, {missing: ['thiếu cost: <i>']})], M), false), /<b>x|<b>y|<i>/));
 
 // ---------------- steps ----------------
