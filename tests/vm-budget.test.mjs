@@ -2,6 +2,7 @@
 // real CM3 formula (v3.js). Run: node --test tests/vm-budget.test.mjs   (no browser, no network). Every SKU and number here is invented.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { UPLIFT } from './uplift-start.mjs';
 import { test } from 'node:test';
 
 const source = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8');
@@ -70,7 +71,7 @@ test('a deal that cannot be counted leaves the budget as it is and says so; a hi
 
 // ---------------- vm-budget.js ----------------
 const COST = {sku: 'AAA1', lane: 'DI', fob: 7, duty: .2, weight_lb: 10, cbm: .03, asp_canon: 30, rev_di: 14, rev_ds: 18, rev_spt: 12};
-const FACTS = {sku: 'AAA1', channel: 'DI', cost: COST, adsRate: .07, unitsPerDay: 10, unitsFrom: '2027-04-05', unitsTo: '2027-04-19', priceNow: 30, priceSource: 'Buy Box (Keepa)'};
+const FACTS = {uplift: UPLIFT, sku: 'AAA1', channel: 'DI', cost: COST, adsRate: .07, unitsPerDay: 10, unitsFrom: '2027-04-05', unitsTo: '2027-04-19', priceNow: 30, priceSource: 'Buy Box (Keepa)'};
 const soon = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10), MONTH = soon(5).slice(0, 8) + '01';
 const db = (tables, fail) => { globalThis.sb = {from: t => { const q = {t}; ['select', 'or', 'in', 'not', 'is', 'order'].forEach(f => { q[f] = () => q; }); return q; }}; globalThis.fetchAllRows = async make => { const {t} = make(); if(fail) throw fail; return tables[t] || []; }; };
 const DC = (facts, seen = []) => ({...globalThis.DealCalc, load: async sku => { seen.push(sku); if(facts instanceof Error) throw facts; return {...FACTS, ...facts}; }});

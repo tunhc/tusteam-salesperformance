@@ -62,13 +62,13 @@ function old(rows, types, plan){
 // ---------------- which deals can say something about a factor ----------------
 const offOf = d => d.price_now > 0 && d.price > 0 ? 1 - d.price / d.price_now : null;
 // plan, before, more: [{deal, a: compute(), r: result()}] of the dashboard, of old().deals and of old().more, others: more deals of these SKUs (accepted VM deals of a month that is not locked)
-// → [{deal, off: part off the price or null, uplift, why: '' = can be used, wait: not finished yet}]
+// → [{deal, off: part off the price or null, uplift, before: units a day before it, days: with sales in it, why: '' = can be used, wait: not finished yet}]
 function judge(plan, before, others, more = []){
   // an old deal without promo on its days did not run, so it is no "other deal" either
   const gone = ({a, r}) => !r ? '' : !r.during.days ? WHY.noDays : a.promo > 0 ? '' : r.during.perDay || r.before.perDay ? WHY.notRun : WHY.noSales;
   const kept = before.map(x => ({...x, gone: gone(x)})), twice = o => before.some(({deal: d}) => d.type === 'VM Deal' && d.sku === o.sku && d.start_date === o.start_date && d.end_date === o.end_date);   // an accepted VM deal that is in the old plan too: one deal
   const all = [...plan.map(x => x.deal), ...others.filter(o => !twice(o)), ...[...kept, ...more].filter(x => !gone(x)).map(x => x.deal)];
-  return [...plan.filter(x => x.a), ...kept].map(({deal, r, gone}) => ({deal, off: offOf(deal), uplift: r && r.uplift, wait: !r,
+  return [...plan.filter(x => x.a), ...kept].map(({deal, r, gone}) => ({deal, off: offOf(deal), uplift: r && r.uplift, before: r && r.before.perDay, days: r && r.during.days, wait: !r,
     why: !r ? '' : gone || (!r.during.days || !r.before.days ? WHY.noDays : R.overlaps(all, deal, deal.id).length ? WHY.same : A.prior(deal, all).length ? WHY.prior : r.before.perDay < 1 ? WHY.low : '')}));
 }
 const inPeak = d => isDay(d.start_date) && isDay(d.end_date) && d.start_date <= d.end_date && R.months(d).some(m => /-1[12]$/.test(m));

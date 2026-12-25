@@ -2,6 +2,7 @@
 // No browser, no network. Every SKU and number here is invented. The database side is in tests/deal-actual.test.sql.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { UPLIFT } from './uplift-start.mjs';
 import { test } from 'node:test';
 
 const source = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8'), run = code => (0, eval)(code);
@@ -111,7 +112,7 @@ test('E07-REQ-19: another deal on one of the 15 days before', () => {
 });
 test('E07-REQ-20: the calculator with the real price, Ads and promo; equal to the plan when they are', () => {
   for(const [channel, lane] of [['DI', 'DI'], ['DS', 'DS'], ['SPT DOM', 'SPT']]){
-    const cost = {...COST, lane}, plan = (price, funding) => DC.compute({cost, channel, adsRate: .07, unitsPerDay: 1, priceNow: 30}, {sku: 'AAA1', price, funding, type: 'Coupon', start: day(5), end: day(14)}, cm3Calc).cm3Deal;
+    const cost = {...COST, lane}, plan = (price, funding) => DC.compute({cost, channel, adsRate: .07, unitsPerDay: 1, priceNow: 30, uplift: UPLIFT}, {sku: 'AAA1', price, funding, type: 'Coupon', start: day(5), end: day(14)}, cm3Calc).cm3Deal;
     const real = price => brought([sell(5, 4, 4 * price, 12, 4 * price * .07), sell(9, 6, 6 * price, 18, 6 * price * .07)], {cost, channel});   // $3 of promo a unit, 7% Ads
     [25, 21].forEach(price => { const r = real(price); assert.ok(Math.abs(r.cm3 - plan(price, 3)) < 1e-6, `${lane} ${price}: ${r.cm3}`); assert.ok(Math.abs(r.total - 10 * plan(price, 3)) < 1e-5); });
   }
@@ -194,7 +195,7 @@ test('INV-2: the numbers of a Vendor Central deal that meets no VM deal do not c
   assert.deepEqual(real([vm({sku: 'BBB2'}), vm({start_date: date(-9), end_date: date(4)})]), real([]));
 });
 test('E07-REQ-47: the VM cost is in the real CM3 once', () => {
-  const x = {...PLAN, vm: true, final: 'run', funding: 3}, plan = DC.compute({cost: COST, channel: 'DI', adsRate: .07, unitsPerDay: 1, priceNow: 30}, {sku: 'AAA1', price: 25, funding: 3, type: 'VM Deal', start: day(5), end: day(14)}, cm3Calc).cm3Deal;
+  const x = {...PLAN, vm: true, final: 'run', funding: 3}, plan = DC.compute({cost: COST, channel: 'DI', adsRate: .07, unitsPerDay: 1, priceNow: 30, uplift: UPLIFT}, {sku: 'AAA1', price: 25, funding: 3, type: 'VM Deal', start: day(5), end: day(14)}, cm3Calc).cm3Deal;
   const real = discount => { const s = A.read({through: date(14), days: Object.fromEntries(range(-10, 14, n => [date(n), false])), sales: [sell(1, 5), ['AAA1', day(5), 10, 250, discount, 0, 0, discount, 17.5]], costs: {AAA1: COST}}, [x]); return A.result(x, A.compute(x, s, NOW), s, 'DI', DC, cm3Calc); };
   assert.ok(Math.abs(real(30).cm3 - plan) < 1e-6); assert.ok(Math.abs(real(12).cm3 - plan) < 1e-6, 'the file has less');   // only VM promo
   near(real(30).total, real(30).cm3 * 10); assert.ok(real(45).cm3 < plan); near(real(30).uplift, 3);   // 5 in 15 days, 10 in 10

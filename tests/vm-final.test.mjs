@@ -2,6 +2,7 @@
 // and the real CM3 formula (v3.js). Run: node --test tests/vm-final.test.mjs   (no browser; the first run fetches the SheetJS file of the page). Every SKU, ASIN, name and number here is invented.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { UPLIFT } from './uplift-start.mjs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -48,7 +49,7 @@ test('E06-REQ-08: only Vendor Central deals that run and share a day', () => {
 });
 
 const COST = {lane: 'DI', fob: 7, duty: .2, weight_lb: 10, cbm: .03, asp_canon: 30, rev_di: 14, rev_ds: 18, rev_spt: 12};
-const facts = (more = {}) => ({sku: 'SKU1', channel: 'DI', cost: COST, adsRate: .07, unitsPerDay: 10, unitsFrom: '2026-12-13', unitsTo: '2026-12-27', priceNow: 30, priceSource: 'Buy Box (Keepa)', ...more});
+const facts = (more = {}) => ({uplift: UPLIFT, sku: 'SKU1', channel: 'DI', cost: COST, adsRate: .07, unitsPerDay: 10, unitsFrom: '2026-12-13', unitsTo: '2026-12-27', priceNow: 30, priceSource: 'Buy Box (Keepa)', ...more});
 const numbers = (f, price = 25, funding = 3) => DR.work(f, {sku: 'SKU1', type: 'VM Deal', price, funding, start_date: '2027-01-05', end_date: '2027-01-08'}, null, DC, cm3Calc).numbers;
 test('E06-REQ-03: an accepted ASIN keeps its numbers, only what was missing is filled in', () => {
   const at = (f, more = {}) => term([deal(1, 'accepted', {numbers: numbers(f), decided_at: 'x', start_date: '2027-01-05', ...more})])[0], fill = (row, f) => VF.fill(row, f, DC, cm3Calc);

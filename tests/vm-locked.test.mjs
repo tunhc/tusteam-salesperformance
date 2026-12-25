@@ -3,6 +3,7 @@
 // The database side is in tests/vm-locked.test.sql.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { UPLIFT } from './uplift-start.mjs';
 import { test } from 'node:test';
 
 const source = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8');
@@ -26,7 +27,7 @@ const term = rows => rows.map(d => ({...VQ.term([d], [], new Map(), SKUS)[0], mo
 const calendar = async rows => { db({vm_deal_asins: rows}); const list = (await B.vm(DC)).filter(R.vmShown).map(d => ({deal: {...d, id: R.vmId(d.month, d.asin)}, vm: true, sku: d.sku, pl: skuOf(d).main_pl, a: null, r: null})); return C.rows(list, '2039-05', TODAY).flatMap(p => p.items.map(i => i.deal.id)).sort(); };
 
 // a and e accepted, b a Manual PO nobody accepted, c declined, d a Manual PO without a price
-const facts = {channel: 'DI', cost: {lane: 'DI', fob: 7, duty: .2, weight_lb: 10, cbm: .03, asp_canon: 30, rev_di: 14, rev_ds: 18, rev_spt: 12}, adsRate: .07, unitsPerDay: 10, unitsFrom: '2039-04-01', unitsTo: '2039-04-15', priceNow: 30, priceSource: 'Buy Box (Keepa)'};
+const facts = {uplift: UPLIFT, channel: 'DI', cost: {lane: 'DI', fob: 7, duty: .2, weight_lb: 10, cbm: .03, asp_canon: 30, rev_di: 14, rev_ds: 18, rev_spt: 12}, adsRate: .07, unitsPerDay: 10, unitsFrom: '2039-04-01', unitsTo: '2039-04-15', priceNow: 30, priceSource: 'Buy Box (Keepa)'};
 const BEFORE = [raw('a'), raw('e'), raw('b', {status: 'pending', manual_po: true, start_date: null, end_date: null, numbers: null, cm3: null, units: null, total_funding: null}), raw('c', {status: 'declined'}), raw('d', {status: 'waiting', manual_po: true, price: null, funding: null, start_date: null, end_date: null, numbers: null, cm3: null, units: null, total_funding: null})];
 const ITEMS = ['a', 'b', 'c', 'e'].map(sku => ({month: MONTH, sku, start_date: '2039-05-05', end_date: '2039-05-08'}));
 const row = (r, over = {}) => ({...VQ.term([r], [], new Map(ITEMS.map(i => [i.sku, i])), SKUS)[0], ...over});

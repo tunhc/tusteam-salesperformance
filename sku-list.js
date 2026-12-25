@@ -380,9 +380,9 @@ function editCost(sku){
     const fields = d.querySelectorAll('input, select, #skDlgAct .pri');
     busy = true; fields.forEach(x => { x.disabled = true; }); dlgSay(d, 'Đang tính CM3…');
     let cm3 = null, why = '';
-    try {   // the normal CM3 of the deal calculator: at the RRP of the cost, without funding, so the deal itself does not matter
-      const facts = await DC.load(sku), day = todayISO();
-      cm3 = DC.compute(facts && {...facts, cost: r.cost}, {sku, price: r.cost.asp_canon, funding: 0, type: DC.TYPES[0], start: day, end: day}, V3.cm3Calc);
+    try {   // the normal CM3 of the deal calculator: at the RRP of the cost, without funding and dates, so the deal itself does not matter
+      const facts = await DC.facts(sku);
+      cm3 = DC.compute(facts && {...facts, cost: r.cost}, {sku, price: r.cost.asp_canon, funding: 0, type: DC.TYPES[0], start: null, end: null}, V3.cm3Calc);
       if(!cm3.ok) why = cm3.errors.join('. ');
     } catch(e){ console.error(e); why = String((e && e.message) || e); }
     busy = false; fields.forEach(x => { x.disabled = false; });

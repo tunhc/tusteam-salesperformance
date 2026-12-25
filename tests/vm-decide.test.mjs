@@ -3,6 +3,7 @@
 // The database side is in tests/vm-decide.test.sql.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { UPLIFT } from './uplift-start.mjs';
 import { test } from 'node:test';
 
 const source = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8');
@@ -16,7 +17,7 @@ const WD = globalThis.VmDecide, DC = globalThis.DealCalc;
 
 const TODAY = '2026-12-25', shift = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
 const COST = {sku: 'AAA1', lane: 'DI', fob: 7, duty: .2, weight_lb: 10, cbm: .03, asp_canon: 30, rev_di: 14, rev_ds: 18, rev_spt: 12};
-const FACTS = {sku: 'AAA1', channel: 'DI', cost: COST, adsRate: .07, unitsPerDay: 10, unitsFrom: '2026-12-10', unitsTo: '2026-12-24', priceNow: 30, priceSource: 'Buy Box (Keepa)'};
+const FACTS = {uplift: UPLIFT, sku: 'AAA1', channel: 'DI', cost: COST, adsRate: .07, unitsPerDay: 10, unitsFrom: '2026-12-10', unitsTo: '2026-12-24', priceNow: 30, priceSource: 'Buy Box (Keepa)'};
 const ROW = {sku: 'AAA1', asin: 'B0TEST0001', pic: 'Pic A', status: 'pending', price: 25, funding: 1.5, po: null, start: '2027-01-05', end: '2027-01-15', numbers: null, cm3: null, decidedAt: null, askPrice: null, askFunding: null};
 const days = (n, price, back = 1) => Array.from({length: n}, (_, i) => ({day: shift(TODAY, -(back + i)), price}));
 const PLENTY = {tot: 900, inc: 0}, LOW = WD.lows(days(60, 30), TODAY);

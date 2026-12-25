@@ -142,7 +142,6 @@ test('E08-REQ-22: without November and December four of six are left', () => {
   assert.deepEqual([few.type('Best Deal').n, few.type('Best Deal').suggested, few.type('Best Deal').times, few.off(10).n, few.c.peak], [4, null, null, 4, 2]);
   assert.match(F.typeHtml(few.s), /Chưa đủ deal <b>4\/5/);
 });
-test('the calculator hands out the factors it uses itself', async () => {
-  assert.deepEqual((({type, discount}) => ({type, discount}))(await DC.factors()), {type: FACTORS.type, discount: FACTORS.discount});
+test('no factor is written in the code', () => {
   assert.doesNotMatch(source('deal-forecast.js'), /\b1\.(05|1|15|2|25|3|5)\b|trung vị/);
 });

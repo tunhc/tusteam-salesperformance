@@ -40,18 +40,20 @@ function numbers(r){
   return {units_per_day: r.unitsPerDay, units_from: r.unitsFrom, units_to: r.unitsTo, price_now: r.priceNow, price_source: r.priceSource, ads_rate: r.adsRate, lane: r.cm3Deal === null ? null : r.lane, normal_price: r.normalPrice,
     cm3_normal: cm3(r.cm3Normal), cm3_deal: cm3(r.cm3Deal), max_funding: r.maxFunding, uplift_discount: r.upliftDiscount, uplift_type: r.upliftType, units: r.units, missing: r.missing};
 }
-// the facts DealCalc.load found now, with the average, selling price and Ads % already stored with the deal in their place
-function keepFacts(facts, saved){
+// the facts DealCalc.load found now, with the average, selling price, Ads % and uplift factors already stored with the deal in their place.
+// A factor stays while what it depends on does: that of the type with the type, that of the discount with the deal price
+function keepFacts(facts, saved, deal){
   if(!facts) return facts;
   const f = {...facts};
   if(saved.units_per_day !== null) Object.assign(f, {unitsPerDay: saved.units_per_day, unitsFrom: saved.units_from, unitsTo: saved.units_to});
   if(saved.ads_rate !== null) f.adsRate = saved.ads_rate;
   if(saved.price_now !== null) Object.assign(f, {priceNow: saved.price_now, priceSource: saved.price_source});
+  f.kept = {type: saved.type === deal.type ? saved.uplift_type : null, discount: saved.price === deal.price ? saved.uplift_discount : null};
   return f;
 }
-// facts → the numbers of a deal. saved = the stored row the facts must keep to (a deal that runs already), or null
+// facts → the numbers of a deal. saved = the stored row the facts must keep to (a deal that runs already), with the type and price it was worked out at, or null
 function work(facts, deal, saved, DC, cm3Calc){
-  const r = DC.compute(saved ? keepFacts(facts, saved) : facts, input(deal), cm3Calc);
+  const r = DC.compute(saved ? keepFacts(facts, saved, deal) : facts, input(deal), cm3Calc);
   return r.ok ? {ok: true, numbers: numbers(r)} : r;
 }
 const lacks = d => d.missing.length > 0;

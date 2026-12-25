@@ -50,18 +50,21 @@ const decided = row => DECIDED.includes(row.status) && !!row.decidedAt;
 // the price and funding the decision of an ASIN rests on
 const terms = row => row.status === 'counter' && row.final !== 'run' ? {price: row.askPrice, funding: row.askFunding} : {price: row.price, funding: row.funding};
 const dealOf = (row, {price, funding}) => ({sku: row.sku, type: 'VM Deal', price, funding, start_date: row.start || null, end_date: row.end || null});
+// the numbers stored with a decision and the price they were worked out at, for DealRules.work(): an ASIN back with its PIC may have another price of the VM by now
+const stored = row => ({...row.numbers, type: 'VM Deal', price: row.status === 'accepted' || row.final || !row.before ? row.price : row.before.price});
 // the moment for DealCalc.load: a deal that runs already takes the average before its first day
 const loadAt = (row, now) => row.start ? DR.loadAt(row.start, now) : now;
 
 // row: VmQuote.term(), with the dates to look at; offer: {price, funding}; facts: DealCalc.load(); lowest: lows(); stock: a row of VmList.build(), null = not known;
 // deals: Vendor Central deals (rows of deal_plan); today: US Pacific.
 // row.must, or row.final 'run': a Manual PO at the lock of the month or after it. It runs, so an overlap and a first day that is over are only named. must false with final 'run':
-// the leader changes a locked deal, an overlap stops it (vm-locked.js); row.kept = the numbers stored with it when it has reached its first day
+// the leader changes a locked deal, an overlap stops it (vm-locked.js); row.kept = stored() of it when it has reached its first day
 // → {ok: false, errors} or {ok, numbers: as stored with the decision, gmv, total, marks, needsReason, issues: [{text, stop}]}; stop = it cannot be accepted with this
 function assess({row, offer, facts, lowest, stock, deals, today}, DC, cm3Calc){
   const deal = dealOf(row, offer), again = (!!row.needsReason || row.status === 'returned') && !!row.numbers && row.decidedStart === row.start,   // it was accepted on these days and only lacks its reason, or the leader sent it back
-    running = !!row.start && row.start < today && !!row.numbers && (row.status === 'accepted' || row.final === 'run' || again);   // its selling price is the deal price now: it keeps what it was decided on, like a VC deal
-  const must = row.must ?? row.final === 'run', r = DR.work(facts, deal, row.kept !== undefined ? row.kept : running ? row.numbers : null, DC, cm3Calc);
+    first = row.decidedStart || row.start,   // the first day it was decided on: row.start may be the one that is being chosen
+    running = !!first && first <= today && !!row.numbers && (row.status === 'accepted' || row.final === 'run' || again);   // from its first day on its selling price is the deal price: it keeps what it was decided on, like a VC deal
+  const must = row.must ?? row.final === 'run', r = DR.work(facts, deal, row.kept !== undefined ? row.kept : running ? stored(row) : null, DC, cm3Calc);
   if(!r.ok) return r;
   const n = r.numbers, issues = [], add = (text, stop = false) => issues.push({text, stop}), checks = marks(offer.price, lowest);
   if(!row.start) add('Chưa chọn ngày chạy', true);
@@ -83,7 +86,7 @@ function assess({row, offer, facts, lowest, stock, deals, today}, DC, cm3Calc){
 const lateText = v => `Đã có cost, CM3 ${usd(v.cm3)}` + (v.cm3 >= 0 ? '' : v.final ? v.reason ? `. Lý do: ${v.reason}` : ': âm, chưa có lý do' : v.status === 'pending' ? ': âm nên cần lý do' : '');
 const lacksCost = row => (row.final ? row.final === 'run' : row.status === 'accepted') && row.cm3 === null && !!row.numbers;
 function withCost(row, facts, DC, cm3Calc){
-  const r = DR.work(facts, dealOf(row, row), row.numbers, DC, cm3Calc);
+  const r = DR.work(facts, dealOf(row, row), stored(row), DC, cm3Calc);
   return r.ok && r.numbers.cm3_deal !== null ? r.numbers : null;
 }
 // target units of a day: the weekly split of its month when the SKU has one, else the monthly target spread evenly, as in Tồn kho vs target; null = no target
@@ -97,5 +100,5 @@ function dailyTarget(weeks, monthly, day){
 // nobody once the month is locked
 const waits = (row, me, lead) => !row.final && (row.status === 'pending' || row.status === 'returned') && ((!!me && row.pic === me) || (lead && row.pic === VL.NOBODY));
 
-return {lows, marks, since, trial, assess, decided, terms, loadAt, lateText, lacksCost, withCost, dailyTarget, waits, usd};
+return {lows, marks, since, trial, assess, decided, terms, stored, loadAt, lateText, lacksCost, withCost, dailyTarget, waits, usd};
 })();
