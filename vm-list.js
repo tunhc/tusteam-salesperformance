@@ -67,15 +67,19 @@ function progress(rows, marks){
 const dmy = d => d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4);
 const badDates = (month, day, start, end) => !start || !end ? 'Chọn cả ngày bắt đầu và ngày kết thúc.' : start.slice(0, 7) !== month.slice(0, 7) ? `Ngày bắt đầu phải nằm trong tháng ${dmy(month).slice(3)}.`
   : start < day ? `Ngày bắt đầu ${dmy(start)} đã qua: hôm nay là ${dmy(day)} theo giờ US Pacific.` : end < start ? 'Ngày kết thúc phải từ ngày bắt đầu trở đi.' : '';
-// The file for the VM: ASIN and name, nothing else. Two SKUs with one ASIN: one row, the name of the one with more stock.
-function vmFile(XLSX, rows){
+// Two SKUs with one ASIN: one row, that of the SKU with more stock
+function perAsin(rows){
   const best = new Map();
   rows.forEach(r => { const had = best.get(r.asin); if(!had || r.tot > had.tot) best.set(r.asin, r); });
-  const ws = XLSX.utils.aoa_to_sheet([['ASIN', 'Product name'], ...[...best.values()].map(r => [r.asin, r.name])]), wb = XLSX.utils.book_new();
+  return [...best.values()];
+}
+// The file for the VM: ASIN and name, nothing else.
+function vmFile(XLSX, rows){
+  const ws = XLSX.utils.aoa_to_sheet([['ASIN', 'Product name'], ...perAsin(rows).map(r => [r.asin, r.name])]), wb = XLSX.utils.book_new();
   ws['!cols'] = [{wch: 14}, {wch: 70}];
   XLSX.utils.book_append_sheet(wb, ws, 'ASIN');
   return wb;
 }
 
-return {build, closed, progress, badDates, vmFile, startDay, today, addMonths, REASON, NOBODY};
+return {build, closed, progress, badDates, perAsin, vmFile, startDay, today, addMonths, REASON, NOBODY};
 })();

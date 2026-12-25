@@ -29,6 +29,7 @@ alter table vm_lists add column if not exists close_no       int not null defaul
 alter table vm_lists add column if not exists closed_at      timestamptz;              -- closed_*: null while it is open
 alter table vm_lists add column if not exists closed_by      text;
 alter table vm_lists add column if not exists closed_by_name text;
+alter table vm_lists add column if not exists round_no       int not null default 0;   -- rounds of VM quotes (supabase_vm_quote.sql); from the first on it stays closed
 
 create table if not exists vm_list_items (
   month           date not null references vm_lists (month),
@@ -91,7 +92,7 @@ create table if not exists vm_list_changes (
   id              bigint generated always as identity primary key,
   changed_at      timestamptz not null default clock_timestamp(),
   month           date not null,
-  action          text not null check (action in ('open', 'add', 'remove', 'restore', 'dates', 'done', 'close', 'reopen')),
+  action          text not null,
   sku             text,
   pic             text,
   old_value       jsonb,
@@ -99,6 +100,8 @@ create table if not exists vm_list_changes (
   changed_by      text not null,
   changed_by_name text
 );
+alter table vm_list_changes drop constraint if exists vm_list_changes_action_check;
+alter table vm_list_changes add constraint vm_list_changes_action_check check (action in ('open', 'add', 'remove', 'restore', 'dates', 'done', 'close', 'reopen', 'quote'));
 create index if not exists idx_vm_list_changes_month on vm_list_changes (month, id desc);
 -- the lists opened before there was a history
 insert into vm_list_changes (changed_at, month, action, new_value, changed_by, changed_by_name)
@@ -143,13 +146,14 @@ end $$;
 
 -- p_op: add, remove, restore (take a removed one back as it was), dates (p_start and p_end; both null = no dates),
 --   event (the `event` of each item; null = none. With p_start and p_end the dates too, without them the dates stay). In the history: 'dates'
+--   dates with an `event` in the items sets both, also to no dates
 -- p_items: [{sku, rev, event}], rev = that of its vm_list_items row as the page showed it, 0 = it had none. All or nothing.
 -- Once the list is closed only dates and event can change, and only of its lines.
 create or replace function save_vm_items(p_month date, p_op text, p_items jsonb, p_start date default null, p_end date default null) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare v_lead boolean := is_lead(); v_mine text := my_pic(); v_email text := lower(auth.jwt() ->> 'email'); v_name text := vm_my_name();
   v_today date := (now() at time zone 'America/Los_Angeles')::date; v_list vm_lists; v_skus text[]; v_sku text; v_bad text; v_old vm_list_items; v_new vm_list_items; v_was jsonb; v_is jsonb; v_n int := 0;
-  v_run boolean := p_op in ('dates', 'event');
+  v_run boolean := p_op in ('dates', 'event'); v_event boolean := false;
 begin
   if not v_lead and v_mine is null then raise exception using errcode = '42501', message = 'Bạn không có quyền sửa danh sách VM.'; end if;
   if p_op is null or p_op not in ('add', 'remove', 'restore', 'dates', 'event') or jsonb_typeof(p_items) is distinct from 'array' then
@@ -181,7 +185,8 @@ begin
       end if;
     end if;
   end if;
-  if p_op = 'event' then
+  v_event := p_op = 'event' or p_op = 'dates' and p_items -> 0 ? 'event';
+  if v_event then
     -- locked: it cannot be deleted before this is stored
     perform 1 from deal_events where id in (select r.event from jsonb_to_recordset(p_items) r(event bigint)) order by id for key share;
     if exists (select 1 from jsonb_to_recordset(p_items) r(event bigint) where r.event is not null and not exists (select 1 from deal_events e where e.id = r.event)) then
@@ -206,7 +211,7 @@ begin
     v_new.added := p_op = 'add' or coalesce(v_old.added, false);
     v_new.removed := p_op = 'remove';
     if p_op = 'dates' or p_start is not null and v_run then v_new.start_date := p_start; v_new.end_date := p_end; end if;
-    if p_op = 'event' then v_new.event_id := (select r.event from jsonb_to_recordset(p_items) r(sku text, event bigint) where r.sku = v_sku); end if;
+    if v_event then v_new.event_id := (select r.event from jsonb_to_recordset(p_items) r(sku text, event bigint) where r.sku = v_sku); end if;
     v_was := case when v_old.sku is not null then jsonb_build_object('added', v_old.added, 'removed', v_old.removed, 'start', v_old.start_date, 'end', v_old.end_date)
       || coalesce((select jsonb_build_object('event', name) from deal_events where id = v_old.event_id), '{}') end;
     v_is := jsonb_build_object('added', v_new.added, 'removed', v_new.removed, 'start', v_new.start_date, 'end', v_new.end_date)
@@ -215,7 +220,7 @@ begin
     insert into vm_list_items (month, sku, added, removed, start_date, end_date, event_id, updated_by, updated_by_name)
     values (p_month, v_sku, v_new.added, v_new.removed, v_new.start_date, v_new.end_date, v_new.event_id, v_email, v_name)
     on conflict (month, sku) do update set added = excluded.added, removed = excluded.removed, start_date = excluded.start_date, end_date = excluded.end_date,
-      event_id = case when p_op = 'event' then excluded.event_id else vm_list_items.event_id end,   -- else a deletion of the event may be on its way
+      event_id = case when v_event then excluded.event_id else vm_list_items.event_id end,   -- else a deletion of the event may be on its way
       rev = vm_list_items.rev + 1, updated_at = now(), updated_by = excluded.updated_by, updated_by_name = excluded.updated_by_name;
     insert into vm_list_changes (month, action, sku, old_value, new_value, changed_by, changed_by_name) values (p_month, case when v_run then 'dates' else p_op end, v_sku, v_was, v_is, v_email, v_name);
     v_n := v_n + 1;
@@ -298,6 +303,7 @@ begin
 end $$;
 
 -- Back to open. What was added, removed, dated and reported done is still there; the lines of the closing stay in vm_list_lines.
+-- Not once the VM has quoted: the quotes belong to the closed list.
 create or replace function reopen_vm_list(p_month date) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare v_list vm_lists;
@@ -306,6 +312,7 @@ begin
   select * into v_list from vm_lists where month = p_month for update;
   if not found then raise exception using errcode = '22023', message = 'Tháng này chưa mở danh sách VM.'; end if;
   if v_list.status <> 'closed' then raise exception using errcode = 'PT409', message = format('Danh sách tháng %s đang mở.', to_char(p_month, 'MM/YYYY')); end if;
+  if v_list.round_no > 0 then raise exception using errcode = 'PT409', message = format('Tháng %s đã có báo giá của VM, không mở lại danh sách được nữa.', to_char(p_month, 'MM/YYYY')); end if;
   update vm_lists set status = 'open', rev = rev + 1, closed_at = null, closed_by = null, closed_by_name = null where month = p_month;
   insert into vm_list_changes (month, action, old_value, new_value, changed_by, changed_by_name)
   values (p_month, 'reopen', jsonb_build_object('status', 'closed', 'close_no', v_list.close_no, 'closed_at', v_list.closed_at, 'closed_by_name', v_list.closed_by_name), '{"status": "open"}', lower(auth.jwt() ->> 'email'), vm_my_name());
@@ -315,7 +322,7 @@ end $$;
 -- Access: signed-in people read everything but the emails; only the functions above write
 do $$
 declare t text; c text; f text; cols jsonb := '{
-  "vm_lists": "month, status, opened_at, opened_by_name, rev, close_no, closed_at, closed_by_name",
+  "vm_lists": "month, status, opened_at, opened_by_name, rev, close_no, closed_at, closed_by_name, round_no",
   "vm_list_items": "month, sku, added, removed, start_date, end_date, event_id, rev, updated_at, updated_by_name",
   "vm_list_done": "month, pic, skus, changed, done_at, done_by_name",
   "vm_list_lines": "month, close_no, sku, asin, product_name, pic, main_pl, sub_pl, lifecycle, channel, added, why, start_date, end_date, event_id, event_name, y4a, amz, inc, ams, moc, moc_after",

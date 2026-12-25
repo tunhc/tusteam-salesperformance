@@ -230,6 +230,9 @@ begin
   perform pg_temp.ok(pg_temp.ev(one, b, 'ZV01:1 ZV02:2') = 'ok' and pg_temp.has('ZV01') = b || ' 2037-09-05 2037-09-10 2' and pg_temp.has('ZV02') = b || ' 2037-09-07 2037-09-12 3', 'another event: everyone keeps their days');
   perform pg_temp.ok(pg_temp.save(one, 'dates', 'ZV02:3', p_month => sep) = 'ok' and pg_temp.has('ZV02') = b || ' 4', 'days taken off, the event stays');
   perform pg_temp.ok(pg_temp.ev(one, null, 'ZV02:4') = 'ok' and pg_temp.has('ZV02') = '5', 'event taken off');
+  perform pg_temp.ok(pg_temp.try(one, format('select save_vm_items(%L, ''dates'', ''[{"sku": "ZV03", "rev": 0, "event": %s}]'', ''2037-09-08'', ''2037-09-09'')', sep, a)) = 'ok' and pg_temp.has('ZV03') = a || ' 2037-09-08 2037-09-09 1', 'dates and event');
+  perform pg_temp.ok(pg_temp.try(one, format('select save_vm_items(%L, ''dates'', ''[{"sku": "ZV03", "rev": 1, "event": %s}]'')', sep, b)) = 'ok' and pg_temp.has('ZV03') = b || ' 2', 'the days off and another event, in one save');
+  perform pg_temp.ok(pg_temp.save(one, 'remove', 'ZV03:2', p_month => sep) = 'ok', 'off the list again');
   perform pg_temp.ok(pg_temp.ev(one, a, 'ZV01:2', '2037-10-01', '2037-10-02') like '22023 Ngày bắt đầu%' and pg_temp.ev(one, a, 'ZV01:2', '2037-09-05') like '22023%' and pg_temp.ev(one, a, 'ZV01:2', '2037-09-05', '2037-09-04') like '22023%', 'wrong days with an event');
   perform pg_temp.ok(pg_temp.ev(one, -1, 'ZV01:2') like '22023 Event này vừa bị xóa%' and pg_temp.has('ZV01') = b || ' 2037-09-05 2037-09-10 2', 'no such event, nothing stored');
   perform pg_temp.ok(pg_temp.ev(one, a, 'ZV01:1') like 'PT409%', 'somebody changed it meanwhile');
@@ -241,7 +244,7 @@ begin
   perform pg_temp.ok((select not changed from vm_list_done where month = sep::date and pic = 'Zv Pic'), 'an event does not end "Xong"');
   -- the history: one entry, with the names
   perform pg_temp.ok((select (old_value ->> 'event', new_value ->> 'event', new_value ->> 'start', changed_by_name) = ('Zv Other', 'Zv Event', '2037-09-05', 'Zv Pic') from vm_list_changes where month = sep::date and sku = 'ZV01' order by id desc limit 1), 'old and new event');
-  perform pg_temp.ok((select bool_and(action = 'dates') from vm_list_changes where month = sep::date and sku is not null), 'as a change of the dates');
+  perform pg_temp.ok((select bool_and(action = 'dates') from vm_list_changes where month = sep::date and sku = 'ZV01'), 'as a change of the dates');
   -- E04-REQ-45: ZV01 and ZV04 have it
   r := pg_temp.try(lead, format('select delete_deal_event(%s, 1)', a)); perform pg_temp.ok(r = '22023 Còn 2 ASIN trong danh sách VM tháng 09/2037 đang gắn với event này nên không xóa được.', r);
   -- E04-REQ-46: closed with the event, which can change afterwards
@@ -250,7 +253,7 @@ begin
   perform pg_temp.ok(pg_temp.close(lead, pg_temp.lines('ZV01 ZV02 ZV04'), n, sep::date) = 'ok', 'closed');
   perform pg_temp.ok((select string_agg(concat_ws(' ', sku, event_id, event_name), ', ' order by sku) = format('ZV01 %s Zv Event, ZV02, ZV04 %s Zv Event', a, a) from vm_list_lines where month = sep::date), 'the event of each line');
   perform pg_temp.ok(pg_temp.ev(one, b, 'ZV01:3') = 'ok' and pg_temp.has('ZV01') = b || ' 2037-09-05 2037-09-10 4' and pg_temp.ev(mgr, b, 'ZV02:5') = 'ok' and pg_temp.ev(lead, null, 'ZV02:6') = 'ok', 'PIC, manager and leader change it');
-  perform pg_temp.ok(pg_temp.ev(one, b, 'ZV04:1') like '42501%' and pg_temp.ev(one, b, 'ZV03:0') like '22023%đã chốt%', 'not of another PIC, not one that is not on it');
+  perform pg_temp.ok(pg_temp.ev(one, b, 'ZV04:1') like '42501%' and pg_temp.ev(one, b, 'ZV03:3') like '22023%đã chốt%', 'not of another PIC, not one that is not on it');
   perform pg_temp.ok((select event_name = 'Zv Event' from vm_list_lines where month = sep::date and sku = 'ZV01'), 'the stored line stays');
   update skus set channel = 'AVC spt' where sku = 'ZV04';
   r := pg_temp.try(lead, format('select delete_deal_event(%s, 1)', a)); perform pg_temp.ok(r like '22023 Còn 1 ASIN trong%', 'a closed line counts whatever its SKU became: ' || r);
