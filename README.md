@@ -8,7 +8,7 @@ Live Amazon Vendor/Seller sales dashboard for Yes4All — targets vs. actuals by
 
 | File | Purpose |
 |---|---|
-| `tracking-target.html`, `btr-tracking.html`, `inventory-tracking.html`, `product-performance.html`, `weekly-review.html`, `ads-performance.html`, `market.html`, `target-upload.html` (leader / manager only), `pic-list.html` (leader / manager only), `sku-list.html` (leader / manager / PIC) (+ hidden `projects.html`) | One page per dashboard tab. Each sets `DASH_TAB` and loads the shared files below. A left menu (same items as the portal menu) replaces the old row of tabs. Opened directly (link, bookmark, reload) a page loads the dashboard; from the menu the tab switches inside the already-loaded page (the URL still changes), so the data is not loaded again. |
+| `tracking-target.html`, `btr-tracking.html`, `inventory-tracking.html`, `product-performance.html`, `weekly-review.html`, `ads-performance.html`, `vm-deal.html`, `market.html`, `target-upload.html` (leader / manager only), `pic-list.html` (leader / manager only), `sku-list.html` (leader / manager / PIC) (+ hidden `projects.html`) | One page per dashboard tab. Each sets `DASH_TAB` and loads the shared files below. A left menu (same items as the portal menu) replaces the old row of tabs. Opened directly (link, bookmark, reload) a page loads the dashboard; from the menu the tab switches inside the already-loaded page (the URL still changes), so the data is not loaded again. |
 | `dashboard.css`, `dash-shell.js`, `dashboard.js` | Shared by every dashboard page: the styles, the left menu + header + views markup, and the main script (formerly all inside `dashboard.html`). `dashboard.html` now only forwards old links (`dashboard.html#btr`) to the matching page. The first rows a page needs are kept in the browser (IndexedDB) for up to 30 minutes and dropped as soon as a sales load, a target upload or a PIC / lifecycle change finishes (`ingest_runs`); signing out clears them. Page size follows Supabase "Max rows" (Settings → API): raise it to 10000 and big tables come back in one request. |
 | `supabase_schema.sql` | Table definitions + Row Level Security policies. Run once per Supabase project. |
 | `ingest.py` | Loads new source files (follow-up Excel, target HTML, sales Excel) into Supabase. |
@@ -18,6 +18,7 @@ Live Amazon Vendor/Seller sales dashboard for Yes4All — targets vs. actuals by
 | `market.js` | Market tab (`window.MKT`), loaded by `market.html`: Daily / PIC view and Managerial view. See "Market tab" below. |
 | `target-upload.js` + `target-file.js` | Update target page (`window.UPT`), fetched by `v2.js` the first time the tab opens: the page, and every rule about the template and the uploaded file (`TargetFile`: no DOM, no Supabase). It reads and saves through `supabase_target_upload.sql`. Tests: `node --test tests/target-file.test.mjs`. See "Monthly target, weekly target and PIC" below. |
 | `sku-list.js` + `sku-file.js` | Chỉnh PIC and Chỉnh SKU pages (`window.SKUP`), fetched by `v2.js` the first time one of them opens: the pages, and every rule about its file and about what an edit does to the product lines (`SkuFile`: no DOM, no Supabase; reads files with `TargetFile`). It reads and saves through `supabase_sku_edit.sql`, and costs through `supabase_sku_cost.sql`. Tests: `node --test tests/sku-file.test.mjs`. See "Chỉnh PIC and Chỉnh SKU" below. |
+| `vm-deal.js` + `vm-list.js` + `supabase_vm_list.sql` | VM deal page (`window.VMD`), fetched by `v2.js` the first time the tab opens: the page, the rules that suggest a SKU (`VmList`: no DOM, no Supabase; stock, AMS and MOC from `inventory.js`), and the monthly lists (`vm_lists`, `open_vm_list`: leader / manager only; the browser can only read the table). Run the SQL after `supabase_auth.sql`, `supabase_guest.sql`, `supabase_home.sql`; safe to re-run. Tests: `node --test tests/vm-list.test.mjs`, `tests/vm-list.test.sql` (test database only). See "VM deal tab" below. |
 | `file-steps.js` | The "1 download, 2 drop the edited file" block (`FileSteps`), the same on Update target, Chỉnh PIC and Chỉnh SKU. Fetched by `v2.js` with those pages. |
 | `deal-calc.js` | The deal calculator (`DealCalc`, no screen): CM3, units, GMV and funding of one SKU at one deal price. Any dashboard page gets it with `V2.dealCalc()`, which fetches the file on the first call; no script tag needed. Tests: `node --test tests/deal-calc.test.mjs`. See "Data notes" below. |
 | `supabase_schema_v2.sql` | v2 tables, history lock, weekly snapshot function, aggregate RPCs. Run once after `supabase_schema.sql`; safe to re-run. |
@@ -362,6 +363,29 @@ Source: `For_Sales_Incoming_Tracker.xlsx` — sheets `01_AMZ_incoming_details` (
 - ETA for projections: "ETA trong file", or "ETA thận trọng" = ETA + the average slip seen in the file for the same source × physical status (overdue lines: file date + 7 days).
 - Forecast (USA only; `sales_daily` is Amazon US), **run once a week**, not on every page load: Edge Function `forecast-weekly` (pg_cron `forecast-weekly`, Sunday 22:23 UTC = Sunday 14:23 US Pacific = Monday 05:23 VN) → table `forecast_weekly` (one row per SKU per run week, past runs kept). Engine `supabase/functions/_shared/forecast_engine.mjs`: per SKU, 78 complete weeks of units; weeks far below the weeks around them (< 20%, stock-outs) are not scored and are refilled to fit, promo spikes (> 3×) are capped at 3× to fit; 7 models (MA4, MA8, MA13, SES, Holt damped, Croston, Ensemble) are backtested over 12 origins × 8 weeks; score = WAPE + |Bias| + 0.1 × MAPE, lowest wins. Backtest on 40 SKUs × 5 origins: 8-week total error 49% (the previous WAPE-only engine with a seasonal model: 63%). The tab reads the latest run (shifted to the current week, up to 4 weeks old); a SKU the run has no forecast for is computed in the browser with the same module and marked "tạm". Setup: run `supabase_forecast_weekly.sql`, deploy `supabase/functions/forecast-weekly` (Verify JWT off; it imports `../_shared/forecast_engine.mjs`), then `select public.forecast_weekly_enqueue();` once and check `ingest_runs` (source `forecast: weekly`).
 - Projection (16 weeks): stock AMZ + Amazon incoming in the week − forecast → OOS week and lost units; a second line adds Y4A stock and Y4A incoming. Risk: OOS ≤ 2 weeks / within 8 weeks, PO past ETA, ETA slipped, high stock (> 26 weeks of total cover). Suggestions are rule-based; "🤖 AI phân tích" sends the risk SKUs and delayed POs to the `ai-recommend` Edge Function.
+
+## VM deal tab (danh sách ASIN hỏi VM mỗi tháng)
+
+A leader or manager opens one list per month (this month or a later one, US Pacific). While it is open the page suggests the SKUs to ask the VM (Amazon) a deal for, with the reason. Everybody who can sign in reads it. **Setup:** run `supabase_vm_list.sql` once.
+
+- **Nothing about the SKUs is stored**: `vm_lists` holds only the month, its status and who opened it. The suggestions are worked out in the browser from the latest stock, arrivals and sales each time the tab opens (or ↻ Tải lại), and the page names the date of each file.
+- **One MOC**: stock, AMS 3M, MOC 3M and the arrival date are the functions of the Inventory Tracking tab (`INV.stock`, `INV.ams`, `INV.m3`, `INV.moc`, `INV.etaFile` in `inventory.js`). `INV.fresh` reads the numbers and marks those of the Inventory tab as older; that tab reads its own again when it opens next, so both show the same MOC. Compared with 3 before rounding, shown with two decimals.
+- **Day the deal starts**: no ASIN has a date yet, so the first of the month, or today (US Pacific) once that is past; shown as "Ngày tạm".
+- **Arrivals that count**: every lot to the US, Amazon or Y4A warehouse, whose Current ETA (Original ETA when there is none) is from its file date up to the day before the deal starts. A lot past its ETA, or without any date, does not count.
+- **All SKUs of `skus`**, also those with lifecycle Inactived, which the other tabs hide. The first row that fits decides:
+
+  | SKU | Where | Reason |
+  |---|---|---|
+  | Channel contains "SPT" | Không được gợi ý | SPT, không tham gia VM deal |
+  | No sales in 3 months, 20 units or more in stock (Y4A + AMZ, arrivals not counted) | Gợi ý | 3 tháng không có số bán (MOC "—") |
+  | No sales in 3 months, 1 to 19 units (even with arrivals) | Không được gợi ý | 3 tháng không có số bán, tồn dưới 20 unit |
+  | No sales in 3 months, no stock (even with arrivals) | Không được gợi ý | Hết hàng, 3 tháng không có số bán |
+  | MOC above 3 | Gợi ý | MOC trên 3 |
+  | MOC with the arrivals above 3 | Gợi ý | Hàng sắp về |
+  | The rest | Không được gợi ý | MOC từ 3 trở xuống |
+
+  A suggested SKU without an ASIN goes to "Thiếu ASIN" instead.
+- **A read that fails or comes back empty** (stock, arrivals, sales) shows an error and suggests nothing.
 
 ## Tracking Target: tồn kho vs target (lost sales / tồn cao, replaces the DOC table)
 
