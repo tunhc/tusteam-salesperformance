@@ -55,6 +55,15 @@ begin
   if exists (select 1 from sales_daily where sku = p_sku) or exists (select 1 from sales_hourly where sku = p_sku)
     or exists (select 1 from targets_monthly where sku = p_sku) or exists (select 1 from targets_weekly where sku = p_sku)
     or exists (select 1 from review_snapshot where sku = p_sku) or exists (select 1 from review_week_targets where sku = p_sku) then return true; end if;
+  -- VM deal (supabase_vm_list.sql): somebody added, removed or dated it, or it was on a closed list. A SKU that an open list only
+  -- suggests is not stored; without sales that takes 20 units in stock (MIN_IDLE in vm-list.js)
+  if to_regclass('public.vm_list_items') is not null and to_regclass('public.vm_list_lines') is not null then
+    if exists (select 1 from vm_list_items where sku = p_sku) or exists (select 1 from vm_list_lines where sku = p_sku)
+      or (exists (select 1 from vm_lists where status = 'open')
+        and coalesce((select greatest(inv_y4a, 0) from inventory_sellable where country = 'USA' and sku = p_sku), 0)
+          + greatest((select inv_amz from inventory_sellable where country = 'USA' and sku = p_sku), (select sum(sellable_on_hand_units) from amz_inventory_asin where country = 'USA' and sku = p_sku), 0) >= 20)
+      then return true; end if;
+  end if;
   -- Kế hoạch deal (supabase_deal_plan.sql): it has a deal, a removed one too
   if to_regclass('public.deal_plan') is not null then
     if exists (select 1 from deal_plan where sku = p_sku) then return true; end if;
@@ -88,7 +97,7 @@ $$;
 
 -- p_changes: [{sku, field, from, to}], from = the value the page showed, to null = cleared
 -- p_new:     [{sku, product_name, asin, main_pl, pic, sub_pl, category, lifecycle, selling_type, channel, rrp}], the first five needed
--- p_delete:  [sku], only SKUs without any history
+-- p_delete:  [sku], only SKUs that sku_used() does not know
 -- All or nothing. A product line has one PIC: a PIC change covers every SKU of its Main PL, and a SKU that joins a line has
 -- the PIC of that line. When all SKUs of a line move to one other name (rename or merge), its weekly reviews, actions
 -- and diary go with them.
@@ -135,7 +144,7 @@ begin
     where case r.field when 'rrp' then s.rrp is distinct from r."from"::numeric else to_jsonb(s) ->> r.field is distinct from r."from" end;
   if v_bad.skus is not null then raise exception using errcode = 'PT409', message = format('Vừa có người đổi: %s.', v_bad.skus); end if;
   select x into v_bad from jsonb_array_elements_text(v_del) x where sku_used(x) limit 1;
-  if found then raise exception using errcode = '22023', message = format('SKU %s đã có số bán, target hoặc deal nên không xóa được. Chuyển lifecycle sang Inactived để ẩn.', v_bad.x); end if;
+  if found then raise exception using errcode = '22023', message = format('SKU %s đã có số bán, target, deal hoặc đang nằm trong danh sách VM nên không xóa được. Chuyển lifecycle sang Inactived để ẩn.', v_bad.x); end if;
 
   select coalesce(jsonb_object_agg(l, n), '{}') into v_before from (select coalesce(main_pl, '') l, count(distinct coalesce(pic, '')) n from skus group by 1) x;
   select max(m.display_name) into v_name from team_members m where member_email(m.username) = v_email;

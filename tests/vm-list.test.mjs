@@ -1,8 +1,11 @@
 // VM deal page: the rules (vm-list.js) with the real AMS / MOC of the Inventory tab (inventory.js), and the page itself (vm-deal.js).
-// Run: node --test tests/vm-list.test.mjs   (no browser, no network: a small stand-in database)
+// Run: node --test tests/vm-list.test.mjs   (no browser: a small stand-in database; SheetJS is downloaded once)
 // Every SKU and number here is invented.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
 const source = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8');
@@ -110,6 +113,80 @@ test('no sales day at all is an error, never "no sales"', () => {
   assert.throws(() => VL.build([sku('AAA1')], {...nums({sell: [stock('AAA1', 200)]}), days: []}, '2027-01-01', INV));
 });
 
+// ---------------- what people decided: added, removed, dates (vm_list_items) ----------------
+const CLOSED = {...{month: '2027-01-01', status: 'closed', opened_at: '2026-12-25T03:00:00Z', opened_by_name: 'Lead'}, rev: 4, close_no: 1, closed_at: '2026-12-26T03:00:00Z', closed_by_name: 'Lead'};
+const it = (id, over = {}) => ({sku: id, added: false, removed: false, start_date: null, end_date: null, rev: 1, updated_by_name: 'Pic A', ...over});
+const with1 = (o, item, s = sku('AAA1')) => VL.build([s], nums(o), '2027-01-01', INV, new Map([['AAA1', item]]))[0];
+const tags = r => r.reasons.map(k => VL.REASON[k]);
+const selling = (y4a, inc = []) => ({sell: [stock('AAA1', y4a)], sales: sells('AAA1', 100), inc});
+test('4.2 REQ-19: a removed ASIN stays out whatever the stock does, and goes back as it was', () => {
+  for(const y4a of [310, 100, 900]){ const r = with1(selling(y4a), it('AAA1', {removed: true})); assert.equal(r.group, 'removed'); assert.equal(r.by, 'Pic A'); }
+  assert.equal(with1(selling(310), it('AAA1', {removed: true})).back, 'restore');
+  assert.equal(with1(selling(100), it('AAA1', {removed: true, added: true})).back, 'restore');
+  assert.equal(with1(selling(100), it('AAA1', {removed: true})).back, 'add', 'the rule would leave it out: it has to be added by hand');
+  assert.equal(with1(selling(310), it('AAA1')).group, 'list');
+});
+test('4.2 REQ-20, 21: an added one is on the list as "PIC thêm", with the reason of the rule when it fits', () => {
+  const r = with1(selling(100), it('AAA1', {added: true})); assert.equal(r.group, 'list'); assert.deepEqual(tags(r), ['PIC thêm']); assert.equal(r.moc.toFixed(2), '1.00');
+  assert.deepEqual(tags(with1(selling(310), it('AAA1', {added: true}))), ['PIC thêm', 'MOC trên 3']);
+  assert.deepEqual(tags(with1({}, it('AAA1', {added: true}))), ['PIC thêm']);
+  // became SPT, or lost its ASIN, after it was added or dated
+  for(const more of [{added: true}, {start_date: '2027-01-10', end_date: '2027-01-12'}, {removed: true}]) assert.equal(with1(selling(900), it('AAA1', more), sku('AAA1', {channel: 'AVC SPT'})).group, 'out');
+  assert.equal(with1(selling(100), it('AAA1', {added: true}), sku('AAA1', {asin: ''})).group, 'noasin');
+});
+test('4.2 REQ-25, 20: the arrivals and the reason go by the chosen date', () => {
+  const on = (d, more) => it('AAA1', {start_date: d, end_date: '2027-01-20', ...more}), lots = eta => [lot('AAA1', 150, eta)];
+  const a = with1(selling(200, lots('2026-12-28')), on('2027-01-10')); assert.deepEqual(tags(a), ['Hàng sắp về']); assert.equal(a.start, '2027-01-10');
+  const later = with1(selling(200, lots('2027-01-20')), on('2027-01-10')); assert.equal(later.group, 'list'); assert.deepEqual(tags(later), ['Không còn đạt luật']); assert.equal(later.inc, 0);
+  assert.equal(with1(selling(200, lots('2027-01-20')), it('AAA1')).group, 'out', 'without a date it leaves');
+  const b = d => with1(selling(200, lots('2027-01-08')), on(d, {added: true}));
+  assert.deepEqual(tags(b('2027-01-10')), ['PIC thêm', 'Hàng sắp về']); assert.equal(b('2027-01-10').inc, 150); assert.deepEqual(tags(b('2027-01-05')), ['PIC thêm']);
+  // only the SKU with the date counts to it
+  const o = {sell: [stock('AAA1', 200), stock('BBB2', 200)], sales: [...sells('AAA1', 100), ...sells('BBB2', 100)], inc: [lot('AAA1', 150, '2027-01-08'), lot('BBB2', 150, '2027-01-08')]};
+  assert.deepEqual(VL.build([sku('AAA1'), sku('BBB2')], nums(o), '2027-01-01', INV, new Map([['AAA1', on('2027-01-10')]])).map(r => r.inc), [150, 0]);
+});
+test('4.2 REQ-22, 23: which dates are refused, on 20/01/2027', () => {
+  const bad = (a, b) => VL.badDates('2027-01-01', '2027-01-20', a, b);
+  assert.equal(bad('2027-01-27', '2027-02-05'), ''); assert.equal(bad('2027-01-20', '2027-01-20'), '');
+  assert.match(bad('2027-01-05', '2027-01-10'), /05\/01\/2027 đã qua/); assert.match(bad('2027-02-01', '2027-02-05'), /trong tháng 01\/2027/); assert.match(bad('2026-01-27', '2027-02-05'), /trong tháng/);
+  assert.match(bad('2027-01-25', '2027-01-22'), /Ngày kết thúc/); assert.match(bad('2027-01-25', ''), /cả ngày/); assert.match(bad('', '2027-01-25'), /cả ngày/);
+});
+test('4.2 REQ-28, 29, 30: progress per PIC', () => {
+  const r = (id, pic, group, s = '') => ({sku: id, pic, group, start: s}), mark = (pic, skus, changed = false) => ({pic, skus, changed});
+  const rows = [r('A1', 'Pic A', 'list', '2027-01-05'), r('A2', 'Pic A', 'list'), r('A3', 'Pic A', 'removed'), r('A4', 'Pic A', 'out'), r('B1', 'Pic B', 'removed'), r('C1', 'Pic C', 'out'), r('U1', VL.NOBODY, 'list'), r('N1', 'Pic D', 'noasin')];
+  const of = marks => Object.fromEntries(VL.progress(rows, marks).map(p => [p.pic, [p.skus.length, p.nodate, p.done]]));
+  assert.deepEqual(of([]), {'Pic A': [2, 1, false], 'Pic B': [0, 0, false], Unassigned: [1, 1, false]});
+  assert.deepEqual(of([mark('Pic A', ['A2', 'A1']), mark('Pic B', []), mark('Unassigned', ['U1'])]), {'Pic A': [2, 1, true], 'Pic B': [0, 0, true], Unassigned: [1, 1, true]});
+  assert.equal(of([mark('Pic A', ['A1', 'A2'], true)])['Pic A'][2], false, 'somebody added or removed one');
+  for(const had of [['A1'], ['A1', 'A2', 'A4'], ['A1', 'A4'], ['A1', 'A1']]) assert.equal(of([mark('Pic A', had)])['Pic A'][2], false, 'the stock changed the list: ' + had);
+});
+
+// ---------------- the closed list and the file for the VM ----------------
+const line = (id, over = {}) => ({sku: id, asin: 'B0' + id + '0000', product_name: 'Example ' + id, pic: 'Pic A', main_pl: 'Line 1', sub_pl: null, lifecycle: 'Normal', channel: 'DI', added: false, why: 'over',
+  start_date: null, end_date: null, y4a: 300, amz: 10, inc: 0, ams: 100, moc: 3.1, moc_after: 3.1, month: '2027-01-01', close_no: 1, ...over});
+test('4.2 REQ-31, 36: a closed list shows what was stored; only the dates are those of now', () => {
+  const [a, b] = VL.closed([line('AAA1', {added: true, why: 'under', moc: 1.5}), line('BBB2', {start_date: '2027-01-05', end_date: '2027-01-06', why: 'under'})],
+    new Map([['AAA1', it('AAA1', {added: true, start_date: '2027-01-10', end_date: '2027-01-12', rev: 7})], ['BBB2', it('BBB2', {rev: 3})]]));
+  assert.deepEqual([a.name, a.moc, a.tot, a.group, a.start, a.end, a.rev], ['Example AAA1', 1.5, 310, 'list', '2027-01-10', '2027-01-12', 7]); assert.deepEqual(tags(a), ['PIC thêm']);
+  assert.deepEqual([b.start, b.rev], ['', 3], 'dates taken off after the closing'); assert.deepEqual(tags(b), ['Không còn đạt luật']);
+});
+test('4.2 REQ-37, 38: the file read back: ASIN and Product name, one row per ASIN, nothing else', async () => {
+  const url = source('dash-shell.js').match(/https:[^']+xlsx\.full\.min\.js/)[0], cached = join(tmpdir(), 'tusteam-' + url.replace(/\W+/g, '-') + '.cjs');   // the SheetJS file of the page
+  if(!existsSync(cached)){ const res = await fetch(url); assert.ok(res.ok, `SheetJS: HTTP ${res.status}`); writeFileSync(cached + process.pid, Buffer.from(await res.arrayBuffer())); renameSync(cached + process.pid, cached); }
+  const XLSX = createRequire(import.meta.url)(cached);
+  const file = (lines, items = new Map()) => XLSX.write(VL.vmFile(XLSX, VL.closed(lines, items)), {type: 'buffer', bookType: 'xlsx'});
+  const dated = {start_date: '2027-01-27', end_date: '2027-02-05'}, five = ['AAA1', 'BBB2', 'CCC3', 'DDD4', 'EEE5'].map((k, i) => line(k, {pic: 'Secret Pic', channel: 'Secret lane', main_pl: 'Secret line', ams: 7771.5, moc: 7772.5, y4a: 7773, amz: 7774, inc: 7775, ...(i < 2 ? dated : {})}));
+  const buf = file(five, new Map([['AAA1', it('AAA1', dated)], ['BBB2', it('BBB2', dated)]])), wb = XLSX.read(buf, {type: 'buffer', bookProps: false});
+  assert.deepEqual(wb.SheetNames, ['ASIN']); assert.ok(!(wb.Workbook && wb.Workbook.Names && wb.Workbook.Names.length)); assert.ok((wb.Workbook.Sheets || []).every(s => !s.Hidden));
+  assert.deepEqual(XLSX.utils.sheet_to_json(wb.Sheets.ASIN, {header: 1}), [['ASIN', 'Product name'], ...five.map(l => [l.asin, l.product_name])]);
+  const parts = XLSX.CFB.read(buf, {type: 'buffer'}), all = parts.FileIndex.map(f => f.content ? Buffer.from(f.content).toString('utf8') : '').join('\n');
+  assert.match(all, /Example AAA1/); assert.match(all, /<Application>/, 'the properties are among the parts');
+  for(const secret of [/Secret/, /777\d/, /2027|27\/01|46414/, /MOC|AMS|PIC|SKU/, />AAA1</]) assert.doesNotMatch(all, secret);
+  // two SKUs, one ASIN: the name of the one with more stock, whichever comes first
+  const twin = [line('AAA1', {y4a: 5, amz: 5}), line('BBB2'), line('CCC3', {asin: 'B0AAA10000', y4a: 6, amz: 5})];
+  for(const lines of [twin, [...twin].reverse()]){ const got = XLSX.utils.sheet_to_json(XLSX.read(file(lines)).Sheets.ASIN); assert.equal(got.length, 2); assert.equal(got.find(r => r.ASIN === 'B0AAA10000')['Product name'], 'Example CCC3'); }
+});
+
 // ---------------- the same MOC as the Inventory tab ----------------
 const TEN = Array.from({length: 10}, (_, i) => sku('SK' + String(i).padStart(2, '0')));
 function sample(){
@@ -162,13 +239,14 @@ test('one formula: MOC 3M and its parts are computed in inventory.js only', () =
 // ---------------- the page ----------------
 function fakePage(){
   const byId = new Map();
-  const make = id => { let html = ''; const el = {id, hidden: false, disabled: false, value: '', textContent: '', dataset: {}, insertAdjacentHTML(_, h){ html = h + html; }, querySelector: () => ({focus(){}}),
+  const make = id => { let html = ''; const el = {id, hidden: false, disabled: false, value: '', textContent: '', dataset: {}, insertAdjacentHTML(_, h){ html = h + html; }, querySelector: () => null,
     get innerHTML(){ return html; }, set innerHTML(v){ html = v; for(const m of v.matchAll(/\bid="([^"]+)"/g)) make(m[1]); }}; byId.set(id, el); return el; };
   make('view-vm');
   return id => byId.get(id) || null;
 }
-async function open(){
-  const $ = fakePage(); globalThis.document = {getElementById: $}; globalThis.ttIsLead = () => true; globalThis.ttMyPic = () => '';
+// role: 'lead', a PIC name, or '' = a viewer
+async function open(role = 'lead'){
+  const $ = fakePage(); globalThis.document = {getElementById: $}; globalThis.ttIsLead = () => role === 'lead'; globalThis.ttMyPic = () => role === 'lead' ? '' : role;
   const real = Date; globalThis.Date = class extends real { constructor(...a){ super(...(a.length ? a : ['2026-12-25T10:00:00+07:00'])); } static now(){ return new real('2026-12-25T10:00:00+07:00').getTime(); } };
   const log = console.error; console.error = () => {};
   try { run(source('vm-deal.js')); globalThis.VMD.render(); for(let i = 0; i < 500 && $('vmReload').disabled; i++) await new Promise(r => setImmediate(r)); }
@@ -209,4 +287,33 @@ test('REQ-18: a read that fails or is empty: an error and no suggestion', async 
     const $ = await open();
     assert.equal($('vmTable').innerHTML, '', what + ' empty'); assert.match($('vmState').innerHTML, /chưa có dữ liệu/);
   }
+});
+test('4.2 the page: who gets which buttons, before and after the closing', async () => {
+  const as = async (role, o = {}) => { db = {...sample(), vm_list_items: [{month: '2027-01-01', ...it('SK09', {removed: true})}], ...o}; ['SK01', 'HID1'].forEach(k => { db.skus.find(s => s.sku === k).pic = 'Pic B'; }); const $ = await open(role); return {$, table: $('vmTable').innerHTML, acts: $('vmActs').innerHTML, pics: $('vmPics').innerHTML}; };
+  const count = (s, rx) => (s.match(rx) || []).length;
+  const rows = {lead: await as('lead'), pic: await as('Pic A'), view: await as('')}, n = count(rows.view.table, /data-row=/g);
+  assert.ok(n > 3); assert.equal(count(rows.lead.table, /data-row=/g), n);
+  assert.equal(count(rows.lead.table, /data-op="remove"/g), n); assert.equal(count(rows.lead.table, /data-pick=/g), n); assert.equal(count(rows.lead.table, /data-dates=/g), n);
+  assert.equal(count(rows.view.table + rows.view.pics, /<button class="btn/g), 0); assert.equal(count(rows.view.acts, /<button/g), 1, 'the history'); assert.equal(count(rows.view.table, /type="checkbox"/g), 0);
+  assert.equal(rows.pic.$('vmPic').innerHTML.match(/value="([^"]*)" selected/)[1], 'Pic A'); assert.equal(count(rows.pic.table, /data-op="remove"/g), count(rows.pic.table, /data-row=/g));
+  assert.match(rows.lead.acts, /data-act="close"/); assert.doesNotMatch(rows.lead.acts, /data-act="(file|reopen)"/); for(const k of ['pic', 'view']) assert.doesNotMatch(rows[k].acts, /data-act="(close|file|reopen)"/);
+  assert.equal(count(rows.pic.pics, /data-done=/g), 0); assert.match(rows.pic.acts, /data-done="Pic A">Xong</); assert.doesNotMatch(rows.lead.acts + rows.view.acts, /data-done=/); assert.equal(count(rows.lead.pics, /data-done=/g), 2);
+  // closed: from the stored lines, also when the numbers of today cannot be read
+  const shut = {vm_lists: [CLOSED], vm_list_lines: [line('SK01'), line('SK02'), line('SK03', {close_no: 2})]};
+  fail = 'sales_date_bounds';
+  try {
+    const c = await as('lead', shut); assert.equal(c.$('vmBody').hidden, false); assert.equal(count(c.table, /data-row=/g), 2); assert.doesNotMatch(c.table, /data-op=/); assert.equal(count(c.table, /data-dates=/g), 2);
+    assert.match(c.acts, /data-act="file"/); assert.match(c.acts, /data-act="reopen"/); assert.doesNotMatch(c.acts, /data-act="close"/); assert.doesNotMatch(c.pics, /data-done=/); assert.match(c.$('vmInfo').innerHTML, /đã chốt/);
+    // the PIC of today chooses the dates, not the one of the closing (SK01 has moved to Pic B)
+    const p = await as('Pic B', shut); assert.match(p.table, /data-dates="SK01"/); assert.doesNotMatch(p.table, /data-dates="SK02"/); assert.doesNotMatch(p.acts, /data-act="(file|reopen)"/);
+  } finally { fail = null; }
+});
+test('4.2 REQ-37: the month cannot change while the file is made, and can again afterwards', async () => {
+  db = {...sample(), vm_lists: [CLOSED], vm_list_lines: [line('SK01')]}; const $ = await open('lead');
+  let go, got = []; const book = {utils: {aoa_to_sheet: a => ({a}), book_new: () => ({}), book_append_sheet: (wb, ws) => { wb.ws = ws; }}, writeFile: (wb, name) => got.push([name, wb.ws.a.length])};
+  globalThis.ttXLSX = () => new Promise(ok => { go = () => ok(book); });
+  $('vmTop').onclick({target: {closest: () => ({dataset: {act: 'file'}})}});
+  assert.equal($('vmMonth').disabled, true, 'locked meanwhile');
+  go(); for(let i = 0; i < 50 && !got.length; i++) await new Promise(r => setImmediate(r)); await new Promise(r => setImmediate(r));
+  assert.deepEqual(got, [['Yes4All_VM_deal_2027-01.xlsx', 2]]); assert.equal($('vmMonth').disabled, false, 'free again');
 });
