@@ -571,7 +571,7 @@ function drawFactors(){
 }
 const factorsPage = {dialog, tell: (...a) => tell(...a), close: d => d.close(), confirmBox, send, lead, when, set: () => factors, suggest: () => fcShown.suggest, use: () => fcShown.use, DC: () => DC,
   saved: (row, msg) => { factorsRun++; factors = DC.factorsOf(row); VmBudget.forget(); loadVmBudget(run); drawFactors(); toast(msg); },
-  conflict: async (open, msg) => { await loadFactors(); if(msg) say(notice(`<b>Chưa lưu.</b> ${esc(msg)} Xem bộ đang dùng trong lịch sử rồi làm lại.`)); if(factors && V2.activeTab === 'plan') open(); }};
+  conflict: async (open, msg) => { await loadFactors(); if(msg || !factors) say(notice(`<b>Chưa lưu hệ số.</b> ${esc(msg || 'Có người vừa đổi trước bạn.')} Xem bộ đang dùng rồi làm lại.`)); if(factors && V2.activeTab === 'plan') open(); }};
 
 // ---------------- old plan ----------------
 async function loadOld(){

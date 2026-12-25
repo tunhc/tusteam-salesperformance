@@ -47,6 +47,8 @@ test('E08-REQ-14: VM deals: a decided one that runs and one of a locked month ke
   const vm = {type: 'VM Deal'}, numbers = work({}, vm), row = {sku: 'AAA1', price: 25.5, funding: 1.5, start: DEAL.start_date, end: DEAL.end_date, status: 'accepted', numbers, cm3: 1, before: {price: 25.5, funding: 1.5}, decidedStart: DEAL.start_date};
   const look = (r, offer = r, today = '2027-01-08') => { const x = WD.assess({row: r, offer: {price: offer.price, funding: offer.funding}, facts: {...FACTS, uplift: NEW}, lowest: WD.lows([], today), stock: null, deals: [], today}, DC, cm3Calc).numbers; return [x.uplift_discount, x.uplift_type, x.units]; };
   assert.deepEqual(look(row), [1.1, 1.2, numbers.units]); assert.deepEqual(look({...row, end: '2027-01-08'}), [1.1, 1.2, 53]);
+  assert.deepEqual(look({...row, end: '2027-01-15'}, undefined, '2027-01-05'), [1.1, 1.2, 145], 'on its first day already'); assert.deepEqual(look({...row, end: '2027-01-15'}, undefined, '2027-01-04'), [1.4, 1.5, 231], 'the day before it is worked out again');
+  assert.deepEqual(look({...row, start: '2027-01-09', end: '2027-01-18'}, undefined, '2027-01-06'), [1.1, 1.2, 132], 'moved to later days once it runs');
   assert.deepEqual(look({...row, status: 'returned', price: 27}), [1.4, 1.2, 168], 'sent back, and the VM has another price: its discount is a new one');
   assert.deepEqual(look({...row, final: 'run', price: 27, before: {price: 25.5}, numbers: {...numbers, uplift_discount: 1.1}}), [1.1, 1.2, numbers.units], 'the leader changed the price after the lock: the numbers are those of that price');
   assert.deepEqual(look(row, {price: 27, funding: 1.5}), [1.4, 1.2, 168], 'a price that is tried');
