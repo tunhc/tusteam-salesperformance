@@ -869,11 +869,16 @@ function renderRace(){
 // Everything the home page reads (month rows, Keepa ranks, news, returns, the alert views, PIC notes, deal watch) is kept in
 // this browser's IndexedDB after a load that came back without error. The next visit paints from it at once, tagged
 // "Đang cập nhật…", while the normal load runs behind it and replaces it. So the numbers on screen are never more than one
-// load old, and a copy older than HC_MAX_AGE (a day or two later) is not used. One copy per browser, for the signed-in user
+// load old, and a copy older than HC_MAX_AGE (a day or two later) is not used, nor one from before the last target upload. One copy per browser, for the signed-in user
 // only; signing out clears it. Maps / Sets are stored as they are (structured clone).
 const HC_MAX_AGE = 6 * 3600e3, HC_V = 'h2';
 const HC_KEYS = {S:['month', 'asOf', 'day', 'dim', 'hidden', 'rows', 'hasStretch', 'keepa', 'hist', 'keepaAt', 'histOk', 'histFrom', 'liveN', 'fileAt', 'news', 'newsOk', 'scanLast', 'scanOk', 'ret', 'retOk', 'retFrom', 'retTo'],
   AL:['oos', 'ads', 'sup', 'price', 'listing', 'ok', 'oprN', 'asinN', 'keepaN', 'keepaAt'], IS:['notes', 'ok', 'res', 'tw', 'gvCur', 'gvPrev'], DW:['ok', 'data']};
+// Id of the last target upload (run log, Up target tab), null = none yet, undefined = could not be read. Read before the data
+// it goes with, so a copy never claims an upload it does not hold.
+const targetUpload = () => S.sb.from('ingest_runs').select('id').like('source', 'target:%').eq('status', 'ok').order('id', {ascending:false}).limit(1)
+  .then(r => r.error ? undefined : r.data && r.data[0] ? r.data[0].id : null, () => undefined);
+const usableCopy = (e, uid, upload, now) => !!e && e.v === HC_V && e.uid === uid && upload !== undefined && e.target === upload && now - e.at < HC_MAX_AGE;
 const HomeCache = (() => {
   let dbP = null;
   const open = () => dbP || (dbP = new Promise((ok, fail) => {
@@ -889,12 +894,13 @@ const HomeCache = (() => {
   const within = (p, ms) => Promise.race([p, new Promise(ok => setTimeout(() => ok(null), ms))]);   // IndexedDB can hang (private windows)
   const pick = (o, keys) => keys.reduce((a, k) => (a[k] = o[k], a), {});
   return {
-    async read(uid){
-      try { const e = await within(run('readonly', st => st.get('snap')), 1500);
-        return e && e.v === HC_V && e.uid === uid && Date.now() - e.at < HC_MAX_AGE ? e : null; } catch(_){ return null; }
+    async read(uid, targetP){
+      try { const e = await within(run('readonly', st => st.get('snap')), 1500), upload = await targetP;
+        return usableCopy(e, uid, upload, Date.now()) ? e : null; } catch(_){ return null; }
     },
-    async write(uid){
-      try { await within(run('readwrite', st => st.put({v:HC_V, uid, at:Date.now(), S:pick(S, HC_KEYS.S), AL:pick(AL, HC_KEYS.AL), IS:pick(IS, HC_KEYS.IS), DW:pick(DW, HC_KEYS.DW)}, 'snap')), 5000); } catch(_){}
+    async write(uid, target){
+      if(target === undefined) return;
+      try { await within(run('readwrite', st => st.put({v:HC_V, uid, target, at:Date.now(), S:pick(S, HC_KEYS.S), AL:pick(AL, HC_KEYS.AL), IS:pick(IS, HC_KEYS.IS), DW:pick(DW, HC_KEYS.DW)}, 'snap')), 5000); } catch(_){}
     },
     clear(){ return within(run('readwrite', st => st.clear()), 1500).catch(() => {}); },
     apply(e){ Object.assign(S, e.S, {retDone:true}); Object.assign(AL, e.AL, {loaded:true}); Object.assign(IS, e.IS, {loaded:true}); Object.assign(DW, e.DW, {loaded:true}); },
@@ -907,8 +913,9 @@ const cacheable = () => !S.err && S.rows.length && IS.loaded && DW.ok && S.retOk
 // ---------------------------------------------------------------- mount
 // Each part is drawn as soon as its own data is in, not after the slowest one:
 //   month rows → live race starts, progress;  alert views + returns → alerts;  news → news;  Keepa ranks (slowest) → ranking.
-async function refresh(quiet){
+async function refresh(quiet, targetP = targetUpload()){
   if(S.loading) return; S.loading = true;
+  const target = await targetP;
   const al = loadAlerts().catch(e => console.warn('alerts', e)).then(() => { AL.loaded = true; });
   const newsP = loadNews().then(() => renderNews());
   S.retP = S.keepaP = null;
@@ -925,7 +932,7 @@ async function refresh(quiet){
   await Promise.all([S.issuesP, S.dealsP]).catch(() => {});
   if(S.stale){ S.stale = false; renderAlerts(); renderProgress(); renderRank(); renderNews(); }
   settleSpace();
-  if(S.uid && cacheable()) HomeCache.write(S.uid);
+  if(S.uid && cacheable()) HomeCache.write(S.uid, target);
 }
 // Space for the parts that are still loading: each keeps the height it had last time (browser storage), or a typical one on the
 // first visit, so what sits below does not jump when it fills. settleSpace() stores the real heights once everything has drawn.
@@ -954,11 +961,11 @@ HOME.mount = async function(sb){
   HOME.startClock();
   try { S.uid = ((await sb.auth.getSession()).data.session || {user:{}}).user.id || ''; } catch(_){ S.uid = ''; }
   try { sb.auth.onAuthStateChange(ev => { if(ev === 'SIGNED_OUT'){ HomeCache.clear(); if(window.LiveRace && LiveRace.clearCache) LiveRace.clearCache(); } }); } catch(_){}   // no data of the last user stays here
-  const hit = S.uid ? await HomeCache.read(S.uid) : null;
+  const targetP = targetUpload(), hit = S.uid ? await HomeCache.read(S.uid, targetP) : null;
   if(hit){ HomeCache.apply(hit); S.stale = true; }
   // hold the space the race took last time, so what sits below it does not jump when it appears (live-race.js clears this once drawn)
   renderAlerts(); renderProgress(); if(hit){ renderNews(); renderRank(); renderRace(); }
   S.dealsP = loadDeals().then(() => renderAlerts());
-  return refresh(false);
+  return refresh(false, targetP);
 };
 })();
