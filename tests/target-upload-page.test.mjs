@@ -1,4 +1,4 @@
-// Up target: what the page sends when the leader confirms, and what it says about each answer (target-upload.js).
+// Update target: what the page sends when the leader confirms, and what it says about each answer (target-upload.js).
 // Run: node --test tests/target-upload-page.test.mjs   (no browser, no network: small stand-ins and the real TargetFile)
 // Every SKU and number here is invented.
 import assert from 'node:assert/strict';

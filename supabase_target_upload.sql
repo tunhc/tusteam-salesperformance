@@ -1,5 +1,5 @@
 -- ============================================================================
--- Up target tab: saving a month's target (target-upload.html). Safe to re-run.
+-- Update target page: saving a month's target (target-upload.html). Safe to re-run.
 --   review_week_targets    what each SKU's target was when a review week was locked
 --   freeze_review_week     locks a review week (the one live definition; the copy in
 --                          supabase_schema_v2.sql is older: re-run this file after that one)

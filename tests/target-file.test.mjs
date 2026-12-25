@@ -1,4 +1,4 @@
-// Up target: template, reading a file back, validation and preview (target-file.js).
+// Update target: template, reading a file back, validation and preview (target-file.js).
 // Run: node --test tests/target-file.test.mjs   (downloads the site's SheetJS build once, kept in the temp folder)
 // Every SKU and number here is invented.
 import assert from 'node:assert/strict';
@@ -430,7 +430,7 @@ test('E01-REQ-33 home: a stored copy is used only for the same upload, user and 
   assert.equal(usable(copy, 'u1', 7, copy.at + AGE), false, 'too old');
   assert.equal(usable(null, 'u1', 7, now), false);
 });
-test('E01-REQ-33 home looks for the source names that Up target and SKU & PIC write in the run log', () => {
+test('E01-REQ-33 home looks for the source names that Update target, Chỉnh PIC and Chỉnh SKU write in the run log', () => {
   const likes = [...source('home.js').match(/\.or\('(source\.like[^']+)'\)/)[1].matchAll(/like\."([^%"]+)%"/g)].map(m => m[1]);
   for(const f of ['supabase_target_upload.sql', 'supabase_sku_edit.sql']){
     const written = source(f).match(/insert into ingest_runs [^;]*?values \(clock_timestamp\(\), '([^']+)', 'ok'/)[1];

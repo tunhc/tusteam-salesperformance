@@ -1,4 +1,4 @@
-// Up target tab (window.UPT): the leader or manager downloads the month's template, fills it in, uploads it
+// Update target page (window.UPT): the leader or manager downloads the month's template, fills it in, uploads it
 // back and sees every error, or a preview of what would change, then confirms. Reading and saving are one database
 // function each (supabase_target_upload.sql): the database checks the role and that the month did not change since.
 // All rules are in target-file.js (TargetFile). Loaded by v2.js the first time the tab opens.
@@ -167,7 +167,7 @@ function onMonth(){
 function render(){
   const view = $('view-up');
   if(!window.ttIsLead || !ttIsLead()){
-    view.innerHTML = notice('Bạn không có quyền mở trang Up target. Trang này chỉ dành cho leader và manager.');
+    view.innerHTML = notice('Bạn không có quyền mở trang Update target. Trang này chỉ dành cho leader và manager.');
     return;
   }
   if($('upMonth')) return;   // already open: keep the chosen month and the result on screen

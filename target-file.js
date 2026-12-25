@@ -1,4 +1,4 @@
-// Monthly target file of the "Up target" tab: every rule about the template and the uploaded file.
+// Monthly target file of the "Update target" page: every rule about the template and the uploaded file.
 // Pure logic: no DOM, no Supabase. SheetJS is passed in where an .xlsx is written or read, so
 // tests/target-file.test.mjs runs exactly this code. The page itself is target-upload.js.
 //

@@ -1,4 +1,4 @@
-// SKU & PIC tab (window.SKUP): the SKU list of the dashboard. Leader and manager add, change and remove SKUs and product
+// Chỉnh PIC and Chỉnh SKU (window.SKUP): the SKU list of the dashboard. Leader and manager add, change and remove SKUs and product
 // lines (a line = the SKUs that carry its name), in the tables, in a form, or with a CSV file. The PIC is chosen per Main PL
 // and goes to every SKU of it. A PIC changes the lifecycle of their own SKUs and reads the rest.
 // Whatever the way, it is reviewed first and saved by one database function (supabase_sku_edit.sql), which checks it again.
@@ -109,7 +109,6 @@ function setView(v){
   $('skH').textContent = VIEWS[v].tab;
   if($('skAdd')) $('skAdd').textContent = v === 'pl' ? '+ Thêm Product Line' : '+ Thêm SKU';
   $('skHint').textContent = lead() ? VIEWS[v].hint : 'Bạn đổi được lifecycle các SKU của mình. Muốn đổi PIC hay thông tin khác thì nhờ leader hoặc manager.';
-  document.querySelectorAll('#skView .cv-btn').forEach(b => { const on = b.dataset.view === v; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); });
 }
 
 // ---------------- review and save ----------------
@@ -291,7 +290,7 @@ function editSku(sku){
   const pic = () => { const name = $('skf_main_pl').value, pl = lineNamed(name), l = pl && lines.get(pl), isNew = !!SF.tidy(name) && !l, was = $('skf_pic').value;
     $('skf_pic').disabled = !isNew;
     $('skf_pic').innerHTML = isNew ? options(data.pics, was || s.pic, 'Chọn PIC…') : options(l && l.pic ? [l.pic] : s.pic ? [s.pic] : [], l ? l.pic || s.pic : '', '—');
-    $('skfNote').textContent = isNew ? 'Line này chưa có, sẽ được tạo mới.' : l ? 'PIC theo Product Line. Muốn đổi thì sửa ở bảng Product Line.' : ''; };
+    $('skfNote').textContent = isNew ? 'Line này chưa có, sẽ được tạo mới.' : l ? 'PIC theo Product Line. Muốn đổi thì sửa ở trang Chỉnh PIC.' : ''; };
   $('skf_main_pl').oninput = pic; pic();
 }
 
@@ -325,27 +324,25 @@ async function refresh(){
 // ---------------- page ----------------
 async function render(){
   const page = $('view-sku');
-  if(!window.ttIsLead || !(lead() || mine())){
-    page.innerHTML = notice('Bạn không có quyền mở trang SKU & PIC. Trang này dành cho leader, manager và PIC.');
+  const want = V2.activeTab === 'pic' ? 'pl' : 'sku';   // two pages, one table each
+  if(!window.ttIsLead || !(lead() || (mine() && want === 'sku'))){
+    page.innerHTML = notice(want === 'pl' ? 'Bạn không có quyền mở trang Chỉnh PIC. Trang này dành cho leader và manager.' : 'Bạn không có quyền mở trang Chỉnh SKU. Trang này dành cho leader, manager và PIC.');
     return;
   }
   if(!$('skTable')){
-    page.innerHTML = `<div class="target-head">${lead() ? `<div class="cv-toggle" id="skView" role="group" aria-label="Bảng đang xem">${Object.entries(VIEWS).map(([k, v]) =>
-        `<button class="cv-btn" type="button" data-view="${k}">${v.tab}</button>`).join('')}</div>` : ''}
-        <div class="sk-tools">${lead() ? '<button class="btn" type="button" id="skAdd"></button>' : ''}<button class="btn" type="button" id="skCsv">Tải CSV</button><button class="btn" type="button" id="skUp">Up file</button>
-          <input type="file" id="skFile" accept=".csv,.xlsx,.xls" hidden></div></div>
-      <div class="filterbar">
+    page.innerHTML = `<div class="filterbar">
         <div class="fld"><label for="skQ" id="skQL"></label><input type="text" id="skQ" autocomplete="off"></div>
         <div class="fld" id="skPicBox"><label for="skPic">PIC</label><select id="skPic"></select></div>
         <div class="fld sk-lc" id="skPicsBox"><label id="skPicsL">PIC</label><div class="cv-toggle" id="skPics" role="group" aria-labelledby="skPicsL"></div></div>
         <div class="fld sk-lc" id="skLcBox"><label id="skLcL">Lifecycle</label><div class="cv-toggle" id="skLc" role="group" aria-labelledby="skLcL"></div></div>
+        <div class="sk-tools">${lead() ? '<button class="btn" type="button" id="skAdd"></button>' : ''}<button class="btn" type="button" id="skCsv">Tải CSV</button><button class="btn" type="button" id="skUp">Up file</button>
+          <input type="file" id="skFile" accept=".csv,.xlsx,.xls" hidden></div>
       </div>
       <div class="card"><div class="sk-head"><div><h3 id="skH"></h3><div class="hint" id="skHint"></div></div>
           <div class="sk-bar" id="skBar"><b id="skCount" role="status"></b><button class="btn" type="button" id="skClear" disabled>Bỏ hết</button><button class="btn primary" type="button" id="skReview" disabled>Xem lại và lưu</button></div></div>
         <div class="v2-note sk-msg" id="skMsg" role="status"></div>
         <div id="skTable"><div class="empty">Đang tải danh sách SKU…</div></div></div>`;
-    setView(lead() ? 'pl' : 'sku');
-    if($('skView')) $('skView').onclick = e => { const b = e.target.closest('[data-view]'); if(b && data && b.dataset.view !== view){ setView(b.dataset.view); drawTable(); } };
+    setView(want);
     $('skQ').oninput = e => { F.q = e.target.value; if(data) drawTable(); };
     $('skPic').onchange = e => { F.pic = e.target.value; drawTable(); };
     $('skPics').onclick = e => { const b = e.target.closest('[data-pic]'); if(!b) return; F.pic = $('skPic').value = b.dataset.pic; drawTable(); const on = $('skPics').querySelector('.active'); if(on) on.focus(); };
@@ -368,6 +365,7 @@ async function render(){
     $('skFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if(f) openFile(f); };
     window.addEventListener('beforeunload', e => { if(nEdits()) e.preventDefault(); });
   }
+  if(view !== want){ setView(want); say(''); if(data) drawTable(); }
   if(saving) return;
   await refresh();
   if(!data) return;

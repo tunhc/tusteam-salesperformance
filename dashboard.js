@@ -33,7 +33,7 @@ let SKU_TABLE = [];   // raw skus rows of the last loadMonth, all columns (inact
 let HIDDEN_SKUS = new Set();
 // Inactived SKUs that still have a target and must stay on the dashboard (exception list).
 const SHOW_INACTIVE_SKUS = new Set(['R9SH']);
-// The one rule for a SKU hidden from the dashboard (sk = a skus row); also used by the Up target tab
+// The one rule for a SKU hidden from the dashboard (sk = a skus row); also used by the Update target page
 function isInactiveSku(sk){ return /^inactiv/i.test(String(sk.lifecycle || '').trim()) && !SHOW_INACTIVE_SKUS.has(sk.sku); }
 
 function monthLabel(iso){
@@ -1835,7 +1835,7 @@ document.getElementById('btnAddProj').addEventListener('click', async ()=>{
 // another dashboard page or a visit from the portal, uses them instead of ~15 requests while
 //   · they are at most BOOT_CACHE_MS old (what the scripts load into skus and targets is not logged anywhere), and
 //   · no sales load, target upload or PIC / lifecycle change has finished since (ingest_runs, written by every hourly
-//     load and by the Up target and SKU & PIC tabs: one tiny request).
+//     load and by the Update target, Chỉnh PIC and Chỉnh SKU pages: one tiny request).
 // One copy per browser, for the signed-in user only; signing out clears it.
 const BOOT_CACHE_MS = 30 * 60e3;
 const BOOT_CACHE_V = 'b1|' + SALES_DAILY_COLS;   // shape of what is stored; a change drops old copies

@@ -1,5 +1,5 @@
 -- ============================================================================
--- SKU & PIC tab (sku-list.html): the SKU list, changed on the page or with a CSV file.
+-- Chỉnh PIC, Chỉnh SKU (pic-list.html, sku-list.html): the SKU list, changed on the page or with a CSV file.
 --   leader / manager: every field of a SKU, new SKUs, product lines (a product line = the SKUs that carry its name in
 --   skus.main_pl); pic: lifecycle of their own SKUs; everybody else: nothing.
 -- The browser can only read skus; save_sku_changes() is the one way in from the page.

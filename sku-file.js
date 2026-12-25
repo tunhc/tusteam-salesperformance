@@ -1,4 +1,4 @@
-// SKU list rules of the "SKU & PIC" tab: the CSV template, the uploaded file, and what a set of edits does to the
+// SKU list rules of the pages Chỉnh PIC and Chỉnh SKU: the CSV template, the uploaded file, and what a set of edits does to the
 // product lines. Pure logic: no DOM, no Supabase, so tests/sku-file.test.mjs runs exactly this code. The page is
 // sku-list.js; the database checks the same rules again (supabase_sku_edit.sql). Reads a file with TargetFile.
 //

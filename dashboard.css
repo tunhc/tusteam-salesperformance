@@ -634,7 +634,7 @@ nav.tabs .dme-menu a[aria-current]{background:rgba(255,112,0,.1);font-weight:700
 .dpw-act button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 14px;font:inherit;font-weight:700;cursor:pointer;color:var(--ink)}
 .dpw-act button.pri{background:var(--orange);border-color:var(--orange);color:#fff}
 .dpw-act button:disabled{opacity:.5;cursor:default}
-/* SKU & PIC tab (sku-list.js) */
+/* Chỉnh PIC, Chỉnh SKU (sku-list.js) */
 .sk-lc{flex:1;min-width:260px}
 .sk-lc .cv-toggle{min-height:34px;align-items:center}
 .sk-msg:not(:empty){margin-bottom:10px}.sk-msg .notice{margin-bottom:0}
@@ -645,7 +645,7 @@ nav.tabs .dme-menu a[aria-current]{background:rgba(255,112,0,.1);font-weight:700
 @media (min-width:761px){.sk-wrap.pl table{table-layout:fixed}.sk-wrap.pl th:nth-child(1){width:26%}.sk-wrap.pl th:nth-child(2){width:9%}.sk-wrap.pl th:nth-child(3){width:28%}.sk-wrap.pl th:nth-child(5){width:84px}
   .sk-wrap.pl td:nth-child(3),.sk-wrap.pl th:nth-child(3){padding-left:36px}}
 .sk-lc[hidden]{display:none}
-#view-sku .target-head{margin-top:0}.sk-tools{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}#view-sku .filterbar{align-items:start}
+.sk-tools{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto;align-self:center}#view-sku .filterbar{align-items:start}
 .sk-wrap td:first-child{position:sticky;left:0;z-index:1;background:var(--card)}
 .sk-wrap th:first-child{left:0;z-index:2}
 .sk-wrap tr:hover td:first-child{background:#FFF3EA}
