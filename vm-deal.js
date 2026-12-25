@@ -351,6 +351,7 @@ const offerPage = {month: () => month, today, lead, nums: () => nums, skus: () =
 async function fresh(){
   say('');
   try { await readSkus(); } catch(e){ console.error(e); say(`Chưa tải được ${e.what || 'số liệu'} nên chưa khóa được: ${(e && e.message) || e}`); return false; }
+  costs.clear();   // one that had no cost when the page opened may have it by now
   await refreshList(); await costing; await numsReady;
   if(listsError || !detail) return false;
   if(!detail.round){ say(`Kỳ ${my(month)} chưa có báo giá nào của VM nên chưa khóa được.`); return false; }

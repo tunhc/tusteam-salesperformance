@@ -22,7 +22,7 @@ async function open(page, again = {}){
   if(!fresh) return;   // the page says what could not be read
   const list = page.list();
   if(list.locked_at) return page.say(`Kỳ ${my(m)} vừa được ${list.locked_by_name || 'người khác'} khóa.`);
-  const today = page.today(), chosen = new Map(again.dates || []), facts = new Map(), now = new Map(), failed = new Map();   // now: asin → what goes along with the lock, and what is shown
+  const today = page.today(), chosen = new Map(again.dates || []), facts = new Map(), now = new Map(), failed = new Map(), losses = new Map(), done = new Set();   // now: asin → what goes along with the lock, and what is shown
   let p = VF.plan(page.rows(), page.vc(), today, chosen), working = false, turn = 0;
   const poRun = x => x.final === 'run' && x.row.status !== 'accepted', lacking = x => x.row.status === 'accepted' && x.row.numbers && x.row.numbers.missing.length > 0;
   const basis = row => { if(!facts.has(row.asin)){ const b = VmOffer.basis(row, today); facts.set(row.asin, b); b.catch(() => facts.delete(row.asin)); } return facts.get(row.asin); };
@@ -35,9 +35,10 @@ async function open(page, again = {}){
         const moved = {...row, start, end, must: true}, r = VmOffer.assess(moved, {price: row.price, funding: row.funding}, b, page);
         if(!r.ok) throw new Error(r.errors.join(' '));
         now.set(key, {numbers: r.numbers, warnings: r.issues.map(i => i.text)});
-      } else { const n = VF.fill(row, b.facts, b.DC, V3.cm3Calc); if(n) now.set(key, {numbers: n}); }
+      } else { const n = VF.fill(row, b.facts, b.DC, V3.cm3Calc); if(n && n.numbers) now.set(key, n); else if(n) losses.set(key, n.loss); }
       failed.delete(key);
     } catch(e){ console.error(e); if(poRun(x)) failed.set(key, (e && e.message) || String(e)); }   // an accepted one keeps what it has
+    done.add(key);
   }
   const badDates = sku => { const c = chosen.get(sku) || {}; return VL.badDates(m, today, c.start || '', c.end || ''); };
   const ready = x => !x.noDate || !badDates(x.row.sku);
@@ -65,16 +66,18 @@ async function open(page, again = {}){
   // the numbers a running ASIN will be stored with
   function money(x){
     const {row} = x, n = now.get(row.asin), v = n ? n.numbers : poRun(x) ? null : {cm3_deal: row.cm3, units: row.units, missing: (row.numbers || {missing: []}).missing};
+    if(lacking(x) && !done.has(row.asin)) return td('đang tính…', 1) + td('đang tính…', 1);
     if(!v) return td(failed.has(row.asin) ? '<b class="dp-bad">chưa tính được</b>' : ready(x) ? 'đang tính…' : '—', 1) + td('—', 1);
-    return td(v.cm3_deal === null ? 'thiếu cost' : `<span${v.cm3_deal < 0 ? ' class="dp-bad"' : ''}>${usd(v.cm3_deal)}</span>${v.cm3_deal < 0 ? `<small class="sk-was">${esc(poRun(x) ? 'Manual PO' : row.reason || 'Manual PO')}</small>` : ''}`, 1) + td(v.units === null ? 'thiếu giá bán' : int(v.units), 1);
+    return td(losses.has(row.asin) ? `<span class="dp-bad">${usd(losses.get(row.asin))}</span><small class="sk-was">chưa có lý do</small>` : v.cm3_deal === null ? 'thiếu cost' : `<span${v.cm3_deal < 0 ? ' class="dp-bad"' : ''}>${usd(v.cm3_deal)}</span>${v.cm3_deal < 0 ? `<small class="sk-was">${esc(poRun(x) ? 'Manual PO' : row.reason || 'Manual PO')}</small>` : ''}`, 1) + td(v.units === null ? 'thiếu giá bán' : int(v.units), 1);
   }
   function draw(){
     const n = a => a.length, po = p.run.filter(poRun), names = a => a.map(x => `<b>${esc(x.row.sku)}</b>`).join(', '), by = Object.keys(VQ.STATUS).map(s => [s, p.open.filter(x => x.row.status === s).length]).filter(x => x[1]);
     $('vkSum').innerHTML = `<div class="vk-sum"><div class="run"><b>${n(p.run)}</b><span>Sẽ chạy</span><small>${n(p.run) - n(po)} đã đồng ý${n(po) ? `, ${n(po)} Manual PO chưa đồng ý, chạy theo giá VM` : ''}</small></div><div class="skip"><b>${n(p.skip)}</b><span>Không chạy</span><small>${n(p.skip.filter(x => x.open))} còn treo, ${n(p.skip.filter(x => !x.open))} PIC đã từ chối</small></div>
       <div class="wait"><b>${n(p.wait)}</b><span>Manual PO, chờ giá VM</span><small>${n(p.wait) ? 'nhập giá sau khi khóa' : 'không có'}</small></div></div>
       <p>${p.open.length ? `<b>Còn treo ${p.open.length} ASIN</b>: ${by.map(([s, k]) => `${k} ${VQ.STATUS[s][0]}`).join(' · ')}<br>Đang giữ: ${p.held.map(([h, k]) => `<b>${esc(h)}</b> ${k}`).join(' · ')}` : 'Không còn ASIN nào treo.'}</p>`;
-    const hit = po.filter(x => x.clash.length), past = p.run.filter(x => x.past), notes = [
+    const hit = po.filter(x => x.clash.length), loss = p.run.filter(x => losses.has(x.row.asin)), past = p.run.filter(x => x.past), notes = [
       ...(p.wait.length ? [`${names(p.wait)} có Manual PO nhưng <b>chưa có giá VM</b>: khóa được, không có trong danh sách gửi VM cho tới khi bạn nhập giá.`] : []),
+      ...(loss.length ? [`${names(loss)}: đã có cost và <b>CM3 âm, nhưng PIC chưa ghi lý do</b>. Bấm Quay lại, rồi Tải lại để đưa về PIC. Khóa bây giờ thì vẫn chạy và CM3 lưu là thiếu.`] : []),
       ...hit.map(x => `<b>${esc(x.row.sku)}</b> (${dm(x.start)}–${dm(x.end)}) <b>trùng ngày với deal VC</b> ${esc(vcText(x.clash))}. Có Manual PO nên vẫn chạy; PIC ${esc(picName(x.row.pic))} cần dời hoặc bỏ deal VC ở Kế hoạch deal.`),
       ...(past.length ? [`${past.map(x => `<b>${esc(x.row.sku)}</b> (${dm(x.start)})`).join(', ')}: <b>ngày bắt đầu đã qua</b>, hôm nay là ${dm(today)} theo giờ US Pacific.`] : [])];
     $('vkNote').innerHTML = notes.length ? `<ul class="vo-issues">${notes.map(t => `<li>${badge('Lưu ý', 'amber')}<span>${t}</span></li>`).join('')}</ul>` : '';

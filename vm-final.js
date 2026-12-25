@@ -24,13 +24,14 @@ function plan(rows, vc, today, chosen = new Map()){
 // what lock_vm_month() takes. now: Map asin → {numbers, warnings} of a Manual PO nobody accepted, or {numbers} of an accepted ASIN that lacked some
 const items = (p, now) => p.all.map(x => ({asin: x.row.asin, version: x.row.version, ...(x.noDate ? {start: x.start, end: x.end} : {}), ...(now.get(x.row.asin) || {})}));
 
-// The numbers an accepted ASIN lacked when it was accepted and that can be worked out now, null = still none. Every other number stays.
-// One that turns out to run at a loss and has no reason stays without a CM3: a lock does not ask for reasons
+// The numbers an accepted ASIN lacked when it was accepted and that can be worked out now: {numbers}, null = still none. Every other number stays.
+// {loss: CM3} = it runs at a loss and nobody gave a reason. The page sends such an ASIN back to its PIC before the step opens, so this one could not be saved; the step names it
 function fill(row, facts, DC, cm3Calc){
   if(!row.numbers || !row.numbers.missing.length) return null;
   const r = DR.fill({...row.numbers, sku: row.sku, type: 'VM Deal', price: row.price, funding: row.funding, start_date: row.start, end_date: row.end}, facts, DC, cm3Calc);
-  if(!r.more || (row.numbers.cm3_deal === null && r.row.cm3_deal < 0 && !row.reason && !row.po)) return null;
-  return Object.fromEntries(Object.keys(row.numbers).map(k => [k, r.row[k]]));
+  if(!r.more) return null;
+  if(row.numbers.cm3_deal === null && r.row.cm3_deal < 0 && !row.reason && !row.po) return {loss: r.row.cm3_deal};
+  return {numbers: Object.fromEntries(Object.keys(row.numbers).map(k => [k, r.row[k]]))};
 }
 const monthOver = (month, today) => today >= VL.addMonths(month, 1);   // no first day left: a late price is no longer possible
 

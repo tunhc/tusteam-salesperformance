@@ -53,12 +53,12 @@ const numbers = (f, price = 25, funding = 3) => DR.work(f, {sku: 'SKU1', type: '
 test('E06-REQ-03: an accepted ASIN keeps its numbers, only what was missing is filled in', () => {
   const at = (f, more = {}) => term([deal(1, 'accepted', {numbers: numbers(f), decided_at: 'x', start_date: '2027-01-05', ...more})])[0], fill = (row, f) => VF.fill(row, f, DC, cm3Calc);
   assert.equal(fill(at(facts()), facts({unitsPerDay: 99, priceNow: 28})), null, 'nothing was missing');
-  const noPrice = at(facts({priceNow: null})), n = fill(noPrice, facts({unitsPerDay: 99, adsRate: .5}));
+  const noPrice = at(facts({priceNow: null})), {numbers: n} = fill(noPrice, facts({unitsPerDay: 99, adsRate: .5}));
   assert.deepEqual([n.units_per_day, n.ads_rate, n.price_now, n.missing, n.cm3_deal], [10, .07, 30, [], noPrice.numbers.cm3_deal]); assert.ok(n.units > 0); assert.deepEqual(Object.keys(n).sort(), Object.keys(numbers(facts())).sort());
   const noCost = at(facts({cost: null}), {funding: 0}); assert.equal(fill(noCost, facts({cost: null})), null, 'still none');
-  const got = fill(noCost, facts()); assert.ok(got && got.cm3_deal !== null); assert.deepEqual(got.missing, []);
-  // a loss nobody gave a reason for: a lock does not ask, the ASIN stays without a CM3
-  const loss = facts({cost: {...COST, fob: 40}}); assert.equal(fill(noCost, loss), null); assert.ok(fill({...noCost, reason: 'Đẩy tồn'}, loss).cm3_deal < 0); assert.ok(fill({...noCost, po: true}, loss).cm3_deal < 0);
+  const {numbers: got} = fill(noCost, facts()); assert.ok(got.cm3_deal !== null); assert.deepEqual(got.missing, []);
+  // a loss nobody gave a reason for is named, not stored
+  const loss = facts({cost: {...COST, fob: 40}}); const none = fill(noCost, loss); assert.ok(none.loss < 0 && !none.numbers); assert.ok(fill({...noCost, reason: 'Đẩy tồn'}, loss).numbers.cm3_deal < 0); assert.ok(fill({...noCost, po: true}, loss).numbers.cm3_deal < 0);
 });
 test('E06-REQ-05, 08, 09: a Manual PO at the lock: its price is that of the VM, an overlap and a past day are only named', () => {
   const row = {...term([deal(1, 'counter', {...po, ask_price: 24, ask_funding: 3})])[0], must: true}, look = (r, today) => WD.assess({row: r, offer: {price: r.price, funding: r.funding}, facts: facts({cost: {...COST, fob: 40}}), lowest: WD.lows([], today), stock: null, deals: [vc(1, '2027-01-08', '2027-01-09')], today}, DC, cm3Calc);
