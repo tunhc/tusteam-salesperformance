@@ -145,6 +145,11 @@ function reviewHtml(w){
     ${w.changes.some(c => c.field === 'pic') ? '<p>Đổi PIC thì số của các tháng trước cũng tính cho PIC mới.</p>' : ''}
     ${w.adds.length ? '<p>SKU mới có số bán từ lần nạp kế tiếp.</p>' : ''}`;
 }
+// what a save cannot simply be edited back from: SKUs deleted, a line merged into another that exists already. '' = nothing
+function noWayBack(w){
+  const joins = w.lines.gone.filter(pl => w.changes.some(c => c.field === 'main_pl' && c.from === pl && !w.lines.fresh.includes(c.to)));
+  return [w.dels.length && `xóa hẳn ${w.dels.length} SKU`, joins.length && `gộp ${joins.map(esc).join(', ')} vào line khác`].filter(Boolean).join(', ');
+}
 // a dialog of the page: title, body, buttons on the right ([label, handler, primary]), optional ones on the left
 function dialog(title, body, buttons, left){
   const d = document.createElement('dialog');
@@ -164,8 +169,16 @@ const close = d => d.close();
 function openReview(w, under){
   if(saving) return;
   if(!w.changes.length && !w.adds.length && !w.dels.length){ if(under) dlgSay(under, 'Chưa có gì thay đổi.', true); return; }
-  const d = dialog('Lưu thay đổi?', reviewHtml(w), [['Quay lại', close], ['Xác nhận lưu', x => save(x, w, under), true]]);
-  d.querySelector('.pri').focus();
+  const risk = noWayBack(w);
+  const d = dialog('Lưu thay đổi?', reviewHtml(w) + (risk ? `<label class="sk-opt"><input type="checkbox" id="skSure"><span><b>Mình đã kiểm tra: ${risk}</b><small>Không có nút hoàn tác cho việc này.</small></span></label>` : ''),
+    [['Quay lại', close], ['Xác nhận lưu', x => save(x, w, under), true]]);
+  // one more Enter, or the second click of a double click, must not save: "Quay lại" has the focus and saving opens a moment later
+  const ok = d.querySelector('.pri'), sure = $('skSure');
+  let wait = true;
+  const draw = () => { ok.disabled = wait || (!!sure && !sure.checked); };
+  if(sure) sure.onchange = draw;
+  draw(); setTimeout(() => { wait = false; if(!saving) draw(); }, 600);
+  d.querySelector('#skDlgAct button').focus();
 }
 async function save(d, w, under){
   if(saving) return;
@@ -248,7 +261,7 @@ function addLine(){
       <label class="wide">PIC<select id="skfPic">${options(data.pics, '', 'Chọn PIC…')}</select></label>
       <label class="wide">Chọn SKU chuyển vào line này<input id="skfQ" placeholder="Tìm SKU, ASIN, tên hoặc line" autocomplete="off"></label></div>
       <div class="sk-pick" id="skfList" role="group" aria-label="SKU"></div>
-      <p>Một line cần ít nhất 1 SKU. SKU chưa có trên dashboard thì dùng Thêm SKU hoặc Up file, gõ tên line mới ở ô Main PL.</p>`,
+      <p>Một line cần ít nhất 1 SKU. SKU chưa có trên dashboard thì dùng Thêm SKU hoặc Sửa bằng file, gõ tên line mới ở ô Main PL.</p>`,
     [['Hủy', close], ['Tiếp tục', () => {
       const name = SF.tidy($('skfName').value), pic = $('skfPic').value;
       if(!name || !pic || !picked.size){ dlgSay(d, !name ? 'Nhập tên Product Line.' : !pic ? 'Chọn PIC cho line.' : 'Chọn ít nhất 1 SKU.', true); return; }
