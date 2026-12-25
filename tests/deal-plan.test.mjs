@@ -109,3 +109,76 @@ test('E03-REQ-13, 14: events', () => {
   assert.deepEqual(why({slots: [none, {start: '2027-01-14', end: '2027-01-16'}, none]}), ['Khoảng mẫu 2: nằm ngoài ngày của event']); assert.equal(why({slots: [{start: '2027-01-04', end: '2027-01-06'}]}).length, 1);
   assert.equal(why({slots: [{start: '2027-01-08', end: ''}]}).length, 1); assert.equal(why({slots: [{start: '2027-01-08', end: '2027-01-07'}]}).length, 1);
 });
+
+// ---------------- budget (3.2): one Main PL "Line A" unless said, target promo 1,000 and Ads 2,000 ----------------
+const PL = {pl: 'Line A', ads_target: 2000, promo_target: 1000, ads_spent: 0, promo_spent: 0, ads_per_day: 0};
+const SKUS = {AAA1: {main_pl: 'Line A', channel: 'DI'}, SPT1: {main_pl: 'Line A', channel: 'AVC SPT'}, BBB1: {main_pl: 'Line B', channel: null}};
+const deal = (o = {}) => ({id: 1, sku: 'AAA1', type: 'Best Deal', status: 'New', removed_at: null, returned_at: null, units: 100, start_date: '2027-01-06', end_date: '2027-01-15', cost: 1000, ...o});
+const budget = (pls, deals = [], {month = '2027-01', through = '2027-01-10', today = '2027-01-11'} = {}) => R.budget({month, through, months: [], pls: pls.map(p => ({...PL, ...p}))}, deals, d => SKUS[d.sku] || {}, today);
+const lineA = (...a) => budget(...a).pls.find(p => p.pl === 'Line A');
+
+test('E03-REQ-27, 32: the four levels; equal to the target is not over', () => {
+  const level = (promo, ads) => lineA([{promo_spent: promo, ads_spent: ads}]).level;
+  assert.equal(level(1000, 2000), 'Trong ngân sách');
+  assert.equal(level(1200, 1500), 'Vượt promo, còn trong MKT');
+  assert.equal(level(900, 2300), 'Vượt MKT do ads');
+  assert.equal(level(1200, 2000), 'Vượt cả hai');
+  assert.equal(level(1000.01, 1000), 'Vượt promo, còn trong MKT');
+  assert.equal(level(999.9000000001 + .1, 2000), 'Trong ngân sách');   // a rounding rest is not over
+});
+test('E03-REQ-32: the stretch target is not looked at', () => {
+  assert.equal(lineA([{promo_spent: 1200, stretch_ads: 9000, stretch_promo: 9000}]).level, 'Vượt promo, còn trong MKT');
+});
+test('E03-REQ-28, 29: a deal over two months', () => {
+  const d = deal({start_date: '2027-01-27', end_date: '2027-02-05'}), at = {through: '2026-12-24', today: '2026-12-25'};
+  const jan = lineA([{}], [d], at), feb = lineA([{}], [d], {...at, month: '2027-02'});
+  near(jan.promo.expected, 500, 1e-9); near(feb.promo.expected, 500, 1e-9);
+  assert.deepEqual([jan.deals[0].days, feb.deals[0].days], [5, 5]);
+  assert.equal(lineA([{}], [d], {...at, month: '2027-03'}).deals.length, 0);
+  assert.deepEqual(R.months(d), ['2027-01', '2027-02']); assert.deepEqual(R.months({start_date: '2026-12-30', end_date: '2027-02-01'}), ['2026-12', '2027-01', '2027-02']);
+});
+test('E03-REQ-28, 30, 31: no day counts twice', () => {
+  const p = lineA([{ads_spent: 300, ads_per_day: 40, promo_spent: 450}], [deal()]);
+  assert.deepEqual([p.ads.spent, p.ads.left, p.ads.expected], [300, 840, 1140]);
+  assert.deepEqual([p.promo.spent, p.promo.left, p.promo.expected], [450, 500, 950]);
+  assert.deepEqual([p.mkt.spent, p.mkt.left, p.mkt.expected, p.mkt.target, p.mkt.diff], [750, 1340, 2090, 3000, -910]);
+  assert.equal(p.level, 'Trong ngân sách');
+  // the sales of yesterday are not in yet: the day before counts as spent, two days more are left
+  near(lineA([{promo_spent: 450}], [deal()], {through: '2027-01-08'}).promo.left, 700, 1e-9);
+});
+test('E03-REQ-31: a month that is over, one to come, and no sales at all', () => {
+  const over = budget([{ads_spent: 100, ads_per_day: 40, promo_spent: 70}], [deal()], {through: '2027-02-10', today: '2027-02-11'});
+  assert.deepEqual([over.from, over.daysLeft, over.pls[0].ads.expected, over.pls[0].promo.expected, over.pls[0].deals.length], [null, 0, 100, 70, 0]);
+  const last = budget([{ads_per_day: 40}], [], {through: '2027-01-30', today: '2027-01-31'}); assert.deepEqual([last.from, last.daysLeft], ['2027-01-31', 1]);
+  const next = budget([{ads_per_day: 40}], [], {month: '2028-02'}); assert.deepEqual([next.from, next.to, next.daysLeft, next.pls[0].ads.expected], ['2028-02-01', '2028-02-29', 29, 1160]);
+  assert.deepEqual(budget([{}], [], {through: null}).from, '2027-01-01');
+});
+test('E03-REQ-33: no target', () => {
+  const none = 'Chưa có target, chưa so được';
+  assert.equal(lineA([{ads_target: 0, promo_target: 0, promo_spent: 500}]).level, none);
+  assert.equal(budget([], [deal()]).pls[0].level, none);
+  assert.equal(lineA([{promo_target: 0, promo_spent: 1}]).level, 'Vượt promo, còn trong MKT');   // a target for Ads only is a target
+});
+test('E03-REQ-34, 35: which deals count', () => {
+  const all = [deal(), deal({id: 2, removed_at: 'x', cost: 7}), deal({id: 3, status: 'Cancelled', cost: 7}), deal({id: 4, status: 'Rejected', cost: 7}),
+    deal({id: 5, returned_at: 'x', start_date: '2027-01-12', end_date: '2027-01-13', cost: 7}), deal({id: 6, returned_at: 'x', start_date: '2027-01-11', end_date: '2027-01-20', cost: 200}), deal({id: 7, units: null, cost: null})];
+  const p = lineA([{}], all);
+  near(p.promo.left, 700, 1e-9); assert.deepEqual(p.deals.map(x => x.deal.id), [1, 6]);
+  assert.deepEqual(p.out.map(x => [x.deal.id, x.why]), [[5, 'leader trả về'], [7, 'chưa có unit dự kiến']]);
+});
+test('E03-REQ-56: a deal of an SPT SKU is left out', () => {
+  const p = lineA([{}], [deal(), deal({id: 2, sku: 'SPT1'}), deal({id: 3, sku: 'BBB1'})]);
+  near(p.promo.left, 500, 1e-9); assert.deepEqual([p.deals.length, p.out.length], [1, 0]);
+});
+test('E03-REQ-37: the parts add up, the worst PL first', () => {
+  const b = budget([{pl: 'Line C', ads_target: 0, promo_target: 0}, {ads_spent: 10, promo_spent: 20}, {pl: 'Line B', promo_spent: 5000}], [deal(), deal({id: 2, sku: 'BBB1'})]);
+  assert.deepEqual(b.pls.map(p => p.pl), ['Line B', 'Line A', 'Line C']);
+  b.pls.forEach(p => { near(p.deals.reduce((t, x) => t + x.cost, 0), p.promo.left, 1e-9); near(p.ads.expected + p.promo.expected, p.mkt.expected, 1e-9); });
+});
+test('E03-REQ-41, 42: what waits for the PIC, and what settles it', () => {
+  const back = {...stored(), returned_at: '2027-01-02T00:00:00Z', return_reason: 'x'};
+  assert.deepEqual(R.labels(back), ['Leader trả về']); assert.equal(R.toHandle(back), true); assert.equal(R.toHandle({...back, removed_at: 'x'}), false);
+  assert.equal(R.toHandle({...stored(), request_at: 'x'}), true); assert.equal(R.toHandle(stored()), false);
+  for(const o of [{note: 'n'}, {status: 'Live'}, {promo_link: 'https://a.b'}, {promo_code: 'P'}, {event_id: 3}]) assert.equal(R.settles(back, {...back, ...o}), false, JSON.stringify(o));
+  for(const o of [{type: 'Coupon'}, {start_date: '2027-01-06'}, {end_date: '2027-01-16'}, {price: 24}, {funding: 1}, {sku: 'X'}, {reason: 'r'}]) assert.equal(R.settles(back, {...back, ...o}), true, JSON.stringify(o));
+});

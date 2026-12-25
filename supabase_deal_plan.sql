@@ -3,7 +3,10 @@
 --   deal_events, deal_plan, deal_plan_log   read by everybody who can sign in, written by the functions below only
 --   save_deal(), remove_deal()              PIC: deals of their own SKUs; leader / manager: every SKU
 --   fill_deal_numbers()                     same people: the numbers a deal could not have when it was saved
+--   return_deal(), request_deal()           leader / manager: send a deal back before its first day, ask the PIC for something after it
+--   settle_deal_request()                   PIC of the SKU, leader / manager: the request is dealt with
 --   save_deal_event(), delete_deal_event()  leader / manager
+--   deal_budget()                           target and spend of a month by Main PL, for the budget on the page. Reads only
 -- The CM3, the units and the maximum funding are worked out by the page (deal-calc.js, the one formula) and stored as they were
 -- when the deal was saved. The database does not work them out again; it checks that none is missing without a reason.
 -- Run AFTER supabase_auth.sql, supabase_guest.sql, supabase_home.sql (is_lead) and supabase_sku_edit.sql (my_pic, sku_used).
@@ -60,7 +63,7 @@ create table if not exists deal_plan (
   cost            numeric generated always as (units * funding) stored,   -- units x funding, no platform fee
   version         int not null default 1,        -- goes up with every change
   created_at      timestamptz not null default now(),
-  created_by      text not null,                 -- the three emails are not readable from the browser
+  created_by      text not null,                 -- none of the emails is readable from the browser
   created_by_name text,
   updated_at      timestamptz not null default now(),
   updated_by      text not null,
@@ -72,17 +75,24 @@ create table if not exists deal_plan (
 create index if not exists deal_plan_sku on deal_plan (sku);
 create index if not exists deal_plan_event on deal_plan (event_id);
 
+-- Sent back by a leader before the first day: the deal stays in the plan and is out of the budget until the PIC changes it or the day comes.
+-- Asked for by a leader once the deal runs: open until somebody marks it as dealt with. Both blank = nothing open
+alter table deal_plan add column if not exists returned_at timestamptz, add column if not exists returned_by text, add column if not exists returned_by_name text, add column if not exists return_reason text,
+  add column if not exists request_at timestamptz, add column if not exists request_by text, add column if not exists request_by_name text, add column if not exists request_text text;
+
 -- Who changed what. The values are those of deal_log_value(); old null = new deal, new null = removed
 create table if not exists deal_plan_log (
   id              bigint generated always as identity primary key,
   deal_id         bigint not null references deal_plan(id),
   changed_at      timestamptz not null default clock_timestamp(),
-  action          text not null check (action in ('create', 'edit', 'fill', 'remove')),   -- fill = numbers added once cost or price was there
+  action          text not null check (action in ('create', 'edit', 'fill', 'remove', 'return', 'request', 'settle')),   -- fill = numbers added once cost or price was there
   old_value       jsonb,
   new_value       jsonb,
   changed_by      text not null,
   changed_by_name text
 );
+alter table deal_plan_log drop constraint if exists deal_plan_log_action_check;   -- a table made before the last three actions
+alter table deal_plan_log add constraint deal_plan_log_action_check check (action in ('create', 'edit', 'fill', 'remove', 'return', 'request', 'settle'));
 create index if not exists deal_plan_log_deal on deal_plan_log (deal_id, id);
 
 -- Deals run on US Pacific days
@@ -151,11 +161,12 @@ end $$;
 
 create or replace function deal_log_value(d deal_plan) returns jsonb
 language sql stable set search_path = public as $$
-  select to_jsonb(d) - array['id', 'event_id', 'version', 'created_at', 'created_by', 'created_by_name', 'updated_at', 'updated_by', 'updated_by_name', 'removed_at', 'removed_by', 'removed_by_name']
+  select to_jsonb(d) - array['id', 'event_id', 'version', 'created_at', 'created_by', 'created_by_name', 'updated_at', 'updated_by', 'updated_by_name', 'removed_at', 'removed_by', 'removed_by_name',
+      'returned_at', 'returned_by', 'returned_by_name', 'request_at', 'request_by', 'request_by_name']
     || jsonb_build_object('event', (select e.name from deal_events e where e.id = d.event_id))
 $$;
 -- a row as the browser may see it
-create or replace function deal_row(d deal_plan) returns jsonb language sql stable as $$ select to_jsonb(d) - array['created_by', 'updated_by', 'removed_by'] $$;
+create or replace function deal_row(d deal_plan) returns jsonb language sql stable as $$ select to_jsonb(d) - array['created_by', 'updated_by', 'removed_by', 'returned_by', 'request_by'] $$;
 
 -- The three helpers that lock or write (deal_check_sku, deal_for_change, deal_store) are not security definer: they work inside the functions
 -- below, which are, and a direct call has no right to the table. The revoke at the end is not enough: PART B of supabase_auth.sql undoes it.
@@ -222,6 +233,10 @@ begin
     v_new := jsonb_populate_record(v_new, v_nums);
     perform deal_check_numbers(v_new);
   end if;
+  -- a deal sent back counts as dealt with once one of the six inputs or the reason changed; note, status, promo and event do not
+  if (v_new.sku, v_new.type, v_new.start_date, v_new.end_date, v_new.price, v_new.funding, v_new.reason) is distinct from (v_old.sku, v_old.type, v_old.start_date, v_old.end_date, v_old.price, v_old.funding, v_old.reason) then
+    v_new.returned_at := null; v_new.returned_by := null; v_new.returned_by_name := null; v_new.return_reason := null;
+  end if;
   if v_new.cm3_deal < 0 and v_new.reason is null then
     raise exception using errcode = '22023', message = 'Lý do: CM3 tại giá deal đang âm, cần ghi lý do mới lưu được.';
   end if;
@@ -242,7 +257,7 @@ begin
   return deal_row(v_new);
 end $$;
 
--- writes every field a save or a fill can change, one version up
+-- writes every field the functions here can change, one version up
 create or replace function deal_store(d deal_plan, p_email text, p_name text) returns deal_plan
 language plpgsql set search_path = public as $$
 declare v deal_plan;
@@ -250,6 +265,8 @@ begin
   update deal_plan set sku = d.sku, type = d.type, start_date = d.start_date, end_date = d.end_date, price = d.price, funding = d.funding, event_id = d.event_id, status = d.status, promo_link = d.promo_link,
       promo_code = d.promo_code, note = d.note, reason = d.reason, units_per_day = d.units_per_day, units_from = d.units_from, units_to = d.units_to, price_now = d.price_now, price_source = d.price_source, ads_rate = d.ads_rate,
       lane = d.lane, normal_price = d.normal_price, cm3_normal = d.cm3_normal, cm3_deal = d.cm3_deal, max_funding = d.max_funding, uplift_discount = d.uplift_discount, uplift_type = d.uplift_type, units = d.units, missing = d.missing,
+      returned_at = d.returned_at, returned_by = d.returned_by, returned_by_name = d.returned_by_name, return_reason = d.return_reason,
+      request_at = d.request_at, request_by = d.request_by, request_by_name = d.request_by_name, request_text = d.request_text,
       version = version + 1, updated_at = now(), updated_by = p_email, updated_by_name = p_name
     where id = d.id returning * into v;
   return v;
@@ -282,6 +299,76 @@ begin
   update deal_plan set removed_at = now(), removed_by = v_email, removed_by_name = v_name, version = version + 1 where id = p_id returning * into v;
   return deal_row(v);
 end $$;
+
+-- What a leader writes on a deal, cleaned. Raises when it is blank
+create or replace function deal_said(p_text text, p_what text) returns text language plpgsql immutable as $$
+declare v text := nullif(btrim(p_text, E' \t\r\n'), '');
+begin
+  if v is null then raise exception using errcode = '22023', message = p_what || ': cần ghi nội dung.'; end if;
+  if length(v) > 2000 then raise exception using errcode = '22023', message = p_what || ': quá dài, tối đa 2000 ký tự.'; end if;
+  return v;
+end $$;
+
+-- Before the first day only (US Pacific). A second time replaces the reason; the history keeps both
+create or replace function return_deal(p_id bigint, p_version int, p_reason text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_old deal_plan; v_new deal_plan; v_text text; v_email text := lower(auth.jwt() ->> 'email'); v_name text := deal_user_name();
+begin
+  if not is_lead() then raise exception using errcode = '42501', message = 'Chỉ leader hoặc manager trả deal được.'; end if;
+  v_text := deal_said(p_reason, 'Lý do trả về'); v_old := deal_for_change(p_id, p_version);
+  if v_old.start_date <= deal_today() then raise exception using errcode = '22023', message = 'Deal đã đến ngày bắt đầu nên không trả về được. Ghi yêu cầu để PIC xử lý trên Vendor Central.'; end if;
+  if v_old.return_reason = v_text then return deal_row(v_old); end if;
+  v_new := v_old; v_new.returned_at := now(); v_new.returned_by := v_email; v_new.returned_by_name := v_name; v_new.return_reason := v_text;
+  v_new := deal_store(v_new, v_email, v_name);
+  insert into deal_plan_log (deal_id, action, old_value, new_value, changed_by, changed_by_name) values (p_id, 'return', deal_log_value(v_old), deal_log_value(v_new), v_email, v_name);
+  return deal_row(v_new);
+end $$;
+
+-- From the first day on: before it the deal can be sent back
+create or replace function request_deal(p_id bigint, p_version int, p_text text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_old deal_plan; v_new deal_plan; v_text text; v_email text := lower(auth.jwt() ->> 'email'); v_name text := deal_user_name();
+begin
+  if not is_lead() then raise exception using errcode = '42501', message = 'Chỉ leader hoặc manager ghi yêu cầu được.'; end if;
+  v_text := deal_said(p_text, 'Yêu cầu'); v_old := deal_for_change(p_id, p_version);
+  if v_old.start_date > deal_today() then raise exception using errcode = '22023', message = 'Deal chưa đến ngày bắt đầu: dùng Trả về thay cho ghi yêu cầu.'; end if;
+  if v_old.request_text = v_text then return deal_row(v_old); end if;
+  v_new := v_old; v_new.request_at := now(); v_new.request_by := v_email; v_new.request_by_name := v_name; v_new.request_text := v_text;
+  v_new := deal_store(v_new, v_email, v_name);
+  insert into deal_plan_log (deal_id, action, old_value, new_value, changed_by, changed_by_name) values (p_id, 'request', deal_log_value(v_old), deal_log_value(v_new), v_email, v_name);
+  return deal_row(v_new);
+end $$;
+
+create or replace function settle_deal_request(p_id bigint, p_version int) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_old deal_plan := deal_for_change(p_id, p_version); v_new deal_plan := v_old; v_email text := lower(auth.jwt() ->> 'email'); v_name text := deal_user_name();
+begin
+  if v_old.request_at is null then raise exception using errcode = '22023', message = 'Deal này không có yêu cầu nào đang mở.'; end if;
+  v_new.request_at := null; v_new.request_by := null; v_new.request_by_name := null; v_new.request_text := null;
+  v_new := deal_store(v_new, v_email, v_name);
+  insert into deal_plan_log (deal_id, action, old_value, new_value, changed_by, changed_by_name) values (p_id, 'settle', deal_log_value(v_old), deal_log_value(v_new), v_email, v_name);
+  return deal_row(v_new);
+end $$;
+
+-- What the budget of a month rests on, by Main PL, without the SPT channel (the default of Tracking Target). The budget itself is DealRules.budget.
+--   through  the team's latest day with sales before today in US Pacific, the same rule as DealCalc.load. The spend counts up to it
+--   months   the months that have a target
+--   pls      every Main PL: base target of the month (not stretch), spend of the month, average Ads of the 15 days that end on through
+-- security invoker: whoever may not read the tables gets nothing
+create or replace function deal_budget(p_month date) returns jsonb
+language sql stable set search_path = public as $$
+  with m as (select date_trunc('month', p_month)::date a, (date_trunc('month', p_month) + interval '1 month')::date b,
+      (select max(date) from sales_daily where units > 0 and date < deal_today()) through),
+  s as (select sku, coalesce(btrim(main_pl), '') pl from skus where coalesce(channel, '') !~* 'spt'),
+  t as (select s.pl, sum(x.ads_target) ads, sum(x.promo_target) promo from m join targets_monthly x on x.month = m.a join s using (sku) group by 1),
+  d as (select s.pl, sum(x.ads) filter (where x.date >= m.a and x.date < m.b) ads, sum(x.promo) filter (where x.date >= m.a and x.date < m.b) promo, sum(x.ads) filter (where x.date > m.through - 15) ads15
+    from m join sales_daily x on x.date <= m.through and (x.date > m.through - 15 or (x.date >= m.a and x.date < m.b)) join s using (sku) group by 1)
+  select jsonb_build_object('month', to_char(m.a, 'YYYY-MM'), 'through', m.through,
+    'months', (select coalesce(jsonb_agg(to_char(x.month, 'YYYY-MM') order by x.month), '[]') from (select distinct month from targets_monthly) x),
+    'pls', (select coalesce(jsonb_agg(jsonb_build_object('pl', p.pl, 'ads_target', coalesce(t.ads, 0), 'promo_target', coalesce(t.promo, 0), 'ads_spent', coalesce(d.ads, 0), 'promo_spent', coalesce(d.promo, 0),
+        'ads_per_day', coalesce(d.ads15, 0) / 15) order by p.pl), '[]') from (select distinct pl from s) p left join t using (pl) left join d using (pl)))
+  from m
+$$;
 
 -- p_event: {name, start_date, end_date, slots: [{start, end}]}. The dates of the deals in the event never change with it.
 create or replace function save_deal_event(p_id bigint, p_version int, p_event jsonb) returns jsonb
@@ -341,7 +428,7 @@ declare t text; f text; v_cols text; v_ai boolean := exists (select 1 from pg_ro
 begin
   foreach t in array array['deal_events', 'deal_plan', 'deal_plan_log'] loop
     select string_agg(quote_ident(column_name), ', ' order by ordinal_position) into v_cols from information_schema.columns
-      where table_schema = 'public' and table_name = t and column_name not in ('created_by', 'updated_by', 'removed_by', 'changed_by');
+      where table_schema = 'public' and table_name = t and column_name not in ('created_by', 'updated_by', 'removed_by', 'changed_by', 'returned_by', 'request_by');
     execute format('revoke all on %I from anon, authenticated', t);
     execute format('grant select (%s) on %I to authenticated', v_cols, t);
     execute format('grant all on %I to service_role', t);
@@ -352,11 +439,12 @@ begin
     end if;
   end loop;
   -- the parts: nobody calls them from the browser
-  foreach f in array array['deal_today()', 'deal_user_name()', 'deal_date(text)', 'deal_bad_input(jsonb)', 'deal_number_keys()', 'deal_bad_numbers(jsonb)', 'deal_check_numbers(deal_plan)', 'deal_log_value(deal_plan)',
+  foreach f in array array['deal_user_name()', 'deal_said(text, text)', 'deal_date(text)', 'deal_bad_input(jsonb)', 'deal_number_keys()', 'deal_bad_numbers(jsonb)', 'deal_check_numbers(deal_plan)', 'deal_log_value(deal_plan)',
     'deal_row(deal_plan)', 'deal_check_sku(text)', 'deal_for_change(bigint, int)', 'deal_store(deal_plan, text, text)'] loop
     execute format('revoke all on function %s from public, anon, authenticated', f);
   end loop;
-  foreach f in array array['save_deal(bigint, int, jsonb, jsonb)', 'fill_deal_numbers(bigint, int, jsonb)', 'remove_deal(bigint, int)', 'save_deal_event(bigint, int, jsonb)', 'delete_deal_event(bigint, int)'] loop
+  foreach f in array array['save_deal(bigint, int, jsonb, jsonb)', 'fill_deal_numbers(bigint, int, jsonb)', 'remove_deal(bigint, int)', 'save_deal_event(bigint, int, jsonb)', 'delete_deal_event(bigint, int)',
+    'return_deal(bigint, int, text)', 'request_deal(bigint, int, text)', 'settle_deal_request(bigint, int)', 'deal_budget(date)', 'deal_today()'] loop   -- deal_today: deal_budget runs as the caller
     execute format('revoke all on function %s from public, anon', f);
     execute format('grant execute on function %s to authenticated, service_role', f);
   end loop;

@@ -162,6 +162,71 @@ begin
   perform pg_temp.is(pg_temp.try(lead, format('select delete_deal_event(%s, 2)', e)), 'ok %', 'only a removed deal left: the event can go');
   perform pg_temp.ok((select old_value ->> 'event' = 'Zp Event' from deal_plan_log where deal_id = a and action = 'remove'), 'its name stays in the history');
 
+  -- E03-REQ-38, 39, 40, 44: sending a deal back, before its first day only, by leader and manager only
+  r := pg_temp.save(one, null, null, jsonb_build_object('start_date', pg_temp.d(1)), '{}'); a := pg_temp.id(r);
+  foreach who in array array[one, two, 'zp.view@yes4all.com', 'zp.guest@example.com', 'zp.gone@yes4all.com', 'anon'] loop
+    foreach r in array array['return_deal', 'request_deal'] loop perform pg_temp.is(pg_temp.try(who, format('select %s(%s, 1, ''x'')', r, a)), '42501%', who || ' ' || r); end loop;
+  end loop;
+  foreach r in array array['null', '''''', ''' ''', 'E'' \n\t ''', 'repeat(''x'', 2001)'] loop
+    perform pg_temp.is(pg_temp.try(lead, format('select return_deal(%s, 1, %s)', a, r)), '22023 Lý do trả về: %', 'reason refused: ' || r); perform pg_temp.is(pg_temp.try(lead, format('select request_deal(%s, 1, %s)', a, r)), '22023 Yêu cầu: %', 'request refused: ' || r);
+  end loop;
+  perform pg_temp.is(pg_temp.try(lead, format('select request_deal(%s, 1, ''x'')', a)), '22023 Deal chưa đến ngày bắt đầu%', 'a request waits for the first day');
+  perform pg_temp.is(pg_temp.try(lead, format('select return_deal(%s, 0, ''x'')', a)), 'PT409%', 'an old copy');
+  perform pg_temp.ok((select version = 1 and returned_at is null and request_at is null from deal_plan where id = a), 'nothing happened yet');
+  r := pg_temp.try(lead, format('select return_deal(%s, 1, '' too dear '')', a)); perform pg_temp.is(r, 'ok %too dear%', 'leader');
+  perform pg_temp.ok(r not like '%@%', 'the answer has no email');
+  perform pg_temp.ok((select (return_reason, returned_by, returned_by_name, version) = ('too dear', lead, 'Zp Lead', 2) and returned_at is not null and removed_at is null from deal_plan where id = a), 'who, when, why; still in the plan');
+  perform pg_temp.is(pg_temp.try(mgr, format('select return_deal(%s, 2, ''funding too high'')', a)), 'ok %', 'manager, with another reason');
+  -- E03-REQ-42: note, link, code, status and event leave the label, the rest takes it away
+  perform pg_temp.is(pg_temp.event(lead, null, null, '{"name":"Zp Third"}'), 'ok %', 'an event'); select id into e from deal_events where name = 'Zp Third';
+  n := 3;
+  foreach before in array array['{"note":"n"}'::jsonb, '{"promo_link":"https://example.com"}', '{"promo_code":"P"}', '{"status":"Submitted"}', jsonb_build_object('event_id', e)] loop
+    perform pg_temp.is(pg_temp.save(one, a, n, jsonb_build_object('start_date', pg_temp.d(1)) || before, '{}'), 'ok %', before::text); n := n + 1;
+    perform pg_temp.ok((select return_reason = 'funding too high' and returned_by_name = 'Zp Mgr' and returned_at is not null and version = n from deal_plan where id = a), 'label kept: ' || before::text);
+  end loop;
+  foreach before in array array['{"type":"Coupon"}'::jsonb, jsonb_build_object('start_date', pg_temp.d(2)), jsonb_build_object('end_date', pg_temp.d(21)), '{"price":24}', '{"funding":1}', '{"sku":"ZP03"}', '{"reason":"season"}'] loop
+    r := pg_temp.save(one, null, null, jsonb_build_object('start_date', pg_temp.d(1)), '{}'); b := pg_temp.id(r);
+    perform pg_temp.is(pg_temp.try(lead, format('select return_deal(%s, 1, ''x'')', b)), 'ok %', 'back'); perform pg_temp.is(pg_temp.save(one, b, 2, jsonb_build_object('start_date', pg_temp.d(1)) || before, '{}'), 'ok %', before::text);
+    perform pg_temp.ok((select returned_at is null and returned_by is null and returned_by_name is null and return_reason is null from deal_plan where id = b), 'label gone: ' || before::text);
+  end loop;
+  -- E03-REQ-40, 43, 45: from the first day on (today counts) a request, and nothing else
+  r := pg_temp.save(one, null, null, jsonb_build_object('start_date', pg_temp.d(0)), '{}'); b := pg_temp.id(r);
+  perform pg_temp.is(pg_temp.try(lead, format('select return_deal(%s, 1, ''x'')', b)), '22023 Deal đã đến ngày bắt đầu%', 'not sent back any more');
+  perform pg_temp.is(pg_temp.try(one, format('select settle_deal_request(%s, 1)', b)), '22023 Deal này không có yêu cầu%', 'nothing to settle');
+  perform pg_temp.is(pg_temp.try(lead, format('select request_deal(%s, 1, ''lower the funding'')', b)), 'ok %', 'leader asks');
+  perform pg_temp.ok((select (request_text, request_by, request_by_name) = ('lower the funding', lead, 'Zp Lead') and request_at is not null from deal_plan where id = b), 'who, when, what');
+  perform pg_temp.is(pg_temp.save(one, b, 2, jsonb_build_object('start_date', pg_temp.d(0), 'price', 24), '{}'), 'ok %', 'an edit'); perform pg_temp.ok((select request_at is not null from deal_plan where id = b), 'does not settle it');
+  foreach who in array array[two, 'zp.view@yes4all.com', 'zp.guest@example.com', 'anon'] loop perform pg_temp.is(pg_temp.try(who, format('select settle_deal_request(%s, 3)', b)), '42501%', who || ' does not settle'); end loop;
+  perform pg_temp.is(pg_temp.try(one, format('select settle_deal_request(%s, 3)', b)), 'ok %', 'the PIC of the SKU settles it'); perform pg_temp.ok((select request_at is null and request_by is null and request_by_name is null and request_text is null from deal_plan where id = b), 'closed');
+  perform pg_temp.is(pg_temp.try(mgr, format('select request_deal(%s, 4, ''again'')', b)), 'ok %', 'manager asks'); perform pg_temp.is(pg_temp.try(mgr, format('select settle_deal_request(%s, 5)', b)), 'ok %', 'and settles');
+  perform pg_temp.ok((select string_agg(action || ':' || changed_by_name || ':' || coalesce(new_value ->> 'request_text', '-'), ',' order by id) = 'create:Zp One:-,request:Zp Lead:lower the funding,edit:Zp One:lower the funding,settle:Zp One:-,request:Zp Mgr:again,settle:Zp Mgr:-' from deal_plan_log where deal_id = b), 'the history of requests');
+  perform pg_temp.is(pg_temp.save(one, a, 8, jsonb_build_object('start_date', pg_temp.d(1), 'price', 24), '{}'), 'ok %', 'the PIC deals with the first one');
+  perform pg_temp.ok((select old_value ->> 'return_reason' = 'funding too high' and new_value ->> 'return_reason' is null and changed_by_name = 'Zp One' from deal_plan_log where deal_id = a order by id desc limit 1), 'the history shows the label going');
+  perform pg_temp.ok((select count(*) = 2 and bool_and(changed_at is not null) from deal_plan_log where deal_id = a and action = 'return'), 'and both times it was sent back');
+  perform pg_temp.ok(not exists (select 1 from deal_plan_log where coalesce(old_value::text, '') || coalesce(new_value::text, '') like '%@yes4all.com%'), 'no email in the values of the history');
+  foreach r in array array['returned_by', 'request_by'] loop perform pg_temp.is(pg_temp.try(lead, format('select %s from deal_plan', r)), '42501%', 'not readable: ' || r); end loop;
+  perform pg_temp.is(pg_temp.try('zp.view@yes4all.com', 'select count(return_reason) from deal_plan'), 'ok %', 'the text is');
+
+  -- E03-REQ-28, 30, 31, 32, 56: what the budget rests on. Yesterday is the latest day with sales; ZP04 is SPT
+  insert into skus (sku, product_name, main_pl, pic, channel) values ('ZP04', 'Four', 'Zp Line A', 'Zp One', 'AVC spt'), ('ZP05', 'Five', 'Zp Line A', 'Zp One', 'DS');
+  insert into targets_monthly (sku, month, target_units, target_gmv, ads_target, promo_target, stretch_ads, stretch_promo) select k, date_trunc('month', pg_temp.d(-1)::date), 1, 1, t.ads, t.promo, 90000, 80000 from (values ('ZP01', 1500, 600), ('ZP05', 500, 400), ('ZP04', 7000, 7000)) t(k, ads, promo);
+  insert into targets_monthly (sku, month, ads_target, promo_target) values ('ZP01', '2037-03-01', 11, 12);
+  insert into sales_daily (sku, date, units, ads, promo) select k, pg_temp.d(i)::date, 1, t.ads, t.promo from (values ('ZP01', -1, 30, 10), ('ZP05', -1, 15, 5), ('ZP04', -1, 5000, 5000), ('ZP01', -15, 60, 20), ('ZP01', -16, 1000, 2000), ('ZP01', 0, 400, 500)) t(k, i, ads, promo);
+  select y into before from jsonb_array_elements(deal_budget(pg_temp.d(-1)::date) -> 'pls') y where y ->> 'pl' = 'Zp Line A';
+  perform pg_temp.ok((before ->> 'ads_target')::numeric = 2000 and (before ->> 'promo_target')::numeric = 1000, 'base target without SPT: ' || before::text);
+  perform pg_temp.ok((before ->> 'ads_per_day')::numeric = 7, 'Ads of the 15 days up to yesterday / 15: ' || before::text);
+  select 45 + coalesce(sum(t.ads) filter (where to_char(pg_temp.d(i)::date, 'YYYY-MM') = left(pg_temp.d(-1), 7)), 0), 15 + coalesce(sum(t.promo) filter (where to_char(pg_temp.d(i)::date, 'YYYY-MM') = left(pg_temp.d(-1), 7)), 0) into x from (values (-15, 60, 20), (-16, 1000, 2000)) t(i, ads, promo);
+  perform pg_temp.ok(((before ->> 'ads_spent')::numeric, (before ->> 'promo_spent')::numeric)::text = x::text, 'spent this month up to yesterday, today left out: ' || before::text || ' ' || x::text);
+  perform pg_temp.ok(deal_budget(pg_temp.d(-1)::date) ->> 'through' = pg_temp.d(-1), 'through yesterday');
+  select y into before from jsonb_array_elements(deal_budget('2037-03-15') -> 'pls') y where y ->> 'pl' = 'Zp Line A';
+  perform pg_temp.ok(((before ->> 'ads_target')::numeric, (before ->> 'ads_spent')::numeric, (before ->> 'ads_per_day')::numeric) = (11, 0, 7), 'a month to come: its target, nothing spent');
+  perform pg_temp.ok(exists (select 1 from jsonb_array_elements(deal_budget('2037-03-15') -> 'pls') y where y ->> 'pl' = 'Zp Line B' and (y ->> 'ads_target')::numeric = 0) and deal_budget('2037-03-15') -> 'months' ? '2037-03', 'a PL without target is there too; the months with a target');
+  foreach who in array array[lead, one, 'zp.view@yes4all.com'] loop perform pg_temp.is(pg_temp.try(who, 'select deal_budget(''2037-03-01'') -> ''pls'' @> ''[{"pl":"Zp Line A","ads_target":11}]'''), 'ok t%', who || ' reads the budget'); end loop;
+  perform pg_temp.is(pg_temp.try('nobody@example.com', 'select deal_budget(''2037-03-01'') -> ''pls'''), 'ok []', 'a stranger gets nothing'); perform pg_temp.ok((select provolatile = 's' and not prosecdef from pg_proc where proname = 'deal_budget'), 'stable, so the API runs it read only: that is what lets a guest read it'); perform pg_temp.is(pg_temp.try('anon', 'select deal_budget(''2037-03-01'')'), '42501%', 'not signed in');
+  delete from targets_monthly where sku like 'ZP0_'; delete from sales_daily where sku like 'ZP0_';
+  delete from deal_plan_log where deal_id in (select id from deal_plan where sku in ('ZP01', 'ZP03')); delete from deal_plan where sku in ('ZP01', 'ZP03');   -- what follows wants a SKU with a removed deal only
+  r := pg_temp.save(one, null, null, '{}', '{}'); a := pg_temp.id(r); perform pg_temp.is(pg_temp.try(one, format('select remove_deal(%s, 1)', a)), 'ok %', 'removed again');
+
   -- E03-REQ-05, 17, 18, 19: PART B of supabase_auth.sql grants every function to everybody signed in; the internal ones still write and tell nothing
   grant execute on function deal_store(deal_plan, text, text), deal_for_change(bigint, int), deal_check_sku(text) to authenticated;
   select * into d from deal_plan where id = a;
