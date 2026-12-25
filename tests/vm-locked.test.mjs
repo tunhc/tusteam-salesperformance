@@ -65,3 +65,14 @@ test('E06-REQ-30: only a deal that runs waits for its cost', () => {
   const lacks = more => WD.lacksCost(term([raw('a', {cm3: null, ...more})])[0]);
   assert.deepEqual([lacks({}), lacks({final: 'run'}), lacks({final: 'run', status: 'pending'}), lacks({final: 'skip'})], [true, true, true, false]);
 });
+test('E06-REQ-30: a late CM3: a Manual PO at a loss owes no reason, and the history says what happened after the lock', () => {
+  const late = {...NUMS, cm3_deal: -2}, of = more => R.vmRow(term([raw('a', {final: 'run', cm3: null, ...more})])[0], late);
+  assert.deepEqual(R.labels(of({status: 'pending', manual_po: true})), []); assert.equal(of({manual_po: true}).reason, 'Manual PO'); assert.deepEqual(R.labels(of({})), ['còn thiếu lý do']);
+  const say = v => WD.lateText({status: 'pending', ...v});
+  assert.match(say({cm3: -2}), /âm nên cần lý do/); assert.doesNotMatch(say({final: 'run', cm3: 2}), /âm/);
+  assert.match(say({final: 'run', cm3: -2, reason: 'Manual PO'}), /Lý do: Manual PO/); assert.match(say({final: 'run', cm3: -2}), /chưa có lý do/);
+});
+test('both pages read everything the dialog of an ASIN shows', () => {
+  const cols = (file, from) => { const s = source(file), i = s.indexOf(from) + from.length; return s.slice(i, s.indexOf("'", i)).split(','); };
+  const page = cols('vm-deal.js', "all('vm_deal_asins', '"), plan = cols('vm-locked.js', "const COLS = '"); assert.ok(page.length > 30); assert.deepEqual(page.filter(c => !plan.includes(c)), []);
+});

@@ -154,7 +154,7 @@ const vmShown = d => !!d.start_date && (d.final ? d.final === 'run' : d.status =
 const VM_LOCKED = 'VM đã khóa, sẽ chạy';
 const vmId = (month, asin) => `vm ${month.slice(0, 7)} ${asin}`;
 const vmRow = (t, late) => money({...(late || t.numbers), id: vmId(t.month, t.asin), vm: true, locked: t, asin: t.asin, sku: t.sku, type: 'VM Deal', start_date: t.start, end_date: t.end, price: t.price, funding: t.funding, event_id: t.event, event_name: t.eventName, status: VM_LOCKED,
-  promo_link: null, promo_code: null, note: null, reason: t.reason || null, removed_at: null, returned_at: null, request_at: null, version: t.version});
+  promo_link: null, promo_code: null, note: null, reason: t.reason || (late && late.cm3_deal < 0 && t.po ? 'Manual PO' : null), removed_at: null, returned_at: null, request_at: null, version: t.version});
 const sameVm = (a, b) => !!a.vm && a.month === b.month && a.asin === b.asin;
 // one deal of vmBudget() → the budget of its PL in the month of each sums, without and with it: it counts once, also when it is in deals already.
 // null = its SKU is in no budget (hidden, SPT); why = it cannot be counted itself

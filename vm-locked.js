@@ -14,8 +14,8 @@ const ASK = 'Hỏi VM trước, deal có thể không hủy được', ASK_AGAIN
 const refused = (d, page) => bad => { if(bad.code === '22023') page.dlgSay(d, bad.message); else { d.close(); page.say(bad.message); } };
 const free = page => !page.busy() && !document.querySelector('dialog[open]');
 
-// what the columns of vm_deal_asins are called for VmQuote.term(); both pages read these for a locked month
-const COLS = 'month,asin,sku,status,price,funding,price_round,manual_po,manual_qty,needs_reason,version,cm3,cm3_reason,numbers,units,total_funding,warnings,start_date,end_date,final,final_reason,final_at,final_by_name,gmv,event_id,event_name';
+// what Kế hoạch deal reads of vm_deal_asins for VmQuote.term(): everything the dialog of an ASIN shows, so the columns of readList() in vm-deal.js and the month
+const COLS = 'month,asin,sku,extra,status,price,funding,price_round,vrp_missing,lowest_price,note,star_rating,manual_po,manual_qty,vrp,list_price,was_price,needs_reason,version,cm3,cm3_reason,numbers,units,total_funding,warnings,ask_price,ask_funding,pic_note,start_date,end_date,final,final_reason,final_at,final_by_name,gmv,event_id,event_name,decided_at,decided_by_name,decided_round,return_reason,returned_at,returned_by_name';
 
 // row.final 'run' = change it, 'skip' = let it run after all; that one needs a price of the VM and gets new dates
 function edit(row, page){
@@ -77,7 +77,7 @@ function edit(row, page){
     const name = id => id === null ? 'không có' : id === row.event ? page.eventName(row) : (events.find(e => e.id === id) || {}).name, line = (label, a, z) => again ? `<li>${label}: <b>${esc(z)}</b></li>` : a === z ? '' : `<li>${label}: ${esc(a)} → <b>${esc(z)}</b></li>`;
     const loss = r.numbers.cm3_deal !== null && r.numbers.cm3_deal < 0;
     page.ask(again ? `Cho ${row.sku} chạy lại?` : `Lưu thay đổi của ${row.sku}?`, `${remind(again ? ASK_AGAIN : ASK)}<ul class="fs-tips">${line('Giá', usd(row.price), usd(t.price))}${line('Funding', usd(row.funding), usd(t.funding))}${line('Ngày chạy', row.start ? `${dm(row.start)}–${dmy(row.end)}` : '', `${dm(t.start)}–${dmy(t.end)}`)}${line('Event', name(row.event), name(t.event))}</ul>
-      ${r.kept ? '' : VmOffer.verdict(r, t) + VmOffer.issuesHtml(r)}<p>${again ? 'Lý do cho chạy lại' : 'Lý do sửa'}: <b>${esc(t.why)}</b></p>${loss ? `<p>Lý do CM3 âm: <b>${esc(reason || row.reason || AUTO)}</b></p>` : ''}`, again ? 'Xác nhận cho chạy' : 'Xác nhận sửa', 'edit_vm_deal',
+      ${r.kept ? '' : VmOffer.verdict(r, t) + VmOffer.issuesHtml(r)}<p>${again ? 'Lý do cho chạy lại' : 'Lý do sửa'}: <b>${esc(t.why)}</b></p>${loss ? `<p>Lý do CM3 âm: <b>${esc(reason || (again ? '' : row.reason) || AUTO)}</b></p>` : ''}`, again ? 'Xác nhận cho chạy' : 'Xác nhận sửa', 'edit_vm_deal',
       {p_month: m, p_asin: row.asin, p_version: row.version, p_price: t.price, p_funding: t.funding, p_start: t.start, p_end: t.end, p_event: t.event, p_numbers: r.kept ? null : r.numbers, p_warnings: r.issues.map(i => i.text), p_why: t.why, p_reason: reason || null},
       () => { d.close(); page.saved(again ? `${row.sku} sẽ chạy. Tải lại danh sách cuối để gửi VM.` : `Đã sửa ${row.sku}. Tải lại danh sách cuối để gửi VM.`); }, refused(d, page), d);
   }

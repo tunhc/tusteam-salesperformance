@@ -79,6 +79,8 @@ function assess({row, offer, facts, lowest, stock, deals, today}, DC, cm3Calc){
 }
 
 // an accepted ASIN, or one that runs after the lock, that had no cost: the numbers stored with it and the CM3 of now; null = still none
+// a CM3 that was stored later, for the history. v: the new value; status 'pending' only means "back to the PIC" before the lock, after it the status is the one of the lock
+const lateText = v => `Đã có cost, CM3 ${usd(v.cm3)}` + (v.cm3 >= 0 ? '' : v.final ? v.reason ? `. Lý do: ${v.reason}` : ': âm, chưa có lý do' : v.status === 'pending' ? ': âm nên cần lý do' : '');
 const lacksCost = row => (row.final ? row.final === 'run' : row.status === 'accepted') && row.cm3 === null && !!row.numbers;
 function withCost(row, facts, DC, cm3Calc){
   const r = DR.work(facts, dealOf(row, row), row.numbers, DC, cm3Calc);
@@ -95,5 +97,5 @@ function dailyTarget(weeks, monthly, day){
 // nobody once the month is locked
 const waits = (row, me, lead) => !row.final && (row.status === 'pending' || row.status === 'returned') && ((!!me && row.pic === me) || (lead && row.pic === VL.NOBODY));
 
-return {lows, marks, since, trial, assess, decided, terms, loadAt, lacksCost, withCost, dailyTarget, waits, usd};
+return {lows, marks, since, trial, assess, decided, terms, loadAt, lateText, lacksCost, withCost, dailyTarget, waits, usd};
 })();

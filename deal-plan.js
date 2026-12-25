@@ -413,7 +413,7 @@ function drawBudget(){
   const now = box.querySelector('.tablewrap'); if(top){ now.scrollLeft = top[0]; now.scrollTop = top[1]; }
 }
 function budgetDetail(pl){
-  const b = budget(), p = b.pls.find(x => x.pl === pl), name = d => `<td><b>${esc(d.sku)}</b>${d.vm ? `<small> ${esc(d.asin)}</small>` : ''}</td><td>${d.vm ? `Kỳ ${my(d.month)}${d.status === 'accepted' ? '' : d.final === 'run' ? ', Manual PO' : d.final ? ', Manual PO chờ giá VM' : ', Manual PO chưa đồng ý'}` : esc(d.type)}</td><td>${d.start_date ? span(d) : 'chưa chọn'}</td>`;
+  const b = budget(), p = b.pls.find(x => x.pl === pl), name = d => `<td><b>${esc(d.sku)}</b>${d.vm ? `<small> ${esc(d.asin)}</small>` : ''}</td><td>${d.vm ? `Kỳ ${my(d.month)}${d.status === 'accepted' ? '' : d.final === 'run' ? d.po ? ', Manual PO' : ', leader cho chạy lại' : d.final ? ', Manual PO chờ giá VM' : ', Manual PO chưa đồng ý'}` : esc(d.type)}</td><td>${d.start_date ? span(d) : 'chưa chọn'}</td>`;
   // the Vendor Central deals and the VM deals, each with its own sum
   const part = (is, title, second) => { const list = p.deals.filter(x => is(x.deal)), out = p.out.filter(x => is(x.deal));
     return `<h4>${title}: ${money(list.reduce((t, x) => t + x.cost, 0))}</h4>${list.length ? `<div class="tablewrap dp-wrap"><table><thead><tr><th>Deal góp vào</th><th>${second}</th><th>Ngày chạy</th><th class="num">Chi phí cả deal</th><th class="num">Số ngày được tính</th><th class="num">Tính vào tháng</th></tr></thead><tbody>${list.map(x => `<tr>${name(x.deal)}<td class="num">${money(x.deal.cost)}</td><td class="num">${x.days} / ${x.deal.days}</td><td class="num">${money(x.cost)}</td></tr>`).join('')}</tbody></table></div>` : '<p>Không có deal nào góp vào những ngày còn lại của tháng.</p>'}

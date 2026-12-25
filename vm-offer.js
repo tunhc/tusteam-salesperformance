@@ -61,7 +61,7 @@ function movedText(a, b){
   return [['giá', v => usd2(v.price)], ['funding', v => usd2(v.funding)], ['ngày chạy', days], ['event', v => esc(v.event || 'không có')], ['CM3', cm3], ['unit', units], ['tổng funding', total], ['lý do CM3 âm', v => esc(v.reason || 'không có')]].map(([label, f]) => [label, f(a), f(b)]).filter(([, x, y]) => x !== y).map(([label, x, y]) => `${label} ${x} → <b>${y}</b>`).join(', ');
 }
 const DID = {accept: v => `Đồng ý: ${dealText(v)}`, counter: v => `Trả giá: ${dealText(v)}`, decline: v => `Từ chối: ${dealText(v)}`, return: v => `<b>Leader trả về</b>. Lý do: ${esc(v.return_reason)}`, dates: v => `Đổi ngày, số tính lại: ${dealText(v)}`,
-  fill: v => `Đã có cost, CM3 ${usd2(v.cm3)}${v.status === 'pending' ? ': âm nên cần lý do' : ''}`,
+  fill: v => esc(WD.lateText(v)),
   lock: v => `<b>Khóa kỳ</b>: ${finalText(v)}`, late: v => `<b>Nhập giá VM</b>: ${finalText(v)}`, drop: v => `<b>Leader không cho chạy</b>: ${finalText(v)}`,
   edit: (v, old) => `<b>Leader sửa sau khi khóa</b>: ${movedText(old, v)}. Lý do sửa: ${esc(v.why)}`, rerun: v => `<b>Leader cho chạy lại</b>: ${finalText(v)}. Lý do cho chạy lại: ${esc(v.why)}`, reason: v => `Lý do CM3 âm: ${esc(v.reason)}`};
 const AFTER = ['lock', 'late', 'drop', 'edit', 'rerun', 'reason'], isAfter = x => AFTER.includes(x.c.action) || !!x.v.final;   // no round of the VM: below all of them
