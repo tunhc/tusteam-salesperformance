@@ -14,11 +14,12 @@ Live Amazon Vendor/Seller sales dashboard for Yes4All — targets vs. actuals by
 | `ingest.py` | Loads new source files (follow-up Excel, target HTML, sales Excel) into Supabase. |
 | `SETUP_DATABASE.md` | Full setup walkthrough — Supabase project, keys, first data load. |
 | `v2.js` | v2 modules loaded by every dashboard page: global quick search, Tracking extras (Lost sales / Tồn cao, issue flags and action labels), Product Performance (the former Sales Performance and Product Performance tabs, merged), Weekly Review, Ads recommendations, tab routing and the shared helpers (`V2.h`). |
-| `v3.js` | v3 modules: the CM3 cost cascade (`V3.cm3Calc`) and research library used by the Market tab, Projects quick entry, BTR renderer. |
+| `v3.js` | v3 modules: the CM3 cost cascade (`V3.cm3Calc`, used by the Market calculator and the deal calculator `deal-calc.js`), the research library used by the Market tab, Projects quick entry, BTR renderer. |
 | `market.js` | Market tab (`window.MKT`), loaded by `market.html`: Daily / PIC view and Managerial view. See "Market tab" below. |
 | `target-upload.js` + `target-file.js` | Update target page (`window.UPT`), fetched by `v2.js` the first time the tab opens: the page, and every rule about the template and the uploaded file (`TargetFile`: no DOM, no Supabase). It reads and saves through `supabase_target_upload.sql`. Tests: `node --test tests/target-file.test.mjs`. See "Monthly target, weekly target and PIC" below. |
 | `sku-list.js` + `sku-file.js` | Chỉnh PIC and Chỉnh SKU pages (`window.SKUP`), fetched by `v2.js` the first time one of them opens: the pages, and every rule about its file and about what an edit does to the product lines (`SkuFile`: no DOM, no Supabase; reads files with `TargetFile`). It reads and saves through `supabase_sku_edit.sql`. Tests: `node --test tests/sku-file.test.mjs`. See "Chỉnh PIC and Chỉnh SKU" below. |
 | `file-steps.js` | The "1 download, 2 drop the edited file" block (`FileSteps`), the same on Update target, Chỉnh PIC and Chỉnh SKU. Fetched by `v2.js` with those pages. |
+| `deal-calc.js` | The deal calculator (`DealCalc`, no screen): CM3, units, GMV and funding of one SKU at one deal price. Any dashboard page gets it with `V2.dealCalc()`, which fetches the file on the first call; no script tag needed. Tests: `node --test tests/deal-calc.test.mjs`. See "Data notes" below. |
 | `supabase_schema_v2.sql` | v2 tables, history lock, weekly snapshot function, aggregate RPCs. Run once after `supabase_schema.sql`; safe to re-run. |
 | `supabase_schema_v3.sql` | v3 tables: chat sessions/messages, read-only `ai_query` for the chat, action logs, `project_updates`, `cm3_cost_stack`. Run after v2; safe to re-run. |
 | `market_research.py` | Extracts every table and written analysis from the Strategy Plan workbooks and HTML market reports (used by `ingest_v2.py --market-dir`). Cost/CM3 columns are dropped. |
@@ -88,6 +89,24 @@ Attach the new Excel/HTML export in a Cowork chat with Claude and ask it to inge
 ### Data notes
 
 - CM3 is an estimate: `units × cm3_unit_base − Ads × 0.985 − Promo` (non-SPT lanes), where `cm3_unit_base` is the V9.8 lane cost stack evaluated without marketing. `08_cm3_cost_stack.sql` stores the per-SKU cost inputs (FOB, duty, freight, fees) used by the Market tab's price calculator. The table has no RLS policy; the dashboard reads one SKU at a time through `cm3_inputs()`, which anyone with the anon key can call. If cost data must stay internal, turn on Supabase Auth and revoke `cm3_inputs` from `anon`.
+- **Deal calculator** (`deal-calc.js`): the one place that works out a deal price. `const DC = await V2.dealCalc(); const r = await DC.quote({sku, price, funding, type, start, end})`, with `funding` in $ per unit, `type` one of `DC.TYPES`, dates `yyyy-mm-dd`.
+  - *Several prices for one SKU*: read once, compute many times: `const f = await DC.load(sku)` (`null` = no such SKU, which `compute` refuses with an error), then `DC.compute(f, {sku, price, funding, type, start, end}, V3.cm3Calc)` for each price. `quote` = check + `load` + `compute`: each call reads the SKU, cost, dates and Buy Box again, while the sales rows are kept for 10 minutes (`V2.h.rpcAll`).
+  - *CM3* (`cm3Deal`, `cm3Normal`, and `…Pct` = CM3 ÷ the price used) comes from `V3.cm3Calc`, the formula of the Market calculator: there is no second one. Deal CM3 = the deal price, promo % = funding ÷ deal price, sell-in per unit unchanged. Normal CM3 = the RRP of the cost source, no funding. Ads % = Ads ÷ GMV of the SKU over the 90 days up to the latest sales date, not rounded; 7% without GMV. The Market calculator rounds Ads % to 0.1 and scales sell-in with the price by default: choose *Giữ nguyên* there to compare.
+  - *Units* = average units per day over 15 days × days of the deal (start and end both count) × discount uplift × deal type uplift, rounded once at the end. The 15 days (`unitsFrom` to `unitsTo` in the result) end on the team's latest day with sales before today in US Pacific; a day without sales is 0, and the average is never below 0 when returns outweigh sales. Price now = `V2.priceNow`: Buy Box (Keepa, as old as the last Keepa load), else the 7-day price when at least 3 units sold. Discount = 1 − deal price ÷ price now.
+
+    | Discount | Uplift | Deal type | Uplift |
+    |---|---|---|---|
+    | None (deal price at or above price now) | × 1 | Price Discount | × 1 |
+    | Below 10% | × 1.05 | Coupon, VPC | × 1.15 |
+    | From 10% | × 1.1 | VM Deal, PED | × 1.2 |
+    | From 20% | × 1.3 | Best Deal | × 1.25 |
+    | From 30% | × 1.5 | Lightning Deal | × 1.5 |
+    | From 40% | × 2.5 | | |
+
+  - *Money*: `gmv` = units × deal price; `totalFunding` = units × funding, without platform fees; `maxFunding` = the highest funding per unit, in whole cents, that keeps deal CM3 from going negative (0 when it already is, `null` for lane SPT, whose CM3 has no funding in it).
+  - *What is missing* is in `r.missing`, and the numbers that need it are `null`, never 0: `thiếu cost: FOB, RRP` (lane, FOB, duty, weight, CBM, the lane's sell-in, RRP; 0 counts as missing except for duty) or `thiếu giá đang bán`. Wrong input gives `{ok: false, errors}` and no number; a failed read rejects the promise.
+  - *Lane* = the lane of the cost row, as in the Market calculator. It counts as missing when the row has none, or when `skus.channel` is filled with something that does not start with DI, DS or SPT (FBA), whatever the cost row says; `N/A`, which `ingest.py` writes for a blank channel, counts as blank.
+  - `ingest_v2.py` writes a blank cost as `null`, and a `null` lane when neither the channel nor the file names one, so a reload does not hide either; the Market calculator still opens such a row on DI (`python tests/ingest-cm3.test.py`).
 - The current hourly file (`Hourly_SSO_US_Data_Extraction -- hourlyUSA.xlsx`) has glance views, Ordered GMV, combined ads (`ads_spend`, `ads_nmv`, `ads_click`…) and `total_promo_spend`, but no SP/SB/SD split and no deal/discount split: `sp_/sb_/sd_spend` stay 0 and the whole `vc_spend` + `vm_spend` goes to `promo_deal` until the daily file replaces the day.
 - The Product Diary tab was removed; its old tables are untouched. Projects now use `project_updates` (old `project_log` rows are copied over once by the v3 schema).
 - Market tab: see the "Market tab (market intelligence)" section below. Re-running `09_market_research.sql` replaces the research library.

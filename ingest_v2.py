@@ -1025,6 +1025,14 @@ def lane_of(channel, canonical):
     return "SPT" if "SPT" in cur else "DS" if "DS" in cur else "DI"
 
 
+def stack_lane(channel, canonical):
+    """Lane written to cm3_cost_stack: lane_of, but none where it falls back to DI and neither the channel nor the file
+    names a lane. The Market calculator opens a row without a lane on DI, so it shows the same either way."""
+    lane = lane_of(channel, canonical)
+    named = (channel or "").upper().strip().startswith("DI") or "DI" in (canonical or "").upper()
+    return lane if lane != "DI" or named else None
+
+
 def cm3_unit_base(p, lane):
     if not p.get("ok"):
         return None
@@ -1059,6 +1067,7 @@ def cm3_unit_base(p, lane):
 
 
 def cm3_stack_sql(html_path, sku_rows):
+    """A blank cost is written as null, never 0: the deal calculator (deal-calc.js) names what is missing."""
     html = open(html_path, encoding="utf-8").read()
     payload = json.loads(re.search(r'<script id="DATA" type="application/json">(.*?)</script>', html, re.S).group(1))
     products = {str(p["s"]).strip(): p for p in payload["products"]}
@@ -1068,9 +1077,9 @@ def cm3_stack_sql(html_path, sku_rows):
         p = products.get(r["sku"])
         if not p or not p.get("ok"):
             continue
-        rows.append({"sku": r["sku"], "lane": lane_of(r.get("channel"), p.get("cur")), "fob": num(p.get("fob")), "duty": num(p.get("duty")),
-                     "weight_lb": num(p.get("wt")), "cbm": num(p.get("cbm")), "asp_canon": num(p.get("gmv")), "rev_di": num(p.get("rdi")),
-                     "rev_ds": num(p.get("rds")), "rev_spt": num(p.get("sptp")), "source": src})
+        rows.append({"sku": r["sku"], "lane": stack_lane(r.get("channel"), p.get("cur")), "fob": num(p.get("fob"), None), "duty": num(p.get("duty"), None),
+                     "weight_lb": num(p.get("wt"), None), "cbm": num(p.get("cbm"), None), "asp_canon": num(p.get("gmv"), None), "rev_di": num(p.get("rdi"), None),
+                     "rev_ds": num(p.get("rds"), None), "rev_spt": num(p.get("sptp"), None), "source": src})
     return upsert_sql("cm3_cost_stack", ["sku", "lane", "fob", "duty", "weight_lb", "cbm", "asp_canon", "rev_di", "rev_ds", "rev_spt", "source"], rows, ["sku"])
 
 
