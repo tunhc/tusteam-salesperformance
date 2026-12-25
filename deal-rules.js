@@ -93,25 +93,29 @@ const settles = (old, deal) => !sameInputs(old, deal) || (old.reason || null) !=
 // Sums of deal_budget() + the deals → the budget of every Main PL in that month. The only place that works it out.
 // Expected = spent up to sums.through + what the days after it still bring: Ads at the average of the last 15 days, promo as the
 // cost of the deals, spread evenly over their days. through is one day for every PL, so no day counts twice.
-//   deals  as shown in the plan (start_date, end_date, cost, units, status, removed_at, returned_at); skuOf(deal) → {main_pl, channel, hidden: not on the dashboard}
+//   deals  as shown in the plan (start_date, end_date, cost, units, status, removed_at, returned_at), and those of vmBudget(); skuOf(deal) → {main_pl, channel, hidden: not on the dashboard}
 //   → {from: first day that is not spent yet, null = none in this month; to; daysLeft; pls: [{pl, level, ads, promo, mkt, deals, out}]}
 //     ads, promo, mkt = {spent, left, expected, target, diff}, diff > 0 = over; deals = [{deal, days, cost}], out = [{deal, why}] not counted
+const LEVEL_KIND = ['red', 'amber', 'amber', 'green', 'gray'];   // the badge of each
 const LEVELS = ['Vượt cả hai', 'Vượt promo, còn trong MKT', 'Vượt MKT do ads', 'Trong ngân sách', 'Chưa có target, chưa so được'];
-const OUT_UNITS = 'chưa có unit dự kiến', OUT_RETURNED = 'leader trả về', OUT_HIDDEN = 'SKU đang ẩn';
+const OUT_UNITS = 'chưa có unit dự kiến', OUT_RETURNED = 'leader trả về', OUT_HIDDEN = 'SKU đang ẩn', OUT_PRICE = 'chưa có giá VM', OUT_DATES = 'chưa có ngày chạy';
 const isSpt = sku => /spt/i.test(sku.channel || '');
 const dayNo = iso => Date.parse(iso) / 864e5, isoOf = n => new Date(n * 864e5).toISOString().slice(0, 10), later = (a, b) => a > b ? a : b;
 const cents = v => Math.round(v * 100);   // compared in cents: 450 + 500.0000001 is not over 950
+const monthEnd = month => { const [y, m] = month.split('-').map(Number); return isoOf(Date.UTC(y, m, 0) / 864e5); };
 function budget(sums, deals, skuOf, today){
-  const [y, m] = sums.month.split('-').map(Number), first = sums.month + '-01', to = isoOf(Date.UTC(y, m, 0) / 864e5);
+  const first = sums.month + '-01', to = monthEnd(sums.month);
   const from = sums.through ? later(first, isoOf(dayNo(sums.through) + 1)) : first, daysLeft = Math.max(0, dayNo(to) - dayNo(from) + 1);
   const pls = new Map(sums.pls.map(p => [p.pl, {...p, promo_left: 0, deals: [], out: []}]));
   deals.forEach(deal => {
-    const sku = skuOf(deal), start = later(from, deal.start_date), end = deal.end_date < to ? deal.end_date : to, days = dayNo(end) - dayNo(start) + 1;
+    const at = deal.start_date ? deal : {start_date: deal.month + '-01', end_date: monthEnd(deal.month)};   // a VM deal without dates belongs to its month
+    const sku = skuOf(deal), start = later(from, at.start_date), end = at.end_date < to ? at.end_date : to, days = dayNo(end) - dayNo(start) + 1;
     if(!runs(deal) || isSpt(sku) || days <= 0) return;   // no day left in this month: what it cost is in the spend
     const pl = (sku.main_pl || '').trim();
     if(sku.hidden){ if(pls.has(pl)) pls.get(pl).out.push({deal, why: OUT_HIDDEN}); return; }   // its target and spend are not in the sums either
     if(!pls.has(pl)) pls.set(pl, {pl, ads_target: 0, promo_target: 0, ads_spent: 0, promo_spent: 0, ads_per_day: 0, promo_left: 0, deals: [], out: []});
     const p = pls.get(pl);
+    if(deal.why) return void p.out.push({deal, why: deal.why});
     if(deal.returned_at && !started(deal, today)) return void p.out.push({deal, why: OUT_RETURNED});
     if(deal.units === null) return void p.out.push({deal, why: OUT_UNITS});
     const cost = deal.cost * days / (dayNo(deal.end_date) - dayNo(deal.start_date) + 1);
@@ -132,6 +136,34 @@ function months(d){
   for(let k; (k = `${y}-${String(m).padStart(2, '0')}`) <= d.end_date.slice(0, 7);){ out.push(k); if(++m > 12){ m = 1; y++; } }
   return out;
 }
+
+// ---------------- VM deals in the budget ----------------
+// The VM deals that count, as deals for budget(): the accepted ones, and every ASIN with a Manual PO whatever its status.
+//   rows: {month: 'yyyy-mm', asin, sku, status, po, price: the latest of the VM, start_date, end_date, units, cost}. units and cost: of an accepted ASIN as stored with
+//     the decision, of another one at the latest price of the VM. unread = why they could not be worked out
+//   final: only of a month that is closed for good: 'run' (counts, with units, cost and dates as stored then), 'skip' or 'wait' (Manual PO, waits for a price)
+//   → the same with vm: true, type, days, and why: what is missing when it cannot be counted, '' = it counts
+function vmBudget(rows){
+  return rows.filter(r => r.final ? r.final !== 'skip' : r.status === 'accepted' || r.po).map(r => ({...r, vm: true, type: 'VM Deal', days: r.start_date ? dayNo(r.end_date) - dayNo(r.start_date) + 1 : null,
+    why: r.price === null || r.final === 'wait' ? OUT_PRICE : !r.start_date ? OUT_DATES : r.units === null ? r.unread || OUT_UNITS : ''}));
+}
+const sameVm = (a, b) => !!a.vm && a.month === b.month && a.asin === b.asin;
+// one deal of vmBudget() → the budget of its PL in the month of each sums, without and with it: it counts once, also when it is in deals already.
+// null = its SKU is in no budget (hidden, SPT); why = it cannot be counted itself
+function around(sums, deals, deal, skuOf, today){
+  const sku = skuOf(deal), pl = (sku.main_pl || '').trim(), rest = deals.filter(d => !sameVm(d, deal));
+  if(sku.hidden || isSpt(sku)) return null;
+  const months = sums.map(s => { const of = list => budget(s, list, skuOf, today).pls.find(p => p.pl === pl); return {month: s.month, before: of(rest), after: of([...rest, deal])}; }).filter(m => m.before && m.after);
+  return {pl, why: deal.why, months};
+}
+// what a decision keeps of it → {text, over: a month is over}
+function aroundText(a){
+  if(!a) return {text: 'Ngân sách: SKU đang ẩn nên không tính vào ngân sách của PL', over: false};
+  return {text: `Ngân sách ${a.pl || 'Chưa có Main PL'} nếu chạy deal này: ${a.months.map(m => `${m.month.slice(5)}/${m.month.slice(0, 4)} ${m.after.level}`).join('; ')}${a.why ? ` (chưa gồm deal này: ${a.why})` : ''}`,
+    over: a.months.some(m => LEVELS.indexOf(m.after.level) < 3)};
+}
+// how many deals of a PL its budget does not have yet: {vc: without units, vm: ASINs that lack something}
+const lacking = p => ({vc: p.out.filter(o => !o.deal.vm && o.why === OUT_UNITS).length, vm: p.out.filter(o => o.deal.vm && o.why !== OUT_HIDDEN).length});
 
 // ---------------- history ----------------
 const LABEL = {sku: 'SKU', type: 'Loại deal', start_date: 'Ngày bắt đầu', end_date: 'Ngày kết thúc', price: 'Giá deal', funding: 'Funding', event: 'Event', status: 'Trạng thái', promo_link: 'Link promo', promo_code: 'Mã promotion', note: 'Ghi chú', reason: 'Lý do', return_reason: RETURNED, request_text: 'Yêu cầu của leader',
@@ -156,5 +188,5 @@ function readEvent(form, events, id){
   return {event, errors};
 }
 
-return {TYPES, STATUSES, LABEL, NO_REASON, RETURNED, ASKED, LEVELS, OUT_UNITS, runs, toHandle, settles, budget, months, today, started, month, loadAt, read, input, sameInputs, work, fill, money, lacks, needsReason, labels, labelKind, overlaps, vmClash, lastEnd, diff, readEvent};
+return {TYPES, STATUSES, LABEL, NO_REASON, RETURNED, ASKED, LEVELS, LEVEL_KIND, OUT_UNITS, runs, toHandle, settles, budget, vmBudget, sameVm, around, aroundText, lacking, months, today, started, month, loadAt, read, input, sameInputs, work, fill, money, lacks, needsReason, labels, labelKind, overlaps, vmClash, lastEnd, diff, readEvent};
 })();
