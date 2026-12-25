@@ -64,7 +64,7 @@ function follow(rows, lines, log){
 const diff = (now, then) => { const c = Math.round(now * 100) - Math.round(then * 100); return (c > 0 ? '+' : c < 0 ? '−' : '') + '$' + Math.abs(c / 100).toFixed(2); };
 
 // The file for the VM with what the PICs ask for: these four columns and nothing else, it leaves the company. lines: take_vm_counters()
-const ASK_COLS = ['ASIN', 'Product name', 'Deal price', 'Funding $ mỗi unit'];
+const ASK_COLS = ['ASIN', 'Product name', 'Deal price', 'Funding ($ per unit)'];
 function askFile(XLSX, lines){
   const ws = XLSX.utils.aoa_to_sheet([ASK_COLS, ...lines.map(l => [l.asin, l.name, l.price, l.funding])]), wb = XLSX.utils.book_new();
   lines.forEach((l, i) => ['C', 'D'].forEach(c => { ws[c + (i + 2)].z = '0.00'; }));

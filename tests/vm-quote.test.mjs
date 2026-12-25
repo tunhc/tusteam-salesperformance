@@ -115,7 +115,7 @@ test('E05-REQ-41: the file for the VM: four columns, one sheet, nothing of ours 
   const secret = {sku: 'SECRETSKU', pic: 'Secret Pic', start: '2027-01-05', cm3: 1.2345, picNote: 'Secret note', units: 98765};
   const wb = VQ.askFile(XLSX, [1, 2, 3].map(i => ({asin: asin(i), name: i === 2 ? '=1+1 & "Example" <2>' : 'Example ' + i, price: 25, funding: 3 + i / 4, ...secret}))), buf = XLSX.write(wb, {type: 'buffer', bookType: 'xlsx'}), got = XLSX.read(buf, {type: 'buffer', cellFormula: true});
   assert.equal(got.SheetNames.length, 1); assert.ok((got.Workbook.Sheets || []).every(s => !s.Hidden));
-  assert.deepEqual(XLSX.utils.sheet_to_json(got.Sheets[got.SheetNames[0]], {header: 1}), [['ASIN', 'Product name', 'Deal price', 'Funding $ mỗi unit'], [asin(1), 'Example 1', 25, 3.25], [asin(2), '=1+1 & "Example" <2>', 25, 3.5], [asin(3), 'Example 3', 25, 3.75]]);
+  assert.deepEqual(XLSX.utils.sheet_to_json(got.Sheets[got.SheetNames[0]], {header: 1}), [['ASIN', 'Product name', 'Deal price', 'Funding ($ per unit)'], [asin(1), 'Example 1', 25, 3.25], [asin(2), '=1+1 & "Example" <2>', 25, 3.5], [asin(3), 'Example 3', 25, 3.75]]);
   assert.ok(!Object.values(got.Sheets[got.SheetNames[0]]).some(c => c.f || c.c), 'no formula, no comment');
   // every part of the package: sheets, properties, names
   const parts = XLSX.CFB.read(buf, {type: 'buffer'}), all = parts.FileIndex.map(f => f.content ? Buffer.from(f.content).toString('utf8') : '').join('\n');
