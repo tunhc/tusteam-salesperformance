@@ -34,7 +34,7 @@ function place(deal, month){
 const words = i => i.deal.type + (['short', 'late', 'loss'].includes(i.status) ? ' · ' + STATUS[i.status][1].toLowerCase() : '');
 // where the words go: in the bar when they fit, else after it, before it at the end of the month. a, b = first and last day the bar takes with its words
 function room(i, n){
-  const need = Math.ceil((words(i).length * 6.6 + 34) / DAY), len = i.to - i.from + 1;
+  const need = Math.ceil((words(i).length * 6.2 + 30) / DAY), len = i.to - i.from + 1;
   if(len >= need) return {...i, a: i.from, b: i.to, words: 'in'};
   return i.to + need <= n ? {...i, a: i.from, b: i.to + need, words: 'after'} : {...i, a: Math.max(1, i.from - need), b: i.to, words: 'before'};
 }

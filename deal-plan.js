@@ -175,7 +175,7 @@ const OLD_FILTERS = {month: d => /^\d{4}-\d\d-/.test(d.start_date) ? d.start_dat
 const oldHit = d => Object.entries(OLD_FILTERS).every(([k, v]) => !OF[k] || v(d) === OF[k]) && (!OF.q || [d.sku, d.asin, d.name].join(' ').toLowerCase().includes(OF.q.trim().toLowerCase()))
   && matchGS({sku: d.sku, asin: d.asin, productName: d.name, mainPL: d.pl || 'Unclassified', subPL: skuOf(d).sub_pl || 'Unclassified', pic: d.pic || 'Unassigned'});
 const valuesOf = (key, d) => key === 'label' ? (l => l.length ? l.map(R.labelKind) : [NONE])(allLabels(d)) : [FILTERS.find(f => f[0] === key)[3](d)];
-const passes = d => FILTERS.every(([k]) => !F[k] || valuesOf(k, d).includes(F[k])) && (!F.q || [d.sku, skuOf(d).asin, skuOf(d).product_name].join(' ').toLowerCase().includes(F.q.trim().toLowerCase()))
+const passes = d => FILTERS.every(([k]) => !F[k] || (k === 'month' && inCal()) || valuesOf(k, d).includes(F[k])) && (!F.q || [d.sku, skuOf(d).asin, skuOf(d).product_name].join(' ').toLowerCase().includes(F.q.trim().toLowerCase()))
   && (!F.mine || handle(d)) && (!F.short || short(d));
 // the quick search of the top bar
 const found = d => F.mine || F.short || (s => matchGS({sku: d.sku, asin: s.asin, productName: s.product_name, mainPL: s.main_pl || 'Unclassified', subPL: s.sub_pl || 'Unclassified', pic: s.pic || 'Unassigned'}))(skuOf(d));
@@ -345,7 +345,7 @@ function showDeal(id){
   const d = onCalendar().map(x => x.deal).find(x => String(x.id) === id);
   if(!d || document.querySelector('dialog[open]')) return;
   const s = C.status({deal: d, a: d.vm ? null : actual(d), r: d.vm ? null : result(d)}, R.today(new Date())), a = d.vm ? null : sold(d), item = (label, v, note) => `<div><span>${label}</span><b>${v}</b>${note ? `<small>${note}</small>` : ''}</div>`;
-  const real = d.vm ? s === 'next' ? '' : item('Unit bán thật', '—', 'VM deal chưa so với số bán thật') : a ? item('Unit bán thật', int(a.units), a.expected === null ? 'Chưa so được' : `${or(a.ratio, pct)} so với ${a.left ? `đáng lẽ ${int(a.expected)}` : 'dự kiến'}`)
+  const real = d.vm ? s === 'next' ? '' : item('Unit bán thật', '—', 'VM deal chưa so với số bán thật') : a ? item('Unit bán thật', int(a.units), a.expected === null ? 'Chưa so được' : `${or(a.ratio, pct)} so với ${a.left ? `đáng lẽ ${int(a.expected)}` : 'dự kiến'}${a.left && d.end_date < R.today(new Date()) ? ', còn chờ số bán ngày cuối' : ''}`)
     : s === 'next' ? '' : item('Unit bán thật', '—', actual(d) === undefined ? salesError ? 'Chưa đọc được số bán' : 'Đang tải…' : A.NO_SALES);
   dialog(`${d.type}, SKU ${d.sku}`, `<p>${esc(skuOf(d).product_name) || ''}</p><div class="dc-legend"><span><span class="dc-key ${s}"><i class="dc-i" aria-hidden="true">${C.STATUS[s][0]}</i></span><b>${C.STATUS[s][1]}</b></span></div>
     <div class="dp-nums">${item('Loại deal', esc(d.type))}${item('SKU', esc(d.sku), esc(skuOf(d).main_pl) || 'Chưa có Main PL')}${item('Ngày chạy', span(d), `${d.days} ngày`)}${item('Giá deal', or(d.price, v => money(v)))}${item('Funding mỗi unit', or(d.funding, v => money(v)))}${item('Unit dự kiến', d.units === null ? 'Chưa có' : int(d.units))}${real}</div>
@@ -602,6 +602,7 @@ async function editDeal(id){
         if(F.short && !short(row) && (!old || !deals.some(short))) F.short = false;
         if(!found(row)) say(notice(`Đã lưu deal của SKU <b>${esc(row.sku)}</b>. Bảng đang không hiện deal này vì ô tìm nhanh ở đầu trang.`));
         else if(!F.mine && !F.short && !passes(row)) clearFilters();   // the deal just saved is on screen
+        if(inCal() && !C.place(row, calMonth)) calMonth = R.month(row);
         draw(); toast(old ? 'Đã lưu thay đổi' : 'Đã thêm deal vào kế hoạch'); }, d));
   }
 }
