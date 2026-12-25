@@ -1,7 +1,7 @@
 -- ============================================================================
 -- VM deal page (vm-deal.html): the monthly list of ASINs to ask the VM a deal for. Safe to re-run: it keeps the lists.
 --   vm_lists         one row per month that has been opened; rev goes up with every change of its ASINs or dates
---   vm_list_items    what people decided per SKU: added, removed, the days it runs
+--   vm_list_items    what people decided per SKU: added, removed, the days it runs, the event
 --   vm_list_done     "Xong" per PIC, with the SKUs the list of that PIC had
 --   vm_list_lines    the list as it was each time it was closed, never changed afterwards
 --   vm_list_changes  who did what, when, old and new value
@@ -9,7 +9,8 @@
 --   save_vm_items(), mark_vm_done()                     leader / manager; a PIC for their own SKUs
 -- Which SKUs are suggested is not stored: the page works it out from stock, arrivals and sales (vm-list.js), and sends the
 -- numbers along when the list is closed. The database checks who asks, SPT, ASIN, dates and what others changed meanwhile.
--- Run AFTER supabase_auth.sql, supabase_guest.sql, supabase_home.sql (is_lead) and supabase_sku_edit.sql (my_pic, sku_used).
+-- Run AFTER supabase_auth.sql, supabase_guest.sql, supabase_home.sql (is_lead) and supabase_sku_edit.sql (my_pic, sku_used)
+-- and supabase_deal_plan.sql (deal_events).
 -- The browser reads the tables and cannot write them, whatever the role. Emails are not readable.
 -- Errors: 42501 not allowed, 22023 bad request, PT409 (HTTP 409) somebody changed it meanwhile: read it again.
 -- Tests: tests/vm-list.test.sql (test database only).
@@ -43,7 +44,10 @@ create table if not exists vm_list_items (
   primary key (month, sku),
   check ((start_date is null) = (end_date is null) and end_date >= start_date)
 );
+-- An event of an ASIN on a list cannot be deleted (delete_deal_event in supabase_deal_plan.sql); one that was removed from the list loses it
+alter table vm_list_items add column if not exists event_id bigint references deal_events (id) on delete set null;
 create index if not exists idx_vm_list_items_sku on vm_list_items (sku);
+create index if not exists idx_vm_list_items_event on vm_list_items (event_id);
 
 create table if not exists vm_list_done (
   month        date not null references vm_lists (month),
@@ -79,6 +83,8 @@ create table if not exists vm_list_lines (
   moc_after    double precision,
   primary key (month, close_no, sku)
 );
+alter table vm_list_lines add column if not exists event_id   bigint;   -- of the closing, no reference: the event may be deleted later
+alter table vm_list_lines add column if not exists event_name text;
 create index if not exists idx_vm_list_lines_sku on vm_list_lines (sku);
 
 create table if not exists vm_list_changes (
@@ -135,16 +141,18 @@ begin
   return jsonb_build_object('month', v_row.month, 'status', v_row.status, 'opened_at', v_row.opened_at, 'opened_by_name', v_row.opened_by_name);
 end $$;
 
--- p_op: add, remove, restore (take a removed one back as it was), dates (p_start and p_end; both null = no dates)
--- p_items: [{sku, rev}], rev = that of its vm_list_items row as the page showed it, 0 = it had none. All or nothing.
--- Once the list is closed only dates can change, and only of its lines.
+-- p_op: add, remove, restore (take a removed one back as it was), dates (p_start and p_end; both null = no dates),
+--   event (the `event` of each item; null = none. With p_start and p_end the dates too, without them the dates stay). In the history: 'dates'
+-- p_items: [{sku, rev, event}], rev = that of its vm_list_items row as the page showed it, 0 = it had none. All or nothing.
+-- Once the list is closed only dates and event can change, and only of its lines.
 create or replace function save_vm_items(p_month date, p_op text, p_items jsonb, p_start date default null, p_end date default null) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare v_lead boolean := is_lead(); v_mine text := my_pic(); v_email text := lower(auth.jwt() ->> 'email'); v_name text := vm_my_name();
   v_today date := (now() at time zone 'America/Los_Angeles')::date; v_list vm_lists; v_skus text[]; v_sku text; v_bad text; v_old vm_list_items; v_new vm_list_items; v_was jsonb; v_is jsonb; v_n int := 0;
+  v_run boolean := p_op in ('dates', 'event');
 begin
   if not v_lead and v_mine is null then raise exception using errcode = '42501', message = 'Bạn không có quyền sửa danh sách VM.'; end if;
-  if p_op is null or p_op not in ('add', 'remove', 'restore', 'dates') or jsonb_typeof(p_items) is distinct from 'array' then
+  if p_op is null or p_op not in ('add', 'remove', 'restore', 'dates', 'event') or jsonb_typeof(p_items) is distinct from 'array' then
     raise exception using errcode = '22023', message = 'Yêu cầu không hợp lệ.';
   end if;
   v_skus := array(select r.sku from jsonb_to_recordset(p_items) r(sku text) order by 1);
@@ -158,10 +166,10 @@ begin
     select x into v_bad from unnest(v_skus) x where not exists (select 1 from skus s where s.sku = x and s.pic = v_mine) limit 1;
     if found then raise exception using errcode = '42501', message = format('SKU %s không thuộc bạn.', v_bad); end if;
   end if;
-  if v_list.status = 'closed' and p_op <> 'dates' then
+  if v_list.status = 'closed' and not v_run then
     raise exception using errcode = 'PT409', message = format('Danh sách tháng %s đã chốt, không thêm hay bớt ASIN được nữa.', to_char(p_month, 'MM/YYYY'));
   end if;
-  if p_op = 'dates' then
+  if v_run then
     if (p_start is null) <> (p_end is null) then raise exception using errcode = '22023', message = 'Chọn cả ngày bắt đầu và ngày kết thúc.'; end if;
     if p_start is not null then
       if not isfinite(p_start) or date_trunc('month', p_start)::date <> p_month then
@@ -171,6 +179,13 @@ begin
       elsif not isfinite(p_end) or p_end < p_start then
         raise exception using errcode = '22023', message = 'Ngày kết thúc phải từ ngày bắt đầu trở đi.';
       end if;
+    end if;
+  end if;
+  if p_op = 'event' then
+    -- locked: it cannot be deleted before this is stored
+    perform 1 from deal_events where id in (select r.event from jsonb_to_recordset(p_items) r(event bigint)) order by id for key share;
+    if exists (select 1 from jsonb_to_recordset(p_items) r(event bigint) where r.event is not null and not exists (select 1 from deal_events e where e.id = r.event)) then
+      raise exception using errcode = '22023', message = 'Event này vừa bị xóa. Đóng bảng này rồi chọn lại.';
     end if;
   end if;
   select string_agg(r.sku, ', ' order by r.sku) into v_bad from jsonb_to_recordset(p_items) r(sku text, rev int)
@@ -186,24 +201,28 @@ begin
 
   foreach v_sku in array v_skus loop
     select * into v_old from vm_list_items where month = p_month and sku = v_sku;
-    if p_op = 'dates' and v_old.removed then raise exception using errcode = '22023', message = format('SKU %s đã bớt khỏi danh sách. Lấy lại trước khi chọn ngày.', v_sku); end if;
+    if v_run and v_old.removed then raise exception using errcode = '22023', message = format('SKU %s đã bớt khỏi danh sách. Lấy lại trước khi chọn ngày hoặc event.', v_sku); end if;
     v_new := v_old;
     v_new.added := p_op = 'add' or coalesce(v_old.added, false);
     v_new.removed := p_op = 'remove';
-    if p_op = 'dates' then v_new.start_date := p_start; v_new.end_date := p_end; end if;
-    v_was := case when v_old.sku is not null then jsonb_build_object('added', v_old.added, 'removed', v_old.removed, 'start', v_old.start_date, 'end', v_old.end_date) end;
-    v_is := jsonb_build_object('added', v_new.added, 'removed', v_new.removed, 'start', v_new.start_date, 'end', v_new.end_date);
+    if p_op = 'dates' or p_start is not null and v_run then v_new.start_date := p_start; v_new.end_date := p_end; end if;
+    if p_op = 'event' then v_new.event_id := (select r.event from jsonb_to_recordset(p_items) r(sku text, event bigint) where r.sku = v_sku); end if;
+    v_was := case when v_old.sku is not null then jsonb_build_object('added', v_old.added, 'removed', v_old.removed, 'start', v_old.start_date, 'end', v_old.end_date)
+      || coalesce((select jsonb_build_object('event', name) from deal_events where id = v_old.event_id), '{}') end;
+    v_is := jsonb_build_object('added', v_new.added, 'removed', v_new.removed, 'start', v_new.start_date, 'end', v_new.end_date)
+      || coalesce((select jsonb_build_object('event', name) from deal_events where id = v_new.event_id), '{}');
     continue when v_is = coalesce(v_was, '{"added": false, "removed": false, "start": null, "end": null}');
-    insert into vm_list_items (month, sku, added, removed, start_date, end_date, updated_by, updated_by_name)
-    values (p_month, v_sku, v_new.added, v_new.removed, v_new.start_date, v_new.end_date, v_email, v_name)
+    insert into vm_list_items (month, sku, added, removed, start_date, end_date, event_id, updated_by, updated_by_name)
+    values (p_month, v_sku, v_new.added, v_new.removed, v_new.start_date, v_new.end_date, v_new.event_id, v_email, v_name)
     on conflict (month, sku) do update set added = excluded.added, removed = excluded.removed, start_date = excluded.start_date, end_date = excluded.end_date,
+      event_id = case when p_op = 'event' then excluded.event_id else vm_list_items.event_id end,   -- else a deletion of the event may be on its way
       rev = vm_list_items.rev + 1, updated_at = now(), updated_by = excluded.updated_by, updated_by_name = excluded.updated_by_name;
-    insert into vm_list_changes (month, action, sku, old_value, new_value, changed_by, changed_by_name) values (p_month, p_op, v_sku, v_was, v_is, v_email, v_name);
+    insert into vm_list_changes (month, action, sku, old_value, new_value, changed_by, changed_by_name) values (p_month, case when v_run then 'dates' else p_op end, v_sku, v_was, v_is, v_email, v_name);
     v_n := v_n + 1;
   end loop;
   if v_n > 0 then
     update vm_lists set rev = rev + 1 where month = p_month;
-    if p_op <> 'dates' then
+    if not v_run then
       update vm_list_done set changed = true where month = p_month and pic in (select coalesce(nullif(s.pic, ''), 'Unassigned') from skus s where s.sku = any (v_skus));
     end if;
   end if;
@@ -238,7 +257,7 @@ begin
 end $$;
 
 -- p_rev = vm_lists.rev as the page showed it. p_lines: [{sku, asin, name, pic, why, y4a, amz, inc, ams, moc, after}], the whole list with its numbers.
--- ASIN, name and PIC must be those of skus, or the leader confirmed something else than what is stored. Dates come from vm_list_items.
+-- ASIN, name and PIC must be those of skus, or the leader confirmed something else than what is stored. Dates and event come from vm_list_items.
 create or replace function close_vm_list(p_month date, p_rev int, p_lines jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare v_email text := lower(auth.jwt() ->> 'email'); v_name text := vm_my_name(); v_list vm_lists; v_skus text[]; v_bad text; v_no int; v_n int;
@@ -261,16 +280,16 @@ begin
   select string_agg(s.sku, ', ' order by s.sku) into v_bad from jsonb_to_recordset(p_lines) r(sku text, asin text, name text, pic text) join skus s on s.sku = r.sku
     where (r.asin, r.name, r.pic) is distinct from (regexp_replace(s.asin, '^\s+|\s+$', '', 'g'), coalesce(s.product_name, ''), coalesce(nullif(s.pic, ''), 'Unassigned'));
   if v_bad is not null then raise exception using errcode = 'PT409', message = format('ASIN, tên hoặc PIC vừa đổi: %s. Xem lại rồi chốt lần nữa.', v_bad); end if;
-  -- every decision is in it: nothing removed, all that was added or has dates
+  -- every decision is in it: nothing removed, all that was added or has dates or an event
   select string_agg(i.sku, ', ' order by i.sku) into v_bad from vm_list_items i
-    where i.month = p_month and case when i.removed then i.sku = any (v_skus) else (i.added or i.start_date is not null) and i.sku <> all (v_skus) and vm_sku_bad(i.sku) is null end;
+    where i.month = p_month and case when i.removed then i.sku = any (v_skus) else (i.added or i.start_date is not null or i.event_id is not null) and i.sku <> all (v_skus) and vm_sku_bad(i.sku) is null end;
   if v_bad is not null then raise exception using errcode = 'PT409', message = format('Danh sách không khớp với phần đã thêm, đã bớt: %s. Xem lại rồi chốt lần nữa.', v_bad); end if;
 
   v_no := v_list.close_no + 1;
-  insert into vm_list_lines (month, close_no, sku, asin, product_name, pic, main_pl, sub_pl, lifecycle, channel, added, why, start_date, end_date, y4a, amz, inc, ams, moc, moc_after)
-  select p_month, v_no, s.sku, r.asin, r.name, r.pic, s.main_pl, s.sub_pl, s.lifecycle, s.channel, coalesce(i.added, false), r.why, i.start_date, i.end_date, r.y4a, r.amz, r.inc, r.ams, r.moc, r."after"
+  insert into vm_list_lines (month, close_no, sku, asin, product_name, pic, main_pl, sub_pl, lifecycle, channel, added, why, start_date, end_date, event_id, event_name, y4a, amz, inc, ams, moc, moc_after)
+  select p_month, v_no, s.sku, r.asin, r.name, r.pic, s.main_pl, s.sub_pl, s.lifecycle, s.channel, coalesce(i.added, false), r.why, i.start_date, i.end_date, e.id, e.name, r.y4a, r.amz, r.inc, r.ams, r.moc, r."after"
   from jsonb_to_recordset(p_lines) r(sku text, asin text, name text, pic text, why text, y4a float8, amz float8, inc float8, ams float8, moc float8, "after" float8)
-  join skus s on s.sku = r.sku left join vm_list_items i on i.month = p_month and i.sku = r.sku;
+  join skus s on s.sku = r.sku left join vm_list_items i on i.month = p_month and i.sku = r.sku left join deal_events e on e.id = i.event_id;
   get diagnostics v_n = row_count;
   update vm_lists set status = 'closed', close_no = v_no, rev = rev + 1, closed_at = now(), closed_by = v_email, closed_by_name = v_name where month = p_month;
   insert into vm_list_changes (month, action, old_value, new_value, changed_by, changed_by_name)
@@ -297,9 +316,9 @@ end $$;
 do $$
 declare t text; c text; f text; cols jsonb := '{
   "vm_lists": "month, status, opened_at, opened_by_name, rev, close_no, closed_at, closed_by_name",
-  "vm_list_items": "month, sku, added, removed, start_date, end_date, rev, updated_at, updated_by_name",
+  "vm_list_items": "month, sku, added, removed, start_date, end_date, event_id, rev, updated_at, updated_by_name",
   "vm_list_done": "month, pic, skus, changed, done_at, done_by_name",
-  "vm_list_lines": "month, close_no, sku, asin, product_name, pic, main_pl, sub_pl, lifecycle, channel, added, why, start_date, end_date, y4a, amz, inc, ams, moc, moc_after",
+  "vm_list_lines": "month, close_no, sku, asin, product_name, pic, main_pl, sub_pl, lifecycle, channel, added, why, start_date, end_date, event_id, event_name, y4a, amz, inc, ams, moc, moc_after",
   "vm_list_changes": "id, changed_at, month, action, sku, pic, old_value, new_value, changed_by_name"}';
 begin
   for t, c in select * from jsonb_each_text(cols) loop
