@@ -308,3 +308,12 @@ test('4.2 the page: who gets which buttons, before and after the closing', async
     const p = await as('Pic B', shut); assert.match(p.table, /data-dates="SK01"/); assert.doesNotMatch(p.table, /data-dates="SK02"/); assert.doesNotMatch(p.acts, /data-act="(file|reopen)"/);
   } finally { fail = null; }
 });
+test('4.2 REQ-37: the month cannot change while the file is made, and can again afterwards', async () => {
+  db = {...sample(), vm_lists: [CLOSED], vm_list_lines: [line('SK01')]}; const $ = await open('lead');
+  let go, got = []; const book = {utils: {aoa_to_sheet: a => ({a}), book_new: () => ({}), book_append_sheet: (wb, ws) => { wb.ws = ws; }}, writeFile: (wb, name) => got.push([name, wb.ws.a.length])};
+  globalThis.ttXLSX = () => new Promise(ok => { go = () => ok(book); });
+  $('vmTop').onclick({target: {closest: () => ({dataset: {act: 'file'}})}});
+  assert.equal($('vmMonth').disabled, true, 'locked meanwhile');
+  go(); for(let i = 0; i < 50 && !got.length; i++) await new Promise(r => setImmediate(r)); await new Promise(r => setImmediate(r));
+  assert.deepEqual(got, [['Yes4All_VM_deal_2027-01.xlsx', 2]]); assert.equal($('vmMonth').disabled, false, 'free again');
+});

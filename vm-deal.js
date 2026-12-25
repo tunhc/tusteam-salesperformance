@@ -95,7 +95,7 @@ async function save(name, args){
     : {code: '', message: 'Không nhận được trả lời từ database, chưa biết đã lưu hay chưa. Xem lại bảng, chưa có thì làm lại.'};
 }
 const CARDS = ['vmTop', 'vmBody', 'vmProg'];
-const lock = () => { CARDS.forEach(id => { $(id).inert = busy; }); };
+const lock = () => { CARDS.forEach(id => { $(id).inert = busy; }); $('vmMonth').disabled = !month || busy; };
 
 // ---------------- page ----------------
 function monthOptions(){
@@ -106,7 +106,7 @@ function monthOptions(){
 }
 function draw(){
   if(month) $('vmMonth').innerHTML = monthOptions();
-  $('vmMonth').disabled = !month || busy; lock();
+  lock();
   const l = month && listOf(month), show = on => { CARDS.forEach(id => { $(id).hidden = !on; }); }, box = html => { show(false); $('vmState').innerHTML = html; };
   rows = [];
   $('vmInfo').innerHTML = '';
@@ -233,7 +233,10 @@ function openDates(list){
     const bad = await save('save_vm_items', {p_month: m, p_op: 'dates', p_items: list.map(r => ({sku: r.sku, rev: r.rev})), p_start: from, p_end: to});
     if(bad && bad.code === '22023') return dlgSay(d, bad.message);
     d.close();
-    if(bad) say(bad.message); else { picked.clear(); drawTable(); toast(from ? `Đã lưu ngày cho ${list.length} ASIN` : `Đã xóa ngày của ${list.length} ASIN`); }
+    if(bad) say(bad.message); else { picked.clear(); drawTable();
+      const gone = list.filter(r => !listed().some(x => x.sku === r.sku)).map(r => r.sku);   // the dates were all that kept them on the list
+      if(gone.length) say(`${gone.join(', ')} không còn đạt luật và không còn ngày chạy, nên đã rời danh sách. Vẫn muốn hỏi VM thì thêm lại ở phần Không được gợi ý.`);
+      toast(from ? `Đã lưu ngày cho ${list.length} ASIN` : `Đã xóa ngày của ${list.length} ASIN`); }
   };
   const d = dialog(list.length > 1 ? `Chọn ngày cho ${list.length} ASIN` : `Chọn ngày cho ${one.sku}`, `<p>${list.length > 1 ? list.map(r => esc(r.sku)).join(', ') : esc(one.name)}</p>
     <div class="sk-form"><label>Ngày bắt đầu<input type="date" name="from" min="${m > day ? m : day}" max="${end}" value="${same ? one.start : ''}"></label>
@@ -269,9 +272,9 @@ async function closeList(){
   const now = listed(), had = new Set(now.map(r => r.sku));
   if(!now.length) return say('Danh sách trống, chưa chốt được.');
   const into = now.filter(r => !seen.has(r.sku)).map(r => esc(r.sku)), out = [...seen.keys()].filter(k => !had.has(k)).map(esc), pics = VL.progress(rows, detail.done).filter(p => !p.done).map(p => esc(picName(p.pic)));
-  const nodate = now.filter(r => !r.start).length, noasin = rows.filter(r => r.group === 'noasin').length, moved = into.length || out.length;
+  const nodate = now.filter(r => !r.start).length, noasin = rows.filter(r => r.group === 'noasin').length, other = now.filter(r => seen.has(r.sku) && seen.get(r.sku).asin !== r.asin).map(r => `${esc(r.sku)} (${esc(seen.get(r.sku).asin)} → ${esc(r.asin)})`), moved = into.length || out.length || other.length;
   const line = r => ({sku: r.sku, asin: r.asin, name: r.name, pic: r.pic, why: r.why, y4a: r.y4a, amz: r.amz, inc: r.inc, ams: r.ams, moc: r.moc, after: r.after});
-  ask(`Chốt danh sách tháng ${my(m)}?`, (moved ? notice(`<span>Danh sách vừa đổi so với lúc bạn xem.${into.length ? `<br>Mới vào: <b>${into.join(', ')}</b>` : ''}${out.length ? `<br>Vừa rời: <b>${out.join(', ')}</b>` : ''}</span>`) : '')
+  ask(`Chốt danh sách tháng ${my(m)}?`, (moved ? notice(`<span>Danh sách vừa đổi so với lúc bạn xem.${into.length ? `<br>Mới vào: <b>${into.join(', ')}</b>` : ''}${out.length ? `<br>Vừa rời: <b>${out.join(', ')}</b>` : ''}${other.length ? `<br>Đổi mã ASIN: <b>${other.join(', ')}</b>` : ''}</span>`) : '')
     + (pics.length ? notice(`<span>PIC chưa báo xong: <b>${pics.join(', ')}</b>. Vẫn chốt được.</span>`) : '')
     + `<p><b>${now.length} ASIN</b> của mọi PIC sẽ vào file gửi VM${nodate ? `, trong đó ${nodate} ASIN chưa có ngày` : ''}.${noasin ? ` ${noasin} SKU thiếu ASIN không vào danh sách.` : ''}</p><p>Chốt rồi thì không thêm hay bớt ASIN được nữa.</p>`,
     moved ? `Đã xem, chốt ${now.length} ASIN` : `Chốt ${now.length} ASIN`, 'close_vm_list', {p_month: m, p_rev: listOf(m).rev, p_lines: now.map(line)}, `Đã chốt danh sách tháng ${my(m)}`);
@@ -279,12 +282,13 @@ async function closeList(){
 // the list as the database has it closed now, not the one on screen: somebody may have reopened it
 async function downloadFile(){
   if(busy) return;
+  const m = month;
   busy = true; lock(); say('');
   let problem = '';
   try {
-    const XLSX = await ttXLSX(), r = await readList(month), l = r.lists.find(x => x.month === month);
+    const XLSX = await ttXLSX(), r = await readList(m), l = r.lists.find(x => x.month === m);
     if(l.status !== 'closed') problem = 'Danh sách vừa được mở lại nên chưa tải được file. Chốt xong rồi tải.';
-    else XLSX.writeFile(VL.vmFile(XLSX, VL.closed(r.detail.lines, r.detail.items)), `Yes4All_VM_deal_${month.slice(0, 7)}.xlsx`);
+    else XLSX.writeFile(VL.vmFile(XLSX, VL.closed(r.detail.lines, r.detail.items)), `Yes4All_VM_deal_${m.slice(0, 7)}.xlsx`);
   } catch(e){ console.error(e); problem = 'Chưa tải được file: ' + ((e && e.message) || e); }
   busy = false;
   if(problem) await refreshList(); else lock();
@@ -299,9 +303,12 @@ async function openHistory(){
     dates: c => `Ngày chạy <b>${esc(c.sku)}</b>: ${days(c.old_value)} → ${days(c.new_value)}`, done: c => `Báo xong <b>${esc(picName(c.pic))}</b>: ${n(c.old_value)} → ${n(c.new_value)}`,
     close: c => `Chốt lần ${+c.new_value.close_no}: ${+c.new_value.count} ASIN <span class="sk-was"><button type="button" data-no="${+c.new_value.close_no}">Xem ASIN</button></span>`, reopen: c => `Mở lại danh sách đã chốt lần ${+c.old_value.close_no}`};
   try {
-    const {data, error} = await sb.from('vm_list_changes').select('id,changed_at,action,sku,pic,old_value,new_value,changed_by_name').eq('month', m).order('id', {ascending: false}).limit(HISTORY);
-    if(error) throw error;
-    box.innerHTML = `<div class="tablewrap"><table><thead><tr><th>Lúc</th><th>Ai</th><th>Việc</th></tr></thead><tbody>${data.map(c => `<tr><td>${clock(c.changed_at)}</td><td>${esc(c.changed_by_name || '—')}</td><td class="sk-why">${TEXT[c.action](c)}</td></tr>`).join('')}</tbody></table></div>${data.length === HISTORY ? `<p>${HISTORY} thay đổi mới nhất.</p>` : ''}`;
+    const read = () => sb.from('vm_list_changes').select('id,changed_at,action,sku,pic,old_value,new_value,changed_by_name').eq('month', m).order('id', {ascending: false}).limit(HISTORY);
+    // the closings always, however many dates were changed since
+    const [last, main] = await Promise.all([read(), read().in('action', ['open', 'close', 'reopen'])]);
+    if(last.error || main.error) throw last.error || main.error;
+    const cut = last.data.length === HISTORY, data = [...last.data, ...main.data.filter(c => cut && c.id < last.data[HISTORY - 1].id)];
+    box.innerHTML = `<div class="tablewrap"><table><thead><tr><th>Lúc</th><th>Ai</th><th>Việc</th></tr></thead><tbody>${data.map(c => `<tr><td>${clock(c.changed_at)}</td><td>${esc(c.changed_by_name || '—')}</td><td class="sk-why">${TEXT[c.action](c)}</td></tr>`).join('')}</tbody></table></div>${cut ? `<p>${HISTORY} thay đổi mới nhất, và mọi lần mở, chốt, mở lại.</p>` : ''}`;
   } catch(e){ console.error(e); box.innerHTML = notice('Không tải được lịch sử: ' + reason(e)); }
   box.onclick = async e => { const b = e.target.closest('[data-no]'); if(!b) return;
     b.disabled = true;
