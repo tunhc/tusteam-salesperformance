@@ -78,10 +78,11 @@ def read(path):
     for r in range(head + 1, ws.max_row + 1):
         cells = {k: clean(ws.cell(r, col).value) for col, k in keys.items()}
         cells = {k: v for k, v in cells.items() if v is not None}
-        link = ws.cell(r, next(c for c, k in keys.items() if k == "promo")).hyperlink
-        if "promo" in cells and link and link.target:
-            cells["promo_url"] = link.target
-        sku = cells.pop("sku", None)
+        for col, k in keys.items():
+            link = ws.cell(r, col).hyperlink
+            if k in cells and link and link.target:
+                cells[k + "_url"] = link.target
+        sku = cells.pop("sku", None)   # a link on it stays, as sku_url
         if sku is not None:
             rows.append({"row_no": r, "sku": str(sku), "cells": cells})
         elif cells:

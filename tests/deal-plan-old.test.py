@@ -30,7 +30,7 @@ FULL = {"PIC": "Zo One", "Link promo": "Promotion Central", "SKU": "ZO01", "ASIN
         "Est. Spent ($)": 226.5, "Est. Platform Fee ($, ref only)": 987654, "Submitted Status": "Live", "Notes": "https://example.com/promo?id=1", "24/11": True, "27/11": False, "29/11": True}
 # six rows with a SKU: two equal ones, one without dates, one without a type, one whose SKU is on no dashboard; and two without a SKU
 SAMPLE = [FULL, FULL, {**FULL, "SKU": "ZO02", "Link promo": " Zo sale ", "Start Date": None, "End Date": None, "Duration (days)": None}, {**FULL, "SKU": "ZO03\u200b", "Deal Type": None, "Notes": "Đã lên, it's fine"},
-          {**FULL, "SKU": "ZOXX", "Product Name": "Zo not on the dashboard", "Deal Type": "VM Deal (Vendor Manager)", "$ Funding": "#VALUE!"}, {"SKU": "ZO01", "Deal Type": "Coupon", "Start Date": D(2026, 11, 20), "End Date": "2026-11-31"},
+          {**FULL, "SKU": "ZOXX", "Product Name": "Zo not on the dashboard", "Deal Type": "VM Deal (Vendor Manager)", "$ Funding": "#VALUE!", "Funding Input Type": "%", "Funding Input Value": 0.125}, {"SKU": "ZO01", "Deal Type": "Coupon", "Start Date": D(2026, 11, 20), "End Date": "2026-11-31"},
           {**FULL, "SKU": None}, {"PIC": "Zo One", "SKU": " "}]
 
 
@@ -44,7 +44,7 @@ def workbook(path, rows=SAMPLE, head=HEAD, sheet="5_PLAN_DEAL"):
         ws.cell(2, c, h)
         for r, row in enumerate(rows, 3):
             ws.cell(r, c, row.get(h))
-    ws["B3"].hyperlink = "https://example.com/deal/1"
+    ws["B3"].hyperlink, ws["C5"].hyperlink, ws["AE6"].hyperlink = "https://example.com/deal/1", "https://example.com/sku/2", "https://example.com/note/3"
     wb.save(path)
     return path
 
@@ -75,6 +75,7 @@ class File(unittest.TestCase):
         self.assertFalse({"start_date", "end_date", "days"} & set(rows[2]["cells"]))
         self.assertEqual(rows[2]["cells"]["promo"], "Zo sale")
         self.assertNotIn("type", rows[3]["cells"])
+        self.assertEqual((rows[2]["cells"]["sku_url"], rows[3]["cells"]["note_url"], rows[3]["cells"]["note"]), ("https://example.com/sku/2", "https://example.com/note/3", "Đã lên, it's fine"))
         self.assertEqual(rows[4]["cells"]["funding"], "#VALUE!")
         self.assertEqual(rows[5]["cells"], {"type": "Coupon", "start_date": "2026-11-20", "end_date": "2026-11-31"})   # no such day: the text of the file
 

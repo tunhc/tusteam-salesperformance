@@ -134,16 +134,16 @@ const NONE = '-';   // blank, in a filter
 const FILTERS = [['month', 'dpMonth', 'Tháng', R.month, my], ['pl', 'dpPl', 'Main PL', d => skuOf(d).main_pl || NONE], ['pic', 'dpPic', 'PIC', d => skuOf(d).pic || NONE], ['type', 'dpType', 'Loại deal', d => d.type],
   ['event', 'dpEvent', 'Event', d => eventName(d) || NONE, v => v === NONE ? 'Không có event' : v], ['status', 'dpStatus', 'Trạng thái', d => d.status], ['label', 'dpLabel', 'Nhãn', null, v => v === NONE ? 'Không có nhãn' : v]];
 // key, header, number?, cell: the columns of the old plan (keys as in tools/deal_plan_old.py). One without a value in any row is left out.
-// A cell can hold something else than its column says ("#VALUE!" in the file): that is shown as it is
+// <key>_url = the link the cell had in the file. A cell can hold something else than its column says ("#VALUE!" in the file): that is shown as it is
 const asNum = f => v => typeof v === 'number' ? f(v) : esc(v), asDay = v => /^\d{4}-\d\d-\d\d$/.test(v) ? dmy(v) : esc(v), dec2 = v => v.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-const asLink = (url, label) => /^https?:\/\//i.test(url || '') ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>` : esc(label);
+const asLink = (url, html) => /^https?:\/\//i.test(url || '') ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${html}</a>` : html;
 const usd = asNum(v => money(v)), usd0 = asNum(v => money(v, 0)), count = asNum(int);
 const OLD_COLS = [['sku', 'SKU', 0, v => `<b>${esc(v)}</b>`], ['row_no', 'Dòng trong file', 1, String], ['asin', 'ASIN', 0, esc], ['name', 'Tên sản phẩm', 0, v => `<div class="name-cell" title="${esc(v)}">${esc(v)}</div>`], ['pic', 'PIC', 0, esc], ['pl', 'Main PL', 0, esc],
   ['lifecycle', 'Lifecycle', 0, esc], ['channel', 'Kênh', 0, esc], ['type', 'Loại deal', 0, esc], ['start_date', 'Ngày bắt đầu', 0, asDay], ['end_date', 'Ngày kết thúc', 0, asDay], ['days', 'Số ngày', 1, count],
-  ['price', 'Giá deal', 1, usd], ['price_now', 'Giá đang bán', 1, usd], ['funding', 'Funding mỗi unit', 1, usd], ['funding_pct', '% funding', 1, asNum(pct)], ['funding_kind', 'Kiểu nhập funding', 0, esc], ['funding_input', 'Funding đã nhập', 1, asNum(dec2)],
+  ['price', 'Giá deal', 1, usd], ['price_now', 'Giá đang bán', 1, usd], ['funding', 'Funding mỗi unit', 1, usd], ['funding_pct', '% funding', 1, asNum(pct)], ['funding_kind', 'Kiểu nhập funding', 0, esc], ['funding_input', 'Funding đã nhập', 1, asNum(v => v.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 4}))],
   ['units_per_day', 'Unit bán mỗi ngày', 1, asNum(dec2)], ['uplift_discount', 'Uplift giảm giá', 1, asNum(times)], ['uplift_type', 'Uplift loại deal', 1, asNum(times)], ['units', 'Unit dự kiến', 1, count], ['gmv', 'GMV dự kiến', 1, usd0], ['cost', 'Chi phí dự kiến', 1, usd],
   ['budget', 'Ngân sách', 1, usd0], ['budget_left', 'Ngân sách còn lại', 1, usd0], ['inv_y4a', 'Tồn Y4A', 1, count], ['inv_amz', 'Tồn AMZ', 1, count],
-  ['status', 'Trạng thái', 0, esc], ['promo', 'Link promo', 0, (v, d) => asLink(d.promo_url, v)], ['note', 'Ghi chú', 0, v => `<div class="dp-text">${asLink(v, v)}</div>`]];
+  ['status', 'Trạng thái', 0, esc], ['promo', 'Link promo', 0, esc], ['note', 'Ghi chú', 0, (v, d) => `<div class="dp-text">${d.note_url ? esc(v) : asLink(v, esc(v))}</div>`]];
 const OLD_FILTERS = {month: d => /^\d{4}-\d\d-/.test(d.start_date) ? d.start_date.slice(0, 7) : NONE, pl: d => d.pl || NONE, pic: d => d.pic || NONE, type: d => d.type || NONE, status: d => d.status || NONE};
 const oldHit = d => Object.entries(OLD_FILTERS).every(([k, v]) => !OF[k] || v(d) === OF[k]) && (!OF.q || [d.sku, d.asin, d.name].join(' ').toLowerCase().includes(OF.q.trim().toLowerCase()))
   && matchGS({sku: d.sku, asin: d.asin, productName: d.name, mainPL: d.pl || 'Unclassified', subPL: skuOf(d).sub_pl || 'Unclassified', pic: d.pic || 'Unassigned'});
@@ -242,7 +242,7 @@ function oldHtml(hit){
   const has = (d, k) => (d[k] ?? null) !== null, cols = OLD_COLS.filter(([k]) => oldPlan.some(d => has(d, k)));
   const [k, , number] = cols.find(c => c[0] === oldSort.key) || cols[1], cmp = compare(d => has(d, k) && (!number || typeof d[k] === 'number') ? d[k] : null, oldSort.dir);
   return `<div class="hint">Kế hoạch deal trong file Excel trước đây, giữ đúng như file. Chỉ để xem: không sửa được, không tính vào ngân sách và cảnh báo trùng ngày.</div>${hit.length
-    ? tableHtml(cols, [...hit].sort((a, b) => cmp(a, b) || a.row_no - b.row_no), oldSort, ([key, , , cell], d) => has(d, key) ? cell(d[key], d) : '') : '<div class="empty">Không có dòng nào khớp bộ lọc.</div>'}`;
+    ? tableHtml(cols, [...hit].sort((a, b) => cmp(a, b) || a.row_no - b.row_no), oldSort, ([key, , , cell], d) => has(d, key) ? asLink(d[key + '_url'], cell(d[key], d)) : '') : '<div class="empty">Không có dòng nào khớp bộ lọc.</div>'}`;
 }
 
 // ---------------- table of deals ----------------
