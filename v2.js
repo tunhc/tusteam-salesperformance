@@ -427,7 +427,7 @@ function rerenderAllTabs(){
   try { renderAll(); } catch(e){ console.warn(e); }
   try { renderAdsTab(); } catch(e){ console.warn(e); }
   SPdirty = true; WRdirty = true; ADSdirty = true;
-  V2.onTab(V2.activeTab);
+  V2.onTab(V2.activeTab, true);
 }
 
 // =====================================================================
@@ -2758,6 +2758,14 @@ function loadSkuList(){
   SKUPload = Promise.all([addScript('target-file.js'), addScript('file-steps.js')]).then(() => addScript('sku-file.js')).then(() => addScript('sku-list.js')).then(() => { if(isSkuTab(V2.activeTab)) SKUP.render(); })
     .catch(e => { console.error(e); SKUPload = null; if(v) v.innerHTML = '<div class="notice">Không tải được trang này. Tải lại trang để thử lại.</div>'; });
 }
+// VM deal: vm-list.js (the rules) then vm-deal.js (window.VMD), the same way
+let VMload = null;
+function loadVmDeal(){
+  if(VMload) return;
+  const v = document.getElementById('view-vm'); if(v) v.innerHTML = '<div class="v2-note" style="padding:14px 4px">Đang tải trang VM deal…</div>';
+  VMload = addScript('vm-list.js').then(() => addScript('vm-deal.js')).then(() => { if(V2.activeTab === 'vm') VMD.render(); })
+    .catch(e => { console.error(e); VMload = null; if(v) v.innerHTML = '<div class="notice">Không tải được trang VM deal. Tải lại trang để thử lại.</div>'; });
+}
 // Deal calculator: a promise of DealCalc (deal-calc.js), fetched on the first call; after a failure the next call tries again
 let DEALload = null;
 V2.dealCalc = function(){
@@ -2773,10 +2781,12 @@ V2.staleData = function(){
     if(push) location.href = DASH_PAGES[tab]; else location.reload();
   };
 };
-V2.onTab = function(tab){
+// again: the tab is on screen already and only the quick search changed
+V2.onTab = function(tab, again){
   V2.activeTab = tab;
   if(tab === 'up'){ if(window.UPT) UPT.render(); else loadUpTarget(); return; }   // reads its own data, needs no ROWS
   if(isSkuTab(tab)){ if(window.SKUP) SKUP.render(); else loadSkuList(); return; }   // same
+  if(tab === 'vm'){ if(window.VMD) VMD.render(again); else loadVmDeal(); return; }   // same
   if(!ROWS.length) return;
   if(tab === 'perf'){ if(SPdirty || !SPbuilt) renderSP(!SPbuilt); }
   else if(tab === 'wr'){ if(WRdirty || !WRbuilt) renderWR(); }

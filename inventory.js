@@ -95,6 +95,20 @@ INV.ams = function(series, dataDays, calDays){
   const valid = vals.filter(v => v >= OOS_SHARE * med);
   return {ams: valid.reduce((s, v) => s + v, 0) / valid.length * 30, median: med, nData, nValid: valid.length, nOos: nData - valid.length, nMissing, note: ''};
 };
+// The other parts of MOC 3M. The VM deal page (vm-list.js) uses these same functions, so there is one formula.
+// Sellable stock of a SKU: s = its inventory_sellable row, As = its amz_inventory_asin rows.
+// SALABLE AMZ = Amazon sellable on-hand (AMZ sellable inv details col I, sum over the SKU's ASINs); SKU without ASIN rows → inv_amz of the file
+INV.stock = function(s, As){
+  const amzSrc = As.some(a => a.sellable_on_hand_units != null) ? 'asin' : 'file';
+  const amz = Math.max(0, amzSrc === 'asin' ? As.reduce((t, a) => t + (+a.sellable_on_hand_units || 0), 0) : +(s && s.inv_amz) || 0);
+  const y4a = Math.max(0, +(s && s.inv_y4a) || 0);
+  return {amzSrc, amz, y4a, tot: amz + y4a};
+};
+// "3M" = the 90 days up to the latest sales date; days: the ISO dates that have sales data
+INV.m3 = (days, max) => { const from = addD(max, -89); return {days: days.filter(d => d >= from && d <= max), cal: 90, from}; };
+INV.moc = (tot, a) => a && a.ams > 0 ? tot / a.ams : null;
+// "ETA trong file": Current ETA, else Original ETA; null when the tracker has neither
+INV.etaFile = r => r.eta_salable_date || r.eta_salable_original || null;
 
 // ---------------------------------------------------------------- state
 const IV = {country: 'USA', pic: '', pl: '', spl: '', sku: '', src: '', risk: '', q: '', etaMode: 'file', gran: 'week', dwk: 0, mode: 'pl',
@@ -194,16 +208,54 @@ async function loadSales(max){
 // daily units per SKU from Jan 1 of the latest sales year (or 90 days back, whichever is earlier)
 // to the latest sales date — AMS <năm> / AMS 3M / MTD. Fetched half a month per request, in parallel.
 async function loadDaily(max){
-  const h = H();
   try {
     const yStart = max.slice(0, 4) + '-01-01', from = [yStart, addD(max, -89)].sort()[0];
-    const chunks = []; let a = from;
-    while(a <= max){ const nx = a.slice(8) < '16' ? a.slice(0, 8) + '16' : addD(a.slice(0, 8) + '28', 4).slice(0, 8) + '01'; const b = addD(nx, -1) < max ? addD(nx, -1) : max; chunks.push([a, b]); a = nx; }
-    const parts = await Promise.all(chunks.map(([p, q]) => h.rpcAll('sales_trend_by_sku', {p_from: p, p_to: q, p_grain: 'day', p_skus: skuScope()})));
-    const by = new Map(), days = new Set();
-    parts.flat().forEach(r => { const d = String(r.period).slice(0, 10); days.add(d); if(!by.has(r.sku)) by.set(r.sku, new Map()); const m = by.get(r.sku); m.set(d, (m.get(d) || 0) + (+r.units || 0)); });
-    return {from, maxDate: max, year: max.slice(0, 4), dataDays: [...days].sort(), by};
+    const by = await dailyUnits(from, max, skuScope());
+    return {from, maxDate: max, year: max.slice(0, 4), dataDays: daysOf([...by.values()]), by};
   } catch(e){ console.warn(e); return null; }
+}
+// units per SKU and day: Map sku → Map date → units (skus null = every SKU). A failed read rejects.
+async function dailyUnits(from, max, skus){
+  const chunks = []; let a = from;
+  while(a <= max){ const nx = a.slice(8) < '16' ? a.slice(0, 8) + '16' : addD(a.slice(0, 8) + '28', 4).slice(0, 8) + '01'; const b = addD(nx, -1) < max ? addD(nx, -1) : max; chunks.push([a, b]); a = nx; }
+  const parts = await Promise.all(chunks.map(([p, q]) => H().rpcAll('sales_trend_by_sku', {p_from: p, p_to: q, p_grain: 'day', p_skus: skus})));
+  const by = new Map();
+  parts.flat().forEach(r => { const d = String(r.period).slice(0, 10); if(!by.has(r.sku)) by.set(r.sku, new Map()); const m = by.get(r.sku); m.set(d, (m.get(d) || 0) + (+r.units || 0)); });
+  return by;
+}
+const daysOf = series => [...new Set(series.flatMap(m => [...m.keys()]))].sort();
+// ---- the numbers behind MOC 3M and the arrivals, read again for the VM deal page (vm-deal.js), hidden SKUs included.
+// skus: every SKU to read; shown: those the dashboard shows, whose sales days are the "ngày có dữ liệu" of AMS, as on this tab.
+// Unlike load() above, a read that fails or comes back empty rejects, with .what = what is missing: nothing may be suggested from it.
+INV.fresh = async function(skus, shown){
+  if(V2.clearMemo) V2.clearMemo();
+  const h = H(), c = 'USA';
+  const need = (what, p, some) => Promise.resolve(p).then(v => { if(some && !v.length) throw new Error('chưa có dữ liệu'); return v; }).catch(e => { throw Object.assign(new Error(String((e && e.message) || e)), {what}); });
+  const sales = (async () => {
+    const {data, error} = await sb.rpc('sales_date_bounds'); if(error) throw error;
+    const max = data && data[0] && data[0].max_date; if(!max) throw new Error('chưa có dữ liệu');
+    const by = await dailyUnits(addD(max, -89), max, skus), days = daysOf(shown.map(s => by.get(s)).filter(Boolean));
+    if(!days.length) throw new Error('chưa có dữ liệu');
+    return {max, by, days};
+  })();
+  const [inc, sell, asin, sold] = await Promise.all([
+    need('hàng về', h.selectPar('incoming_detail', q => q.eq('country', c), ['id']), true),
+    need('tồn kho', h.selectPar('inventory_sellable', q => q.eq('country', c), ['sku']), true),
+    need('tồn kho', h.selectPar('amz_inventory_asin', q => q.eq('country', c), ['asin'])),
+    need('số bán', sales)]);
+  sameNumbers(sold, shown);
+  return {inc, sell, asin, ...sold};
+};
+// Inventory Tracking shows the same MOC at the same time: what it holds is read again when it opens next,
+// its sales history only when the 3 months just read differ from it
+function sameNumbers(sold, shown){
+  IV.data = null;
+  const same = D => { if(!D || D.maxDate !== sold.max) return false;
+    const m3 = INV.m3(D.dataDays, D.maxDate).days;
+    return m3.join() === sold.days.join() && shown.every(s => { const a = D.by.get(s), b = sold.by.get(s); return m3.every(d => ((a && a.get(d)) || 0) === ((b && b.get(d)) || 0)); }); };
+  if(IV.daily && !same(IV.daily)) IV.sales = IV.daily = null;
+  const kept = readSalesCache(cacheKey('USA', sold.max));
+  if(!kept || !same(kept.daily)) try { localStorage.removeItem(CACHE_K); } catch(e){}
 }
 // ---------------------------------------------------------------- compute
 // expected extra delay per source × physical status, learned from the file itself:
@@ -243,7 +295,7 @@ function compute(){
   const sell = new Map(D.sell.map(r => [r.sku, r]));
   const asinBy = new Map(); D.asin.forEach(r => { if(!r.sku) return; if(!asinBy.has(r.sku)) asinBy.set(r.sku, []); asinBy.get(r.sku).push(r); });
   const lines = D.inc.map(r => {
-    const qty = +r.qty || 0, cur = r.eta_salable_date || r.eta_salable_original || r.log_date;   // no Current ETA in the tracker: Original ETA, else the file date
+    const qty = +r.qty || 0, cur = INV.etaFile(r) || r.log_date;   // no Current ETA in the tracker: Original ETA, else the file date
     // lot without an Original ETA in the tracker: treated as on time (Original ETA = Current ETA)
     const orig0 = r.eta_salable_original || cur || null;
     const slip = orig0 && cur ? daysBetween(orig0, cur) : null;   // Delay Days
@@ -267,19 +319,16 @@ function compute(){
   const DD = IV.daily, S = IV.sales;
   let per = null;
   if(DD){
-    const yStart = DD.year + '-01-01', m3 = addD(DD.maxDate, -89), mStart = DD.maxDate.slice(0, 8) + '01';
+    const yStart = DD.year + '-01-01', mStart = DD.maxDate.slice(0, 8) + '01';
     per = {ytd: {days: DD.dataDays.filter(d => d >= yStart), cal: daysBetween(yStart, DD.maxDate) + 1, from: yStart},
-           m3: {days: DD.dataDays.filter(d => d >= m3), cal: 90, from: m3}, mStart};
+           m3: INV.m3(DD.dataDays, DD.maxDate), mStart};
     IV.per = per;
   }
   const skus = new Set(followUp().map(r => r.sku));   // every SKU of the follow-up, also those without stock or incoming
   const rows = [];
   for(const sku of skus){
     const k = info.get(sku) || {}, s = sell.get(sku) || {}, L = bySku.get(sku) || [], As = asinBy.get(sku) || [];
-    // SALABLE AMZ = Amazon sellable on-hand (AMZ sellable inv details col I, sum over the SKU's ASINs); SKU without ASIN rows → inv_amz of the file
-    const amzSrc = As.some(a => a.sellable_on_hand_units != null) ? 'asin' : 'file';
-    const amz = Math.max(0, amzSrc === 'asin' ? As.reduce((t, a) => t + (+a.sellable_on_hand_units || 0), 0) : +s.inv_amz || 0);
-    const y4a = Math.max(0, +s.inv_y4a || 0), tot = amz + y4a;
+    const {amz, amzSrc, y4a, tot} = INV.stock(s, As);
     // Amazon sellable IN-TRANSIT (col M of "AMZ sellable inv details"), shown apart from on-hand; the part the incoming
     // tracker does not list as shipped is already an incoming line "AMZ in-transit (VC)" (arrives this week)
     const amzIt = Math.max(0, As.some(a => a.sellable_in_transit_units != null) ? As.reduce((t, a) => t + (+a.sellable_in_transit_units || 0), 0) : +s.amz_in_transit || 0);
@@ -316,8 +365,7 @@ function compute(){
     const ser = DD ? DD.by.get(sku) || new Map() : null;
     const a26 = per ? INV.ams(ser, per.ytd.days, per.ytd.cal) : null, a3 = per ? INV.ams(ser, per.m3.days, per.m3.cal) : null;
     let mtd = null; if(DD){ mtd = 0; ser.forEach((v, d) => { if(d >= per.mStart && d <= DD.maxDate) mtd += v; }); }
-    const mocOf = a => a && a.ams > 0 ? tot / a.ams : null;
-    const moc26 = mocOf(a26), moc3 = mocOf(a3);
+    const moc26 = INV.moc(tot, a26), moc3 = INV.moc(tot, a3);
     // risk + suggestion (forecast based; bộ lọc Rủi ro). OOS = tồn AMZ + Y4A cộng mọi hàng về (cả 2 kho) không đủ forecast;
     // AMZ-only shortage (hàng còn ở Y4A) is a transfer action, not an OOS.
     let risk = 'OK', why = [], rank = 5;
@@ -1598,5 +1646,5 @@ if(typeof document !== 'undefined'){
 @media (max-width:1100px){.iv-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.iv-late-grid{grid-template-columns:1fr}}`;
   document.head.appendChild(css);
 }
-INV._state = IV; INV._compute = compute;
+INV._state = IV; INV._load = load; INV._compute = compute;
 })();
