@@ -106,7 +106,8 @@ create table if not exists vm_list_changes (
 alter table vm_list_changes drop constraint if exists vm_list_changes_action_check;
 alter table vm_list_changes add constraint vm_list_changes_action_check check (action in ('open', 'add', 'remove', 'restore', 'dates', 'done', 'close', 'reopen', 'quote',
   'accept', 'counter', 'decline', 'fill', 'return', 'ask_file',   -- these six: decide_vm_deal(), fill_vm_cm3(), return_vm_deal() and take_vm_counters() in supabase_vm_quote.sql
-  'lock', 'late', 'drop', 'final_file'));   -- and these: lock_vm_month(), price_vm_late(), drop_vm_late() and take_vm_final() in supabase_vm_final.sql
+  'lock', 'late', 'drop', 'final_file',   -- and these: lock_vm_month(), price_vm_late(), drop_vm_late(), drop_vm_deal() and take_vm_final() in supabase_vm_final.sql,
+  'edit', 'rerun', 'reason'));   -- edit_vm_deal() and explain_vm_deal() there
 create index if not exists idx_vm_list_changes_month on vm_list_changes (month, id desc);
 -- the lists opened before there was a history
 insert into vm_list_changes (changed_at, month, action, new_value, changed_by, changed_by_name)

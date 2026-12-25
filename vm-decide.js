@@ -55,16 +55,17 @@ const loadAt = (row, now) => row.start ? DR.loadAt(row.start, now) : now;
 
 // row: VmQuote.term(), with the dates to look at; offer: {price, funding}; facts: DealCalc.load(); lowest: lows(); stock: a row of VmList.build(), null = not known;
 // deals: Vendor Central deals (rows of deal_plan); today: US Pacific.
-// row.must, or row.final 'run': a Manual PO at the lock of the month or after it. It runs, so an overlap and a first day that is over are only named
+// row.must, or row.final 'run': a Manual PO at the lock of the month or after it. It runs, so an overlap and a first day that is over are only named. must false with final 'run':
+// the leader changes a locked deal, an overlap stops it (vm-locked.js); row.kept = the numbers stored with it when it has reached its first day
 // → {ok: false, errors} or {ok, numbers: as stored with the decision, gmv, total, marks, needsReason, issues: [{text, stop}]}; stop = it cannot be accepted with this
 function assess({row, offer, facts, lowest, stock, deals, today}, DC, cm3Calc){
   const deal = dealOf(row, offer), again = (!!row.needsReason || row.status === 'returned') && !!row.numbers && row.decidedStart === row.start,   // it was accepted on these days and only lacks its reason, or the leader sent it back
     running = !!row.start && row.start < today && !!row.numbers && (row.status === 'accepted' || row.final === 'run' || again);   // its selling price is the deal price now: it keeps what it was decided on, like a VC deal
-  const must = !!row.must || row.final === 'run', r = DR.work(facts, deal, running ? row.numbers : null, DC, cm3Calc);
+  const must = row.must ?? row.final === 'run', r = DR.work(facts, deal, row.kept !== undefined ? row.kept : running ? row.numbers : null, DC, cm3Calc);
   if(!r.ok) return r;
   const n = r.numbers, issues = [], add = (text, stop = false) => issues.push({text, stop}), checks = marks(offer.price, lowest);
   if(!row.start) add('Chưa chọn ngày chạy', true);
-  else if(row.start < today && must) add(`Ngày bắt đầu ${dmy(row.start)} đã qua (giờ US Pacific)`);
+  else if(row.start < today && (must || row.final === 'run')) add(`Ngày bắt đầu ${dmy(row.start)} đã qua (giờ US Pacific)`);
   else if(row.start < today && row.status !== 'accepted' && !again) add(`Ngày bắt đầu ${dmy(row.start)} đã qua (giờ US Pacific), cần chọn lại ngày`, true);
   const clash = row.start ? DR.overlaps(deals, {...deal, status: 'New'}, null) : [];
   if(clash.length) add(`Trùng ngày với deal VC: ${clash.map(d => `${d.type} ${span(d)}`).join(', ')}. Dời hoặc bỏ deal đó ở Kế hoạch deal${must ? '' : ', hoặc đổi ngày'}`, !must);
@@ -78,7 +79,9 @@ function assess({row, offer, facts, lowest, stock, deals, today}, DC, cm3Calc){
 }
 
 // an accepted ASIN, or one that runs after the lock, that had no cost: the numbers stored with it and the CM3 of now; null = still none
-const lacksCost = row => (row.status === 'accepted' || row.final === 'run') && row.cm3 === null && !!row.numbers;
+// a CM3 that was stored later, for the history. v: the new value; status 'pending' only means "back to the PIC" before the lock, after it the status is the one of the lock
+const lateText = v => `Đã có cost, CM3 ${usd(v.cm3)}` + (v.cm3 >= 0 ? '' : v.final ? v.reason ? `. Lý do: ${v.reason}` : ': âm, chưa có lý do' : v.status === 'pending' ? ': âm nên cần lý do' : '');
+const lacksCost = row => (row.final ? row.final === 'run' : row.status === 'accepted') && row.cm3 === null && !!row.numbers;
 function withCost(row, facts, DC, cm3Calc){
   const r = DR.work(facts, dealOf(row, row), row.numbers, DC, cm3Calc);
   return r.ok && r.numbers.cm3_deal !== null ? r.numbers : null;
@@ -94,5 +97,5 @@ function dailyTarget(weeks, monthly, day){
 // nobody once the month is locked
 const waits = (row, me, lead) => !row.final && (row.status === 'pending' || row.status === 'returned') && ((!!me && row.pic === me) || (lead && row.pic === VL.NOBODY));
 
-return {lows, marks, since, trial, assess, decided, terms, loadAt, lacksCost, withCost, dailyTarget, waits, usd};
+return {lows, marks, since, trial, assess, decided, terms, loadAt, lateText, lacksCost, withCost, dailyTarget, waits, usd};
 })();

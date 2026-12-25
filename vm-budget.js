@@ -24,7 +24,7 @@ const each = (list, fn) => { const queue = [...list], work = async () => { while
 async function vm(DC, moved){
   let rows, items; const isOpen = r => r.status !== 'accepted' && r.final !== 'run';   // no stored numbers and days to go by
   try {
-    rows = await fetchAllRows(o => sb.from('vm_deal_asins').select('month,asin,sku,status,final,manual_po,price,funding,start_date,end_date,units,total_funding', o).or('status.eq.accepted,manual_po.is.true').order('month').order('asin'));
+    rows = await fetchAllRows(o => sb.from('vm_deal_asins').select('month,asin,sku,status,final,manual_po,price,funding,start_date,end_date,units,total_funding', o).or('status.eq.accepted,manual_po.is.true,final.eq.run').order('month').order('asin'));
     const months = [...new Set(rows.filter(isOpen).map(r => r.month))];
     items = months.length ? await fetchAllRows(o => sb.from('vm_list_items').select('month,sku,start_date,end_date', o).in('month', months).not('start_date', 'is', null).order('month').order('sku')) : [];
   } catch(e){ if(missingSchema(e)) return []; throw e; }
