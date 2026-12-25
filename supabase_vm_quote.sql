@@ -10,7 +10,8 @@
 --   take_vm_counters()  leader / manager: the prices the PICs ask for, for the file to the VM; who took them, when and which numbers is in the history
 --   fill_vm_cm3()    same people: the CM3 of accepted ASINs whose SKU had no cost when they were accepted
 --   vm_deal_moved()  used by save_vm_items() (supabase_vm_list.sql) when the dates of an ASIN with a quote change
---   deal_vs_vm       trigger on deal_plan: no Vendor Central deal on the days of an accepted VM deal of the same SKU
+--   deal_vs_vm       trigger on deal_plan: no Vendor Central deal on the days of an accepted VM deal of the same SKU, or of one that runs after the month was locked
+-- Once the leader has locked the month (supabase_vm_final.sql, which runs after this file) every function here refuses.
 -- The numbers (CM3, units, funding) and the warnings are those of the page (deal-calc.js, vm-decide.js), stored as they were when the PIC decided.
 -- The database checks who, the status, the dates, the overlap, the reason and that no number is missing without saying why.
 -- Decisions and date changes are in the history of the month (vm_list_changes).
@@ -100,6 +101,20 @@ alter table vm_deal_asins add column if not exists return_reason    text;
 alter table vm_deal_asins add column if not exists returned_at      timestamptz;
 alter table vm_deal_asins add column if not exists returned_by      text;      -- email; not readable from the browser
 alter table vm_deal_asins add column if not exists returned_by_name text;
+-- of the locked month (supabase_vm_final.sql), null before. status stays what it was when the month was locked; price, funding, dates, numbers, units, total_funding,
+-- cm3_reason and warnings above are from then on those the deal runs with
+alter table vm_deal_asins add column if not exists final         text;         -- run "Sẽ chạy", skip "Không chạy", wait "Manual PO, chờ giá VM"
+alter table vm_deal_asins drop constraint if exists vm_deal_asins_final_check;
+alter table vm_deal_asins add constraint vm_deal_asins_final_check check (final in ('run', 'skip', 'wait') and (final = 'run' and price is not null and start_date is not null and numbers is not null or final <> 'run'));
+alter table vm_deal_asins add column if not exists final_reason  text;         -- skip only: why it does not run
+alter table vm_deal_asins add column if not exists final_at      timestamptz;  -- when and by whom the result was set: the lock, or what the leader did after it
+alter table vm_deal_asins add column if not exists final_by      text;         -- email; not readable from the browser
+alter table vm_deal_asins add column if not exists final_by_name text;
+alter table vm_deal_asins add column if not exists final_pic     text;         -- of the SKU at that moment, 'Unassigned' = none
+alter table vm_deal_asins add column if not exists final_pl      text;
+alter table vm_deal_asins add column if not exists event_id      bigint;       -- no reference: the event may be deleted later
+alter table vm_deal_asins add column if not exists event_name    text;
+alter table vm_deal_asins add column if not exists gmv           numeric;      -- run only: units x price
 create index if not exists idx_vm_deal_asins_sku on vm_deal_asins (sku);
 create index if not exists idx_vm_deal_asins_asin on vm_deal_asins (asin);
 
@@ -126,6 +141,7 @@ begin
   -- one change of a month at a time
   select * into v_list from vm_lists where month = p_month for update;
   if not found then raise exception using errcode = '22023', message = 'Tháng này chưa mở danh sách VM.'; end if;
+  perform vm_not_locked(p_month);
   if v_list.status <> 'closed' then raise exception using errcode = 'PT409', message = format('Danh sách tháng %s chưa chốt nên chưa nhận báo giá.', to_char(p_month, 'MM/YYYY')); end if;
   if (v_list.close_no, v_list.round_no) is distinct from (p_close_no, p_round) then
     raise exception using errcode = 'PT409', message = 'Tháng này vừa có vòng báo giá mới hoặc danh sách vừa đổi. Chọn lại file để xem lại trước khi xác nhận.';
@@ -210,7 +226,7 @@ begin
   -- without dates there are no units, and that is not a missing price
   if d.start_date is null and v -> 'units' <> 'null' then raise exception using errcode = '22023', message = 'Unit: chưa chọn ngày chạy thì chưa có unit.'; end if;
   perform deal_check_numbers(jsonb_populate_record(null::deal_plan, v || case when d.start_date is null and v -> 'price_now' <> 'null' then '{"units": 0}' else '{}' end::jsonb));
-  d.numbers := v; d.cm3 := (v ->> 'cm3_deal')::float8; d.units := (v ->> 'units')::int; d.total_funding := d.units * case when d.status = 'counter' then d.ask_funding else d.funding end;
+  d.numbers := v; d.cm3 := (v ->> 'cm3_deal')::float8; d.units := (v ->> 'units')::int; d.total_funding := d.units * case when d.status = 'counter' and d.final is null then d.ask_funding else d.funding end;   -- locked: whatever was asked for, it runs at the price of the VM
   d.warnings := array(select jsonb_array_elements_text(p_warnings));
   return d;
 end $$;
@@ -258,6 +274,7 @@ begin
   if p_action is null or p_action not in ('accept', 'counter', 'decline') then raise exception using errcode = '22023', message = 'Yêu cầu không hợp lệ.'; end if;
   if length(v_note) > 2000 then raise exception using errcode = '22023', message = 'Ghi chú hoặc lý do: quá dài, tối đa 2000 ký tự.'; end if;
   perform 1 from vm_lists where month = p_month for update;   -- one change of a month at a time
+  perform vm_not_locked(p_month);
   select * into v_old from vm_deal_asins where month = p_month and asin = p_asin for update;
   if not found then raise exception using errcode = '22023', message = format('ASIN %s không có trong báo giá VM của tháng này.', coalesce(p_asin, '(trống)')); end if;
   if not v_lead and not exists (select 1 from skus where sku = v_old.sku and pic = v_mine) then raise exception using errcode = '42501', message = format('SKU %s không thuộc bạn.', v_old.sku); end if;
@@ -331,6 +348,7 @@ begin
   if not v_lead and v_mine is null then raise exception using errcode = '42501', message = 'Bạn không có quyền quyết định VM deal.'; end if;
   if jsonb_typeof(p_items) is distinct from 'array' then raise exception using errcode = '22023', message = 'Yêu cầu không hợp lệ.'; end if;
   perform 1 from vm_lists where month = p_month for update;
+  perform vm_not_locked(p_month);
   for x in select e from jsonb_array_elements(p_items) e order by e ->> 'asin' loop
     select * into v_old from vm_deal_asins where month = p_month and asin = x ->> 'asin' for update;
     continue when not found;
@@ -364,6 +382,7 @@ begin
   if v_reason is null then raise exception using errcode = '22023', message = 'Lý do trả về: cần ghi để PIC biết phải sửa gì.'; end if;
   if length(v_reason) > 2000 then raise exception using errcode = '22023', message = 'Lý do trả về: quá dài, tối đa 2000 ký tự.'; end if;
   perform 1 from vm_lists where month = p_month for update;   -- one change of a month at a time
+  perform vm_not_locked(p_month);
   select * into v_old from vm_deal_asins where month = p_month and asin = p_asin for update;
   if not found then raise exception using errcode = '22023', message = format('ASIN %s không có trong báo giá VM của tháng này.', coalesce(p_asin, '(trống)')); end if;
   if v_old.version is distinct from p_version then raise exception using errcode = 'PT409', message = format('ASIN %s vừa có giá mới, ngày mới hoặc quyết định mới. Mở lại ASIN để xem.', p_asin); end if;
@@ -383,6 +402,7 @@ declare v_list vm_lists; v_lines jsonb;
 begin
   if not is_lead() then raise exception using errcode = '42501', message = 'Chỉ leader hoặc manager tải được file trả giá.'; end if;
   select * into v_list from vm_lists where month = p_month for update;
+  perform vm_not_locked(p_month);
   select jsonb_agg(jsonb_build_object('asin', d.asin, 'name', coalesce(s.product_name, ''), 'price', d.ask_price, 'funding', d.ask_funding) order by d.asin) into v_lines
     from vm_deal_asins d left join skus s on s.sku = d.sku where d.month = p_month and d.status = 'counter';
   if v_lines is null then raise exception using errcode = '22023', message = 'Không có ASIN nào đang trả giá, nên chưa có file để gửi VM.'; end if;
@@ -391,16 +411,18 @@ begin
   return jsonb_build_object('round', v_list.round_no, 'lines', v_lines);
 end $$;
 
--- A Vendor Central deal that would share a day with an accepted VM deal of its SKU is not stored, whichever function saves it
+-- A Vendor Central deal that would share a day with an accepted VM deal of its SKU is not stored, whichever function saves it; once the month is locked, with any VM
+-- deal that runs. A Manual PO may have been locked on the days of one: that one can still be changed, only not moved to other days it shares with the VM deal
 create or replace function deal_vs_vm() returns trigger
 language plpgsql set search_path = public as $$
-declare v text;
+declare v text; v_locked boolean;
 begin
   if new.removed_at is not null or new.status in ('Cancelled', 'Rejected') then return new; end if;
-  if tg_op = 'UPDATE' and (new.sku, new.start_date, new.end_date, new.status, new.removed_at) is not distinct from (old.sku, old.start_date, old.end_date, old.status, old.removed_at) then return new; end if;
+  if tg_op = 'UPDATE' and (new.sku, new.start_date, new.end_date) = (old.sku, old.start_date, old.end_date) and old.removed_at is null and old.status not in ('Cancelled', 'Rejected') then return new; end if;
   perform vm_deal_lock(new.sku);
-  select string_agg(format('%s–%s', to_char(start_date, 'DD/MM/YYYY'), to_char(end_date, 'DD/MM/YYYY')), ', ' order by start_date) into v
-    from vm_deal_asins where sku = new.sku and status = 'accepted' and start_date <= new.end_date and end_date >= new.start_date;
+  select string_agg(format('%s–%s', to_char(start_date, 'DD/MM/YYYY'), to_char(end_date, 'DD/MM/YYYY')), ', ' order by start_date), bool_or(final is not null) into v, v_locked
+    from vm_deal_asins where sku = new.sku and (final = 'run' or final is null and status = 'accepted') and start_date <= new.end_date and end_date >= new.start_date;
+  if v_locked then raise exception using errcode = '22023', message = format('Trùng ngày với VM deal đã khóa của SKU %s: %s. Chọn ngày khác. VM deal đã khóa chỉ leader dời hoặc bỏ được.', new.sku, v); end if;
   if v is not null then raise exception using errcode = '22023', message = format('Trùng ngày với VM deal đã đồng ý của SKU %s: %s. Chọn ngày khác, hoặc đổi VM deal ở trang VM deal trước.', new.sku, v); end if;
   return new;
 end $$;
@@ -412,7 +434,7 @@ do $$
 declare t text; c text; f text; cols jsonb := '{
   "vm_quote_rounds": "month, round_no, file_name, loaded_at, loaded_by_name",
   "vm_quote_lines": "month, round_no, asin, price, funding, vrp_missing, lowest_price, note, star_rating, manual_po, manual_qty, vrp, list_price, was_price",
-  "vm_deal_asins": "month, asin, sku, extra, status, price, funding, price_round, vrp_missing, lowest_price, note, star_rating, manual_po, manual_qty, vrp, list_price, was_price, cm3, cm3_reason, cm3_reason_auto, needs_reason, updated_at, version, decided_round, ask_price, ask_funding, pic_note, start_date, end_date, numbers, units, total_funding, warnings, decided_at, decided_by_name, return_reason, returned_at, returned_by_name"}';
+  "vm_deal_asins": "month, asin, sku, extra, status, price, funding, price_round, vrp_missing, lowest_price, note, star_rating, manual_po, manual_qty, vrp, list_price, was_price, cm3, cm3_reason, cm3_reason_auto, needs_reason, updated_at, version, decided_round, ask_price, ask_funding, pic_note, start_date, end_date, numbers, units, total_funding, warnings, decided_at, decided_by_name, return_reason, returned_at, returned_by_name, final, final_reason, final_at, final_by_name, final_pic, final_pl, event_id, event_name, gmv"}';
 begin
   for t, c in select * from jsonb_each_text(cols) loop
     execute format('alter table %I enable row level security', t);

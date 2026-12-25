@@ -52,8 +52,8 @@ const eventOf = id => events.find(e => e.id === id), eventName = d => d.event_id
 const shown = d => live.get(d.id) || d;
 const handle = d => !!mine() && skuOf(d).pic === mine() && R.toHandle(d);
 
-// the accepted VM deals: no Vendor Central deal on their days (the database refuses it too, deal_vs_vm in supabase_vm_quote.sql)
-const readVm = () => fetchAllRows(o => sb.from('vm_deal_asins').select('month,asin,sku,start_date,end_date', o).eq('status', 'accepted').order('month').order('asin')).catch(e => { if(missingSchema(e)) return []; throw e; });
+// the accepted VM deals, and those that run in a locked month: no Vendor Central deal on their days (the database refuses it too, deal_vs_vm in supabase_vm_quote.sql)
+const readVm = () => fetchAllRows(o => sb.from('vm_deal_asins').select('month,asin,sku,final,start_date,end_date', o).or('status.eq.accepted,final.eq.run').order('month').order('asin')).catch(e => { if(missingSchema(e)) return []; throw e; });
 async function readPlan(){
   const all = (table, cols) => fetchAllRows(o => sb.from(table).select(cols, o).order('id'));
   const [d, e, v] = await Promise.all([all('deal_plan', DEAL_COLS), all('deal_events', EP.COLS), readVm()]);
@@ -345,9 +345,9 @@ function drawBudget(){
   const now = box.querySelector('.tablewrap'); if(top){ now.scrollLeft = top[0]; now.scrollTop = top[1]; }
 }
 function budgetDetail(pl){
-  const b = budget(), p = b.pls.find(x => x.pl === pl), name = d => `<td><b>${esc(d.sku)}</b>${d.vm ? `<small> ${esc(d.asin)}</small>` : ''}</td><td>${d.vm ? `Kỳ ${my(d.month)}${d.status === 'accepted' ? '' : ', Manual PO chưa đồng ý'}` : esc(d.type)}</td><td>${d.start_date ? span(d) : 'chưa chọn'}</td>`;
+  const b = budget(), p = b.pls.find(x => x.pl === pl), name = d => `<td><b>${esc(d.sku)}</b>${d.vm ? `<small> ${esc(d.asin)}</small>` : ''}</td><td>${d.vm ? `Kỳ ${my(d.month)}${d.status === 'accepted' ? '' : d.final === 'run' ? ', Manual PO' : d.final ? ', Manual PO chờ giá VM' : ', Manual PO chưa đồng ý'}` : esc(d.type)}</td><td>${d.start_date ? span(d) : 'chưa chọn'}</td>`;
   // the Vendor Central deals and the VM deals, each with its own sum
-  const part = (vm, title, second) => { const list = p.deals.filter(x => !!x.deal.vm === vm), out = p.out.filter(x => !!x.deal.vm === vm);
+  const part = (is, title, second) => { const list = p.deals.filter(x => is(x.deal)), out = p.out.filter(x => is(x.deal));
     return `<h4>${title}: ${money(list.reduce((t, x) => t + x.cost, 0))}</h4>${list.length ? `<div class="tablewrap dp-wrap"><table><thead><tr><th>Deal góp vào</th><th>${second}</th><th>Ngày chạy</th><th class="num">Chi phí cả deal</th><th class="num">Số ngày được tính</th><th class="num">Tính vào tháng</th></tr></thead><tbody>${list.map(x => `<tr>${name(x.deal)}<td class="num">${money(x.deal.cost)}</td><td class="num">${x.days} / ${x.deal.days}</td><td class="num">${money(x.cost)}</td></tr>`).join('')}</tbody></table></div>` : '<p>Không có deal nào góp vào những ngày còn lại của tháng.</p>'}
     ${out.length ? `<div class="tablewrap dp-wrap"><table><thead><tr><th>Deal chưa được tính</th><th>${second}</th><th>Ngày chạy</th><th>Vì sao</th></tr></thead><tbody>${out.map(x => `<tr>${name(x.deal)}<td>${esc(x.why)}</td></tr>`).join('')}</tbody></table></div>` : ''}`; };
   if(!p || document.querySelector('dialog[open]')) return;
@@ -355,8 +355,8 @@ function budgetDetail(pl){
     <div class="tablewrap dp-wrap"><table><thead><tr><th></th><th class="num">Đã chi</th><th class="num">Phần còn lại</th><th class="num">Dự kiến cả tháng</th><th class="num">Target</th><th class="num">Chênh lệch</th></tr></thead><tbody>${[['Ads', p.ads], ['Promo', p.promo], ['Ads + promo', p.mkt]].map(([t, x]) =>
       `<tr><td><b>${t}</b></td><td class="num">${money(x.spent)}</td><td class="num">${money(x.left)}</td><td class="num">${money(x.expected)}</td><td class="num">${money(x.target)}</td><td class="num">${over(p, x.diff)}</td></tr>`).join('')}</tbody></table></div>
     <p>Ads còn lại = Ads trung bình 15 ngày gần nhất × ${b.daysLeft} ngày còn lại. Promo còn lại = chi phí của các deal bên dưới trong những ngày đó.</p>
-    ${part(false, 'Deal VC', 'Loại deal')}
-    ${vmError ? notice('Chưa đọc được VM deal.') : part(true, 'VM deal, kỳ chưa khóa', 'Kỳ')}`, [['Đóng', close, true]]).classList.add('dp-wide');
+    ${part(d => !d.vm, 'Deal VC', 'Loại deal')}
+    ${vmError ? notice('Chưa đọc được VM deal.') : part(d => d.vm && !d.final, 'VM deal, kỳ chưa khóa', 'Kỳ') + ([...p.deals, ...p.out].some(x => x.deal.final) ? part(d => !!d.final, 'VM deal, kỳ đã khóa', 'Kỳ') : '')}`, [['Đóng', close, true]]).classList.add('dp-wide');
 }
 
 // ---------------- old plan ----------------
@@ -458,7 +458,8 @@ function numbersHtml(d){
       ${item('GMV dự kiến', or(d.gmv, v => money(v, 0)))}${item('Chi phí dự kiến', or(d.cost, v => money(v)), 'unit × funding')}</div>
     <p>Số bán trung bình của ${dmy(d.units_from).slice(0, 5)}–${dmy(d.units_to)}${d.price_source ? `, giá đang bán theo ${esc(d.price_source)}` : ''}, Ads ${pct(d.ads_rate)} GMV.</p>`;
 }
-const vmClash = deal => R.vmClash(vmDeals, deal), vmClashText = (deal, list) => `Trùng ngày với VM deal đã đồng ý của SKU ${deal.sku}: ${list.map(span).join(', ')}. Chọn ngày khác, hoặc đổi VM deal ở trang VM deal trước`;
+// a deal that shares days with a Manual PO since before the lock keeps them: only new days or another SKU are looked at
+const vmClash = (deal, old) => old && R.runs(old) && ['sku', 'start_date', 'end_date'].every(k => old[k] === deal[k]) ? [] : R.vmClash(vmDeals, deal), vmClashText = (deal, list) => list.some(v => v.final) ? `Trùng ngày với VM deal đã khóa của SKU ${deal.sku}: ${list.map(span).join(', ')}. Chọn ngày khác. VM deal đã khóa chỉ leader dời hoặc bỏ được` : `Trùng ngày với VM deal đã đồng ý của SKU ${deal.sku}: ${list.map(span).join(', ')}. Chọn ngày khác, hoặc đổi VM deal ở trang VM deal trước`;
 const overlapHtml = list => list.length ? notice(`SKU này đã có deal trùng ngày: ${list.map(d => `<b>${esc(d.type)}</b> ${span(d)}`).join(', ')}. Vẫn lưu được.`) : '';
 const options = (list, now, blank) => (blank === undefined ? '' : `<option value="">${blank}</option>`) + list.map(([v, label]) => `<option value="${esc(v)}"${String(v) === String(now ?? '') ? ' selected' : ''}>${esc(label ?? v)}</option>`).join('');
 
@@ -506,7 +507,7 @@ async function editDeal(id){
     const me = ++seen, f = form(), {deal} = R.read(f, DC), s = skus.get(deal.sku), last = s && R.lastEnd(deals, deal.sku, R.today(new Date()), id);
     $('dpfSku').innerHTML = !f.sku.trim() ? '' : !s ? `SKU ${esc(deal.sku)} không có trên dashboard.` : `${ownSku(s) ? '' : `<b class="dp-bad">SKU này không thuộc bạn.</b> `}<b>${esc(s.product_name)}</b><br>${esc([s.asin || 'chưa có ASIN', s.main_pl, s.pic].filter(Boolean).join(' · '))}<br>Deal gần nhất kết thúc: <b>${last ? dmy(last) : 'chưa có'}</b>`;
     const bad = DC.check(R.input(deal)), blank = ['sku', 'type', 'start_date', 'end_date', 'price', 'funding'].some(k => !f[k].trim());
-    const vm = bad.some(e => /^(SKU|Ngày)/.test(e)) ? [] : vmClash(deal);
+    const vm = bad.some(e => /^(SKU|Ngày)/.test(e)) ? [] : vmClash(deal, old);
     $('dpfOver').innerHTML = (vm.length ? notice(`<b>Chưa lưu được.</b> ${esc(vmClashText(deal, vm))}.`) : '') + (bad.some(e => /^(SKU|Ngày)/.test(e)) ? '' : overlapHtml(R.overlaps(deals, deal, id)));
     if(blank || bad.length || !s){ askReason(false); $('dpfNums').innerHTML = `<p>${blank || !bad.length ? 'Điền SKU, loại deal, ngày, giá deal và funding để xem số dự kiến.' : bad.map(e => esc(e) + '.').join('<br>')}</p>`; return; }
     if(!$('dpfNums').querySelector('.sk-cm3')) $('dpfNums').innerHTML = '<p>Đang tính số dự kiến…</p>';
@@ -542,8 +543,8 @@ async function editDeal(id){
     if(!why && !q.ok) return fail(q.errors);
     if(why) return tell(d, `Chưa tính được số dự kiến nên chưa lưu được: ${why.replace(/\.?$/, '.')} Bấm Tiếp tục để thử lại.`, true);
     const full = R.money({...deal, ...q.numbers, event: eventName(deal) || null, return_reason: old && !R.settles(old, deal) ? old.return_reason : null, request_text: old && old.request_text});
-    const vm = vmClash(deal);
-    if(vm.length && !(old && R.runs(old) && ['sku', 'start_date', 'end_date'].every(k => old[k] === deal[k]))) return fail(['Ngày bắt đầu: ' + vmClashText(deal, vm)]);
+    const vm = vmClash(deal, old);
+    if(vm.length) return fail(['Ngày bắt đầu: ' + vmClashText(deal, vm)]);
     if(deal.event_id !== null && !eventOf(deal.event_id)) return tell(d, 'Event: event đã chọn không còn nữa, chọn lại.', true);
     $('dpfNums').innerHTML = numbersHtml(full);
     if(R.needsReason(full)){ askReason(true); return fail([`Lý do: CM3 tại giá deal đang âm (${money(full.cm3_deal)}), ghi lý do mới lưu được`]); }
