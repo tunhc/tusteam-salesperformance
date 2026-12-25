@@ -145,8 +145,6 @@ css.textContent = `
 .mk-tagx span{margin-left:6px;opacity:.6}
 .mk-link{border:0;background:none;padding:0;color:var(--navy);font:700 11.5px inherit;font-family:inherit;text-decoration:underline;cursor:pointer}
 .mk-link.warn{color:var(--amber)}
-/* the badge of a deal on Amazon; the hover card of an ASIN around it (.mk-pid) is in dashboard.css */
-.mk-amzb{display:inline-block;background:#CC0C39;color:#fff;font-size:11px;font-weight:700;line-height:1.3;padding:2px 7px;border-radius:4px;white-space:nowrap}
 /* Daily: filter panel of the product line, grouped like the research reports (period, specs, market, Y4A SKU) */
 .mk-fpanel{margin-bottom:12px;padding:12px 14px}
 .mk-fpanel .ftop{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap;margin-bottom:10px}
@@ -237,10 +235,6 @@ css.textContent = `
 .mk-pill{display:inline-block;font-size:10.5px;font-weight:800;border-radius:6px;padding:1px 7px;white-space:nowrap}
 .mk-pill.pend{background:#EEF1F5;color:var(--muted);border:1px dashed #B9C2CE}
 .mk-pill.new{background:var(--green-bg);color:var(--green)} .mk-pill.act{background:#FFF0E2;color:#B84E00} .mk-pill.end{background:#EEF1F5;color:var(--muted)}
-/* deal colour groups, as on the Home card (dealKind): BD / Countdown red, Prime blue, other Amazon deal purple, seller cut amber, coupon green */
-.mk-dk{display:inline-block;padding:1px 8px;border-radius:999px;font-weight:700;white-space:nowrap;color:var(--dk);background:var(--dk-bg)}
-.mk-dk.k-bd{--dk:#C53030;--dk-bg:#FBE8E8} .mk-dk.k-prime{--dk:#1F5FA8;--dk-bg:#E3EEFB} .mk-dk.k-amz{--dk:#6B3FB5;--dk-bg:#EFE8FB} .mk-dk.k-drop{--dk:#A16700;--dk-bg:#FBF1DA} .mk-dk.k-cpn{--dk:#16804F;--dk-bg:#E4F4EB}
-:root[data-theme="dark"] .mk-dk.k-bd{--dk:#EB6263;--dk-bg:#3A1B1B} :root[data-theme="dark"] .mk-dk.k-prime{--dk:#6FA8E8;--dk-bg:#132A45} :root[data-theme="dark"] .mk-dk.k-amz{--dk:#B394EA;--dk-bg:#2A1F42} :root[data-theme="dark"] .mk-dk.k-drop{--dk:#E0A63A;--dk-bg:#33270E} :root[data-theme="dark"] .mk-dk.k-cpn{--dk:#3DB27A;--dk-bg:#12301F}
 .mk-legend{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;margin-top:4px}
 #mkBarLegend{justify-content:flex-start;margin:2px 0 0}
 .mk-lg{border:1px solid var(--line);border-left:5px solid;border-radius:5px;background:#fff;font:600 11.5px inherit;font-family:inherit;padding:2px 8px;cursor:pointer;color:var(--ink)}

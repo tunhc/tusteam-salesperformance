@@ -60,14 +60,14 @@ const canAdd = () => lead() || !!mine();
 const eventOf = id => events.find(e => e.id === id), eventName = d => d.event_id === null ? '' : (eventOf(d.event_id) || {}).name || d.event_name || '';
 const shown = d => live.get(d.id) || d;
 // the picture of the product on Amazon (keepa_products, as in Market); a frame with an icon as long as there is none
-let images = new Map();
+let images = new Map(), products = new Map();   // products: ASIN → its row of keepa_products, for the card on hover
 const NO_PIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5zM3 7.5l9 4.5 9-4.5M12 12v9"/></svg>';
-const pic = (d, cls = '') => { const f = images.get(d.asin || skuOf(d).asin); return `<span class="dp-pic ${cls}">${NO_PIC}${f ? `<img src="https://m.media-amazon.com/images/I/${encodeURIComponent(String(f).replace(/\.[a-z]+$/i, ''))}._SL200_.jpg" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</span>`; };
+const pic = (d, cls = '') => { const f = images.get(d.asin || skuOf(d).asin); const a = d.asin || skuOf(d).asin; return `<span class="dp-pic ${cls}"${a ? ` data-pid="${esc(a)}"` : ''}>${NO_PIC}${f ? `<img src="https://m.media-amazon.com/images/I/${encodeURIComponent(String(f).replace(/\.[a-z]+$/i, ''))}._SL200_.jpg" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</span>`; };
 async function loadImages(me){
   const asins = [...new Set([...skus.values(), ...deals, ...locked].map(x => x.asin).filter(Boolean))];
-  let rows; try { rows = asins.length ? await V2.h.selectAll('keepa_products', q => q.in('asin', asins), 'asin,image') : []; } catch(e){ console.warn('keepa_products', e); return; }   // the page does without
+  let rows; try { rows = asins.length ? await V2.h.selectAll('keepa_products', q => q.in('asin', asins), 'asin,image,title,brand,buybox,new,rating,reviews,monthly_sold') : []; } catch(e){ console.warn('keepa_products', e); return; }   // the page does without
   if(me !== run) return;
-  images = new Map(rows.filter(k => k.image).map(k => [k.asin, k.image])); if(images.size) drawTable();
+  products = new Map(rows.map(k => [k.asin, k])); images = new Map(rows.filter(k => k.image).map(k => [k.asin, k.image])); if(images.size) drawTable();
 }
 const handle = d => !!mine() && skuOf(d).pic === mine() && R.toHandle(d);
 
@@ -510,7 +510,7 @@ async function showMoved(at, d){
 const vmOnCalendar = () => [...lockedDeals(), ...(vmBudget || []).filter(d => !d.final && R.vmShown(d)).map(d => ({...d, id: R.vmId(d.month, d.asin), status: 'VM đã đồng ý', event_id: (vmEvents && vmEvents.get(d.month + d.sku)) ?? null, missing: []}))];
 // what the filters leave: the plan without removed, Cancelled and Rejected deals, and the VM deals
 const onCalendar = () => [...deals.map(shown).filter(R.runs), ...vmOnCalendar()].filter(d => passes(d) && found(d))
-  .map(d => ({deal: d, vm: !!d.vm, sku: d.sku, pl: (skuOf(d).main_pl || '').trim(), a: actual(d), r: result(d)}));
+  .map(d => ({deal: d, vm: !!d.vm, sku: d.sku, asin: d.asin || skuOf(d).asin || '', pl: (skuOf(d).main_pl || '').trim(), a: actual(d), r: result(d)}));
 // the deals of the calendar for the CM3 chart. An accepted VM deal of a month that is not locked has the numbers stored when the PIC accepted it
 function cm3Chart(list){
   const own = new Map(vmDeals.map(d => [R.vmId(d.month, d.asin), d.numbers || {}]));
@@ -529,6 +529,14 @@ function drawCalendar(){
   const now = box.querySelector('.dc-cal');
   if(now){ now.dataset.month = calMonth; now.scrollLeft = at !== null ? at : calMonth === day.slice(0, 7) ? (+day.slice(8) - 4) * C.DAY : 0; }   // a narrow screen opens at today
   const back = key && box.querySelector(key); if(back) back.focus({preventScroll: true});
+}
+// The card of the product (V2.hoverCard) on a picture, on a bar of the calendar and on a line of the CM3 chart, as in the Deals alert of Home: those two also say the deal and,
+// while it runs, the badge Amazon shows
+function productOf(asin, el){
+  const k = products.get(asin) || {}, at = el.closest('[data-deal], [data-cm3]'), x = at && onCalendar().find(e => String(e.deal.id) === (at.dataset.deal || at.dataset.cm3));
+  const d = x ? x.deal : [...skus.values()].find(s => s.asin === asin) || {}, s = x && C.status(x, R.today(new Date())), z = x && ['run', 'short'].includes(s) ? amazon(d) : null;
+  return {...k, brand: k.brand || 'Yes4All', title: k.title || skuOf(d).product_name, y4a: true, badge: z && z.last ? z.last.badge : '',
+    deal: x ? `<b>${esc(d.sku)}</b> ${C.typeBadge(d.type)}<div>${span(d)} · ${C.STATUS[s].join(' ')}${(d.price ?? null) !== null ? ` · giá deal <b>${money(d.price)}</b>` : ''}</div>` : ''};
 }
 function showDeal(id){
   const d = onCalendar().map(x => x.deal).find(x => String(x.id) === id);
@@ -988,6 +996,7 @@ function build(page){
     drawFilters(); drawTable(); $('dpView').querySelector('.active').focus(); };
   if($('dpAdd')) $('dpAdd').onclick = () => editDeal(null);
   if($('dpEvents')) $('dpEvents').onclick = () => { if(deals) eventBox.list(); };
+  V2.hoverCard($('dpTable'), productOf);
   $('dpTable').onclick = e => {
     const s = e.target.closest('[data-sort]'), ed = e.target.closest('[data-edit]'), lg = e.target.closest('[data-log]'), sy = e.target.closest('[data-say]'), st = e.target.closest('[data-settle]'), ac = e.target.closest('[data-actual]'), vm = e.target.closest('[data-vm]');
     if(vm) onVm(vm);

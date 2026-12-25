@@ -759,11 +759,11 @@ nav.tabs .dme-menu a[aria-current]{background:rgba(255,112,0,.1);font-weight:700
 .dc-name button{border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:left}.dc-name button:hover{color:var(--orange-dark)}.dc-name button:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
 .dc-head .dc-name{font-size:11px;font-weight:700;color:var(--muted);align-content:end}.dc-sku .dc-name{padding-left:26px;font-size:12px}.dc-sku{border-top-style:dashed}
 .dc-days,.dc-track{display:grid;grid-template-columns:repeat(var(--dc-n),minmax(0,1fr))}.dc-days span{font-size:11px;color:var(--muted);text-align:center;padding:17px 0 4px;position:relative}.dc-days .now{font-weight:800;color:var(--orange-dark)}.dc-days .now b{position:absolute;top:2px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:10.5px}
-.dc-track{position:relative;grid-auto-rows:26px;min-height:32px;padding:3px 0;row-gap:2px;align-content:center;background:repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px calc(100%/var(--dc-n)))}
+.dc-track{position:relative;grid-auto-rows:32px;min-height:40px;padding:4px 0;row-gap:2px;align-content:center;background:repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px calc(100%/var(--dc-n)))}
 .dc-now{position:absolute;top:0;bottom:0;pointer-events:none;border-left:2px solid var(--orange)}
-.dc-bar{position:relative;z-index:1;display:flex;align-items:center;gap:0;min-width:0;border:0;background:none;padding:1px;font:inherit;font-size:12px;color:var(--ink);cursor:pointer;text-align:left}.dc-bar>.dc-t{flex:1;padding:0 4px;white-space:nowrap}.dc-bar>.dc-t:first-child{text-align:right}
+.dc-bar{position:relative;z-index:1;display:flex;align-items:center;gap:0;min-width:0;border:0;background:none;padding:1px;font:inherit;font-size:12px;color:var(--ink);cursor:pointer;text-align:left}.dc-t{display:inline-flex;align-items:center;gap:5px;min-width:0;white-space:nowrap}.dc-t .mk-dk{font-size:11px;padding:1px 7px;box-shadow:inset 0 0 0 1px var(--dk)}.dc-t small{font-size:11.5px;overflow:hidden;text-overflow:ellipsis}.dc-bar .dc-t .dp-pic{width:22px;height:22px;border-radius:5px;pointer-events:none}.dc-bar>.dc-t{flex:1;padding:0 4px}.dc-bar>.dc-t:first-child{justify-content:flex-end}
 .dc-b,.dc-key{border:1px solid var(--muted);border-left-width:4px;border-radius:5px;background:var(--card);color:var(--ink)}
-.dc-b{flex:none;display:flex;align-items:center;justify-content:flex-start;gap:4px;height:22px;padding:0 5px;box-sizing:border-box;white-space:nowrap}.dc-b i,.dc-i{font-style:normal;font-size:11px;line-height:1}.dc-on{margin-left:auto}
+.dc-b{flex:none;display:flex;align-items:center;justify-content:flex-start;gap:4px;height:28px;padding:0 5px;box-sizing:border-box;white-space:nowrap}.dc-b i,.dc-i{font-style:normal;font-size:11px;line-height:1}.dc-on{margin-left:auto}
 .dc-b.before{border-left-style:dotted;border-top-left-radius:0;border-bottom-left-radius:0}.dc-b.after{border-right-style:dotted;border-top-right-radius:0;border-bottom-right-radius:0}
 .dc-key{display:inline-grid;place-items:center;width:24px;height:16px}
 .run .dc-b,.dc-key.run{background:#E4EDF9;border-color:#3B78BF}.short .dc-b,.dc-key.short{background:var(--red-bg);border-color:var(--red)}.done .dc-b,.dc-key.done{background:var(--green-bg);border-color:var(--green)}.late .dc-b,.dc-key.late{background:var(--amber-bg);border-color:var(--amber)}.loss .dc-b,.dc-key.loss{background:var(--red-bg);border-color:var(--red);border-style:double;border-width:3px}
@@ -952,7 +952,13 @@ button.ch-step{cursor:pointer}button.ch-step:hover,.ch-step[aria-pressed="true"]
 .rf-q{border:0;background:none;padding:2px 0;font:inherit;font-size:12px;font-weight:700;color:var(--navy);cursor:pointer;text-decoration:underline;text-decoration-color:#B8C4D6;text-underline-offset:3px}
 .rf-q:hover{color:var(--orange-dark);text-decoration-color:currentColor}
 @media (prefers-reduced-motion:reduce){.rf-btn{transition:none}}
-/* Hover card of an ASIN (V2.hoverCard): Market and VM deal */
+/* Badges of a deal: .mk-amzb as Amazon shows it, .mk-dk our name for it in the colour groups of the Deals alert on Home (portal.css .dw-k-*): BD / Countdown red, Prime blue, other Amazon deal purple,
+   a lower price amber, coupon green. Market and Kế hoạch deal. --dk-on is the surface: a name with "bg" in it would be mapped by gen_dark_css.py, the dark ones are chosen by hand here */
+.mk-amzb{display:inline-block;background:#CC0C39;color:#fff;font-size:11px;font-weight:700;line-height:1.3;padding:2px 7px;border-radius:4px;white-space:nowrap}
+.mk-dk{display:inline-block;padding:1px 8px;border-radius:999px;font-weight:700;white-space:nowrap;color:var(--dk);background:var(--dk-on)}
+.mk-dk.k-bd{--dk:#C53030;--dk-on:#FBE8E8}.mk-dk.k-prime{--dk:#1F5FA8;--dk-on:#E3EEFB}.mk-dk.k-amz{--dk:#6B3FB5;--dk-on:#EFE8FB}.mk-dk.k-drop{--dk:#8F5B00;--dk-on:#FBF1DA}.mk-dk.k-cpn{--dk:#127046;--dk-on:#E4F4EB}
+:root[data-theme="dark"] .mk-dk.k-bd{--dk:#EB6263;--dk-on:#3A1B1B}:root[data-theme="dark"] .mk-dk.k-prime{--dk:#6FA8E8;--dk-on:#132A45}:root[data-theme="dark"] .mk-dk.k-amz{--dk:#B394EA;--dk-on:#2A1F42}:root[data-theme="dark"] .mk-dk.k-drop{--dk:#E0A63A;--dk-on:#33270E}:root[data-theme="dark"] .mk-dk.k-cpn{--dk:#3DB27A;--dk-on:#12301F}
+/* Hover card of an ASIN (V2.hoverCard): Market, VM deal and Kế hoạch deal */
 .mk-pid{position:fixed;z-index:999;display:none;gap:10px;max-width:320px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(16,24,40,.18);padding:10px;pointer-events:none}
 .mk-pid.show{display:flex}
 .mk-pid img{width:84px;height:84px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px;flex:none}
@@ -964,6 +970,7 @@ button.ch-step{cursor:pointer}button.ch-step:hover,.ch-step[aria-pressed="true"]
 .mk-pid .mt{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;font-weight:800;color:var(--ink)}
 .mk-pid .mt span{font-weight:600;color:var(--muted)}
 .mk-pid .amzb{margin:0 0 6px}
+.mk-pid .own{margin-top:7px;padding-top:7px;border-top:1px solid var(--line);font-size:12px;line-height:1.5;color:var(--ink)}.mk-pid .own .mk-dk{font-size:11px}
 /* ==== Deal pages: VM deal, Kế hoạch deal, Chỉnh SKU, Chỉnh PIC and their dialogs (body.deal-ui, set by dash-shell.js) ====
    The work first: a low header, filters on one line, one filled button a screen, text of 12px and up with a contrast of 4.5 and up. */
 .deal-ui header{padding:0;border-radius:0;margin-top:20px;background:transparent;color:var(--ink)}
@@ -1579,6 +1586,7 @@ button.dp-tile{cursor:pointer;transition:border-color .15s,box-shadow .15s}butto
 :root[data-theme="dark"] .dc-track{background:repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px calc(100%/var(--dc-n)))}
 :root[data-theme="dark"] .dc-now{border-left:2px solid var(--orange)}
 :root[data-theme="dark"] .dc-bar{border:0;background:none;color:var(--ink)}
+:root[data-theme="dark"] .dc-bar .dc-t .dp-pic{border-radius:5px}
 :root[data-theme="dark"] .dc-b,:root[data-theme="dark"] .dc-key{border:1px solid var(--muted);border-left-width:4px;border-radius:5px;background:var(--card);color:var(--ink)}
 :root[data-theme="dark"] .dc-b.before{border-left-style:dotted;border-top-left-radius:0;border-bottom-left-radius:0}
 :root[data-theme="dark"] .dc-b.after{border-right-style:dotted;border-top-right-radius:0;border-bottom-right-radius:0}
@@ -1736,6 +1744,8 @@ button.dp-tile{cursor:pointer;transition:border-color .15s,box-shadow .15s}butto
 :root[data-theme="dark"] .rf-foot{border-top:1px solid var(--line)}
 :root[data-theme="dark"] .rf-q{border:0;background:none;color:#C9DCF5;text-decoration-color:#B8C4D6}
 :root[data-theme="dark"] .rf-q:hover{color:var(--orange-dark);text-decoration-color:currentColor}
+:root[data-theme="dark"] .mk-amzb{background:#CC0C39;color:#fff;border-radius:4px}
+:root[data-theme="dark"] .mk-dk{border-radius:999px;color:var(--dk);background:var(--dk-on)}
 :root[data-theme="dark"] .mk-pid{background:#121E2E;border:1px solid var(--line);border-radius:12px}
 :root[data-theme="dark"] .mk-pid img{background:#121E2E;border:1px solid var(--line);border-radius:8px}
 :root[data-theme="dark"] .mk-pid .nb{border:1px dashed var(--line);border-radius:8px;color:var(--muted)}
@@ -1744,6 +1754,7 @@ button.dp-tile{cursor:pointer;transition:border-color .15s,box-shadow .15s}butto
 :root[data-theme="dark"] .mk-pid .tt{color:var(--ink)}
 :root[data-theme="dark"] .mk-pid .mt{color:var(--ink)}
 :root[data-theme="dark"] .mk-pid .mt span{color:var(--muted)}
+:root[data-theme="dark"] .mk-pid .own{border-top:1px solid var(--line);color:var(--ink)}
 :root[data-theme="dark"] .deal-ui .btn:focus-visible,:root[data-theme="dark"] .deal-ui .cv-btn:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
 :root[data-theme="dark"] .deal-ui .badge.green{color:var(--green-ink)}
 :root[data-theme="dark"] .deal-ui .badge.red{color:var(--red-ink)}
@@ -1997,7 +2008,6 @@ button.dp-tile{cursor:pointer;transition:border-color .15s,box-shadow .15s}butto
 :root[data-theme="dark"] .mk-tagx{border:1px solid #7A491F;background:#3A291C;color:#F0E4DB;border-radius:14px}
 :root[data-theme="dark"] .mk-link{border:0;background:none;color:#C9DCF5}
 :root[data-theme="dark"] .mk-link.warn{color:var(--amber)}
-:root[data-theme="dark"] .mk-amzb{background:#CC0C39;color:#fff;border-radius:4px}
 :root[data-theme="dark"] .mk-fgrp{border:1px solid var(--line);border-radius:10px;background:#202429}
 :root[data-theme="dark"] .mk-fgrp .gt{color:#C9DCF5}
 :root[data-theme="dark"] .mk-fi>small{color:var(--muted)}
@@ -2056,12 +2066,6 @@ button.dp-tile{cursor:pointer;transition:border-color .15s,box-shadow .15s}butto
 :root[data-theme="dark"] .mk-pill.new{background:var(--green-bg);color:var(--green)}
 :root[data-theme="dark"] .mk-pill.act{background:#452F1B;color:#FF7815}
 :root[data-theme="dark"] .mk-pill.end{background:#272E36;color:var(--muted)}
-:root[data-theme="dark"] .mk-dk{border-radius:999px;color:var(--dk);background:var(--dk-bg)}
-:root[data-theme="dark"] .mk-dk.k-bd{--dk-bg:#3E2020}
-:root[data-theme="dark"] .mk-dk.k-prime{--dk-bg:#1F3044}
-:root[data-theme="dark"] .mk-dk.k-amz{--dk-bg:#2B203E}
-:root[data-theme="dark"] .mk-dk.k-drop{--dk-bg:#51411C}
-:root[data-theme="dark"] .mk-dk.k-cpn{--dk-bg:#274233}
 :root[data-theme="dark"] .mk-lg{border:1px solid var(--line);border-left:5px solid;border-radius:5px;background:#121E2E;color:var(--ink)}
 :root[data-theme="dark"] .mk-lg em{color:var(--muted)}
 :root[data-theme="dark"] .mk-lg button{border:0;background:none;color:var(--muted)}

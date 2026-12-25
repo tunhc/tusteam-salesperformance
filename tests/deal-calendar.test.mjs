@@ -85,7 +85,18 @@ test('text of the plan is no html', () => {
   const html = C.calendarHtml(r, M, TODAY, new Set()) + C.calendarHtml(r, M, TODAY, new Set(['<img src=x>'])) + C.chartHtml(C.compare([e], M));
   assert.doesNotMatch(html, /<img|"><b>"/);
 });
-test('pictures: on the PL while it is closed, on its SKUs once it is open', () => {
+test('a bar says SKU and type in the colour of the Deals alert, with its picture and the ASIN for the card on hover', () => {
+  const pic = sku => `<i data-pic="${sku}"></i>`, html = (list, open = new Set()) => C.calendarHtml(C.rows(list, M, TODAY), M, TODAY, open, pic);
+  const [x] = entries([deal('A1', d(1), d(20), {type: 'VPC'})]);
+  assert.match(html([{...x, asin: 'B0TEST0001'}]), /data-pid="B0TEST0001".*<i data-pic="A1"><\/i><b>A1<\/b><span class="mk-dk k-cpn">VPC<\/span>/s); assert.doesNotMatch(html([x]), /data-pid/);   // no ASIN, no card
+  globalThis.DealRules.TYPES.forEach(t => assert.ok(C.KIND[t], t)); assert.match(C.typeBadge('VM Deal'), /k-amz/);
+  // a trouble is written out next to them
+  const [late] = entries([deal('A1', d(1), d(5))], [['A1', d(2), 10]]); assert.match(html([late]), /<small>xong, bán hụt<\/small>/);
+});
+test('a long SKU in the middle of the month: the words take the wider side and stay in the month', () => {
+  [d(4), d(16), d(26)].forEach(from => { const i = bars([deal('A1-LONG-SKU-NAME-1', from, from, {type: 'Lightning Deal'})])[0].items[0]; assert.ok(i.a >= 1 && i.b <= 31, from); assert.equal(i.words, from === d(26) ? 'before' : 'after'); });
+});
+test('pictures: on every bar, and on the PL while it is closed, on its SKUs once it is open', () => {
   const r = bars([deal('A1', d(1), d(3)), deal('A2', d(5), d(6))]), n = open => (C.calendarHtml(r, M, TODAY, open, sku => `<i data-pic="${sku}"></i>`).match(/data-pic=/g) || []).length;
-  assert.equal(n(new Set()), 2); assert.equal(n(new Set(r.map(p => p.pl))), 2);
+  assert.equal(n(new Set()), 4); assert.equal(n(new Set(r.map(p => p.pl))), 4);
 });
