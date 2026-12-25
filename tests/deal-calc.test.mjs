@@ -3,6 +3,7 @@
 // Every SKU and number here is invented.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { UPLIFT } from './uplift-start.mjs';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 
 const source = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8');
@@ -42,7 +43,7 @@ const RPC = {
   },
   sales_trend_by_sku: () => [], forecast_baseline_months: () => [], inventory_snapshot_dates: () => [],
 };
-const TRACKING = {targets_weekly: [], incoming_detail: [], price_reference: [{sku: 'AAA1', rrp_ref: 35}]};   // what Tracking Target reads as well
+const TRACKING = {uplift_factor_sets: [UPLIFT], targets_weekly: [], incoming_detail: [], price_reference: [{sku: 'AAA1', rrp_ref: 35}]};   // what Tracking Target reads as well
 globalThis.sb = {from: t => query(t, db[t] || TRACKING[t]), rpc: (name, args) => query(name, RPC[name](args))};
 const dash = source('dashboard.js');
 run(cut(dash, 'function addDaysIso(', '// Supabase/PostgREST caps') + cut(dash, 'const PAGE_ASK', '// Months that have a target') + dash.match(/function todayISO\(\)\{[^]*?\n\}/)[0]);
@@ -57,7 +58,7 @@ const DEAL = {sku: 'AAA1', price: 25, funding: 3, type: 'VM Deal', start: '2027-
 const NOW = new Date('2026-12-20T09:00:00+07:00');   // 09:00 in Vietnam = still 19/12 in US Pacific
 const day = n => new Date(Date.UTC(2026, 11, 19 - n)).toISOString().slice(0, 10);   // n days before the US day in progress
 const sold = (from, to, units, more = {}) => Array.from({length: to - from + 1}, (_, i) => ({sku: 'AAA1', date: day(from + i), units, gmv: units * 30, ads: 0, promo: 0, ...more}));
-const facts = (over = {}) => ({cost: COST, adsRate: .07, unitsPerDay: 10, priceNow: 30, priceSource: 'Buy Box (Keepa)', ...over});
+const facts = (over = {}) => ({uplift: UPLIFT, cost: COST, adsRate: .07, unitsPerDay: 10, priceNow: 30, priceSource: 'Buy Box (Keepa)', ...over});
 const calc = (over = {}, input = {}) => DC.compute(facts(over), {...DEAL, ...input}, V3.cm3Calc);
 const cost = over => ({cost: {...COST, ...over}});
 const near = (a, b, tol = .005) => assert.ok(typeof a === 'number' && Math.abs(a - b) <= tol, `${a} is not ${b}`);

@@ -38,7 +38,7 @@ async function vm(DC, moved){
     try {
       const r = DR.work(await factsOf(DC, d.sku, DR.loadAt(d.start_date, new Date()), d.start_date), {...d, type: 'VM Deal'}, null, DC, V3.cm3Calc);
       if(r.ok && r.numbers.units !== null) Object.assign(d, {units: r.numbers.units, cost: r.numbers.units * d.funding});
-    } catch(e){ console.error(e); d.unread = UNREAD; }
+    } catch(e){ console.error(e); d.unread = e && e.message === DC.NO_FACTORS ? 'chưa tải được hệ số uplift' : UNREAD; }
   });
   return DR.vmBudget(list);
 }

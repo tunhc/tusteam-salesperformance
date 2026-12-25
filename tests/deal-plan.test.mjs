@@ -3,6 +3,7 @@
 // The database side is in tests/deal-plan.test.sql; the 15 days before a deal that runs already in tests/deal-calc.test.mjs.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { UPLIFT } from './uplift-start.mjs';
 import { test } from 'node:test';
 
 const source = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8');
@@ -15,7 +16,7 @@ const cm3Calc = run(`(() => { ${v3.slice(from, end)} return cm3Calc; })()`);
 const R = globalThis.DealRules, DC = globalThis.DealCalc;
 
 const COST = {sku: 'AAA1', lane: 'DI', fob: 7, duty: .2, weight_lb: 10, cbm: .03, asp_canon: 30, rev_di: 14, rev_ds: 18, rev_spt: 12};
-const FACTS = {sku: 'AAA1', channel: 'DI', cost: COST, adsRate: .07, unitsPerDay: 10, unitsFrom: '2026-12-10', unitsTo: '2026-12-24', priceNow: 30, priceSource: 'Buy Box (Keepa)'};
+const FACTS = {uplift: UPLIFT, sku: 'AAA1', channel: 'DI', cost: COST, adsRate: .07, unitsPerDay: 10, unitsFrom: '2026-12-10', unitsTo: '2026-12-24', priceNow: 30, priceSource: 'Buy Box (Keepa)'};
 const DEAL = {sku: 'AAA1', type: 'Best Deal', start_date: '2027-01-05', end_date: '2027-01-15', price: 25, funding: 1.5, event_id: null, status: 'New', promo_link: null, promo_code: null, note: null, reason: null};
 const FORM = {...DEAL, price: '25', funding: '1.5', event_id: '', promo_link: '', promo_code: '', note: '', reason: ''};
 const work = (facts, deal = {}, saved = null) => R.work({...FACTS, ...facts}, {...DEAL, ...deal}, saved, DC, cm3Calc);
