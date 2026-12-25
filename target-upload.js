@@ -114,6 +114,8 @@ function dropLoadedData(){
 const table = (heads, rows, foot) => `<div class="tablewrap"><table><thead><tr>${heads.map(([h, num]) => `<th${num ? ' class="num"' : ''}>${h}</th>`).join('')}</tr></thead>
   <tbody>${rows.join('')}${foot || ''}</tbody></table></div>`;
 const card = (title, hint, body) => `<div class="card"><h3>${title}</h3><div class="hint">${hint}</div>${body}</div>`;
+// one line that opens on click
+const fold = (line, hint, body) => `<details class="card rs-grp" style="margin:0 0 16px"><summary style="font-size:12.5px;font-weight:700">${line}</summary><div class="hint" style="margin-top:8px">${hint}</div>${body}</details>`;
 const metricHeads = TF.METRICS.map(m => [TF.LABEL[m], true]);
 const metricCells = x => TF.METRICS.map(m => `<td class="num">${fmtOf(m)(x[m])}</td>`).join('');
 // only when the page was left open into a new month
@@ -132,14 +134,18 @@ function previewHtml(name, p, names){
     `${esc(name)} · ${p.count} SKU có target trong file. Target đang có chỉ đổi sau khi bấm xác nhận ở cuối trang.`,
     table([['Chỉ số'], ['Đang có', true], ['Mới', true], ['Thay đổi', true]], totals)
     + (hiddenLosing ? `<div class="hint" style="margin:10px 0 0">"Đang có" khớp Tracking Target nên không gồm ${hiddenLosing} SKU đang ẩn còn target: ${TF.METRICS.map(m => TF.LABEL[m] + ' ' + fmtOf(m)(p.hiddenCurrent[m])).join(' · ')}.</div>` : ''));
-  if(p.missing.length) h += card(`SKU sẽ không có target: ${p.missing.length}`, `${losing} SKU sẽ mất target đang có của tháng, vì file thay cả tháng chứ không cộng thêm.`,
-    table([['SKU'], ['Sản phẩm'], ['Tình trạng'], ...metricHeads.map(([l]) => [l + ' đang có', true])], p.missing.map(x =>
-      `<tr><td><b>${esc(x.sku)}</b></td><td>${esc(names.get(x.sku))}</td><td>${x.losing ? '<span class="badge red">Sẽ mất target</span>' : '<span class="badge gray">Chưa có target</span>'}${x.hidden ? ' <span class="badge gray">Đang ẩn</span>' : ''}</td>${metricCells(x.now)}</tr>`)));
+  // SKUs losing their target stay in sight; those that had none are only counted
+  const never = p.missing.filter(x => !x.losing), hiddenTag = x => x.hidden ? ' <span class="badge gray">Đang ẩn</span>' : '';
+  if(losing) h += card(`SKU sẽ mất target: ${losing}`, 'File thay cả tháng chứ không cộng thêm, nên các SKU đang có target mà không có trong file sẽ mất target.',
+    table([['SKU'], ['Sản phẩm'], ...metricHeads.map(([l]) => [l + ' đang có', true])], p.missing.filter(x => x.losing).map(x =>
+      `<tr><td><b>${esc(x.sku)}</b>${hiddenTag(x)}</td><td>${esc(names.get(x.sku))}</td>${metricCells(x.now)}</tr>`)));
+  if(never.length) h += fold(`${never.length} SKU chưa có target và cũng không có trong file`, 'Không đổi gì so với hiện tại.',
+    table([['SKU'], ['Sản phẩm']], never.map(x => `<tr><td><b>${esc(x.sku)}</b></td><td>${esc(names.get(x.sku))}</td></tr>`)));
   if(p.excluded.length) h += card(`SKU bị loại: ${p.excluded.length}`, 'Các SKU này không hiện trên dashboard nên không tính vào tổng mới.',
     table([['Dòng', true], ['SKU'], ['Lý do'], ...metricHeads], p.excluded.map(x =>
       `<tr><td class="num">${x.row}</td><td><b>${esc(x.sku)}</b></td><td>${x.hidden ? 'Đang ẩn (Inactived)' : 'Không có trên dashboard'}</td>${metricCells(x)}</tr>`),
       `<tr><td></td><td><b>Tổng</b></td><td></td>${metricCells(p.excludedSum)}</tr>`));
-  if(p.gaps.length) h += card(`Tổng các tuần lệch số tháng: ${p.gaps.length}`, 'Tuần để trống cạnh tuần đã điền được tính là 0, tuần đã khóa để trống được tính theo số lúc khóa. Chỉ cảnh báo, không chặn file.',
+  if(p.gaps.length) h += fold(`<span class="badge amber">Cảnh báo</span> ${new Set(p.gaps.map(g => g.sku)).size} SKU có tổng các tuần lệch số tháng`, 'Tuần để trống cạnh tuần đã điền được tính là 0, tuần đã khóa để trống được tính theo số lúc khóa. Chỉ cảnh báo, không chặn file.',
     table([['SKU'], ['Chỉ số'], ['Số tháng', true], ['Tổng các tuần', true], ['Lệch', true]], p.gaps.map(g =>
       `<tr><td><b>${esc(g.sku)}</b></td><td>${TF.LABEL[g.metric]}</td><td class="num">${fmtExact(g.month)}</td><td class="num">${fmtExact(g.weeks)}</td><td class="num"><span class="badge amber">${g.gap > 0 ? 'thừa' : 'thiếu'} ${fmtExact(Math.abs(g.gap))}</span></td></tr>`)));
   if(p.ignored.length) h += notice(`${p.ignored.length} dòng để trống cả Unit, GMV, Ads, Promo nhưng có số tuần hoặc stretch. Các số đó bị bỏ qua: ${p.ignored.map(r => `dòng ${r.row}${r.sku ? ' (' + esc(r.sku) + ')' : ''}`).join(', ')}.`);
