@@ -123,7 +123,9 @@ async function keepaMaps(sku, asin){
   const file = [...byAsin, ...bySku], asins = [...new Set([asin, ...file.map(k => k.asin)].filter(Boolean))];
   return V2.priceMaps(file, asins.length ? await h.selectAll('keepa_products', q => q.in('asin', asins), 'asin,buybox,keepa_last_update,no_listing') : []);
 }
-// What the numbers of a SKU rest on, at the moment `now`; null when the dashboard has no such SKU. Throws when a read fails.
+// What the numbers of a SKU rest on; null when the dashboard has no such SKU. Throws when a read fails.
+// The 15 days of unitsPerDay end before the US day of `now`: pass a moment of the first deal day for a deal that is running already.
+// Ads % and the selling price are always the latest.
 async function load(sku, now = new Date()){
   sku = String(sku).trim();
   const h = V2.h, rows = r => { if(r.error) throw r.error; return r.data || []; };
@@ -140,7 +142,7 @@ async function load(sku, now = new Date()){
   if(!maxDate || !soldDays.length) throw new Error('Dashboard chưa có ngày bán nào.');   // empty sales_daily; a failed read has thrown above
   const last = dayNo(String(soldDays[0].date).slice(0, 10)), to = Math.max(dayNo(String(maxDate).slice(0, 10)), last), {asin, channel} = skus[0];
   const [daily, maps] = await Promise.all([
-    h.rpcAll('sales_trend', {p_from: isoOf(to - 89), p_to: isoOf(to), p_grain: 'day', p_skus: [sku]}),
+    h.rpcAll('sales_trend', {p_from: isoOf(Math.min(to - 89, last - 14)), p_to: isoOf(to), p_grain: 'day', p_skus: [sku]}),
     keepaMaps(sku, asin),
   ]);
   const total = (field, from, upTo) => daily.reduce((t, r) => { const d = dayNo(String(r.period).slice(0, 10)); return d >= from && d <= upTo ? t + (+r[field] || 0) : t; }, 0);

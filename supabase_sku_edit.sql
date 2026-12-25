@@ -64,6 +64,10 @@ begin
           + greatest((select inv_amz from inventory_sellable where country = 'USA' and sku = p_sku), (select sum(sellable_on_hand_units) from amz_inventory_asin where country = 'USA' and sku = p_sku), 0) >= 20)
       then return true; end if;
   end if;
+  -- Kế hoạch deal (supabase_deal_plan.sql): it has a deal, a removed one too
+  if to_regclass('public.deal_plan') is not null then
+    if exists (select 1 from deal_plan where sku = p_sku) then return true; end if;
+  end if;
   return false;
 end $$;
 
@@ -140,7 +144,7 @@ begin
     where case r.field when 'rrp' then s.rrp is distinct from r."from"::numeric else to_jsonb(s) ->> r.field is distinct from r."from" end;
   if v_bad.skus is not null then raise exception using errcode = 'PT409', message = format('Vừa có người đổi: %s.', v_bad.skus); end if;
   select x into v_bad from jsonb_array_elements_text(v_del) x where sku_used(x) limit 1;
-  if found then raise exception using errcode = '22023', message = format('SKU %s đã có số bán, target hoặc đang nằm trong danh sách VM nên không xóa được. Chuyển lifecycle sang Inactived để ẩn.', v_bad.x); end if;
+  if found then raise exception using errcode = '22023', message = format('SKU %s đã có số bán, target, deal hoặc đang nằm trong danh sách VM nên không xóa được. Chuyển lifecycle sang Inactived để ẩn.', v_bad.x); end if;
 
   select coalesce(jsonb_object_agg(l, n), '{}') into v_before from (select coalesce(main_pl, '') l, count(distinct coalesce(pic, '')) n from skus group by 1) x;
   select max(m.display_name) into v_name from team_members m where member_email(m.username) = v_email;

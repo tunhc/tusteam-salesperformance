@@ -11,7 +11,7 @@ const SUPABASE_URL = 'https://zlksfonvnxqxdumwlysf.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inpsa3Nmb252bnhxeGR1bXdseXNmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU5ODYxOTUsImV4cCI6MjEwMTU2MjE5NX0.3cYQh3YudltZwyeawJPH7Oj8v-Qt48Eqnu2vWARIiio';
 // Each dashboard tab is its own page (dash-shell.js has the same list)
 const DASH_PAGE = {sales:'tracking-target.html', btr:'btr-tracking.html', inv:'inventory-tracking.html',
-  wr:'weekly-review.html', ads:'ads-performance.html', perf:'product-performance.html', mk:'market.html', projects:'projects.html', up:'target-upload.html', pic:'pic-list.html', sku:'sku-list.html', vm:'vm-deal.html'};
+  wr:'weekly-review.html', ads:'ads-performance.html', perf:'product-performance.html', mk:'market.html', projects:'projects.html', up:'target-upload.html', pic:'pic-list.html', sku:'sku-list.html', vm:'vm-deal.html', plan:'deal-plan.html'};
 const DASH = DASH_PAGE.sales;
 const isDash = href => Object.values(DASH_PAGE).includes(href);
 
@@ -95,6 +95,7 @@ const DASH_TABS = [
   {tab:'wr', label:'Weekly Review', d:'PIC cập nhật thị trường hằng tuần', icon:'edit'},
   {tab:'ads', label:'Ads Performance', d:'Chi tiêu, ACOS, khuyến nghị', icon:'ads'},
   {tab:'vm', label:'VM deal', d:'Danh sách ASIN hỏi VM mỗi tháng', icon:'table'},
+  {tab:'plan', label:'Kế hoạch deal', d:'Deal Vendor Central của cả team, CM3 và chi phí dự kiến', icon:'table'},
 ];
 const NAV = [
   {id:'home', label:'Trang chủ', icon:'home', href:'index.html'},
