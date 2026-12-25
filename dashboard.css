@@ -642,10 +642,10 @@ nav.tabs .dme-menu a[aria-current]{background:rgba(255,112,0,.1);font-weight:700
 .sk-head{display:flex;gap:12px 24px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;margin-bottom:10px}
 .sk-head .hint{margin-bottom:0}
 .sk-life{white-space:normal}.sk-life .badge{margin:2px 0}
-@media (min-width:761px){.sk-wrap.pl table{table-layout:fixed}.sk-wrap.pl th:nth-child(1){width:26%}.sk-wrap.pl th:nth-child(2){width:9%}.sk-wrap.pl th:nth-child(3){width:29%}
+@media (min-width:761px){.sk-wrap.pl table{table-layout:fixed}.sk-wrap.pl th:nth-child(1){width:26%}.sk-wrap.pl th:nth-child(2){width:9%}.sk-wrap.pl th:nth-child(3){width:28%}.sk-wrap.pl th:nth-child(5){width:84px}
   .sk-wrap.pl td:nth-child(3),.sk-wrap.pl th:nth-child(3){padding-left:36px}}
 .sk-lc[hidden]{display:none}
-#view-sku .target-head{margin-top:0}#view-sku .filterbar{align-items:start}
+#view-sku .target-head{margin-top:0}.sk-tools{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}#view-sku .filterbar{align-items:start}
 .sk-wrap td:first-child{position:sticky;left:0;z-index:1;background:var(--card)}
 .sk-wrap th:first-child{left:0;z-index:2}
 .sk-wrap tr:hover td:first-child{background:#FFF3EA}
@@ -667,8 +667,24 @@ nav.tabs .dme-menu a[aria-current]{background:rgba(255,112,0,.1);font-weight:700
 /* phone: the save bar stays in reach above the "Hỏi AI" button, and only when there is something to save */
 @media (max-width:760px){.sk-bar{display:none}.sk-bar.on{display:flex;position:fixed;left:12px;right:12px;bottom:78px;z-index:45;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--orange);border-radius:12px;box-shadow:var(--shadow-lg);padding:10px 14px}
   .sk-bar b{flex:1 0 100%}.sk-wrap.pl :is(th,td):nth-child(3){display:none}}
-.sk-dlg{border:1px solid var(--line);width:min(560px,calc(100vw - 32px));max-height:calc(100vh - 48px);overflow:auto;color:var(--ink)}
+.sk-dlg{border:1px solid var(--line);width:min(620px,calc(100vw - 32px));max-height:calc(100vh - 48px);overflow:auto;color:var(--ink)}
 .sk-dlg::backdrop{background:rgba(0,20,50,.35)}
+.sk-wrap td:last-child:has([data-edit]){text-align:right}
+.sk-form{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}.sk-form .wide{grid-column:1/-1}.sk-form label{min-width:0}
+.sk-dlg select{border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;font-weight:400;background:#fff;color:var(--ink);width:100%}
+.sk-form input,.sk-form select{width:100%;box-sizing:border-box;background:#fff;color:var(--ink)}
+.sk-form select:disabled{opacity:.65}
+.sk-dlg select:focus-visible{outline:2px solid var(--orange)}
+.sk-dlg p:empty,.sk-dlg .dpw-msg:empty{display:none}
+.dpw-act .sk-del{margin-right:auto;color:var(--red)}
+.sk-dlg .sk-opt{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer}
+.sk-dlg .sk-opt:has(:checked){border-color:var(--orange)}.sk-dlg .sk-opt.off{opacity:.55;cursor:not-allowed}
+.sk-opt input{margin:2px 0 0;accent-color:var(--orange)}.sk-opt small{display:block;margin-top:2px;font-weight:400;font-size:12px;color:var(--muted)}
+.sk-pick{max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.sk-dlg .sk-pick label{display:flex;gap:8px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line);font-weight:400;cursor:pointer}
+.sk-pick input{accent-color:var(--orange)}.sk-pick span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sk-pick small{color:var(--muted)}
+.sk-why{white-space:normal}
+@media (max-width:520px){.sk-form{grid-template-columns:1fr}}
 .sk-dlg .notice{margin:0}.sk-dlg .tablewrap{max-height:320px}
 /* phone: the search takes its own row, the account button stays on the first row at the right */
 @media (max-width:760px){nav.tabs .dacct{order:1;margin-left:auto}nav.tabs .gsearch{order:2}#gSearchChip{order:3}}
@@ -1184,6 +1200,16 @@ nav.tabs .dme-menu a[aria-current]{background:rgba(255,112,0,.1);font-weight:700
 @media (max-width:760px){:root[data-theme="dark"] .sk-bar.on{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--orange);border-radius:12px}}
 :root[data-theme="dark"] .sk-dlg{border:1px solid var(--line);color:var(--ink)}
 :root[data-theme="dark"] .sk-dlg::backdrop{background:rgba(0,20,50,.35)}
+:root[data-theme="dark"] .sk-dlg select{border:1px solid var(--line);border-radius:8px;background:#121E2E;color:var(--ink)}
+:root[data-theme="dark"] .sk-form input,:root[data-theme="dark"] .sk-form select{background:#121E2E;color:var(--ink)}
+:root[data-theme="dark"] .sk-dlg select:focus-visible{outline:2px solid var(--orange)}
+:root[data-theme="dark"] .dpw-act .sk-del{color:var(--red)}
+:root[data-theme="dark"] .sk-dlg .sk-opt{border:1px solid var(--line);border-radius:10px}
+:root[data-theme="dark"] .sk-dlg .sk-opt:has(:checked){border-color:var(--orange)}
+:root[data-theme="dark"] .sk-opt small{color:var(--muted)}
+:root[data-theme="dark"] .sk-pick{border:1px solid var(--line);border-radius:8px}
+:root[data-theme="dark"] .sk-dlg .sk-pick label{border-bottom:1px solid var(--line)}
+:root[data-theme="dark"] .sk-pick small{color:var(--muted)}
 :root[data-theme="dark"] .tt-info{border-radius:50%;background:#232B37;color:#C9DCF5;border:1px solid #3E495B}
 :root[data-theme="dark"] .tt-info:hover,:root[data-theme="dark"] .tt-info:focus{background:var(--navy);color:#fff;outline:none}
 :root[data-theme="dark"] .tt-info:focus-visible{outline:2px solid #2a78d6;outline-offset:2px}

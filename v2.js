@@ -2741,12 +2741,12 @@ function loadUpTarget(){
     .then(() => { if(V2.activeTab === 'up') UPT.render(); })
     .catch(e => { console.error(e); UPTload = null; if(v) v.innerHTML = '<div class="notice">Không tải được tab Up target. Tải lại trang để thử lại.</div>'; });
 }
-// SKU & PIC: sku-list.js (window.SKUP), the same way
+// SKU & PIC: target-file.js (reads the file), sku-file.js (the rules), sku-list.js (window.SKUP), the same way
 let SKUPload = null;
 function loadSkuList(){
   if(SKUPload) return;
   const v = document.getElementById('view-sku'); if(v) v.innerHTML = '<div class="v2-note" style="padding:14px 4px">Đang tải tab SKU & PIC…</div>';
-  SKUPload = addScript('sku-list.js').then(() => { if(V2.activeTab === 'sku') SKUP.render(); })
+  SKUPload = addScript('target-file.js').then(() => addScript('sku-file.js')).then(() => addScript('sku-list.js')).then(() => { if(V2.activeTab === 'sku') SKUP.render(); })
     .catch(e => { console.error(e); SKUPload = null; if(v) v.innerHTML = '<div class="notice">Không tải được tab SKU & PIC. Tải lại trang để thử lại.</div>'; });
 }
 // After a save on Up target or SKU & PIC: the rows this page loaded are from before it, so the next tab opens as a new page

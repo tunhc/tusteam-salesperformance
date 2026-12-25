@@ -356,5 +356,5 @@ function review(bytes, data, XLSX){
   return parsed.errors.length ? {errors: parsed.errors} : {errors: [], preview: preview(parsed, data)};
 }
 
-return {METRICS, LABEL, monthText, isPastMonth, weekMarks, weekLabel, readWeekLabel, template, toCsv, isZip, readGrid, check, preview, review};
+return {METRICS, LABEL, monthText, isPastMonth, weekMarks, weekLabel, readWeekLabel, template, toCsv, isZip, readGrid, numberReader, check, preview, review};
 })();
