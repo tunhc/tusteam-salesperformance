@@ -1,6 +1,6 @@
 // Kế hoạch deal (window.DPL): the shared plan of Vendor Central deals. A PIC enters, changes and removes the deals of their own SKUs, a
 // leader or manager those of every SKU and the events; everybody else reads. A leader or manager can also send a deal back, or ask for
-// something once it runs. Above the plan stands the budget of a month by Main PL. The expected numbers come from the deal calculator
+// something once it runs. Above the plan stands the budget of a month by Main PL, with the VM deals (vm-budget.js). The expected numbers come from the deal calculator
 // (V2.dealCalc) and are stored with the deal, so they stay as they were when it was saved.
 // "Kế hoạch cũ" shows the rows of the old Excel plan (supabase_deal_plan_old.sql), to look up only: nothing else on the page uses them.
 // What the deals really sold comes from deal_sales() every time the page opens and is stored nowhere; the comparison is in deal-actual.js.
@@ -40,6 +40,7 @@ let deals = null, vmDeals = [], events = [], skus = new Map(), DC = null, run = 
 let live = new Map();   // id → a deal that lacks numbers, with those found now that are not stored
 let editing = null, late = false; const storing = new Map();   // the deal in the open form; were its numbers left for later; id → the numbers of a deal on their way to the database
 let sums = null, sumsError = '', budgetMonth = '', budgetRun = 0;   // the answer of deal_budget(); the month chosen for it
+let vmBudget = null, vmError = false;   // the VM deals of the budget, null = not read yet; true = they could not be read
 const F = {month: '', pl: '', pic: null, type: '', event: '', status: '', label: '', q: '', mine: false, short: false}, sort = {key: 'start_date', dir: -1};   // pic null = not chosen yet; mine = only the deals this PIC has to handle, short = only those that sell too little
 let sales = null, salesError = '', salesRun = 0, salesFor = '', seenActual = new WeakMap(), seenDay = '';   // what the deals sold (DealActual.read); the deals it was asked for last; the comparisons made so far, on that US day
 let oldPlan = null, oldError = '', oldRun = 0;   // the old plan; its own filters, so that it opens with every row and the plan keeps those chosen for it
@@ -78,7 +79,7 @@ async function load(){
     live = new Map(); use(plan); skus = new Map(s.map(x => [x.sku, {...x, hidden: isInactiveSku(x)}])); DC = c;
     if(F.pic === null) F.pic = mine() && deals.some(d => skuOf(d).pic === mine()) ? mine() : '';   // a PIC opens the tab on their own deals
     draw();
-    fillAll(me);
+    fillAll(me); loadVmBudget(me);
     return true;
   } catch(e){
     if(me !== run) return true;
@@ -86,6 +87,13 @@ async function load(){
     $('dpTable').innerHTML = notice(missingSchema(e) ? 'Chưa có bảng: chạy <b>supabase_deal_plan.sql</b> trong SQL Editor.' : `Chưa đọc được kế hoạch deal: ${reason(e)} Bấm Tải lại để thử lại.`);
     return false;
   } finally { if(me === run) lock(false); }
+}
+async function loadVmBudget(me){
+  let list = null;
+  try { VmBudget.forget(); list = await VmBudget.vm(DC); } catch(e){ console.error(e); }
+  if(me !== run) return;
+  vmBudget = list || []; vmError = !list;
+  drawBudget();
 }
 // Deals saved without cost or without a selling price: everybody sees the numbers that can be worked out by now, and the page of
 // somebody who may change the deal stores them. Never fails: a deal whose data cannot be read stays as it is stored.
@@ -268,33 +276,38 @@ async function loadBudget(){
   sumsError = !r.error ? '' : missingSchema(r.error) ? 'Chưa có ngân sách: chạy <b>supabase_deal_plan.sql</b> trong SQL Editor.' : `Chưa đọc được ngân sách: ${reason(r.error)} Bấm Tải lại để thử lại.`;
   drawBudget();
 }
-const LEVEL_KIND = ['red', 'amber', 'amber', 'green', 'gray'], levelBadge = p => `<span class="badge ${LEVEL_KIND[R.LEVELS.indexOf(p.level)]}">${p.level}</span>`;
+const levelBadge = p => `<span class="badge ${R.LEVEL_KIND[R.LEVELS.indexOf(p.level)]}">${p.level}</span>`;
 const plName = p => esc(p.pl) || 'Chưa có Main PL', over = (p, v) => p.level === R.LEVELS[4] ? '—' : v > 0 ? `<b class="dp-bad">+${money(v)}</b>` : money(v);
-const budget = () => R.budget(sums, deals.map(shown), skuOf, R.today(new Date()));
-const noUnits = p => p.out.filter(o => o.why === R.OUT_UNITS).length;
+const budget = () => R.budget(sums, [...deals.map(shown), ...vmBudget], skuOf, R.today(new Date()));
+const lackHtml = p => { const n = R.lacking(p); return (n.vc ? `<small> ${n.vc} deal chưa được tính (${R.OUT_UNITS})</small>` : '') + (n.vm ? `<small> VM deal: ${n.vm} ASIN chưa tính</small>` : ''); };
 function drawBudget(){
   const box = $('dpBudget');
   if(sumsError || !sums || !deals){ if(sumsError || (sums && !deals)) box.innerHTML = notice(sumsError || 'Chưa đọc được kế hoạch deal nên chưa có ngân sách.'); return; }
-  const b = budget(), day = R.today(new Date()).slice(0, 7), html = [...new Set([day, budgetMonth, ...sums.months, ...deals.filter(R.runs).flatMap(R.months)])].sort().reverse().map(m => `<option value="${m}">${my(m)}</option>`).join('');
+  if(!vmBudget){ if(!box.innerHTML) box.innerHTML = '<div class="empty">Đang tính ngân sách, gồm cả VM deal…</div>'; return; }   // the levels come at once
+  const b = budget(), day = R.today(new Date()).slice(0, 7), html = [...new Set([day, budgetMonth, ...sums.months, ...deals.filter(R.runs).flatMap(R.months), ...vmBudget.flatMap(d => d.start_date ? R.months(d) : [d.month])])].sort().reverse().map(m => `<option value="${m}">${my(m)}</option>`).join('');
   if($('dpBudMonth').was !== html) $('dpBudMonth').innerHTML = $('dpBudMonth').was = html;
   $('dpBudMonth').value = budgetMonth;
   const at = box.querySelector('.tablewrap'), top = at && [at.scrollLeft, at.scrollTop];
   const past = sums.through && sums.through >= sums.month + '-01', spentTo = past ? (sums.through < b.to ? sums.through : b.to) : '';
-  box.innerHTML = `<div class="hint">${spentTo ? `Đã chi tính đến hết ${dmy(spentTo)}` : 'Tháng này chưa có số đã chi'}${b.daysLeft ? `, còn lại ${b.daysLeft} ngày từ ${dmy(b.from)}` : ', tháng đã đủ số đã chi'}. ${R.LEVELS.map(l => [l, b.pls.filter(p => p.level === l).length]).filter(x => x[1]).map(([l, n]) => `${l}: <b>${n}</b>`).join(' · ')}</div>
+  box.innerHTML = `${vmError ? notice('Chưa đọc được VM deal nên ngân sách bên dưới <b>chưa gồm VM deal</b>. Bấm Tải lại để thử lại.') : ''}<div class="hint">${spentTo ? `Đã chi tính đến hết ${dmy(spentTo)}` : 'Tháng này chưa có số đã chi'}${b.daysLeft ? `, còn lại ${b.daysLeft} ngày từ ${dmy(b.from)}` : ', tháng đã đủ số đã chi'}. ${R.LEVELS.map(l => [l, b.pls.filter(p => p.level === l).length]).filter(x => x[1]).map(([l, n]) => `${l}: <b>${n}</b>`).join(' · ')}</div>
     <div class="tablewrap sk-wrap dp-wrap dp-bud"><table><thead><tr><th>Main PL</th><th></th><th>Mức</th><th class="num">Promo dự kiến</th><th class="num">Target promo</th><th class="num">Chênh lệch promo</th><th class="num">Ads + promo dự kiến</th><th class="num">Target MKT</th><th class="num">Chênh lệch MKT</th></tr></thead>
-    <tbody>${b.pls.map(p => `<tr><td><b>${plName(p)}</b></td><td><button type="button" class="btn small" data-pl="${esc(p.pl)}" aria-label="Chi tiết ngân sách ${plName(p)}">Chi tiết</button></td><td>${levelBadge(p)}${noUnits(p) ? `<small> ${noUnits(p)} deal chưa được tính (${R.OUT_UNITS})</small>` : ''}</td>
+    <tbody>${b.pls.map(p => `<tr><td><b>${plName(p)}</b></td><td><button type="button" class="btn small" data-pl="${esc(p.pl)}" aria-label="Chi tiết ngân sách ${plName(p)}">Chi tiết</button></td><td>${levelBadge(p)}${lackHtml(p)}</td>
       ${[p.promo, p.mkt].map(x => `<td class="num">${money(x.expected)}</td><td class="num">${money(x.target)}</td><td class="num">${over(p, x.diff)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   const now = box.querySelector('.tablewrap'); if(top){ now.scrollLeft = top[0]; now.scrollTop = top[1]; }
 }
 function budgetDetail(pl){
-  const b = budget(), p = b.pls.find(x => x.pl === pl), name = d => `<td><b>${esc(d.sku)}</b></td><td>${esc(d.type)}</td><td>${span(d)}</td>`;
+  const b = budget(), p = b.pls.find(x => x.pl === pl), name = d => `<td><b>${esc(d.sku)}</b>${d.vm ? `<small> ${esc(d.asin)}</small>` : ''}</td><td>${d.vm ? `Kỳ ${my(d.month)}${d.status === 'accepted' ? '' : ', Manual PO chưa đồng ý'}` : esc(d.type)}</td><td>${d.start_date ? span(d) : 'chưa chọn'}</td>`;
+  // the Vendor Central deals and the VM deals, each with its own sum
+  const part = (vm, title, second) => { const list = p.deals.filter(x => !!x.deal.vm === vm), out = p.out.filter(x => !!x.deal.vm === vm);
+    return `<h4>${title}: ${money(list.reduce((t, x) => t + x.cost, 0))}</h4>${list.length ? `<div class="tablewrap dp-wrap"><table><thead><tr><th>Deal góp vào</th><th>${second}</th><th>Ngày chạy</th><th class="num">Chi phí cả deal</th><th class="num">Số ngày được tính</th><th class="num">Tính vào tháng</th></tr></thead><tbody>${list.map(x => `<tr>${name(x.deal)}<td class="num">${money(x.deal.cost)}</td><td class="num">${x.days} / ${x.deal.days}</td><td class="num">${money(x.cost)}</td></tr>`).join('')}</tbody></table></div>` : '<p>Không có deal nào góp vào những ngày còn lại của tháng.</p>'}
+    ${out.length ? `<div class="tablewrap dp-wrap"><table><thead><tr><th>Deal chưa được tính</th><th>${second}</th><th>Ngày chạy</th><th>Vì sao</th></tr></thead><tbody>${out.map(x => `<tr>${name(x.deal)}<td>${esc(x.why)}</td></tr>`).join('')}</tbody></table></div>` : ''}`; };
   if(!p || document.querySelector('dialog[open]')) return;
   dialog(`Ngân sách ${p.pl || 'Chưa có Main PL'} tháng ${my(sums.month)}`, `<div>${levelBadge(p)}</div>
     <div class="tablewrap dp-wrap"><table><thead><tr><th></th><th class="num">Đã chi</th><th class="num">Phần còn lại</th><th class="num">Dự kiến cả tháng</th><th class="num">Target</th><th class="num">Chênh lệch</th></tr></thead><tbody>${[['Ads', p.ads], ['Promo', p.promo], ['Ads + promo', p.mkt]].map(([t, x]) =>
       `<tr><td><b>${t}</b></td><td class="num">${money(x.spent)}</td><td class="num">${money(x.left)}</td><td class="num">${money(x.expected)}</td><td class="num">${money(x.target)}</td><td class="num">${over(p, x.diff)}</td></tr>`).join('')}</tbody></table></div>
     <p>Ads còn lại = Ads trung bình 15 ngày gần nhất × ${b.daysLeft} ngày còn lại. Promo còn lại = chi phí của các deal bên dưới trong những ngày đó.</p>
-    ${p.deals.length ? `<div class="tablewrap dp-wrap"><table><thead><tr><th>Deal góp vào</th><th>Loại deal</th><th>Ngày chạy</th><th class="num">Chi phí cả deal</th><th class="num">Số ngày được tính</th><th class="num">Tính vào tháng</th></tr></thead><tbody>${p.deals.map(x => `<tr>${name(x.deal)}<td class="num">${money(x.deal.cost)}</td><td class="num">${x.days} / ${x.deal.days}</td><td class="num">${money(x.cost)}</td></tr>`).join('')}</tbody></table></div>` : '<p>Không có deal nào góp vào những ngày còn lại của tháng.</p>'}
-    ${p.out.length ? `<div class="tablewrap dp-wrap"><table><thead><tr><th>Deal chưa được tính</th><th>Loại deal</th><th>Ngày chạy</th><th>Vì sao</th></tr></thead><tbody>${p.out.map(x => `<tr>${name(x.deal)}<td>${esc(x.why)}</td></tr>`).join('')}</tbody></table></div>` : ''}`, [['Đóng', close, true]]).classList.add('dp-wide');
+    ${part(false, 'Deal VC', 'Loại deal')}
+    ${vmError ? notice('Chưa đọc được VM deal.') : part(true, 'VM deal, kỳ chưa khóa', 'Kỳ')}`, [['Đóng', close, true]]).classList.add('dp-wide');
 }
 
 // ---------------- old plan ----------------
