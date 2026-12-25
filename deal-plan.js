@@ -320,11 +320,10 @@ function showActual(id){
 }
 
 // ---------------- calendar ----------------
-// The one place that says which VM deals are on the calendar, in the shape of a deal of the plan: of a month that is closed for good those that run, else the
-// accepted ones. They come from the budget (VmBudget.vm), one for each ASIN of a month, and are not compared with the sales yet.
-const VM_STATUS = 'VM đã đồng ý';
+// The one place that says which VM deals are on the calendar, in the shape of a deal of the plan: of a locked month those that run, also a Manual PO the PIC did
+// not accept, else the accepted ones. They come from the budget (VmBudget.vm), one for each ASIN of a month, and are not compared with the sales yet.
 const vmOnCalendar = () => (vmBudget || []).filter(d => d.start_date && (d.final ? d.final === 'run' : d.status === 'accepted'))
-  .map(d => ({...d, id: `vm ${d.month} ${d.asin}`, status: VM_STATUS, event_id: (vmEvents && vmEvents.get(d.month + d.sku)) ?? null, missing: []}));
+  .map(d => ({...d, id: `vm ${d.month} ${d.asin}`, status: d.final ? 'VM đã khóa, sẽ chạy' : 'VM đã đồng ý', event_id: (vmEvents && vmEvents.get(d.month + d.sku)) ?? null, missing: []}));
 // what the filters leave: the plan without removed, Cancelled and Rejected deals, and the VM deals
 const onCalendar = () => [...deals.map(shown).filter(R.runs), ...vmOnCalendar()].filter(d => passes(d) && found(d))
   .map(d => ({deal: d, vm: !!d.vm, sku: d.sku, pl: (skuOf(d).main_pl || '').trim(), a: d.vm ? null : actual(d), r: d.vm ? null : result(d)}));
@@ -349,7 +348,7 @@ function showDeal(id){
     : s === 'next' ? '' : item('Unit bán thật', '—', actual(d) === undefined ? salesError ? 'Chưa đọc được số bán' : 'Đang tải…' : A.NO_SALES);
   dialog(`${d.type}, SKU ${d.sku}`, `<p>${esc(skuOf(d).product_name) || ''}</p><div class="dc-legend"><span><span class="dc-key ${s}"><i class="dc-i" aria-hidden="true">${C.STATUS[s][0]}</i></span><b>${C.STATUS[s][1]}</b></span></div>
     <div class="dp-nums">${item('Loại deal', esc(d.type))}${item('SKU', esc(d.sku), esc(skuOf(d).main_pl) || 'Chưa có Main PL')}${item('Ngày chạy', span(d), `${d.days} ngày`)}${item('Giá deal', or(d.price, v => money(v)))}${item('Funding mỗi unit', or(d.funding, v => money(v)))}${item('Unit dự kiến', d.units === null ? 'Chưa có' : int(d.units))}${real}</div>
-    ${d.vm ? '<p>VM deal đã đồng ý, chỉ để xem. Sửa ở trang VM deal.</p>' : ''}`, [...(a ? [['Số thật từng ngày', box => { box.close(); showActual(d.id); }]] : []), ['Đóng', close, true]]);
+    ${d.vm ? `<p>${esc(d.status)}. Chỉ để xem, sửa ở trang VM deal.</p>` : ''}`, [...(a ? [['Số thật từng ngày', box => { box.close(); showActual(d.id); }]] : []), ['Đóng', close, true]]);
 }
 
 // ---------------- budget ----------------
