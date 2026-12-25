@@ -1,0 +1,388 @@
+// Kế hoạch deal (window.DPL): the shared plan of Vendor Central deals. A PIC enters, changes and removes the deals of their own SKUs, a
+// leader or manager those of every SKU and the events; everybody else reads. The expected numbers come from the deal calculator
+// (V2.dealCalc) and are stored with the deal, so they stay as they were when it was saved.
+// The rules are in deal-rules.js (DealRules), the tables and the only way to write them in supabase_deal_plan.sql.
+// Loaded by v2.js the first time the tab opens; it reads the plan again every time the tab opens.
+(function(){
+'use strict';
+const {esc, toast, missingSchema, matchGS} = V2.h, R = window.DealRules;
+const $ = id => document.getElementById(id);
+const SAVE_WAIT = 30e3;
+const NUMS = ['units_per_day', 'units_from', 'units_to', 'price_now', 'price_source', 'ads_rate', 'lane', 'normal_price', 'cm3_normal', 'cm3_deal', 'max_funding', 'uplift_discount', 'uplift_type', 'units', 'missing'];
+const DEAL_COLS = 'id,sku,type,start_date,end_date,price,funding,event_id,status,promo_link,promo_code,note,reason,days,gmv,cost,version,created_at,created_by_name,updated_at,updated_by_name,removed_at,removed_by_name,' + NUMS.join(',');
+
+// ---------------- how values look ----------------
+const dmy = d => d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : '—', my = m => m.slice(5, 7) + '/' + m.slice(0, 4);
+const span = d => (d.start_date.slice(0, 4) === d.end_date.slice(0, 4) ? dmy(d.start_date).slice(0, 5) : dmy(d.start_date)) + '–' + dmy(d.end_date);
+const when = iso => { const t = new Date(iso), p = n => String(n).padStart(2, '0'); return `${p(t.getDate())}/${p(t.getMonth() + 1)}/${t.getFullYear()} ${p(t.getHours())}:${p(t.getMinutes())}`; };
+const money = (v, dec = 2) => (v < 0 ? '−$' : '$') + Math.abs(v).toLocaleString('en-US', {minimumFractionDigits: dec, maximumFractionDigits: dec});
+const pct = v => (v * 100).toFixed(1).replace('-', '−') + '%', int = v => Math.round(v).toLocaleString('en-US'), times = v => '×' + v;
+const or = (v, f) => v === null || v === undefined ? '—' : f(v);
+const cm3 = (v, of) => or(v, x => `${x < 0 ? '<b class="dp-bad">' : ''}${money(x)}${x < 0 ? '</b>' : ''}<small> ${pct(x / of)}</small>`);
+const off = d => or(d.price_now, now => pct(1 - d.price / now));
+const linkHtml = d => /^https?:\/\//i.test(d.promo_link || '') ? `<a href="${esc(d.promo_link)}" target="_blank" rel="noopener noreferrer">Mở link</a>` : '—';
+const text = v => v ? `<div class="dp-text">${esc(v)}</div>` : '—';
+const badges = d => R.labels(d).map(l => `<span class="badge amber">${esc(l)}</span>`).join(' ');
+const notice = html => `<div class="notice" role="alert"><span>${html}</span></div>`;
+const reason = e => esc(String((e && e.message) || e).replace(/\.?$/, '.'));
+
+// ---------------- data ----------------
+let deals = null, events = [], skus = new Map(), DC = null, run = 0, saving = false, group = 'plan', lateError = '';
+let live = new Map();   // id → a deal that lacks numbers, with those found now that are not stored
+let editing = null, late = false; const storing = new Map();   // the deal in the open form; were its numbers left for later; id → the numbers of a deal on their way to the database
+const F = {month: '', pl: '', pic: null, type: '', event: '', status: '', label: '', q: ''}, sort = {key: 'start_date', dir: -1};   // pic null = not chosen yet
+const lead = () => !!window.ttIsLead && ttIsLead(), mine = () => window.ttMyPic ? ttMyPic() : '';
+const skuOf = d => skus.get(d.sku) || {}, ownSku = s => lead() || (!!mine() && !!s && s.pic === mine()), canEdit = d => !d.removed_at && ownSku(skus.get(d.sku));
+const canAdd = () => lead() || !!mine();
+const eventOf = id => events.find(e => e.id === id), eventName = d => d.event_id === null ? '' : (eventOf(d.event_id) || {}).name || '';
+const shown = d => live.get(d.id) || d;
+
+async function readPlan(){
+  const all = (table, cols) => fetchAllRows(o => sb.from(table).select(cols, o).order('id'));
+  const [d, e] = await Promise.all([all('deal_plan', DEAL_COLS), all('deal_events', 'id,name,start_date,end_date,slots,version')]);
+  return {d, e};
+}
+// what was read becomes the plan on screen, all at once. A row changed on this page while the plan was read is newer than what was read
+function use({d, e}){
+  const had = new Map((deals || []).map(x => [x.id, x]));
+  deals = d.map(x => { const h = had.get(x.id); return h && h.version > x.version ? h : x; }); events = e.sort((a, b) => a.start_date < b.start_date ? 1 : -1);
+  live.forEach((v, id) => { const x = deals.find(q => q.id === id); if(!x || x.version !== v.version) live.delete(id); });
+}
+// Nothing can be opened from a table that is being read again: its rows may be old
+const lock = on => { $('dpReload').disabled = $('dpTable').inert = on; ['dpAdd', 'dpEvents'].forEach(id => { if($(id)) $(id).disabled = on || !deals; }); };
+// false = it could not be read
+async function load(){
+  const me = ++run;
+  lock(true); lateError = '';
+  try {
+    const [plan, s, c] = await Promise.all([readPlan(), fetchAllRows(o => sb.from('skus').select('sku,asin,product_name,main_pl,sub_pl,pic', o).order('sku')), V2.dealCalc()]);
+    if(me !== run) return true;
+    live = new Map(); use(plan); skus = new Map(s.map(x => [x.sku, x])); DC = c;
+    if(F.pic === null) F.pic = mine() && deals.some(d => skuOf(d).pic === mine()) ? mine() : '';   // a PIC opens the tab on their own deals
+    draw();
+    fillAll(me);
+    return true;
+  } catch(e){
+    if(me !== run) return true;
+    console.error(e); deals = null;
+    $('dpTable').innerHTML = notice(missingSchema(e) ? 'Chưa có bảng: chạy <b>supabase_deal_plan.sql</b> trong SQL Editor.' : `Chưa đọc được kế hoạch deal: ${reason(e)} Bấm Tải lại để thử lại.`);
+    return false;
+  } finally { if(me === run) lock(false); }
+}
+// Deals saved without cost or without a selling price: everybody sees the numbers that can be worked out by now, and the page of
+// somebody who may change the deal stores them. Never fails: a deal whose data cannot be read stays as it is stored.
+async function fillAll(me, only){   // only = the id of one deal
+  const bySku = new Map();
+  deals.forEach(d => { if(!d.removed_at && R.lacks(d) && (!only || d.id === only)) bySku.set(d.sku, [...(bySku.get(d.sku) || []), d]); });
+  const queue = [...bySku]; let failed = 0;
+  const work = async () => { for(let next; me === run && (next = queue.shift());){
+    let facts;
+    try { facts = await DC.load(next[0]); } catch(e){ console.error(e); failed += next[1].length; continue; }
+    for(const {id} of next[1]){
+      if(me !== run) return;
+      const d = deals.find(x => x.id === id);   // as it is by now
+      if(!d || d.removed_at || !R.lacks(d)) continue;
+      const f = R.fill(d, facts, DC, V3.cm3Calc);
+      if(f.more && editing === d.id) late = true;   // stored when the form closes: it would make the version in the form an old one
+      else if(f.more && canEdit(d)){
+        const call = sb.rpc('fill_deal_numbers', {p_id: d.id, p_version: d.version, p_numbers: nums(f.row)}).abortSignal(AbortSignal.timeout(SAVE_WAIT)).then(r => r, e => ({error: e}));
+        storing.set(d.id, call);
+        const {data, error} = await call;
+        storing.delete(d.id);
+        if(!error){ if(deals) put(data); continue; }   // also when the plan is being read again: that may have read the row before this
+        console.error(error);   // changed by somebody else meanwhile, or no answer: only shown, stored the next time the page opens
+      }
+      if(me === run) live.set(d.id, f.row);
+    }
+  } };
+  await Promise.all([1, 2, 3, 4].map(work));
+  if(me !== run) return;
+  if(!only) lateError = ''; if(failed) lateError = `Chưa đọc được giá bán hoặc cost để tính lại ${failed} deal đang thiếu số. Bấm Tải lại để thử lại.`;
+  if(bySku.size) draw();
+}
+const nums = d => Object.fromEntries(NUMS.map(f => [f, d[f]]));
+function put(row){ const i = deals.findIndex(d => d.id === row.id); if(i < 0) deals.push(row); else deals[i] = row; live.delete(row.id); }
+
+// ---------------- table ----------------
+// key, header, number?, cell, what it sorts by (the column of the deal when left out)
+const COLS = [
+  ['sku', 'SKU', 0, d => `<b>${esc(d.sku)}</b>`],
+  ['', '', 0, d => `<span class="dp-act">${canEdit(d) ? `<button type="button" class="btn small" data-edit="${d.id}" aria-label="Sửa deal ${esc(d.type)} của SKU ${esc(d.sku)}">Sửa</button>` : ''}<button type="button" class="btn small" data-log="${d.id}" aria-label="Lịch sử deal ${esc(d.type)} của SKU ${esc(d.sku)}">Lịch sử</button></span>`],
+  ['label', 'Nhãn', 0, d => badges(d) || '—', d => R.labels(d).join(' ')],
+  ['asin', 'ASIN', 0, d => esc(skuOf(d).asin) || '—', d => skuOf(d).asin || ''],
+  ['name', 'Tên sản phẩm', 0, d => `<div class="name-cell" title="${esc(skuOf(d).product_name)}">${esc(skuOf(d).product_name) || '—'}</div>`, d => skuOf(d).product_name || ''],
+  ['pic', 'PIC', 0, d => esc(skuOf(d).pic) || '—', d => skuOf(d).pic || ''], ['pl', 'Main PL', 0, d => esc(skuOf(d).main_pl) || '—', d => skuOf(d).main_pl || ''],
+  ['type', 'Loại deal', 0, d => esc(d.type)], ['event', 'Event', 0, d => esc(eventName(d)) || '—', eventName],
+  ['start_date', 'Ngày chạy', 0, d => span(d)], ['days', 'Số ngày', 1, d => d.days],
+  ['price', 'Giá deal', 1, d => money(d.price)], ['funding', 'Funding mỗi unit', 1, d => `${money(d.funding)}<small> ${pct(d.funding / d.price)}</small>`],
+  ['cm3_deal', 'CM3 tại giá deal', 1, d => cm3(d.cm3_deal, d.price)], ['cm3_normal', 'CM3 thường', 1, d => cm3(d.cm3_normal, d.normal_price)], ['off', '% giảm giá', 1, off, d => d.price_now === null ? null : 1 - d.price / d.price_now],
+  ['uplift_discount', 'Uplift giảm giá', 1, d => or(d.uplift_discount, times)], ['uplift_type', 'Uplift loại deal', 1, d => or(d.uplift_type, times)],
+  ['units', 'Unit dự kiến', 1, d => or(d.units, int)], ['gmv', 'GMV dự kiến', 1, d => or(d.gmv, v => money(v, 0))], ['cost', 'Chi phí dự kiến', 1, d => or(d.cost, v => money(v))], ['max_funding', 'Funding tối đa', 1, d => or(d.max_funding, v => money(v))],
+  ['status', 'Trạng thái', 0, d => esc(d.status), d => R.STATUSES.indexOf(d.status)], ['promo_link', 'Link promo', 0, linkHtml], ['promo_code', 'Mã promotion', 0, d => esc(d.promo_code) || '—'],
+  ['note', 'Ghi chú', 0, d => text(d.note)], ['reason', 'Lý do', 0, d => text(d.reason)]];
+const NONE = '-';   // blank, in a filter
+const FILTERS = [['month', 'dpMonth', 'Tháng', R.month, my], ['pl', 'dpPl', 'Main PL', d => skuOf(d).main_pl || NONE], ['pic', 'dpPic', 'PIC', d => skuOf(d).pic || NONE], ['type', 'dpType', 'Loại deal', d => d.type],
+  ['event', 'dpEvent', 'Event', d => eventName(d) || NONE, v => v === NONE ? 'Không có event' : v], ['status', 'dpStatus', 'Trạng thái', d => d.status], ['label', 'dpLabel', 'Nhãn', null, v => v === NONE ? 'Không có nhãn' : v]];
+const valuesOf = (key, d) => key === 'label' ? (l => l.length ? l.map(R.labelKind) : [NONE])(R.labels(d)) : [FILTERS.find(f => f[0] === key)[3](d)];
+const passes = d => FILTERS.every(([k]) => !F[k] || valuesOf(k, d).includes(F[k])) && (!F.q || [d.sku, skuOf(d).asin, skuOf(d).product_name].join(' ').toLowerCase().includes(F.q.trim().toLowerCase()))
+;
+// the quick search of the top bar
+const found = d => (s => matchGS({sku: d.sku, asin: s.asin, productName: s.product_name, mainPL: s.main_pl || 'Unclassified', subPL: s.sub_pl || 'Unclassified', pic: s.pic || 'Unassigned'}))(skuOf(d));
+function draw(){
+  if(!deals) return;
+  const rows = deals.map(shown);
+  FILTERS.forEach(([k, id, , , label]) => {
+    const list = [...new Set(rows.flatMap(d => valuesOf(k, d)))].sort((a, b) => (a === NONE) - (b === NONE) || a.localeCompare(b, 'vi'));
+    if(k === 'status') list.sort((a, b) => R.STATUSES.indexOf(a) - R.STATUSES.indexOf(b));
+    if(F[k] && !list.includes(F[k])) list.push(F[k]);   // the chosen one stays
+    const html = '<option value="">Tất cả</option>' + list.map(v => `<option value="${esc(v)}"${v === F[k] ? ' selected' : ''}>${esc(label ? label(v) : v === NONE ? 'Chưa có' : v)}</option>`).join('');
+    if($(id).was !== html) $(id).innerHTML = $(id).was = html;   // one that is open stays open
+    $(id).value = F[k];
+  });
+  drawTable();
+}
+function drawTable(){
+  if(!deals) return;
+  const hit = deals.map(shown).filter(d => passes(d) && found(d)), gone = hit.filter(d => d.removed_at), n = {plan: hit.length - gone.length, gone: gone.length};
+  $('dpGroups').innerHTML = [['plan', 'Trong kế hoạch'], ['gone', 'Đã bỏ']].map(([g, label]) => `<button class="cv-btn${g === group ? ' active' : ''}" type="button" data-g="${g}" aria-pressed="${g === group}">${label} · ${n[g]}</button>`).join('');
+  $('dpLate').innerHTML = lateError ? notice(esc(lateError)) : '';
+  const col = COLS.find(c => c[0] === sort.key), by = col[4] || (d => d[sort.key]);
+  const cmp = (a, b) => { const x = by(a), y = by(b); if(x === y) return 0; if(x === null) return 1; if(y === null) return -1; return sort.dir * (typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'vi')); };   // blanks last
+  const list = hit.filter(d => !!d.removed_at === (group === 'gone')).sort((a, b) => cmp(a, b) || b.id - a.id);
+  const box = $('dpTable').querySelector('.tablewrap'), at = box && [box.scrollLeft, box.scrollTop];
+  $('dpTable').innerHTML = list.length ? `<div class="tablewrap sk-wrap dp-wrap"><table><thead><tr>${COLS.map(([k, label, num]) => !k ? '<th></th>' :
+    `<th${num ? ' class="num"' : ''} aria-sort="${sort.key === k ? sort.dir > 0 ? 'ascending' : 'descending' : 'none'}"><button type="button" class="sk-sort" data-sort="${k}">${label}${sort.key === k ? sort.dir > 0 ? ' ▲' : ' ▼' : ''}</button></th>`).join('')}</tr></thead>
+    <tbody>${list.map(d => `<tr data-id="${d.id}">${COLS.map(([, , num, cell]) => `<td${num ? ' class="num"' : ''}>${cell(d)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+    : `<div class="empty">${group === 'gone' ? 'Không có deal nào đã bỏ' : 'Không có deal nào'}${deals.some(d => !!d.removed_at === (group === 'gone')) ? ' khớp bộ lọc' : group === 'gone' ? '' : ' trong kế hoạch'}.</div>`;
+  const now = $('dpTable').querySelector('.tablewrap'); if(at && now){ now.scrollLeft = at[0]; now.scrollTop = at[1]; }
+}
+const say = html => { $('dpMsg').innerHTML = html; };
+
+// ---------------- dialogs ----------------
+// title, body, buttons on the right ([label, handler, primary]), optional ones on the left. The same box as Chỉnh SKU
+function dialog(title, body, buttons, left = []){
+  const d = document.createElement('dialog');
+  d.className = 'dpw-box sk-dlg'; d.setAttribute('aria-label', title);
+  d.innerHTML = `<h3>${esc(title)}</h3>${body}<div class="dpw-msg" role="status"></div><div class="dpw-act"></div>`;
+  const act = d.querySelector('.dpw-act');
+  left.concat(buttons).forEach(([label, fn, pri], i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.className = pri ? 'pri' : i < left.length ? 'sk-del' : ''; b.onclick = () => fn(d); act.appendChild(b); });
+  document.body.appendChild(d);
+  d.oncancel = e => { if(saving) e.preventDefault(); };
+  d.onclose = () => d.remove();
+  d.showModal();
+  return d;
+}
+const tell = (d, msg, bad) => { const m = d.querySelector('.dpw-msg'); m.className = 'dpw-msg' + (bad ? ' bad' : ''); m.textContent = msg; };
+const close = d => d.close();
+// The last step before something is written: the button works a moment later, so one more Enter or a double click does nothing
+function confirmBox(title, body, label, go){
+  const d = dialog(title, body, [['Quay lại', close], [label, go, true]]), ok = d.querySelector('.pri');
+  ok.disabled = true; setTimeout(() => { if(!saving) ok.disabled = false; }, 600);
+  d.querySelector('.dpw-act button').focus();
+  return d;
+}
+// call() = the database function, done(its answer) = once it is saved. d = the dialog it was asked from, under = the form below it
+async function send(d, call, done, under){
+  if(saving) return;
+  saving = true;
+  const buttons = d.querySelectorAll('.dpw-act button');
+  buttons.forEach(b => { b.disabled = true; }); tell(d, 'Đang lưu…');
+  let r;
+  try { r = await call().abortSignal(AbortSignal.timeout(SAVE_WAIT)); } catch(e){ r = {error: e}; }
+  saving = false;
+  const {data, error, status} = r, unknown = error && (!status || !error.code || /^(08|57P|PGRST001)/.test(error.code));   // no answer: it may have been saved
+  if(error && !unknown && error.code !== 'PT409'){
+    console.error(error); buttons.forEach(b => { b.disabled = false; }); tell(d, 'Chưa lưu được: ' + String(error.message || error), true);
+    return;
+  }
+  d.close(); if(under) under.close();
+  if(!error){ say(''); done(data); return; }
+  console.error(error);
+  const read = await load();
+  say(notice(!read ? `${unknown ? 'Không nhận được trả lời từ database, chưa biết đã lưu hay chưa' : 'Chưa lưu gì. ' + reason(error).replace(/\.$/, '')}, và chưa đọc lại được bảng. Bấm Tải lại rồi kiểm tra trước khi làm lại.` : unknown ? 'Không nhận được trả lời từ database, chưa biết đã lưu hay chưa. Bảng đã được đọc lại, kiểm tra trước khi làm lại.' : `Chưa lưu gì. ${reason(error)} Bảng đã lấy số mới nhất, xem lại rồi làm lại.`));
+}
+
+// ---------------- form: deal ----------------
+function numbersHtml(d){
+  const item = (label, v, note) => `<div><span>${label}</span><b>${v}</b>${note ? `<small>${note}</small>` : ''}</div>`;
+  return `${badges(d) ? `<div>${badges(d)}</div>` : ''}
+    <div class="sk-cm3"><span>CM3 tại giá deal, mỗi unit</span><b${d.cm3_deal < 0 ? ' class="bad"' : ''}>${or(d.cm3_deal, v => money(v))}</b>${d.cm3_deal === null ? '' : `<small>${pct(d.cm3_deal / d.price)} của giá deal</small>`}</div>
+    <div class="dp-nums">${item('CM3 thường', or(d.cm3_normal, v => money(v)), or(d.cm3_normal, v => pct(v / d.normal_price)))}${item('Funding tối đa', or(d.max_funding, v => money(v)), 'để CM3 không âm')}${item('% giảm giá', off(d), or(d.price_now, v => 'giá đang bán ' + money(v)))}
+      ${item('Uplift giảm giá', or(d.uplift_discount, times))}${item('Uplift loại deal', times(d.uplift_type))}${item('Unit dự kiến', or(d.units, int), `${d.units_per_day.toFixed(1)} mỗi ngày × ${d.days} ngày`)}
+      ${item('GMV dự kiến', or(d.gmv, v => money(v, 0)))}${item('Chi phí dự kiến', or(d.cost, v => money(v)), 'unit × funding')}</div>
+    <p>Số bán trung bình của ${dmy(d.units_from).slice(0, 5)}–${dmy(d.units_to)}${d.price_source ? `, giá đang bán theo ${esc(d.price_source)}` : ''}, Ads ${pct(d.ads_rate)} GMV.</p>`;
+}
+const overlapHtml = list => list.length ? notice(`SKU này đã có deal trùng ngày: ${list.map(d => `<b>${esc(d.type)}</b> ${span(d)}`).join(', ')}. Vẫn lưu được.`) : '';
+const options = (list, now, blank) => (blank === undefined ? '' : `<option value="">${blank}</option>`) + list.map(([v, label]) => `<option value="${esc(v)}"${String(v) === String(now ?? '') ? ' selected' : ''}>${esc(label ?? v)}</option>`).join('');
+
+// id = null: a new deal
+async function editDeal(id){
+  if(storing.has(id)){ await storing.get(id); await null; if(V2.activeTab !== 'plan') return; }   // its numbers are on their way to the database
+  const old = id === null ? null : deals && deals.find(d => d.id === id);
+  if(!deals || saving || document.querySelector('dialog[open]') || (id !== null && (!old || !canEdit(old)))) return;
+  const now = new Date(), begun = !!old && R.started(old, R.today(now)), v = f => esc(old ? old[f] ?? '' : ''), cache = new Map();
+  let seen = 0, busy = false;
+  editing = id; late = false;
+  const d = dialog(old ? `Sửa deal ${old.type} của SKU ${old.sku}` : 'Thêm deal', `${begun ? '<p>Deal đã đến ngày bắt đầu: không đổi được SKU, và số dự kiến tính theo mức bán, giá đang bán và Ads lúc lưu deal.</p>' : ''}<div class="sk-form">
+      <label>SKU<input id="dpf_sku" list="dpf_skus" value="${v('sku')}" autocomplete="off" maxlength="20" placeholder="Gõ SKU hoặc tên"${begun ? ' disabled' : ''}></label>
+      <label>Loại deal<select id="dpf_type">${options(R.TYPES.map(t => [t]), old && old.type, 'Chọn loại…')}</select></label>
+      <p class="wide" id="dpfSku"></p>
+      <label>Event (không bắt buộc)<select id="dpf_event_id">${options(events.map(e => [e.id, `${e.name} (${span(e)})`]), old && old.event_id, 'Không có')}</select></label>
+      <label id="dpfSlotBox">Khoảng ngày mẫu<select id="dpfSlot"></select></label>
+      <label class="dp-l">Ngày bắt đầu<input type="date" id="dpf_start_date" value="${v('start_date')}"></label><label>Ngày kết thúc<input type="date" id="dpf_end_date" value="${v('end_date')}"></label>
+      <label class="dp-l">Giá deal ($)<input id="dpf_price" value="${v('price')}" inputmode="decimal" maxlength="12" autocomplete="off"></label><label>Funding ($ mỗi unit)<input id="dpf_funding" value="${v('funding')}" inputmode="decimal" maxlength="12" autocomplete="off"></label></div>
+      <div id="dpfOver" role="status"></div><div id="dpfNums" class="dp-box" role="status"></div>
+      <div class="sk-form"><label class="wide" id="dpfReasonBox">Lý do chạy dù CM3 âm<textarea id="dpf_reason" rows="2" maxlength="2000">${v('reason')}</textarea></label>
+      <label>Trạng thái<select id="dpf_status">${options(R.STATUSES.map(s => [s]), old ? old.status : 'New')}</select></label><label>Mã promotion<input id="dpf_promo_code" value="${v('promo_code')}" maxlength="100" autocomplete="off"></label>
+      <label class="wide">Link promo<input id="dpf_promo_link" type="url" value="${v('promo_link')}" maxlength="1000" autocomplete="off" placeholder="https://"></label>
+      <label class="wide">Ghi chú<textarea id="dpf_note" rows="2" maxlength="2000">${v('note')}</textarea></label></div>
+      <datalist id="dpf_skus">${[...skus.values()].filter(ownSku).map(s => `<option value="${esc(s.sku)}">${esc(s.product_name)}</option>`).join('')}</datalist>`,
+    [['Hủy', close], ['Tiếp tục', next, true]], old ? [['Bỏ deal', () => removeDeal(old, d)]] : []);
+  d.addEventListener('close', () => { editing = null; if(late){ late = false; fillAll(run, id); } });
+  // US midnight went by while the form was open: the stored average, price and Ads count from now on, so the form starts again
+  const dayCame = () => { if(!old || R.started(old, R.today(new Date())) === begun) return false;
+    say(notice(`Chưa lưu gì. Deal ${esc(old.type)} của SKU ${esc(old.sku)} vừa đến ngày bắt đầu (giờ US Pacific) nên cách tính số dự kiến đổi. Bấm Sửa để làm lại.`)); d.close(); return true; };
+  const FIELDS = ['sku', 'type', 'event_id', 'start_date', 'end_date', 'price', 'funding', 'reason', 'status', 'promo_code', 'promo_link', 'note'];
+  const form = () => Object.fromEntries(FIELDS.map(f => [f, $('dpf_' + f).value]));
+  // the numbers of the deal as typed: those stored with it while none of its six inputs changed
+  async function quote(deal){
+    if(old && R.sameInputs(deal, old)) return {ok: true, numbers: nums(shown(old))};
+    const at = R.loadAt(begun ? old.start_date : deal.start_date, new Date()), key = deal.sku + ' ' + R.today(at);
+    if(!cache.has(key)){ const p = DC.load(deal.sku, at); cache.set(key, p); p.catch(() => cache.delete(key)); }
+    return R.work(await cache.get(key), deal, begun ? old : null, DC, V3.cm3Calc);
+  }
+  function slots(){
+    const e = eventOf(+$('dpf_event_id').value), list = e ? e.slots : [], a = $('dpf_start_date').value, b = $('dpf_end_date').value;
+    $('dpfSlotBox').hidden = !list.length;
+    $('dpfSlot').innerHTML = options(list.map((s, i) => [i, span({start_date: s.start, end_date: s.end})]), list.findIndex(s => s.start === a && s.end === b), 'Tự chọn ngày');
+  }
+  const askReason = on => { $('dpfReasonBox').hidden = !on && !$('dpf_reason').value.trim(); };
+  async function show(){
+    const me = ++seen, f = form(), {deal} = R.read(f, DC), s = skus.get(deal.sku), last = s && R.lastEnd(deals, deal.sku, R.today(new Date()), id);
+    $('dpfSku').innerHTML = !f.sku.trim() ? '' : !s ? `SKU ${esc(deal.sku)} không có trên dashboard.` : `${ownSku(s) ? '' : `<b class="dp-bad">SKU này không thuộc bạn.</b> `}<b>${esc(s.product_name)}</b><br>${esc([s.asin || 'chưa có ASIN', s.main_pl, s.pic].filter(Boolean).join(' · '))}<br>Deal gần nhất kết thúc: <b>${last ? dmy(last) : 'chưa có'}</b>`;
+    const bad = DC.check(R.input(deal)), blank = ['sku', 'type', 'start_date', 'end_date', 'price', 'funding'].some(k => !f[k].trim());
+    $('dpfOver').innerHTML = bad.some(e => /^(SKU|Ngày)/.test(e)) ? '' : overlapHtml(R.overlaps(deals, deal, id));
+    if(blank || bad.length || !s){ askReason(false); $('dpfNums').innerHTML = `<p>${blank || !bad.length ? 'Điền SKU, loại deal, ngày, giá deal và funding để xem số dự kiến.' : bad.map(e => esc(e) + '.').join('<br>')}</p>`; return; }
+    if(!$('dpfNums').querySelector('.sk-cm3')) $('dpfNums').innerHTML = '<p>Đang tính số dự kiến…</p>';
+    let q;
+    try { q = await quote(deal); } catch(e){ console.error(e); q = {ok: false, errors: ['Chưa tính được số dự kiến: ' + String((e && e.message) || e)]}; }
+    if(me !== seen || !d.open) return;   // typed on meanwhile
+    askReason(q.ok && q.numbers.cm3_deal < 0);
+    $('dpfNums').innerHTML = q.ok ? numbersHtml(R.money({...deal, ...q.numbers})) : `<p>${q.errors.map(e => esc(e.replace(/\.?$/, '.'))).join('<br>')}</p>`;
+  }
+  let wait = 0;
+  d.oninput = e => { if(busy) return; tell(d, '');
+    if(e.target.id === 'dpf_event_id') slots();
+    if(e.target.id === 'dpfSlot'){ const s = (eventOf(+$('dpf_event_id').value) || {slots: []}).slots[e.target.value]; if(e.target.value !== '' && s){ $('dpf_start_date').value = s.start; $('dpf_end_date').value = s.end; } }
+    if(/_date$/.test(e.target.id)) slots();
+    seen++; clearTimeout(wait); wait = setTimeout(show, 250); };
+  slots(); show();
+
+  const fail = errors => { tell(d, errors.map(e => e.replace(/\.?$/, '.')).join(' '), true);
+    const f = {SKU: 'sku', 'Loại deal': 'type', 'Ngày bắt đầu': 'start_date', 'Ngày kết thúc': 'end_date', 'Giá deal': 'price', Funding: 'funding', 'Lý do': 'reason', 'Link promo': 'promo_link'}[errors[0].split(':')[0]]; if(f) $('dpf_' + f).focus(); };
+  async function next(){
+    if(busy || saving || dayCame()) return;
+    const {deal, errors} = R.read(form(), DC), s = skus.get(deal.sku);
+    if(!errors.length && !s) errors.push(`SKU: ${deal.sku} không có trên dashboard`);
+    else if(!errors.length && !ownSku(s)) errors.push(`SKU: ${deal.sku} không thuộc bạn`);
+    if(errors.length) return fail(errors);
+    const fields = [...d.querySelectorAll('input, select, textarea, .dpw-act button')].filter(x => !x.disabled);
+    busy = true; clearTimeout(wait); seen++; fields.forEach(x => { x.disabled = true; }); tell(d, 'Đang tính số dự kiến…');
+    let q, why = '';
+    try { cache.clear(); use(await readPlan()); q = await quote(deal); } catch(e){ console.error(e); why = String((e && e.message) || e); }   // the plan and the prices as they are now
+    busy = false; fields.forEach(x => { x.disabled = false; });
+    if(!d.open) return;
+    const cur = old && deals.find(x => x.id === id);
+    if(!why && old && (!cur || cur.removed_at || cur.version !== old.version)){ d.close(); draw(); say(notice(`Chưa lưu gì. Deal này vừa được ${esc((cur && cur.updated_by_name) || 'người khác')} đổi hoặc bỏ. Bảng đã lấy số mới nhất, xem lại rồi sửa lần nữa.`)); return; }
+    if(!why && !q.ok) return fail(q.errors);
+    if(why) return tell(d, `Chưa tính được số dự kiến nên chưa lưu được: ${why.replace(/\.?$/, '.')} Bấm Tiếp tục để thử lại.`, true);
+    const full = R.money({...deal, ...q.numbers, event: eventName(deal) || null});
+    if(deal.event_id !== null && !eventOf(deal.event_id)) return tell(d, 'Event: event đã chọn không còn nữa, chọn lại.', true);
+    $('dpfNums').innerHTML = numbersHtml(full);
+    if(R.needsReason(full)){ askReason(true); return fail([`Lý do: CM3 tại giá deal đang âm (${money(full.cm3_deal)}), ghi lý do mới lưu được`]); }
+    tell(d, '');
+    const changes = R.diff(old && {...shown(old), event: eventName(old) || null}, full);
+    if(old && !changes.length) return tell(d, 'Chưa có gì thay đổi.', true);
+    const skip = old ? [] : ['cm3_deal', 'cm3_normal', 'units', 'gmv', 'cost', 'max_funding', 'uplift_discount', 'uplift_type', 'units_per_day', 'price_now', 'ads_rate', 'missing'];
+    const box = confirmBox(old ? 'Lưu thay đổi?' : 'Lưu deal vào kế hoạch?', `<p>${esc(s.sku)} · ${esc(s.product_name)}. Deal thuộc tháng ${my(R.month(deal))}.</p>${overlapHtml(R.overlaps(deals, deal, id))}
+      ${changesHtml(changes.filter(([f]) => !skip.includes(f)), !old)}${old && R.sameInputs(deal, old) ? '<p>Số dự kiến giữ như lúc lưu trước.</p>' : `<div class="dp-box">${numbersHtml(full)}</div>`}`, 'Xác nhận lưu',
+      () => dayCame() ? box.close() : send(box, () => sb.rpc('save_deal', {p_id: id, p_version: old && old.version, p_deal: deal, p_numbers: q.numbers}), row => { put(row); group = 'plan';
+        if(!found(row)) say(notice(`Đã lưu deal của SKU <b>${esc(row.sku)}</b>. Bảng đang không hiện deal này vì ô tìm nhanh ở đầu trang.`));
+        else if(!passes(row)){ FILTERS.forEach(([k]) => { F[k] = ''; }); F.q = $('dpQ').value = ''; }   // the deal just saved is on screen
+        draw(); toast(old ? 'Đã lưu thay đổi' : 'Đã thêm deal vào kế hoạch'); }, d));
+  }
+}
+function removeDeal(old, form){
+  const s = skuOf(old), box = confirmBox('Bỏ deal khỏi kế hoạch?', `<p><b>${esc(old.type)}</b> của SKU <b>${esc(old.sku)}</b> ${esc(s.product_name)}, ${span(old)}.</p><p>Deal rời kế hoạch và vẫn xem được cùng lịch sử ở bộ lọc "Đã bỏ".</p>`, 'Bỏ deal',
+    () => send(box, () => sb.rpc('remove_deal', {p_id: old.id, p_version: old.version}), row => { put(row); draw(); toast('Đã bỏ deal'); }, form));
+}
+
+// ---------------- history ----------------
+const AS = {price: v => money(v), funding: v => money(v), cm3_deal: v => money(v), cm3_normal: v => money(v), cost: v => money(v), max_funding: v => money(v), price_now: v => money(v), gmv: v => money(v, 0), units: int, units_per_day: v => (+v).toFixed(1),
+  ads_rate: pct, uplift_discount: times, uplift_type: times, start_date: dmy, end_date: dmy};
+const valueText = (f, v) => v === null || v === '' ? '<i>trống</i>' : esc((AS[f] || String)(v));
+const changesHtml = (list, fresh) => `<div class="tablewrap"><table><thead><tr><th>Mục</th>${fresh ? '<th>Giá trị</th>' : '<th>Đang có</th><th>Đổi thành</th>'}</tr></thead><tbody>${list.map(([f, a, b]) =>
+  `<tr><td>${R.LABEL[f]}</td>${fresh ? '' : `<td class="sk-why">${valueText(f, a)}</td>`}<td class="sk-why"><b>${valueText(f, b)}</b></td></tr>`).join('')}</tbody></table></div>`;
+const ACTION = {create: 'tạo deal', edit: 'sửa deal', fill: 'mở trang, dashboard tính thêm số còn thiếu', remove: 'bỏ deal'};
+async function showLog(id){
+  const deal = deals.find(d => d.id === id), d = dialog(`Lịch sử deal ${deal.type} của SKU ${deal.sku}`, '<div class="dp-log" id="dpLog"><p>Đang tải lịch sử…</p></div>', [['Đóng', close, true]]);
+  try {
+    const rows = await fetchAllRows(o => sb.from('deal_plan_log').select('id,changed_at,action,old_value,new_value,changed_by_name', o).eq('deal_id', id).order('id'));
+    if(d.open) $('dpLog').innerHTML = rows.reverse().map(r => `<section><p><b>${esc(r.changed_by_name || 'Không rõ')}</b> ${ACTION[r.action] || esc(r.action)} · ${when(r.changed_at)}</p>
+      <div class="tablewrap"><table><thead><tr><th>Mục</th><th>Giá trị cũ</th><th>Giá trị mới</th></tr></thead><tbody>${r.action === 'remove' ? '<tr><td>Deal</td><td>Trong kế hoạch</td><td><b>Đã bỏ</b></td></tr>'
+        : R.diff(r.old_value, r.new_value).map(([f, a, b]) => `<tr><td>${R.LABEL[f]}</td><td class="sk-why">${valueText(f, a)}</td><td class="sk-why"><b>${valueText(f, b)}</b></td></tr>`).join('')}</tbody></table></div></section>`).join('');
+  } catch(e){ console.error(e); if(d.open) $('dpLog').innerHTML = notice(`Chưa đọc được lịch sử: ${reason(e)}`); }
+}
+
+// ---------------- events ----------------
+function eventList(){
+  const d = dialog('Event', `${events.length ? `<div class="tablewrap"><table><thead><tr><th>Event</th><th>Ngày</th><th>Khoảng ngày mẫu</th><th></th></tr></thead><tbody>${events.map(e => `<tr><td><b>${esc(e.name)}</b></td><td>${span(e)}</td>
+      <td class="sk-why">${e.slots.map(s => span({start_date: s.start, end_date: s.end})).join('<br>') || '—'}</td><td><button type="button" class="btn small" data-event="${e.id}" aria-label="Sửa event ${esc(e.name)}">Sửa</button></td></tr>`).join('')}</tbody></table></div>`
+    : '<p>Chưa có event nào.</p>'}`, [['Đóng', close], ['+ Thêm event', () => { d.close(); editEvent(null); }, true]]);
+  d.addEventListener('click', e => { const b = e.target.closest('[data-event]'); if(b){ d.close(); editEvent(eventOf(+b.dataset.event)); } });
+}
+function editEvent(old){
+  const v = f => esc(old ? old[f] : ''), slot = (i, k) => esc(old && old.slots[i] ? old.slots[i][k] : '');
+  const after = () => { eventList(); draw(); };
+  const d = dialog(old ? `Sửa event ${old.name}` : 'Thêm event', `<div class="sk-form"><label class="wide">Tên event<input id="dpeName" value="${v('name')}" maxlength="100" autocomplete="off"></label>
+      <label class="dp-l">Ngày bắt đầu<input type="date" id="dpeFrom" value="${v('start_date')}"></label><label>Ngày kết thúc<input type="date" id="dpeTo" value="${v('end_date')}"></label>
+      ${[0, 1, 2].map(i => `<label class="dp-l">Khoảng mẫu ${i + 1}, từ<input type="date" id="dpeA${i}" value="${slot(i, 'start')}"></label><label>đến<input type="date" id="dpeB${i}" value="${slot(i, 'end')}"></label>`).join('')}</div>
+      <p>Khoảng mẫu là các khoảng ngày PIC chọn nhanh khi gắn deal vào event, không bắt buộc.${old ? ' Đổi ngày của event không đổi ngày của các deal đã gắn.' : ''}</p>`,
+    [['Hủy', close], ['Lưu event', () => {
+      const r = R.readEvent({name: $('dpeName').value, start_date: $('dpeFrom').value, end_date: $('dpeTo').value, slots: [0, 1, 2].map(i => ({start: $('dpeA' + i).value, end: $('dpeB' + i).value}))}, events, old && old.id);
+      if(r.errors.length) return tell(d, r.errors.join('. ') + '.', true);
+      send(d, () => sb.rpc('save_deal_event', {p_id: old && old.id, p_version: old && old.version, p_event: r.event}), e => { events = events.filter(x => x.id !== e.id).concat(e).sort((a, b) => a.start_date < b.start_date ? 1 : -1); toast('Đã lưu event'); after(); });
+    }, true]], old ? [['Xóa event', () => { const box = confirmBox('Xóa event?', `<p>Event <b>${esc(old.name)}</b> sẽ mất khỏi danh sách chọn.</p>`, 'Xóa event',
+      () => send(box, () => sb.rpc('delete_deal_event', {p_id: old.id, p_version: old.version}), () => { events = events.filter(x => x.id !== old.id); deals.forEach(x => { if(x.event_id === old.id) x.event_id = null; }); toast('Đã xóa event'); after(); }, d)); }]] : []);
+}
+
+// ---------------- page ----------------
+const RULES = 'Số dự kiến được tính lúc lưu và giữ nguyên khi giá, số bán hay cost đổi sau đó; sửa SKU, loại, ngày, giá deal hoặc funding thì tính lại.<br>• <b>Unit</b> = số bán trung bình 15 ngày × số ngày × uplift giảm giá × uplift loại deal.<br>• <b>Chi phí</b> = unit × funding mỗi unit.<br>• Deal thiếu cost hoặc thiếu giá đang bán có nhãn, và tự có số khi SKU đủ dữ liệu.<br>Deal thuộc tháng của ngày bắt đầu, ngày tính theo giờ US Pacific.';
+function build(page){
+  page.innerHTML = `<div class="filterbar">${FILTERS.map(([, id, label]) => `<div class="fld"><label for="${id}">${label}</label><select id="${id}"><option value="">Tất cả</option></select></div>`).join('')}
+      <div class="fld"><label for="dpQ">Tìm SKU</label><input type="text" id="dpQ" placeholder="SKU, ASIN hoặc tên" autocomplete="off"></div>
+      <div class="fld"><label>&nbsp;</label><button class="btn small" id="dpReload" type="button">↻ Tải lại</button></div></div>
+    <div class="card"><div class="sk-head"><div><h3>Deal Vendor Central ${window.tipI ? tipI(RULES) : ''}</h3><div class="hint">${canAdd() ? lead() ? 'Bạn nhập và sửa được deal của mọi SKU.' : 'Bạn nhập và sửa được deal các SKU của mình.' : 'Bạn xem được kế hoạch, không sửa được.'}</div></div>
+        <div class="sk-tools"><div class="cv-toggle" id="dpGroups" role="group" aria-label="Phần của kế hoạch"></div>${lead() ? '<button class="btn" type="button" id="dpEvents">Event</button>' : ''}${canAdd() ? '<button class="btn primary" type="button" id="dpAdd">+ Thêm deal</button>' : ''}</div></div>
+      <div class="v2-note sk-msg" id="dpMsg" role="status"></div><div class="sk-msg" id="dpLate" role="status"></div>
+      <div id="dpTable"><div class="empty">Đang tải kế hoạch deal…</div></div></div>`;
+  FILTERS.forEach(([k, id]) => { $(id).onchange = e => { F[k] = e.target.value; drawTable(); }; });
+  $('dpQ').oninput = e => { F.q = e.target.value; drawTable(); };
+  $('dpReload').onclick = () => { V2.clearMemo(); say(''); load(); };
+  $('dpGroups').onclick = e => { const b = e.target.closest('[data-g]'); if(b){ group = b.dataset.g; drawTable(); $('dpGroups').querySelector('.active').focus(); } };
+  if($('dpAdd')) $('dpAdd').onclick = () => editDeal(null);
+  if($('dpEvents')) $('dpEvents').onclick = () => { if(deals) eventList(); };
+  $('dpTable').onclick = e => {
+    const s = e.target.closest('[data-sort]'), ed = e.target.closest('[data-edit]'), lg = e.target.closest('[data-log]');
+    if(s){ const k = s.dataset.sort; sort.dir = sort.key === k ? -sort.dir : COLS.find(c => c[0] === k)[2] ? -1 : 1; sort.key = k; drawTable(); $('dpTable').querySelector(`[data-sort="${k}"]`).focus(); }
+    if(ed) editDeal(+ed.dataset.edit);
+    if(lg) showLog(+lg.dataset.log);
+  };
+}
+// again = the page is open already and only the quick search of the top bar changed
+function render(again){
+  if(!$('dpTable')) build($('view-plan'));
+  if(again) drawTable(); else if(!saving) load();
+}
+window.DPL = {render};
+})();
