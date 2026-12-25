@@ -285,7 +285,7 @@ function deleteLine(pl){
       ${opt('move', 'Chuyển sang line khác', 'Số bán, target, review đi theo. Line này hết SKU nên tự mất.', !others.length)}
       <select id="skfTo" aria-label="Chuyển sang line" hidden>${options(others, '', 'Chọn line…')}</select>
       ${opt('hide', 'Ẩn cả line', toHide.length ? `Chuyển ${toHide.length} SKU sang Inactived. Line biến mất khỏi các tab, vẫn mở lại được ở trang này.` : 'Mọi SKU của line đang ẩn rồi.', !toHide.length)}
-      ${opt('drop', 'Xóa hẳn SKU', used ? `Không được: ${used} SKU đã có số bán hoặc target.` : 'Chưa SKU nào có số bán hay target nên xóa được. Dùng khi tạo nhầm.', !!used)}`,
+      ${opt('drop', 'Xóa hẳn SKU', used ? `Không được: ${used} SKU đã có số bán, target hoặc deal.` : 'Chưa SKU nào có số bán, target hay deal nên xóa được. Dùng khi tạo nhầm.', !!used)}`,
     [['Hủy', close], ['Tiếp tục', () => {
       const how = (d.querySelector('[name=skfDel]:checked') || {}).value, to = $('skfTo').value;
       if(!how || (how === 'move' && !to)){ dlgSay(d, how ? 'Chọn line nhận các SKU này.' : 'Chọn một cách.', true); return; }
@@ -336,7 +336,7 @@ function editSku(sku){
       const id = sku || get('sku').toUpperCase();
       if(!sku && bySku.has(id)){ dlgSay(d, `SKU ${id} đã có trên dashboard, tìm trong bảng rồi bấm Sửa.`, true); return; }
       submit(d, [{n: null, sku: id, v: out}]);
-    }, true]], sku ? [['Xóa SKU', () => { if(s.used) dlgSay(d, 'SKU đã có số bán hoặc target nên không xóa được. Chuyển lifecycle sang Inactived để ẩn.', true); else submit(d, [], [sku]); }]] : null);
+    }, true]], sku ? [['Xóa SKU', () => { if(s.used) dlgSay(d, 'SKU đã có số bán, target hoặc deal nên không xóa được. Chuyển lifecycle sang Inactived để ẩn.', true); else submit(d, [], [sku]); }]] : null);
   // the PIC follows the line; only a new line needs one chosen
   const pic = () => { const name = $('skf_main_pl').value, pl = lineNamed(name), l = pl && lines.get(pl), isNew = !!SF.tidy(name) && !l, was = $('skf_pic').value;
     $('skf_pic').disabled = !isNew;

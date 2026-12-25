@@ -47,13 +47,20 @@ language sql stable security definer set search_path = public as $$
   where t.active and t.role = 'pic' and member_email(t.username) = lower(auth.jwt() ->> 'email')
 $$;
 
--- Does a SKU have a history (sales, a target, a locked week)? Then it can be hidden, never deleted.
+-- Does a SKU have a history (sales, a target, a locked week) or is it in use on another page? Then it can be hidden, never deleted.
+-- The tables of the other pages may not exist yet: each has its own block behind to_regclass, so this file can run before theirs.
 create or replace function sku_used(p_sku text) returns boolean
-language sql stable security definer set search_path = public as $$
-  select exists (select 1 from sales_daily where sku = p_sku) or exists (select 1 from sales_hourly where sku = p_sku)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if exists (select 1 from sales_daily where sku = p_sku) or exists (select 1 from sales_hourly where sku = p_sku)
     or exists (select 1 from targets_monthly where sku = p_sku) or exists (select 1 from targets_weekly where sku = p_sku)
-    or exists (select 1 from review_snapshot where sku = p_sku) or exists (select 1 from review_week_targets where sku = p_sku)
-$$;
+    or exists (select 1 from review_snapshot where sku = p_sku) or exists (select 1 from review_week_targets where sku = p_sku) then return true; end if;
+  -- Kế hoạch deal (supabase_deal_plan.sql): it has a deal, a removed one too
+  if to_regclass('public.deal_plan') is not null then
+    if exists (select 1 from deal_plan where sku = p_sku) then return true; end if;
+  end if;
+  return false;
+end $$;
 
 -- What the page reads, hidden SKUs included. 42501 for anybody who may not change anything
 create or replace function sku_list() returns jsonb
@@ -128,7 +135,7 @@ begin
     where case r.field when 'rrp' then s.rrp is distinct from r."from"::numeric else to_jsonb(s) ->> r.field is distinct from r."from" end;
   if v_bad.skus is not null then raise exception using errcode = 'PT409', message = format('Vừa có người đổi: %s.', v_bad.skus); end if;
   select x into v_bad from jsonb_array_elements_text(v_del) x where sku_used(x) limit 1;
-  if found then raise exception using errcode = '22023', message = format('SKU %s đã có số bán hoặc target nên không xóa được. Chuyển lifecycle sang Inactived để ẩn.', v_bad.x); end if;
+  if found then raise exception using errcode = '22023', message = format('SKU %s đã có số bán, target hoặc deal nên không xóa được. Chuyển lifecycle sang Inactived để ẩn.', v_bad.x); end if;
 
   select coalesce(jsonb_object_agg(l, n), '{}') into v_before from (select coalesce(main_pl, '') l, count(distinct coalesce(pic, '')) n from skus group by 1) x;
   select max(m.display_name) into v_name from team_members m where member_email(m.username) = v_email;

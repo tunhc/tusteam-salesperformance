@@ -80,6 +80,15 @@ test('E02-REQ-01, 02, 06, 07, 12, 14: the sample deal, from the page call to the
   near(r.adsRate, .07, 1e-12); assert.equal(r.priceNow, 30); near(r.maxFunding, 1.76, 1e-9);
   assert.deepEqual([r.lane, r.unitsFrom, r.unitsTo], ['DI', day(15), day(1)]);
 });
+test('E03-REQ-55: with a moment of its first day, a deal that runs already gets the average of the 15 days before it', async () => {
+  const at = n => new Date(day(n) + 'T20:00:00Z'), latest = await DC.load('AAA1');
+  db.sales_daily = [...sold(0, 3, 50, {ads: 105}), ...sold(4, 18, 10, {ads: 21}), ...sold(19, 40, 90, {ads: 189})]; V2.clearMemo();
+  const r = await DC.load('AAA1', at(3));
+  assert.deepEqual([r.unitsPerDay, r.unitsFrom, r.unitsTo], [10, day(18), day(4)]); assert.equal(r.priceNow, latest.priceNow); near(r.adsRate, .07, 1e-12);
+  db.sales_daily = [...sold(0, 10, 50, {ads: 105}), ...sold(121, 135, 8, {ads: 1000})]; V2.clearMemo();
+  const old = await DC.load('AAA1', at(120));
+  assert.deepEqual([old.unitsPerDay, old.unitsFrom], [8, day(135)], 'also when it started more than 90 days ago'); near(old.adsRate, .07, 1e-12);
+});
 test('E02-REQ-03, 04: Ads % of the last 90 days, not rounded; 7% without GMV', async () => {
   const ads = async (gmv, spent) => { V2.clearMemo(); db.sales_daily = [{sku: 'AAA1', date: day(0), units: 1, gmv: 0, ads: 0}, {sku: 'AAA1', date: day(89), units: 1, gmv, ads: spent}, {sku: 'AAA1', date: day(90), units: 1, gmv: 5000, ads: 5000}]; return DC.quote(DEAL); };
   const a = await ads(10000, 700), b = await ads(10000, 1400), c = await ads(9000, 700);

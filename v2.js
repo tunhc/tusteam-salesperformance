@@ -2783,6 +2783,14 @@ function loadVmDeal(){
   VMload = addScript('vm-list.js').then(() => addScript('vm-deal.js')).then(() => { if(V2.activeTab === 'vm') VMD.render(); })
     .catch(e => { console.error(e); VMload = null; if(v) v.innerHTML = '<div class="notice">Không tải được trang VM deal. Tải lại trang để thử lại.</div>'; });
 }
+// Kế hoạch deal: deal-rules.js (the rules) then deal-plan.js (window.DPL), the same way
+let DPLload = null;
+function loadDealPlan(){
+  if(DPLload) return;
+  const v = document.getElementById('view-plan'); if(v) v.innerHTML = '<div class="v2-note" style="padding:14px 4px">Đang tải trang Kế hoạch deal…</div>';
+  DPLload = addScript('deal-rules.js').then(() => addScript('deal-plan.js')).then(() => { if(V2.activeTab === 'plan') DPL.render(); })
+    .catch(e => { console.error(e); DPLload = null; if(v) v.innerHTML = '<div class="notice">Không tải được trang Kế hoạch deal. Tải lại trang để thử lại.</div>'; });
+}
 // Deal calculator: a promise of DealCalc (deal-calc.js), fetched on the first call; after a failure the next call tries again
 let DEALload = null;
 V2.dealCalc = function(){
@@ -2804,6 +2812,7 @@ V2.onTab = function(tab, again){
   if(tab === 'up'){ if(window.UPT) UPT.render(); else loadUpTarget(); return; }   // reads its own data, needs no ROWS
   if(isSkuTab(tab)){ if(window.SKUP) SKUP.render(); else loadSkuList(); return; }   // same
   if(tab === 'vm'){ if(window.VMD) VMD.render(again); else loadVmDeal(); return; }   // same
+  if(tab === 'plan'){ if(window.DPL) DPL.render(again); else loadDealPlan(); return; }   // same
   if(!ROWS.length) return;
   if(tab === 'perf'){ if(SPdirty || !SPbuilt) renderSP(!SPbuilt); }
   else if(tab === 'wr'){ if(WRdirty || !WRbuilt) renderWR(); }

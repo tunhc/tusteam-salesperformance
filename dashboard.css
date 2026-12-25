@@ -703,6 +703,14 @@ nav.tabs .dme-menu a[aria-current]{background:rgba(255,112,0,.1);font-weight:700
 .fs-tips{margin:0;padding-left:18px;color:var(--muted);font-size:12px;line-height:1.6}
 @media (max-width:620px){.fs{grid-template-columns:1fr}.fs-next{height:30px}.fs-next svg{transform:rotate(90deg)}}
 .sk-dlg .notice{margin:0}.sk-dlg .tablewrap{max-height:320px}
+/* Kế hoạch deal: a wide table and a long form, on the parts of Chỉnh SKU */
+.dp-act{display:flex;gap:6px}.dp-wrap td small{color:var(--muted)}.dp-bad{color:var(--red)}
+.dp-text{white-space:pre-line;min-width:180px;max-width:300px;max-height:4.2em;overflow:auto}
+.dp-box{display:grid;gap:10px}
+.dp-nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 14px}.dp-nums span,.dp-nums small{display:block;font-size:12px;color:var(--muted)}.dp-nums b{font-size:14px;color:var(--ink)}
+.sk-dlg textarea{border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;font-weight:400;background:#fff;color:var(--ink);width:100%;box-sizing:border-box;resize:vertical}
+.sk-dlg textarea:focus-visible{outline:2px solid var(--orange)}.sk-form .dp-l{grid-column:1}
+.dp-log{display:grid;gap:14px}.dp-log section{display:grid;gap:6px}
 /* phone: the search takes its own row, the account button stays on the first row at the right */
 @media (max-width:760px){nav.tabs .dacct{order:1;margin-left:auto}nav.tabs .gsearch{order:2}#gSearchChip{order:3}}
 
@@ -1245,6 +1253,12 @@ nav.tabs .dme-menu a[aria-current]{background:rgba(255,112,0,.1);font-weight:700
 :root[data-theme="dark"] .fs-pick select{border:1px solid var(--line);border-radius:8px;background:#121E2E;color:var(--ink)}
 :root[data-theme="dark"] .fs-pick select:focus-visible{outline:2px solid var(--orange);outline-offset:1px}
 :root[data-theme="dark"] .fs-tips{color:var(--muted)}
+:root[data-theme="dark"] .dp-wrap td small{color:var(--muted)}
+:root[data-theme="dark"] .dp-bad{color:var(--red)}
+:root[data-theme="dark"] .dp-nums span,:root[data-theme="dark"] .dp-nums small{color:var(--muted)}
+:root[data-theme="dark"] .dp-nums b{color:var(--ink)}
+:root[data-theme="dark"] .sk-dlg textarea{border:1px solid var(--line);border-radius:8px;background:#121E2E;color:var(--ink)}
+:root[data-theme="dark"] .sk-dlg textarea:focus-visible{outline:2px solid var(--orange)}
 :root[data-theme="dark"] .tt-info{border-radius:50%;background:#232B37;color:#C9DCF5;border:1px solid #3E495B}
 :root[data-theme="dark"] .tt-info:hover,:root[data-theme="dark"] .tt-info:focus{background:var(--navy);color:#fff;outline:none}
 :root[data-theme="dark"] .tt-info:focus-visible{outline:2px solid #2a78d6;outline-offset:2px}
