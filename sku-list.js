@@ -2,6 +2,7 @@
 // lines (a line = the SKUs that carry its name), in the tables, in a form, or with a CSV file. The PIC is chosen per Main PL
 // and goes to every SKU of it. A PIC changes the lifecycle of their own SKUs and reads the rest.
 // Whatever the way, it is reviewed first and saved by one database function (supabase_sku_edit.sql), which checks it again.
+// The cost of a SKU that has none is typed here too, by its PIC, a leader or a manager, and saved by supabase_sku_cost.sql.
 // The rules are in sku-file.js (SkuFile). Loaded by v2.js the first time the tab opens.
 (function(){
 'use strict';
@@ -10,13 +11,15 @@ const $ = id => document.getElementById(id);
 const VIEWS = {
   pl: {tab: 'Product Line', find: 'Tìm Product Line', ph: 'Tên PL, SKU hoặc ASIN', sort: 'pl', cols: [['pl', 'Main PL'], ['n', 'Số SKU'], ['', 'Lifecycle'], ['pic', 'PIC'], ['', '']],
     hint: 'Chọn PIC mới cho một Product Line thì mọi SKU trong line chuyển theo, kể cả SKU đang ẩn. Bấm Sửa để đổi tên, gộp hoặc xóa line.'},
-  sku: {tab: 'SKU', find: 'Tìm SKU', ph: 'SKU, ASIN hoặc tên', sort: 'sku', cols: [['sku', 'SKU'], ['product_name', 'Sản phẩm'], ['main_pl', 'Main PL'], ['pic', 'PIC'], ['lifecycle', 'Lifecycle'], ['', '']],
+  sku: {tab: 'SKU', find: 'Tìm SKU', ph: 'SKU, ASIN hoặc tên', sort: 'sku', cols: [['sku', 'SKU'], ['product_name', 'Sản phẩm'], ['main_pl', 'Main PL'], ['pic', 'PIC'], ['lifecycle', 'Lifecycle'], ['', 'Cost'], ['', '']],
     hint: 'Chọn lifecycle mới ngay trong bảng, sửa nhiều SKU rồi lưu một lần. Bấm Sửa để đổi tên, ASIN, Main PL và các trường khác.'}};
 const SAVE_WAIT = 30e3;
 let data = null, bySku = new Map(), lines = new Map(), run = 0, saving = false, view = 'sku';
 // what is changed and not saved: Main PL → new PIC, SKU → new lifecycle. Only where it differs from the stored value
 const edits = {pl: new Map(), sku: new Map()};
-const F = {q: '', pic: null, lc: ''}, sort = {key: 'sku', dir: 1};   // pic null = not chosen yet
+// cost of every SKU as the database holds it. rows null = not shown: the database has no sku_costs() yet, or it could not be read (error)
+let cost = {rows: null, error: '', DC: null};
+const F = {q: '', pic: null, lc: '', miss: false}, sort = {key: 'sku', dir: 1};   // pic null = not chosen yet
 
 const lead = () => ttIsLead(), mine = () => ttMyPic(), who = () => lead() ? {lead: true} : {pic: mine()};
 const canLife = r => lead() || (!!mine() && r.pic === mine());
@@ -33,15 +36,25 @@ const countBy = (list, f) => { const n = new Map(); list.forEach(x => n.set(f(x)
 // The list as the database holds it now (never the rows cached at page load). An edit already stored is dropped.
 async function load(){
   const r = ++run;
-  const {data: d, error} = await sb.rpc('sku_list');
+  const [{data: d, error}, c] = await Promise.all([sb.rpc('sku_list'), loadCost()]);
   if(error) throw error;
   if(r !== run) return;
-  data = d; bySku = new Map(d.skus.map(s => [s.sku, s])); lines = new Map();
+  cost = c; data = d; bySku = new Map(d.skus.map(s => [s.sku, s])); lines = new Map();
   d.skus.forEach(s => { const pl = plOf(s); if(!lines.has(pl)) lines.set(pl, {pl, rows: [], pics: new Map()}); const l = lines.get(pl); l.rows.push(s); l.pics.set(s.pic, (l.pics.get(s.pic) || 0) + 1); });
   lines.forEach(l => { l.n = l.rows.length; l.life = countBy(l.rows, s => s.lifecycle || ''); l.pic = l.pics.size === 1 ? l.rows[0].pic : null; });   // pic null = more than one
   edits.pl.forEach((v, pl) => { if(!lines.has(pl) || lines.get(pl).pic === v || !lead()) edits.pl.delete(pl); });
   edits.sku.forEach((v, sku) => { const s = bySku.get(sku); if(!s || s.lifecycle === v || !canLife(s)) edits.sku.delete(sku); });
 }
+// never fails: the rest of the page works without it
+async function loadCost(){
+  try {
+    const {data: rows, error} = await sb.rpc('sku_costs').abortSignal(AbortSignal.timeout(SAVE_WAIT));
+    if(error){ if(error.code === 'PGRST202') return {rows: null, error: '', DC: null}; throw error; }   // supabase_sku_cost.sql has not been run
+    return {rows, error: '', DC: await V2.dealCalc()};
+  } catch(e){ console.error(e); return {rows: null, error: String((e && e.message) || e), DC: null}; }
+}
+const costOf = r => SF.costState(r, cost.rows[r.sku], who(), cost.DC);
+const lacksCost = r => !hides(r, r.lifecycle) && costOf(r).missing.length > 0;   // on the dashboard and without CM3
 // one row per SKU, as save_sku_changes() takes them
 const changes = () => [...edits.pl].flatMap(([pl, to]) => lines.get(pl).rows.filter(s => s.pic !== to).map(s => ({sku: s.sku, field: 'pic', from: s.pic, to})))
   .concat([...edits.sku].map(([sku, to]) => ({sku, field: 'lifecycle', from: bySku.get(sku).lifecycle, to})));
@@ -51,9 +64,10 @@ const picsText = l => l.pic !== null ? shown(l.pic) : [...l.pics].sort((a, b) =>
 const fold = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
 const hit = (q, r) => fold([r.sku, r.asin, r.product_name].join(' ')).includes(q);
 // filters look at the stored values, so a row stays where it is while it is being changed
-function skuRows(skipLifecycle){
+// skip = the filter ('lc' | 'miss') left out, to count its own chips
+function skuRows(skip){
   const q = fold(F.q.trim());
-  return data.skus.filter(r => (!F.pic || r.pic === F.pic) && (skipLifecycle || !F.lc || (r.lifecycle || '-') === F.lc) && (!q || hit(q, r)));
+  return data.skus.filter(r => (!F.pic || r.pic === F.pic) && (skip === 'lc' || !F.lc || (r.lifecycle || '-') === F.lc) && (skip === 'miss' || !F.miss || !cost.rows || lacksCost(r)) && (!q || hit(q, r)));
 }
 function plRows(skipPic){
   const q = fold(F.q.trim());
@@ -67,10 +81,15 @@ function picker(kind, k, was, wasText, list, label){
 }
 const editButton = (k, label) => `<button type="button" class="btn small" data-edit="${esc(k)}" aria-label="${esc(label)}">Sửa</button>`;
 const plHtml = l => `<tr data-row="${esc(l.pl)}"><td><b>${shown(l.pl)}</b></td><td class="num">${l.n}</td><td class="sk-life">${l.life.map(([v, n]) => `<span class="badge gray">${v ? esc(v) : 'Chưa có'} · ${n}</span>`).join(' ')}</td><td>${picker('pl', l.pl, l.pic, picsText(l), data.pics, 'PIC của ' + (l.pl || 'SKU chưa có PL'))}</td><td>${editButton(l.pl, 'Sửa Product Line ' + l.pl)}</td></tr>`;
+function costHtml(r){
+  const c = costOf(r), miss = c.missing.length;
+  return `<div class="sk-cell sk-cost">${miss ? `${hides(r, r.lifecycle) ? '' : '<span class="badge amber">Thiếu cost</span>'}<span class="sk-was">Thiếu: ${esc(c.missing.join(', '))}</span>`
+    : `<span class="sk-was">${c.page ? 'Điền trên trang' : 'Từ file'}</span>`}${c.canEdit ? `<button type="button" class="btn small" data-cost="${esc(r.sku)}" aria-label="${miss ? 'Điền' : 'Sửa'} cost của SKU ${esc(r.sku)}">${miss ? 'Điền cost' : 'Sửa cost'}</button>` : ''}</div>`;
+}
 const skuHtml = r => { const to = edits.pl.get(plOf(r));
   return `<tr data-row="${esc(r.sku)}"><td><b>${esc(r.sku)}</b>${hides(r, r.lifecycle) ? ' <span class="badge gray">Đang ẩn</span>' : ''}</td>
   <td class="sk-name" title="${esc(r.product_name)}">${esc(r.product_name)}${r.asin ? `<small>${esc(r.asin)}</small>` : ''}</td><td>${esc(r.main_pl)}</td><td>${shown(r.pic)}${to && to !== r.pic ? `<span class="sk-was">sẽ là ${esc(to)}</span>` : ''}</td>
-  <td>${canLife(r) ? picker('sku', r.sku, r.lifecycle, shown(r.lifecycle), data.lifecycles, 'Lifecycle của ' + r.sku) : shown(r.lifecycle)}</td>${lead() ? `<td>${editButton(r.sku, 'Sửa SKU ' + r.sku)}</td>` : ''}</tr>`; };
+  <td>${canLife(r) ? picker('sku', r.sku, r.lifecycle, shown(r.lifecycle), data.lifecycles, 'Lifecycle của ' + r.sku) : shown(r.lifecycle)}</td>${cost.rows ? `<td>${costHtml(r)}</td>` : ''}${lead() ? `<td>${editButton(r.sku, 'Sửa SKU ' + r.sku)}</td>` : ''}</tr>`; };
 const allPics = () => [...new Set(data.skus.map(r => r.pic).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi'));
 const chip = (kind, now, v, label, c) => `<button class="cv-btn${now === v ? ' active' : ''}" type="button" data-${kind}="${esc(v)}" aria-pressed="${now === v}">${esc(label)} · ${c}</button>`;
 const rowHtml = k => view === 'pl' ? plHtml(lines.get(k)) : skuHtml(bySku.get(k));
@@ -82,16 +101,26 @@ function drawTable(){
     $('skPics').innerHTML = chip('pic', F.pic, '', 'Tất cả', all.length) + [...n].map(([p, c]) => chip('pic', F.pic, p, p, c)).join('');
   }
   if(view === 'sku'){
-    const all = skuRows(true), n = {}; all.forEach(r => { const v = r.lifecycle || '-'; n[v] = (n[v] || 0) + 1; });
+    const all = skuRows('lc'), n = {}; all.forEach(r => { const v = r.lifecycle || '-'; n[v] = (n[v] || 0) + 1; });
     if(F.lc && !n[F.lc]) n[F.lc] = 0;   // the chosen one stays clickable
     $('skLc').innerHTML = chip('lc', F.lc, '', 'Tất cả', all.length) + Object.keys(n).sort((a, b) => n[b] - n[a]).map(v => chip('lc', F.lc, v, v === '-' ? 'Chưa có' : v, n[v])).join('');
+    if(cost.rows){ const rows = skuRows('miss'); $('skMiss').innerHTML = chip('miss', F.miss ? '1' : '', '', 'Tất cả', rows.length) + chip('miss', F.miss ? '1' : '', '1', 'Thiếu cost', rows.filter(lacksCost).length); }
   }
+  $('skMissBox').hidden = view === 'pl' || !cost.rows;
+  $('skCost').innerHTML = view === 'pl' ? '' : costTotal();
   const cmp = (a, b) => sort.key === 'n' ? a.n - b.n : String(a[sort.key] || '').localeCompare(String(b[sort.key] || ''), 'vi');
-  const rows = (view === 'pl' ? plRows() : skuRows(false)).sort((a, b) => sort.dir * cmp(a, b) || (a[id] < b[id] ? -1 : 1));
-  $('skTable').innerHTML = rows.length ? `<div class="tablewrap sk-wrap${view === 'pl' ? ' pl' : ''}"><table><thead><tr>${V.cols.filter((c, i) => lead() || c[1]).map(([k, l]) => !k ? `<th>${l}</th>` :
+  const rows = (view === 'pl' ? plRows() : skuRows()).sort((a, b) => sort.dir * cmp(a, b) || (a[id] < b[id] ? -1 : 1));
+  const off = l => l === 'Cost' && !cost.rows;
+  $('skTable').innerHTML = rows.length ? `<div class="tablewrap sk-wrap${view === 'pl' ? ' pl' : ''}"><table><thead><tr>${V.cols.filter(([, l]) => (lead() || l) && !off(l)).map(([k, l]) => !k ? `<th>${l}</th>` :
     `<th${k === 'n' ? ' class="num"' : ''} aria-sort="${sort.key === k ? sort.dir > 0 ? 'ascending' : 'descending' : 'none'}"><button type="button" class="sk-sort" data-sort="${k}">${l}${sort.key === k ? sort.dir > 0 ? ' ▲' : ' ▼' : ''}</button></th>`).join('')}</tr></thead><tbody>${rows.map(r => rowHtml(r[id])).join('')}</tbody></table></div>`
     : `<div class="empty">Không có ${view === 'pl' ? 'Product Line' : 'SKU'} nào khớp bộ lọc.</div>`;
   drawBar();
+}
+// whatever the filters show
+function costTotal(){
+  if(!cost.rows) return cost.error ? `Chưa đọc được cost nên trang chưa báo SKU thiếu cost: ${reason(cost.error)} Tải lại trang để thử lại.` : '';
+  const all = data.skus.filter(lacksCost), own = all.filter(r => r.pic === mine()).length;
+  return all.length ? `<b>${all.length} SKU đang bán thiếu cost</b>${lead() ? '' : `, trong đó ${own} SKU của bạn`}. Thiếu cost thì chưa tính được CM3. ${lead() ? '' : 'Bạn điền được cost các SKU của mình.'}` : 'Mọi SKU đang bán đã có đủ cost.';
 }
 function drawRow(k){
   const tr = [...$('skTable').querySelectorAll('tr[data-row]')].find(t => t.dataset.row === k);
@@ -104,7 +133,7 @@ const countText = () => [edits.pl.size && `${edits.pl.size} Product Line đổi 
 function drawBar(){ const n = nEdits(); $('skBar').classList.toggle('on', !!n); $('skClear').disabled = $('skReview').disabled = !n; $('skCount').textContent = n ? countText() + ', chưa lưu' : ''; }
 // everything that depends on which table is shown
 function setView(v){
-  view = v; F.q = ''; F.lc = ''; sort.key = VIEWS[v].sort; sort.dir = 1;
+  view = v; F.q = ''; F.lc = ''; F.miss = false; sort.key = VIEWS[v].sort; sort.dir = 1;
   $('skQ').value = ''; $('skQ').placeholder = VIEWS[v].ph; $('skQL').textContent = VIEWS[v].find;
   $('skH').textContent = VIEWS[v].tab;
   if($('skAdd')) $('skAdd').textContent = v === 'pl' ? '+ Thêm Product Line' : '+ Thêm SKU';
@@ -165,13 +194,21 @@ function dialog(title, body, buttons, left){
 }
 const dlgSay = (d, text, bad) => { const m = d.querySelector('#skDlgMsg'); m.className = 'dpw-msg' + (bad ? ' bad' : ''); m.textContent = text; };
 const close = d => d.close();
-// back = what "Quay lại" returns to (a form that is still open under this dialog stays as it was)
+// under = what "Quay lại" returns to (a form that is still open under this dialog stays as it was)
 function openReview(w, under){
   if(saving) return;
   if(!w.changes.length && !w.adds.length && !w.dels.length){ if(under) dlgSay(under, 'Chưa có gì thay đổi.', true); return; }
-  const risk = noWayBack(w);
-  const d = dialog('Lưu thay đổi?', reviewHtml(w) + (risk ? `<label class="sk-opt"><input type="checkbox" id="skSure"><span><b>Mình đã kiểm tra: ${risk}</b><small>Không có nút hoàn tác cho việc này.</small></span></label>` : ''),
-    [['Quay lại', close], ['Xác nhận lưu', x => save(x, w, under), true]]);
+  const text = v => v === null ? null : String(v);
+  confirmSave({html: reviewHtml(w), risk: noWayBack(w), stored: () => isStored(w),
+    send: () => sb.rpc('save_sku_changes', {p_changes: w.changes.map(c => ({...c, from: text(c.from), to: text(c.to)})), p_new: w.adds, p_delete: w.dels}),
+    saved: () => { w.changes.forEach(c => { if(c.field === 'lifecycle') edits.sku.delete(c.sku); }); w.lines.pics.forEach(l => edits.pl.delete(l.pl)); }}, under);
+}
+// The review and the save of every kind of change. job = {html, risk: what cannot be undone ('' = nothing), send(): the database call,
+// saved(): called once it is saved, stored(): is it in the list as read again? null = cannot tell}
+function confirmSave(job, under){
+  const {risk} = job;
+  const d = dialog('Lưu thay đổi?', job.html + (risk ? `<label class="sk-opt"><input type="checkbox" id="skSure"><span><b>Mình đã kiểm tra: ${risk}</b><small>Không có nút hoàn tác cho việc này.</small></span></label>` : ''),
+    [['Quay lại', close], ['Xác nhận lưu', x => save(x, job, under), true]]);
   // one more Enter, or the second click of a double click, must not save: "Quay lại" has the focus and saving opens a moment later
   const ok = d.querySelector('.pri'), sure = $('skSure');
   let wait = true;
@@ -180,14 +217,14 @@ function openReview(w, under){
   draw(); setTimeout(() => { wait = false; if(!saving) draw(); }, 600);
   d.querySelector('#skDlgAct button').focus();
 }
-async function save(d, w, under){
+async function save(d, job, under){
   if(saving) return;
   saving = true;
-  const buttons = d.querySelectorAll('#skDlgAct button'), text = v => v === null ? null : String(v);
+  const buttons = d.querySelectorAll('#skDlgAct button');
   buttons.forEach(b => { b.disabled = true; });
   dlgSay(d, 'Đang lưu…');
   let res;
-  try { res = await sb.rpc('save_sku_changes', {p_changes: w.changes.map(c => ({...c, from: text(c.from), to: text(c.to)})), p_new: w.adds, p_delete: w.dels}).abortSignal(AbortSignal.timeout(SAVE_WAIT)); }
+  try { res = await job.send().abortSignal(AbortSignal.timeout(SAVE_WAIT)); }
   catch(e){ res = {error: e}; }
   const {error, status} = res;
   const unknown = error && (!status || !error.code || /^(08|57P|PGRST001)/.test(error.code));   // no answer: it may have been saved
@@ -199,14 +236,15 @@ async function save(d, w, under){
     return;
   }
   d.close(); if(under) under.close();
-  if(!error){ w.changes.forEach(c => { if(c.field === 'lifecycle') edits.sku.delete(c.sku); }); w.lines.pics.forEach(l => edits.pl.delete(l.pl)); V2.staleData(); toast('Đã lưu thay đổi'); }
+  if(!error){ job.saved(); V2.staleData(); toast('Đã lưu thay đổi'); }
   else if(unknown) V2.staleData();
   const before = data;
   await refresh();
   if(!error) say('<span class="badge green">Đã lưu</span> Mọi người tải lại trang là thấy.');
   else if(!unknown) say(notice(`Chưa lưu gì. ${reason(error)} Bảng đã lấy số mới nhất, xem lại rồi lưu lần nữa.`));
-  else say(notice(data === before ? 'Không nhận được trả lời từ database, chưa biết đã lưu hay chưa. Tải lại trang rồi kiểm tra.'
-    : isStored(w) ? 'Mạng chập chờn lúc lưu, nhưng các thay đổi đã được lưu đủ.' : 'Không nhận được trả lời từ database và thay đổi chưa được lưu. Làm lại lần nữa.'));
+  const stored = unknown && data !== before ? job.stored() : null;
+  if(unknown) say(notice(stored === null ? 'Không nhận được trả lời từ database, chưa biết đã lưu hay chưa. Tải lại trang rồi kiểm tra.'
+    : stored ? 'Mạng chập chờn lúc lưu, nhưng các thay đổi đã được lưu đủ.' : 'Không nhận được trả lời từ database và thay đổi chưa được lưu. Làm lại lần nữa.'));
 }
 const say = html => { $('skMsg').innerHTML = html; };
 const isStored = w => w.adds.every(s => bySku.has(s.sku)) && w.dels.every(k => !bySku.has(k)) && w.changes.every(c => bySku.has(c.sku) && String(bySku.get(c.sku)[c.field] ?? '') === String(c.to ?? ''));
@@ -307,6 +345,55 @@ function editSku(sku){
   $('skf_main_pl').oninput = pic; pic();
 }
 
+// ---------------- form: cost ----------------
+const money = v => (v < 0 ? '−$' : '$') + Math.abs(v).toFixed(2);
+const costText = (k, f) => k[f] === null || k[f] === undefined ? '<i>trống</i>' : f === 'duty' ? esc(+(k[f] * 100).toFixed(8)) + '%' : f === 'fob' || f === 'asp_canon' || f.startsWith('rev_') ? '$' + esc(k[f]) : esc(k[f]);
+// now = the row there is (undefined = none), next = the row to store, lane first; r = what DealCalc works out from it
+function costReviewHtml(s, now, next, r){
+  const rev = cost.DC.REV[next.lane], L = SF.COST_LABEL, was = now || {};
+  const rows = [['lane', L.lane], ['fob', L.fob], ['duty', L.duty_pct], ['weight_lb', L.weight_lb], ['cbm', L.cbm], [rev, L.sell_in + ' ' + next.lane], ['asp_canon', L.rrp]];
+  return `<p>Cost của SKU <b>${esc(s.sku)}</b>.</p>
+    <div class="sk-cm3"><span>CM3 thường mỗi unit</span><b${r.cm3Normal < 0 ? ' class="bad"' : ''}>${money(r.cm3Normal)}</b><small>${(r.cm3NormalPct * 100).toFixed(1).replace('-', '−')}% của RRP tính cost, không funding, Ads ${(r.adsRate * 100).toFixed(1)}% GMV</small></div>
+    <div class="tablewrap"><table><thead><tr><th>Mục</th><th>Đang có</th><th>Đổi thành</th></tr></thead><tbody>${rows.map(([f, label]) => `<tr><td>${esc(label)}</td><td>${costText(was, f)}</td><td><b>${costText(next, f)}</b></td></tr>`).join('')}</tbody></table></div>
+    <p>Kênh và RRP của SKU giữ nguyên. Lần nạp file sau có đủ cost cho SKU này thì số của file sẽ thay số đang điền.</p>`;
+}
+function editCost(sku){
+  const s = bySku.get(sku), DC = cost.DC, now = cost.rows[sku], st = SF.costState(s, now, who(), DC), v = SF.costForm(s, now, DC), L = SF.COST_LABEL;
+  if(!st.canEdit) return;
+  const input = (f, label, unit) => `<label><span id="skcL_${f}">${label}${unit ? ` (${unit})` : ''}</span><input id="skc_${f}" value="${esc(v[f] ?? '')}" inputmode="decimal" maxlength="20" autocomplete="off"></label>`;
+  let busy = false;
+  const d = dialog(`${st.missing.length ? 'Điền' : 'Sửa'} cost cho SKU ${esc(sku)}`, `<p>${esc(s.product_name)}${st.missing.length ? `<span class="sk-was">Đang thiếu: ${esc(st.missing.join(', '))}</span>` : ''}</p><div class="sk-form">
+      <label>${L.lane}<select id="skc_lane">${options(DC.LANES, v.lane, 'Chọn lane…')}</select></label>${input('sell_in', L.sell_in)}
+      ${input('fob', L.fob, '$ mỗi unit')}${input('duty_pct', L.duty_pct)}${input('weight_lb', L.weight_lb)}${input('cbm', L.cbm, 'm³ mỗi unit')}${input('rrp', L.rrp, '$')}</div>
+      <p>Các số này chỉ dùng để tính CM3. Kênh (${shown(s.channel)}) và RRP (${s.rrp ? '$' + esc(s.rrp) : '<i>trống</i>'}) của SKU không đổi.</p>`,
+    [['Hủy', close], ['Tiếp tục', next, true]]);
+  const lane = $('skc_lane'), sell = $('skc_sell_in');
+  let at = '';   // the lane the sell-in on screen belongs to; what is typed for a lane comes back with it
+  const showLane = () => { if(at) v.sell[at] = sell.value; at = lane.value; sell.value = at ? v.sell[at] : ''; sell.disabled = !at; sell.placeholder = at ? '' : 'Chọn lane trước'; $('skcL_sell_in').textContent = `${L.sell_in}${at ? ' ' + at : ''} ($ mỗi unit)`; };
+  lane.onchange = showLane; showLane();
+  d.oninput = () => { if(!busy) dlgSay(d, ''); };
+  async function next(){
+    if(busy || saving) return;
+    const typed = Object.fromEntries(Object.keys(L).map(f => [f, $('skc_' + f).value])), r = SF.checkCost(typed, now, DC);
+    if(r.errors.length){ dlgSay(d, r.errors.map(e => `${e.col}: ${e.reason}.`).join(' '), true); $('skc_' + r.errors[0].field).focus(); return; }
+    if(SF.sameCost(now, r.cost)){ dlgSay(d, 'Chưa có gì thay đổi.', true); return; }
+    const fields = d.querySelectorAll('input, select, #skDlgAct .pri');
+    busy = true; fields.forEach(x => { x.disabled = true; }); dlgSay(d, 'Đang tính CM3…');
+    let cm3 = null, why = '';
+    try {   // the normal CM3 of the deal calculator: at the RRP of the cost, without funding, so the deal itself does not matter
+      const facts = await DC.load(sku), day = todayISO();
+      cm3 = DC.compute(facts && {...facts, cost: r.cost}, {sku, price: r.cost.asp_canon, funding: 0, type: DC.TYPES[0], start: day, end: day}, V3.cm3Calc);
+      if(!cm3.ok) why = cm3.errors.join('. ');
+    } catch(e){ console.error(e); why = String((e && e.message) || e); }
+    busy = false; fields.forEach(x => { x.disabled = false; });
+    if(!d.open) return;
+    if(!cm3 || !cm3.ok || !Number.isFinite(cm3.cm3Normal)){ dlgSay(d, `Chưa tính được CM3 nên chưa lưu được${why ? ': ' + why.replace(/\.?$/, '.') : '.'} Bấm Tiếp tục để thử lại.`, true); return; }
+    dlgSay(d, '');
+    confirmSave({html: costReviewHtml(s, now, r.cost, cm3), risk: '', saved: () => {}, stored: () => cost.rows ? SF.sameCost(cost.rows[sku], r.cost) : null,
+      send: () => sb.rpc('save_sku_cost', {p_sku: sku, p_cost: r.send, p_version: now ? now.version : null})}, d);
+  }
+}
+
 // ---------------- file ----------------
 function fileDialog(){
   const n = SF.template(data, who()).length - 1;
@@ -357,9 +444,10 @@ async function render(){
         <div class="fld" id="skPicBox"><label for="skPic">PIC</label><select id="skPic"></select></div>
         <div class="fld sk-lc" id="skPicsBox"><label id="skPicsL">PIC</label><div class="cv-toggle" id="skPics" role="group" aria-labelledby="skPicsL"></div></div>
         <div class="fld sk-lc" id="skLcBox"><label id="skLcL">Lifecycle</label><div class="cv-toggle" id="skLc" role="group" aria-labelledby="skLcL"></div></div>
+        <div class="fld sk-lc" id="skMissBox" hidden><label id="skMissL">Cost</label><div class="cv-toggle" id="skMiss" role="group" aria-labelledby="skMissL"></div></div>
         <div class="sk-tools">${lead() ? '<button class="btn" type="button" id="skAdd"></button>' : ''}<button class="btn sk-filebtn" type="button" id="skByFile">${FS.icon('sheet')}Sửa bằng file</button></div>
       </div>
-      <div class="card"><div class="sk-head"><div><h3 id="skH"></h3><div class="hint" id="skHint"></div></div>
+      <div class="card"><div class="sk-head"><div><h3 id="skH"></h3><div class="hint" id="skHint"></div><div class="hint sk-total" id="skCost" role="status"></div></div>
           <div class="sk-bar" id="skBar"><b id="skCount" role="status"></b><button class="btn" type="button" id="skClear" disabled>Bỏ hết</button><button class="btn primary" type="button" id="skReview" disabled>Xem lại và lưu</button></div></div>
         <div class="v2-note sk-msg" id="skMsg" role="status"></div>
         <div id="skTable"><div class="empty">Đang tải danh sách SKU…</div></div></div>`;
@@ -368,14 +456,16 @@ async function render(){
     $('skPic').onchange = e => { F.pic = e.target.value; drawTable(); };
     $('skPics').onclick = e => { const b = e.target.closest('[data-pic]'); if(!b) return; F.pic = $('skPic').value = b.dataset.pic; drawTable(); const on = $('skPics').querySelector('.active'); if(on) on.focus(); };
     $('skLc').onclick = e => { const b = e.target.closest('[data-lc]'); if(!b) return; F.lc = b.dataset.lc; drawTable(); const on = $('skLc').querySelector('.active'); if(on) on.focus(); };
+    $('skMiss').onclick = e => { const b = e.target.closest('[data-miss]'); if(!b) return; F.miss = !!b.dataset.miss; drawTable(); $('skMiss').querySelector('.active').focus(); };
     $('skTable').onchange = e => { const k = e.target.dataset.k; if(k === undefined) return;
       const was = view === 'pl' ? lines.get(k).pic : bySku.get(k).lifecycle;
       if(e.target.value === was) edits[view].delete(k); else edits[view].set(k, e.target.value);
       $('skMsg').innerHTML = ''; drawRow(k); };
     $('skTable').onclick = e => {
-      const s = e.target.closest('[data-sort]'), ed = e.target.closest('[data-edit]'), u = e.target.closest('[data-undo]');
+      const s = e.target.closest('[data-sort]'), ed = e.target.closest('[data-edit]'), co = e.target.closest('[data-cost]'), u = e.target.closest('[data-undo]');
       if(s){ const k = s.dataset.sort; sort.dir = sort.key === k ? -sort.dir : 1; sort.key = k; drawTable(); $('skTable').querySelector(`[data-sort="${k}"]`).focus(); }
       if(ed) (view === 'pl' ? editLine : editSku)(ed.dataset.edit);
+      if(co) editCost(co.dataset.cost);
       if(u){ edits[view].delete(u.dataset.undo); drawRow(u.dataset.undo); }
     };
     $('skClear').onclick = () => { edits.pl.clear(); edits.sku.clear(); drawTable(); $('skQ').focus(); };

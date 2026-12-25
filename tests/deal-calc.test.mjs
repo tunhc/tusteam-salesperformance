@@ -196,6 +196,11 @@ test('E02-REQ-16: a channel outside DI, DS and SPT has no lane, whatever the sto
   assert.deepEqual((await lane('SPT DOM', 'SPT')).slice(0, 2), ['SPT', false]);
   assert.deepEqual(DC.missingCost(COST, 'FBA'), ['lane']); assert.deepEqual(DC.missingCost(COST, 'DI'), []); assert.deepEqual(DC.missingCost(COST), []);
 });
+test('E02-REQ-24: a lane typed on the page counts whatever the channel', () => {
+  const typed = {...COST, source: DC.PAGE};
+  for(const channel of ['FBA', 'FBA DI', 'DS', null]){ assert.deepEqual(DC.missingCost(typed, channel), []); assert.equal(DC.laneOf(typed, channel), 'DI'); near(calc({cost: typed, channel}).cm3Normal, 3.04); }
+  assert.deepEqual(DC.missingCost({...typed, lane: null}, 'FBA'), ['lane']); assert.deepEqual(DC.missingCost({...COST, source: 'V0 · test'}, 'FBA'), ['lane']);
+});
 test('an SKU typed with spaces around it is the same SKU', async () => {
   const typed = {...DEAL, sku: '  AAA1 '}, r = await DC.quote(typed);
   assert.equal(r.units, 145); near(r.cm3Deal, -1.39); assert.equal(typed.sku, '  AAA1 ');
