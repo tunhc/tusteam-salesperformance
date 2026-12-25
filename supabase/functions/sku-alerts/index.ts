@@ -1,8 +1,8 @@
 // Supabase Edge Function: sku-alerts — data for the SKU alerts on the portal home (supabase_sku_alerts.sql)
 //
 //  • POST {"job":"keepa"} (or an empty body): reads our ASINs from the Keepa API — Buy Box now / 30 / 90 / 180 days,
-//    parent ASIN, list price, bought last month, offers, coupon — into keepa_master + keepa_master_daily
-//    (upsert_keepa_api). Only ASINs not read yet today (VN day) are asked for, 100 per request, until the Keepa
+//    parent ASIN, list price, bought last month, offers, coupon, deal badge, BSR — into keepa_master + keepa_master_daily
+//    (upsert_keepa_api). Only our ASINs, those with a deal included, not read yet today (VN day) are asked for, 100 per request, until the Keepa
 //    tokens run out or ~110 s have passed: the hourly schedule (pg_cron) finishes the list over the day whatever the
 //    token plan. Keepa: domain 1 (amazon.com), stats=180, buybox=1 (≈ 3 tokens per ASIN), history=0.
 //  • POST the daily crawl file "Ineligible adgroup -- INELIGIBLE ASIN.xlsx" as the body (Power Automate: SharePoint
@@ -18,6 +18,7 @@
 // <user token>, is_member()).
 // The Keepa API key is read from Vault ("keepa_api_key") through sku_alerts_config(); it is never in the code.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { keepaBatch } from "./keepa.ts";
 import { type Cell, openWorkbook, readSheetRows, type Workbook } from "./xlsx.ts";
 
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-pull-secret, x-file-name", "Access-Control-Allow-Methods": "POST, OPTIONS" };
@@ -45,39 +46,6 @@ function readBody(b: Uint8Array): { file?: Uint8Array; job?: string } {
 }
 
 // ---------------------------------------------------------------- Keepa
-const KEEPA_EPOCH = 21564000;   // Keepa minutes start at 2011-01-01 UTC
-const kmin = (m: unknown) => (typeof m === "number" && m > 0 ? new Date((m + KEEPA_EPOCH) * 60000).toISOString() : null);
-const cents = (v: unknown) => (typeof v === "number" && v > 0 ? Math.round(v) / 100 : null);
-const at = (a: unknown, i: number) => (Array.isArray(a) ? a[i] : undefined);
-const int = (v: unknown) => (typeof v === "number" && v >= 0 ? Math.round(v) : null);
-const BUY_BOX = 18, NEW = 1, LIST = 4, COUNT_NEW = 11;   // Keepa csv / stats indexes
-
-// deno-lint-ignore no-explicit-any
-export function keepaRow(p: any) {
-  const s = p.stats ?? {};
-  const tree = Array.isArray(p.categoryTree) ? p.categoryTree.map((c: { name: string }) => c.name).filter(Boolean) : [];
-  const coupon = Array.isArray(p.coupon) ? p.coupon : null;   // [one-time, subscribe & save]: < 0 = % off, > 0 = cents off
-  const bb = cents(at(s.current, BUY_BOX)) ?? (typeof s.buyBoxPrice === "number" && s.buyBoxPrice > 0
-    ? (s.buyBoxPrice + Math.max(0, s.buyBoxShipping ?? 0)) / 100 : null);
-  return {
-    asin: p.asin, title: typeof p.title === "string" ? p.title.slice(0, 300) : null, brand: p.brand ?? null,
-    parent_asin: typeof p.parentAsin === "string" ? p.parentAsin : "",
-    root_category: tree[0] ?? null, leaf_category: tree.length ? tree[tree.length - 1] : null, category_tree: tree.join(" › ") || null,
-    buybox_current: bb, buybox_30d: cents(at(s.avg30, BUY_BOX)), buybox_90d: cents(at(s.avg90, BUY_BOX)), buybox_180d: cents(at(s.avg180, BUY_BOX)),
-    buybox_seller_id: s.buyBoxSellerId ?? null, buybox_is_amazon: typeof s.buyBoxIsAmazon === "boolean" ? s.buyBoxIsAmazon : null,
-    buybox_is_fba: typeof s.buyBoxIsFBA === "boolean" ? s.buyBoxIsFBA : null,
-    list_price: cents(at(s.current, LIST)), new_price: cents(at(s.current, NEW)), monthly_sold: int(p.monthlySold),
-    rank_drops_30: int(s.salesRankDrops30), rank_drops_90: int(s.salesRankDrops90), rank_drops_180: int(s.salesRankDrops180),
-    rank_drops_365: int(s.salesRankDrops365), offer_count: int(at(s.current, COUNT_NEW)),
-    coupon: coupon ? JSON.stringify(coupon) : null,
-    coupon_pct: coupon && coupon[0] < 0 ? -coupon[0] : null, coupon_amount: coupon && coupon[0] > 0 ? coupon[0] / 100 : null,
-    deal_start: null, deal_end: null,
-    availability_amazon: typeof p.availabilityAmazon === "number" ? p.availabilityAmazon : null,
-    fba_fee: cents(p.fbaFees?.pickAndPackFee), referral_pct: typeof p.referralFeePercentage === "number" ? p.referralFeePercentage : null,
-    keepa_last_update: kmin(p.lastUpdate)?.slice(0, 19) ?? null,
-  };
-}
-
 // deno-lint-ignore no-explicit-any
 async function keepaJob(db: any, key: string) {
   const t0 = Date.now(); let read = 0, calls = 0, tokensLeft: number | null = null, stop = "";
@@ -98,10 +66,7 @@ async function keepaJob(db: any, key: string) {
     if (typeof body.tokensLeft === "number") tokensLeft = body.tokensLeft;
     if (res.status === 429 || (body.error && /token/i.test(JSON.stringify(body.error)))) { stop = `hết token Keepa (refill sau ${Math.round((body.refillIn ?? 0) / 1000)} s)`; break; }
     if (!res.ok || !Array.isArray(body.products)) throw new Error(`Keepa ${res.status}: ${JSON.stringify(body.error ?? body).slice(0, 300)}`);
-    // ASINs Keepa does not know still count as read today (empty row) so the next run moves on
-    const got = new Map(body.products.filter((p: { asin?: string }) => p && p.asin).map((p: { asin: string }) => [p.asin, keepaRow(p)]));
-    const rows = batch.map((a) => got.get(a) ?? { asin: a, parent_asin: null });
-    const up = await db.rpc("upsert_keepa_api", { p_rows: rows });
+    const up = await db.rpc("upsert_keepa_api", { p_rows: keepaBatch(batch, body.products, Date.now()) });
     if (up.error) throw up.error;
     read += batch.length;
     if (batch.length < asins.length) { stop = `hết token Keepa (còn ${tokensLeft}), chạy tiếp lần sau`; break; }
