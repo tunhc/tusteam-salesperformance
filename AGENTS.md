@@ -1,0 +1,42 @@
+<!-- Verified 2026-12-25 against 4af8ba9. -->
+
+# tusteam-salesperformance
+
+Yes4All TusTeam sales dashboard and portal: static HTML/JS pages served by GitHub Pages from `main` (repo root), reading and writing a Supabase (Postgres) backend straight from the browser. Supabase Edge Functions (TypeScript) with pg_cron or Power Automate do the scheduled loads; Python scripts turn source exports into SQL for manual loads. BMad planning output goes to `_bmad-output/`.
+
+## Policy
+
+- This repo is public. Never commit the Supabase `service_role` key, `.env`, `*_upsert.sql`, raw Excel/CSV/HTML exports, `team_seed.sql`, team photos, or real SKU-level sales, target or cost figures; the database is the source of truth.
+- Use synthetic values in tests and examples, never production numbers (see `supabase/functions/pull-hourly/hourly.test.ts`).
+- Apply SQL to production or deploy an Edge Function only when someone asks for it, and state the purpose before running it.
+- Never hand-edit the block between the `DARK THEME` markers at the end of `dashboard.css`; run `python tools/gen_dark_css.py` after changing light colours in `dashboard.css`, `market.js`, `inventory.js` or `v3.js`.
+- Never hand-edit `supabase_kb_hub.sql`; run `python tools/build_kb.py` after editing a handbook page, the `#lcData` block of `product-lifecycle.html`, or the glossary / Q&A in `portal.js`.
+- When adding a block to a dashboard tab, keep every existing column, chart and filter of that tab; list anything that would be removed and ask first.
+
+## Where things are
+
+- Dashboard pages (`tracking-target.html`, `market.html`, …) share `dashboard.css`, `dash-shell.js`, `dashboard.js`, `v2.js`, `v3.js`; portal pages (`index.html`, `org.html`, `people.html`, `handbooks.html`, `glossary.html`, `qa.html`) share `portal.js` / `portal.css`.
+- Changing a dashboard tab's behaviour or data logic: read its `## … tab` section in `README.md` first, and update that section in the same change.
+- Adding a table, SQL function, Edge Function or scheduled job: follow the house patterns in `MARKET_INGEST.md` §2.
+- Touching login, roles, guest accounts or RLS: follow `LOGIN_SETUP.md` and `supabase_auth.sql`.
+- Loading data or changing `ingest.py` / `ingest_v2.py`: see `SETUP_DATABASE.md` and README "v2 setup".
+- Power Automate flows into `pull-hourly` or `sku-alerts`: see `AUTOMATION_POWER_AUTOMATE.md`.
+- Styles and colours: use the Yes4All brand tokens at the top of `dashboard.css` (`--navy`, `--orange`, `--grey`); green / red / amber are status colours only.
+
+## Running and verifying
+
+- Parser tests: `node --test supabase/functions/pull-hourly/hourly.test.ts` (Node 22.18+ runs the `.ts` directly); use node, not deno.
+- Pushing to `main` updates the site only; Edge Functions change only with `supabase functions deploy <name>`.
+- SQL on production from the CLI: `supabase db query --remote=zlksfonvnxqxdumwlysf -f <file> --yes`; plain `--remote` fails to find the linked project.
+
+## Conventions that differ from defaults
+
+- Files loaded with a hand-numbered `?v=N` (`auth.js`, `portal.js`, `portal.css`, `home.js`, `tip.js`, `ai-chat.js`, `team.js`, `asin-track.js`, `live-race.js`): after editing one, set every `?v=` of that file in every HTML page to one new number above the highest in use (`git grep "portal.css?v="`). Files that dashboard pages load through `DASH_V` need no bump.
+- New SQL goes in a root `supabase_<feature>.sql` that is safe to re-run (`if not exists`, `create or replace`, `drop policy if exists`).
+- RLS policies call `(select public.is_member())`, never bare `public.is_member()`; the bare form runs per row and made dashboard queries take seconds (`supabase_perf.sql`).
+- The API returns at most 1000 rows per request; anything over a few thousand rows a page needs at once comes from an RPC returning one `jsonb`.
+
+## Known pitfalls
+
+- Re-running any older `supabase_*.sql` recreates the open "public …" policies; re-run PART B of `supabase_auth.sql` right after.
+- Re-running PART A of `supabase_auth.sql` redefines `is_member()`; re-run `supabase_guest.sql` right after, or guests can no longer sign up or read.
