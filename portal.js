@@ -11,7 +11,7 @@ const SUPABASE_URL = 'https://zlksfonvnxqxdumwlysf.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inpsa3Nmb252bnhxeGR1bXdseXNmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU5ODYxOTUsImV4cCI6MjEwMTU2MjE5NX0.3cYQh3YudltZwyeawJPH7Oj8v-Qt48Eqnu2vWARIiio';
 // Each dashboard tab is its own page (dash-shell.js has the same list)
 const DASH_PAGE = {sales:'tracking-target.html', btr:'btr-tracking.html', inv:'inventory-tracking.html',
-  wr:'weekly-review.html', ads:'ads-performance.html', perf:'product-performance.html', mk:'market.html', projects:'projects.html'};
+  wr:'weekly-review.html', ads:'ads-performance.html', perf:'product-performance.html', mk:'market.html', projects:'projects.html', up:'target-upload.html'};
 const DASH = DASH_PAGE.sales;
 const isDash = href => Object.values(DASH_PAGE).includes(href);
 
@@ -637,6 +637,14 @@ const CMD = [
   ...HANDBOOKS.flatMap(h => (h.docs || []).map(d => ({g:'Handbook', t:d.t, s:h.t + ' handbook', href:docUrl(h.id, d.id)}))),
   ...HANDBOOKS.flatMap(h => (h.cats || []).map(c => ({g:'Handbook', t:c.t, s:h.t + ' handbook · danh mục', href:`handbooks.html?id=${h.id}&cat=${c.id}`}))),
 ];
+// Up target (leader and manager only): added to the menu and Ctrl K once the login says who this is
+function addLeadTab(){
+  if (!ttIsLead()) return;
+  const up = {tab:'up', label:'Up target', d:'Tải file mẫu, xem trước target tháng'};
+  NAV.find(n => n.id === 'sales').kids.push({id:'dash-' + up.tab, label:up.label, href:DASH_PAGE[up.tab]});
+  CMD.splice(CMD.findIndex(c => c.href === DASH_PAGE.mk), 0, {g:'Dashboard', t:up.label, s:up.d, href:DASH_PAGE[up.tab]});
+  renderRail();
+}
 let cmdSel = 0, cmdList = [];
 function openCmd(){ document.getElementById('cmd').classList.add('on'); const i = document.getElementById('cmdIn'); i.value = ''; drawCmd(''); setTimeout(() => i.focus(), 10); }
 function closeCmd(){ document.getElementById('cmd').classList.remove('on'); }
@@ -689,5 +697,5 @@ function runCmd(c){ closeCmd(); if (!c) return;
   }
   // persistSession: logged in once per browser, shared with the dashboard pages, until "Đăng xuất"
   const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {auth:{persistSession:true, autoRefreshToken:true, storage:window.localStorage}});
-  ttRequireLogin(sb).then(async user => { if (!user) return; renderUser(); await loadTeamInfo(sb); render(); });
+  ttRequireLogin(sb).then(async user => { if (!user) return; addLeadTab(); renderUser(); await loadTeamInfo(sb); render(); });
 })();
