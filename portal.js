@@ -162,7 +162,7 @@ function renderUser(){
   const mine = myPerson(); if (mine && photoOf(mine)) btn.insertAdjacentHTML('beforeend', photoImg(mine, 36));
   document.getElementById('railUser').textContent = n;
   menu.innerHTML = `<div class="who"><b>${esc(n)}</b><small>${esc(u)}${TT_AUTH && TT_AUTH.profile ? ' · ' + esc(TT_AUTH.profile.role) : TT_AUTH && TT_AUTH.guest ? ' · khách (chỉ xem)' : ''}</small></div>
-    ${ttIsLead() ? `<a href="${DASH_PAGE.up}">${svg('up')}Up target</a>` : ''}
+    ${ttIsLead() ? `<a class="lead" href="${DASH_PAGE.up}">${svg('up')}Up target</a>` : ''}
     <button type="button" data-act="pass">${svg('key')}Đổi mật khẩu</button>
     <a href="${DASH}">${svg('sales')}Mở dashboard</a>
     <button type="button" data-act="out">${svg('logout')}Đăng xuất</button>`;

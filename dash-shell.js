@@ -94,7 +94,7 @@ try { var ttTheme = localStorage.getItem('tt-theme'); if(ttTheme) document.docum
     var ph = TT_PHOTO[(u || '').toLowerCase()];
     if(ph) me.insertAdjacentHTML('beforeend', '<img data-ph="' + ph + '" alt="" width="36" height="36" decoding="async">');   // src filled by auth.js (signed URL)
     meMenu.innerHTML = '<div class="who"><b>' + escH(n) + '</b><small>' + escH(u) + (A.profile ? ' · ' + escH(A.profile.role) : A.guest ? ' · khách (chỉ xem)' : '') + '</small></div>'
-      + (window.ttIsLead && window.ttIsLead() ? '<a data-lead href="' + P.up + '">' + ico('<path d="M12 15V4"/><path d="m7 9 5-5 5 5"/><path d="M5 20h14"/>') + T.up + '</a>' : '')
+      + (window.ttIsLead && window.ttIsLead() ? '<a class="lead" data-lead href="' + P.up + '">' + ico('<path d="M12 15V4"/><path d="m7 9 5-5 5 5"/><path d="M5 20h14"/>') + T.up + '</a>' : '')
       + (A.guest ? '' : '<button type="button" data-act="pass">' + ico('<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3"/>') + 'Đổi mật khẩu</button>')
       + '<a href="index.html">' + ico('<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>') + 'Về trang chủ</a>'
       + '<button type="button" data-act="out">' + ico('<path d="M15 4h4v16h-4"/><path d="M10 8l-4 4 4 4"/><path d="M6 12h10"/>') + 'Đăng xuất</button>';
