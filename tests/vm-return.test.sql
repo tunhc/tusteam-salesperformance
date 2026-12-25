@@ -82,6 +82,12 @@ begin
   -- an ASIN that is sent back does not keep a Vendor Central deal away
   perform pg_temp.is(pg_temp.try(one, format('select save_deal(null, null, %L, %L)', '{"sku": "ZE04", "type": "Best Deal", "start_date": "2038-03-06", "end_date": "2038-03-08", "price": 25, "funding": 1, "status": "New"}'::jsonb, pg_temp.nums('{}'))), 'ok', 'a VC deal on its days');
 
+  -- a deal that runs already: accepted again on its own days, not on other past ones
+  update vm_deal_asins set status = 'accepted', start_date = deal_today() - 1, end_date = deal_today() + 5 where month = '2038-03-01' and asin = pg_temp.a(1); update vm_list_items set start_date = deal_today() - 2, end_date = deal_today() + 5 where month = '2038-03-01' and sku = 'ZE01';
+  perform pg_temp.is(pg_temp.back(lead, 1, 'Đang chạy'), 'ok', 'one that runs is sent back'); perform pg_temp.is(pg_temp.decide(one, 1, 'accept'), '22023 Ngày chạy: ngày bắt đầu%', 'other past days');
+  update vm_list_items set start_date = deal_today() - 1 where month = '2038-03-01' and sku = 'ZE01'; perform pg_temp.is(pg_temp.decide(one, 1, 'accept'), 'ok', 'its own days'); perform pg_temp.is(pg_temp.decide(one, 1, 'accept'), '22023 Ngày chạy: ngày bắt đầu%', 'only that once');
+  perform pg_temp.is(pg_temp.decide(one, 1, 'decline'), 'ok', 'out of the way');
+
   -- E05-REQ-41, 42: the counters
   perform pg_temp.is(pg_temp.decide(one, 3, 'counter', p_price => 24.5), 'ok', '3 countered');
   perform set_config('request.jwt.claims', jsonb_build_object('role', 'authenticated', 'email', mgr)::text, true); v := take_vm_counters('2038-03-01'); perform set_config('request.jwt.claims', '', true);

@@ -111,3 +111,8 @@ test('E05-REQ-18: target of a day', () => {
   assert.equal(WD.dailyTarget([week('2027-01-04', '2027-01-10', 70)], {target_units: 310}, '2027-01-05'), 10); assert.equal(WD.dailyTarget([], {target_units: 310}, '2027-01-05'), 10); assert.equal(WD.dailyTarget([week('2026-12-07', '2026-12-13', 70)], {target_units: 62}, '2027-01-05'), 2);
   assert.equal(WD.dailyTarget([], undefined, '2027-01-05'), null); assert.equal(WD.dailyTarget([], {target_units: 0}, '2027-01-05'), null);
 });
+test('E05-REQ-47: a deal that was sent back while it runs: accepted again on its own days, with the selling price it was decided on', () => {
+  const stored = {...look().numbers}, run = {status: 'returned', start: '2026-12-20', end: '2026-12-30', decidedStart: '2026-12-20', decidedAt: 'x', numbers: stored}, now = {priceNow: 25};
+  const r = look({row: run, facts: now}); assert.ok(!r.issues.some(i => i.stop), texts(r).join()); assert.equal(r.numbers.price_now, 30);
+  assert.ok(look({row: {...run, start: '2026-12-21'}, facts: now}).issues.some(i => i.stop && i.text.includes('đã qua')), 'not on other past days');
+});
