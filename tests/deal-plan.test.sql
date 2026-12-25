@@ -209,15 +209,17 @@ begin
 
   -- E03-REQ-28, 30, 31, 32, 56: what the budget rests on. Yesterday is the latest day with sales; ZP04 is SPT
   insert into skus (sku, product_name, main_pl, pic, channel) values ('ZP04', 'Four', 'Zp Line A', 'Zp One', 'AVC spt'), ('ZP05', 'Five', 'Zp Line A', 'Zp One', 'DS');
-  insert into targets_monthly (sku, month, target_units, target_gmv, ads_target, promo_target, stretch_ads, stretch_promo) select k, date_trunc('month', pg_temp.d(-1)::date), 1, 1, t.ads, t.promo, 90000, 80000 from (values ('ZP01', 1500, 600), ('ZP05', 500, 400), ('ZP04', 7000, 7000)) t(k, ads, promo);
+  insert into skus (sku, product_name, main_pl, pic, lifecycle) values ('ZP06', 'Hidden', 'Zp Line A', 'Zp One', 'Inactived'), ('ZP07', 'Hidden', 'Zp Line H', 'Zp One', 'Inactived');
+  insert into targets_monthly (sku, month, target_units, target_gmv, ads_target, promo_target, stretch_ads, stretch_promo) select k, date_trunc('month', pg_temp.d(-1)::date), 1, 1, t.ads, t.promo, 90000, 80000 from (values ('ZP01', 1500, 600), ('ZP05', 500, 400), ('ZP04', 7000, 7000), ('ZP06', 7000, 7000)) t(k, ads, promo);
   insert into targets_monthly (sku, month, ads_target, promo_target) values ('ZP01', '2037-03-01', 11, 12);
-  insert into sales_daily (sku, date, units, ads, promo) select k, pg_temp.d(i)::date, 1, t.ads, t.promo from (values ('ZP01', -1, 30, 10), ('ZP05', -1, 15, 5), ('ZP04', -1, 5000, 5000), ('ZP01', -15, 60, 20), ('ZP01', -16, 1000, 2000), ('ZP01', 0, 400, 500)) t(k, i, ads, promo);
+  insert into sales_daily (sku, date, units, ads, promo) select k, pg_temp.d(i)::date, 1, t.ads, t.promo from (values ('ZP01', -1, 30, 10), ('ZP05', -1, 15, 5), ('ZP04', -1, 5000, 5000), ('ZP06', -1, 5000, 5000), ('ZP01', -15, 60, 20), ('ZP01', -16, 1000, 2000), ('ZP01', 0, 400, 500)) t(k, i, ads, promo);
   select y into before from jsonb_array_elements(deal_budget(pg_temp.d(-1)::date) -> 'pls') y where y ->> 'pl' = 'Zp Line A';
   perform pg_temp.ok((before ->> 'ads_target')::numeric = 2000 and (before ->> 'promo_target')::numeric = 1000, 'base target without SPT: ' || before::text);
   perform pg_temp.ok((before ->> 'ads_per_day')::numeric = 7, 'Ads of the 15 days up to yesterday / 15: ' || before::text);
   select 45 + coalesce(sum(t.ads) filter (where to_char(pg_temp.d(i)::date, 'YYYY-MM') = left(pg_temp.d(-1), 7)), 0), 15 + coalesce(sum(t.promo) filter (where to_char(pg_temp.d(i)::date, 'YYYY-MM') = left(pg_temp.d(-1), 7)), 0) into x from (values (-15, 60, 20), (-16, 1000, 2000)) t(i, ads, promo);
   perform pg_temp.ok(((before ->> 'ads_spent')::numeric, (before ->> 'promo_spent')::numeric)::text = x::text, 'spent this month up to yesterday, today left out: ' || before::text || ' ' || x::text);
   perform pg_temp.ok(deal_budget(pg_temp.d(-1)::date) ->> 'through' = pg_temp.d(-1), 'through yesterday');
+  perform pg_temp.ok(not deal_budget('2037-03-15') -> 'pls' @> '[{"pl":"Zp Line H"}]', 'no row for a PL with hidden SKUs only');
   select y into before from jsonb_array_elements(deal_budget('2037-03-15') -> 'pls') y where y ->> 'pl' = 'Zp Line A';
   perform pg_temp.ok(((before ->> 'ads_target')::numeric, (before ->> 'ads_spent')::numeric, (before ->> 'ads_per_day')::numeric) = (11, 0, 7), 'a month to come: its target, nothing spent');
   perform pg_temp.ok(exists (select 1 from jsonb_array_elements(deal_budget('2037-03-15') -> 'pls') y where y ->> 'pl' = 'Zp Line B' and (y ->> 'ads_target')::numeric = 0) and deal_budget('2037-03-15') -> 'months' ? '2037-03', 'a PL without target is there too; the months with a target');

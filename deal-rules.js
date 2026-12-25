@@ -91,11 +91,11 @@ const settles = (old, deal) => !sameInputs(old, deal) || (old.reason || null) !=
 // Sums of deal_budget() + the deals → the budget of every Main PL in that month. The only place that works it out.
 // Expected = spent up to sums.through + what the days after it still bring: Ads at the average of the last 15 days, promo as the
 // cost of the deals, spread evenly over their days. through is one day for every PL, so no day counts twice.
-//   deals  as shown in the plan (start_date, end_date, cost, units, status, removed_at, returned_at); skuOf(deal) → {main_pl, channel}
+//   deals  as shown in the plan (start_date, end_date, cost, units, status, removed_at, returned_at); skuOf(deal) → {main_pl, channel, hidden: not on the dashboard}
 //   → {from: first day that is not spent yet, null = none in this month; to; daysLeft; pls: [{pl, level, ads, promo, mkt, deals, out}]}
 //     ads, promo, mkt = {spent, left, expected, target, diff}, diff > 0 = over; deals = [{deal, days, cost}], out = [{deal, why}] not counted
 const LEVELS = ['Vượt cả hai', 'Vượt promo, còn trong MKT', 'Vượt MKT do ads', 'Trong ngân sách', 'Chưa có target, chưa so được'];
-const OUT_UNITS = 'chưa có unit dự kiến', OUT_RETURNED = 'leader trả về';
+const OUT_UNITS = 'chưa có unit dự kiến', OUT_RETURNED = 'leader trả về', OUT_HIDDEN = 'SKU đang ẩn';
 const isSpt = sku => /spt/i.test(sku.channel || '');
 const dayNo = iso => Date.parse(iso) / 864e5, isoOf = n => new Date(n * 864e5).toISOString().slice(0, 10), later = (a, b) => a > b ? a : b;
 const cents = v => Math.round(v * 100);   // compared in cents: 450 + 500.0000001 is not over 950
@@ -107,6 +107,7 @@ function budget(sums, deals, skuOf, today){
     const sku = skuOf(deal), start = later(from, deal.start_date), end = deal.end_date < to ? deal.end_date : to, days = dayNo(end) - dayNo(start) + 1;
     if(!runs(deal) || isSpt(sku) || days <= 0) return;   // no day left in this month: what it cost is in the spend
     const pl = (sku.main_pl || '').trim();
+    if(sku.hidden){ if(pls.has(pl)) pls.get(pl).out.push({deal, why: OUT_HIDDEN}); return; }   // its target and spend are not in the sums either
     if(!pls.has(pl)) pls.set(pl, {pl, ads_target: 0, promo_target: 0, ads_spent: 0, promo_spent: 0, ads_per_day: 0, promo_left: 0, deals: [], out: []});
     const p = pls.get(pl);
     if(deal.returned_at && !started(deal, today)) return void p.out.push({deal, why: OUT_RETURNED});

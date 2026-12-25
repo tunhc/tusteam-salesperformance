@@ -350,7 +350,8 @@ begin
   return deal_row(v_new);
 end $$;
 
--- What the budget of a month rests on, by Main PL, without the SPT channel (the default of Tracking Target). The budget itself is DealRules.budget.
+-- What the budget of a month rests on, by Main PL, over the SKUs Tracking Target shows by default: not the SPT channel, not the hidden
+-- SKUs (lifecycle Inactived, with the same exception as isInactiveSku in dashboard.js). The budget itself is DealRules.budget.
 --   through  the team's latest day with sales before today in US Pacific, the same rule as DealCalc.load. The spend counts up to it
 --   months   the months that have a target
 --   pls      every Main PL: base target of the month (not stretch), spend of the month, average Ads of the 15 days that end on through
@@ -359,7 +360,7 @@ create or replace function deal_budget(p_month date) returns jsonb
 language sql stable set search_path = public as $$
   with m as (select date_trunc('month', p_month)::date a, (date_trunc('month', p_month) + interval '1 month')::date b,
       (select max(date) from sales_daily where units > 0 and date < deal_today()) through),
-  s as (select sku, coalesce(btrim(main_pl), '') pl from skus where coalesce(channel, '') !~* 'spt'),
+  s as (select sku, coalesce(btrim(main_pl), '') pl from skus where coalesce(channel, '') !~* 'spt' and (coalesce(lifecycle, '') !~* '^\s*inactiv' or sku = 'R9SH')),
   t as (select s.pl, sum(x.ads_target) ads, sum(x.promo_target) promo from m join targets_monthly x on x.month = m.a join s using (sku) group by 1),
   d as (select s.pl, sum(x.ads) filter (where x.date >= m.a and x.date < m.b) ads, sum(x.promo) filter (where x.date >= m.a and x.date < m.b) promo, sum(x.ads) filter (where x.date > m.through - 15) ads15
     from m join sales_daily x on x.date <= m.through and (x.date > m.through - 15 or (x.date >= m.a and x.date < m.b)) join s using (sku) group by 1)

@@ -170,6 +170,12 @@ test('E03-REQ-56: a deal of an SPT SKU is left out', () => {
   const p = lineA([{}], [deal(), deal({id: 2, sku: 'SPT1'}), deal({id: 3, sku: 'BBB1'})]);
   near(p.promo.left, 500, 1e-9); assert.deepEqual([p.deals.length, p.out.length], [1, 0]);
 });
+test('a deal of a hidden SKU is named, not counted, and makes no PL of its own', () => {
+  const at = {month: '2027-01', through: '2027-01-10', months: []}, hidden = () => ({main_pl: 'Line A', channel: 'DI', hidden: true});
+  const p = R.budget({...at, pls: [PL]}, [deal()], hidden, '2027-01-11').pls[0];
+  assert.deepEqual([p.promo.left, p.deals.length, p.out.map(x => x.why)], [0, 0, ['SKU đang ẩn']]);
+  assert.deepEqual(R.budget({...at, pls: []}, [deal()], hidden, '2027-01-11').pls, []);
+});
 test('E03-REQ-37: the parts add up, the worst PL first', () => {
   const b = budget([{pl: 'Line C', ads_target: 0, promo_target: 0}, {ads_spent: 10, promo_spent: 20}, {pl: 'Line B', promo_spent: 5000}], [deal(), deal({id: 2, sku: 'BBB1'})]);
   assert.deepEqual(b.pls.map(p => p.pl), ['Line B', 'Line A', 'Line C']);
