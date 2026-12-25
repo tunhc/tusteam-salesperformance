@@ -119,7 +119,7 @@ async function loadNumbers(){
 }
 async function load(){
   const me = ++run;
-  $('vmReload').disabled = true; nums = catalog = null; numsError = ''; listsError = ''; detail = null; costs.clear(); say(''); draw();
+  $('vmReload').disabled = true; nums = catalog = null; numsError = ''; listsError = ''; detail = null; costs.clear(); VmBudget.forget(); say(''); draw();
   const reading = loadNumbers().then(value => ({value}), error => ({error}));
   numsReady = reading.then(n => { if(me === run && n.value) nums = n.value; });
   const [n] = await Promise.all([reading, refreshList()]);
@@ -314,7 +314,7 @@ function dialog(title, body, buttons){
 const close = d => d.close();
 const dlgSay = (d, msg, calm) => { const m = d.querySelector('.dpw-msg'); m.className = calm ? 'dpw-msg' : 'dpw-msg bad'; m.textContent = msg; };
 // what the dialog of one ASIN (vm-offer.js) needs of this page
-const offerPage = {month: () => month, today, lead, nums: () => nums, ready: () => numsReady, busy: () => busy, can: r => can(r), eventName: r => eventName(r), say, dialog, dlgSay, ask: (...a) => ask(...a), dates: r => openDates(deals.filter(x => x.asin === r.asin)), saved: text => { drawTable(); toast(text); }};
+const offerPage = {month: () => month, today, lead, nums: () => nums, skus: () => catalog, ready: () => numsReady, busy: () => busy, can: r => can(r), eventName: r => eventName(r), say, dialog, dlgSay, ask: (...a) => ask(...a), dates: r => openDates(deals.filter(x => x.asin === r.asin)), saved: text => { drawTable(); toast(text); }};
 // A dialog that asks before a save. The button opens a moment later and "Quay lại" has the focus: the second click of a double click must not confirm
 // done: the message once it is saved, or what to do then
 // fail: what to do when it was refused, else the page says why
@@ -343,13 +343,13 @@ function openDates(all){
   let counting = false;
   const send = async (d, event, from, to) => {
     if(busy || counting) return;
-    const moved = from !== '' && decided.filter(r => r.start !== (from || '') || r.end !== (to || '')), now = new Map(), note = $('vmReason') ? $('vmReason').value.trim() : '';
+    const moved = from !== '' && decided.filter(r => r.start !== (from || '') || r.end !== (to || '')), now = new Map(); let money = new Map(); const note = $('vmReason') ? $('vmReason').value.trim() : '';
     if(moved && moved.length){
       const held = moved.filter(r => r.status === 'accepted'), names = a => a.map(r => r.sku).join(', ');
       if(from === null && held.length) return dlgSay(d, `${names(held)} đã đồng ý nên không bỏ trống ngày được. Đổi sang ngày khác, hoặc đổi quyết định trước.`);
       counting = true; const press = [...d.querySelectorAll('.dpw-act button')]; press.forEach(b => { b.disabled = true; }); dlgSay(d, 'Đang tính lại số dự kiến…', true);
       let why = '';
-      try { const queue = [...moved], work = async () => { for(let r; (r = queue.shift());) now.set(r, await VmOffer.recount(r, from || '', to || '', offerPage)); }; await Promise.all([1, 2, 3, 4].map(work)); }
+      try { const queue = [...moved], work = async () => { for(let r; (r = queue.shift());) now.set(r, await VmOffer.recount(r, from || '', to || '', offerPage)); }; await Promise.all([1, 2, 3, 4].map(work)); if(from && moved.every(r => now.get(r).ok)) money = await VmOffer.budgetTexts(moved, now, list.map(r => r.sku), from, to, offerPage); }
       catch(e){ console.error(e); why = 'Chưa tính lại được số dự kiến nên chưa lưu: ' + ((e && e.message) || e); }
       counting = false; press.forEach(b => { b.disabled = false; });
       if(!d.isConnected) return;
@@ -359,7 +359,7 @@ function openDates(all){
       const need = held.filter(r => now.get(r).needsReason && !r.reason);
       if(need.length && !note){ $('vmReasonBox').hidden = false; $('vmReason').focus(); return dlgSay(d, `CM3 của ${need.map(r => `${r.sku} (${WD.usd(now.get(r).numbers.cm3_deal)})`).join(', ')} đang âm ở ngày mới. Ghi lý do rồi bấm Lưu lại.`); }
     }
-    const items = list.map(r => ({sku: r.sku, rev: r.rev, ...(event === undefined ? {} : {event}), deals: quoted(r).map(q => ({asin: q.asin, version: q.version, ...(now.has(q) ? {numbers: now.get(q).numbers, warnings: now.get(q).issues.map(i => i.text)} : {})})),
+    const items = list.map(r => ({sku: r.sku, rev: r.rev, ...(event === undefined ? {} : {event}), deals: quoted(r).map(q => ({asin: q.asin, version: q.version, ...(now.has(q) ? {numbers: now.get(q).numbers, warnings: [...now.get(q).issues.map(i => i.text), ...(money.has(q) ? [money.get(q)] : [])]} : {})})),
       ...(note && quoted(r).some(q => now.has(q) && now.get(q).needsReason) ? {reason: note} : {})}));
     const bad = await save('save_vm_items', {p_month: m, p_op: from === '' ? 'event' : 'dates', p_items: items, p_start: from || null, p_end: to || null});
     if(bad && bad.code === '22023') return dlgSay(d, bad.message);
