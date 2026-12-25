@@ -227,10 +227,109 @@ test('xlsx: a column formatted down to the last row does not slow the reading', 
   assert.ok(Date.now() - t < 1000);
 });
 
-// ---------------- E01-REQ-06: nothing is written ----------------
-test('E01-REQ-06 neither script can write to the database', () => {
+// ---------------- E01-REQ-06: nothing is written before the confirm ----------------
+test('E01-REQ-06 the scripts only call target_month and confirm_target_upload, and write no table', () => {
   for(const name of ['target-file.js', 'target-upload.js'])
-    for(const call of ['.insert(', '.update(', '.upsert(', '.delete(', '.rpc(']) assert.ok(!source(name).includes(call), `${name} has ${call}`);
+    for(const call of ['.insert(', '.update(', '.upsert(', '.delete(']) assert.ok(!source(name).includes(call), `${name} has ${call}`);
+  const rpc = name => [...source(name).matchAll(/\.rpc\(\s*([^,)]*)/g)].map(m => m[1]);
+  assert.deepEqual(rpc('target-file.js'), []);
+  assert.deepEqual(rpc('target-upload.js').sort(), ["'confirm_target_upload'", "'target_month'"]);
+});
+
+// ---------------- what a confirm sends (preview.save) ----------------
+const lockOf = (week_start, week_from, week_end) => ({...lock(week_start, week_end), week_from});
+const locked = (sku, week_start, period_start, period_end, unit, ads = 0, promo = 0) => ({week_start, ...week(sku, period_start, period_end, unit, ads, promo)});
+const weeksOf = (p, sku) => p.save.weekly.filter(w => w.sku === sku);
+const near = (a, b) => { assert.equal(a.length, b.length); a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < 1e-9, `${a} vs ${b}`)); };
+// 30 days, starts on a Sunday: weeks 01–07, 08–14, 15–21, 22–28, 29–30
+const NOV = '2026-11-01', NOV_WEEKS = ['01/11–07/11', '08/11–14/11', '15/11–21/11', '22/11–28/11', '29/11–30/11'];
+const typed = (metric, values) => Object.fromEntries(values.map((v, i) => [`${metric} ${NOV_WEEKS[i]}`, v]));
+
+test('E01-REQ-12 save = exactly the accepted SKUs of the file, whatever the month held', () => {
+  const {preview: p} = reviewCsv(team, [full('AAA1', 1, 2, 3, 4), full('ZZZ9', 9, 9, 9, 9), full('HID9', 9, 9, 9, 9), {SKU: 'BBB2'}]);
+  assert.deepEqual(p.save.monthly, [month('AAA1', 1, 2, 3, 4)]);
+  assert.deepEqual([...new Set(p.save.weekly.map(w => w.sku))], ['AAA1']);
+  assert.equal(p.save.weekly.length, 5);
+});
+test('E01-REQ-12 a file without any accepted SKU has nothing to save', () => {
+  for(const rows of [[full('ZZZ9'), full('HID9')], [{SKU: 'AAA1'}]]){
+    const {errors, preview: p} = reviewCsv(team, rows);
+    assert.deepEqual([errors, p.count, p.save], [[], 0, {monthly: [], weekly: []}]);
+  }
+});
+test('E01-REQ-15 a blank stretch cell keeps the stored value of that metric, a filled one is taken, none = null', () => {
+  const data = dataOf('2027-02-01', {skus: ['AAA1', 'BBB2', 'CCC3'].map(sku => ({sku, hidden: false})),
+    monthly: ['AAA1', 'BBB2'].map(s => month(s, 1, 1, 1, 1, {stretch_units: 120, stretch_gmv: 2400, stretch_ads: 0, stretch_promo: null}))});
+  const {preview: p} = reviewCsv(data, [full('AAA1', 1, 2, 3, 4, {'Stretch GMV': 5}), full('BBB2', 1, 2, 3, 4, {'Stretch Unit': 7, 'Stretch GMV': 8, 'Stretch Ads': 0, 'Stretch Promo': 9}), full('CCC3')]);
+  assert.deepEqual(p.save.monthly.map(r => [r.stretch_units, r.stretch_gmv, r.stretch_ads, r.stretch_promo]), [[120, 5, 0, null], [7, 8, 0, 9], [null, null, null, null]]);
+  assert.equal(p.stretchKept, 1);
+});
+test('E01-REQ-16 a metric with every week blank is split by day, the others stay as typed', () => {
+  const {preview: p} = reviewCsv(dataOf(NOV), [full('AAA1', 300, 6000, 300, 0, typed('Ads', [100, 80, 60, 50, 10]))]), w = weeksOf(p, 'AAA1');
+  assert.deepEqual(w.map(x => [x.period_start, x.period_end]).at(-1), ['2026-11-29', '2026-11-30']);
+  near(w.map(x => x.target_units), [70, 70, 70, 70, 20]);
+  near(w.map(x => x.target_gmv), [1400, 1400, 1400, 1400, 400]);
+  assert.deepEqual(w.map(x => x.ads_target), [100, 80, 60, 50, 10]);
+  assert.deepEqual([p.byDay, p.gaps], [1, []]);
+});
+test('E01-REQ-16 split by day around a locked week: the open weeks keep month ÷ days, the locked one is not sent', () => {
+  const data = dataOf(NOV, {monthly: [month('AAA1', 150, 3000, 0, 0)], locks: [lockOf(NOV, NOV, '2026-11-07')], locked: [locked('AAA1', NOV, NOV, '2026-11-07', 35)]});
+  // the template fills the locked week in; alone it is no split
+  for(const more of [{}, {'Unit 01/11–07/11': 35}]){
+    const {preview: p} = reviewCsv(data, [full('AAA1', 300, 6000, 0, 0, more)]), w = weeksOf(p, 'AAA1');
+    assert.deepEqual(w.map(x => x.period_start), ['2026-11-08', '2026-11-15', '2026-11-22', '2026-11-29']);
+    near(w.map(x => x.target_units), [70, 70, 70, 20]);
+    near(w.map(x => x.target_gmv), [1400, 1400, 1400, 400]);
+    assert.deepEqual(p.gaps, []);
+    assert.deepEqual(p.locked.map(TF.weekLabel), ['01/11–07/11']);
+  }
+});
+test('E01-REQ-17 weekly GMV follows the week units and adds up to the month', () => {
+  const {preview: p} = reviewCsv(dataOf(NOV), [full('AAA1', 100, 1000, 0, 0, typed('Unit', [45, 15, 15, 15]))]);
+  near(weeksOf(p, 'AAA1').map(w => w.target_gmv), [500, 1000 / 6, 1000 / 6, 1000 / 6, 0]);
+  assert.deepEqual(p.gaps.map(g => g.gap), [-10]);
+});
+test('E01-REQ-17 no units: GMV by day', () => {
+  for(const row of [full('AAA1', 0, 900, 0, 0), full('AAA1', 50, 900, 0, 0, typed('Unit', [0, 0, 0, 0, 0]))])
+    near(weeksOf(reviewCsv(dataOf(NOV), [row]).preview, 'AAA1').map(w => w.target_gmv), [210, 210, 210, 210, 60]);
+});
+test('E01-REQ-17 a locked week left blank beside filled weeks counts with its lock-time number', () => {
+  const data = dataOf(NOV, {locks: [lockOf(NOV, NOV, '2026-11-07'), lockOf('2026-11-29', '2026-11-29', '2026-12-05')], locked: [locked('AAA1', NOV, NOV, '2026-11-07', 25)]});
+  const {preview: p} = reviewCsv(data, [full('AAA1', 100, 1000, 0, 0, typed('Unit', [null, 25, 25, 25]))]);
+  assert.deepEqual(weeksOf(p, 'AAA1').map(w => [w.target_units, w.target_gmv]), [[25, 250], [25, 250], [25, 250]]);
+  assert.deepEqual(p.gaps, []);
+});
+test('E01-REQ-18 locked weeks come first, start at week_from, and are marked', () => {
+  const locks = [lockOf('2026-11-22', '2026-11-22', '2026-11-30'), lockOf('2026-11-29', '2026-12-01', '2026-12-05')];
+  assert.deepEqual(TF.weekMarks('2026-12-01', [], locks).map(w => [TF.weekLabel(w), !!w.locked]).slice(0, 2), [['01/12–05/12', true], ['06/12–12/12', false]]);
+  // a script loaded other periods over the locked week: the lock wins, the rest of the period stays a week
+  const marks = TF.weekMarks(NOV, [week('AAA1', '2026-11-15', '2026-11-30')], [lockOf('2026-11-15', '2026-11-15', '2026-11-21')]);
+  assert.deepEqual(marks.map(w => [TF.weekLabel(w), !!w.locked]).slice(-2), [['15/11–21/11', true], ['22/11–30/11', false]]);
+});
+test('E01-REQ-18 template: lock-time numbers in a locked week, none for a SKU without a month target', () => {
+  const data = dataOf(NOV, {monthly: [month('AAA1', 100, 1000, 0, 0)], weekly: [week('AAA1', NOV, '2026-11-07', 99), week('BBB2', NOV, '2026-11-07', 9)],
+    locks: [lockOf(NOV, NOV, '2026-11-07')], locked: [locked('AAA1', NOV, NOV, '2026-11-07', 25), locked('BBB2', NOV, NOV, '2026-11-07', 9)]});
+  const [head, a, b] = TF.template(data), i = head.indexOf('Unit 01/11–07/11');
+  assert.deepEqual([a[i], b[i]], [25, null]);
+  assert.deepEqual(TF.review(csv([head, a, b]), data, XLSX).preview.ignored, []);
+  assert.deepEqual(reviewCsv(data, [full('AAA1')]).preview.missing.map(x => [x.sku, x.losing]), [['BBB2', false]], 'rows of a locked week are no target to lose');
+});
+test('E01-REQ-18 template: an open week that is part of a stored period gets its share by days', () => {
+  const lock2228 = {locks: [lockOf('2026-11-22', '2026-11-22', '2026-11-28')], locked: [], monthly: [month('AAA1', 90, 900, 0, 0)]};
+  const units = weekly => { const [head, a] = TF.template(dataOf(NOV, {...lock2228, weekly})); return Object.fromEntries(head.map((h, i) => [h, a[i]]).filter(([h]) => h.startsWith('Unit '))); };
+  const tail = units([week('AAA1', '2026-11-22', '2026-11-30', 90)]);
+  assert.deepEqual([tail['Unit 22/11–28/11'], tail['Unit 29/11–30/11']], [null, 20]);
+  const both = units([week('AAA1', '2026-11-01', '2026-11-14', 0.7), week('AAA1', '2026-11-15', '2026-11-30', 160)]);
+  assert.deepEqual([both['Unit 15/11–21/11'], both['Unit 22/11–28/11'], both['Unit 29/11–30/11']], [70, null, 20]);
+  assert.equal(both['Unit 01/11–14/11'], 0.7, 'a period not cut comes back exactly');
+});
+test('E01-REQ-32 a file with PIC and lifecycle columns is rejected; what is sent has target columns only', () => {
+  const data = dataOf('2027-02-01'), rows = fileRows(data, [full('AAA1')]).map((r, i) => [...r, i ? 'Example' : 'PIC', i ? 'Normal' : 'Lifecycle']);
+  const r = TF.review(csv(rows), data, XLSX);
+  assert.deepEqual([r.errors.map(e => e.col), r.preview], [['PIC', 'Lifecycle'], undefined]);
+  const {save} = reviewCsv(data, [full('AAA1')]).preview;
+  assert.deepEqual(Object.keys(save.monthly[0]), ['sku', 'target_units', 'target_gmv', 'ads_target', 'promo_target', 'stretch_units', 'stretch_gmv', 'stretch_ads', 'stretch_promo']);
+  assert.deepEqual(Object.keys(save.weekly[0]), ['sku', 'period_start', 'period_end', 'target_units', 'target_gmv', 'ads_target', 'promo_target']);
 });
 
 // ---------------- preview ----------------
@@ -274,4 +373,46 @@ test('the hidden rule is the one of Tracking Target (dashboard.js)', () => {
   const code = source('dashboard.js');
   const rule = new Function(code.match(/const SHOW_INACTIVE_SKUS = .*/)[0] + '\n' + code.match(/function isInactiveSku.*/)[0] + '\nreturn isInactiveSku;')();
   assert.deepEqual([{sku: 'AAA1', lifecycle: ' Inactived'}, {sku: 'AAA1', lifecycle: 'Normal'}, {sku: 'AAA1', lifecycle: null}, {sku: 'R9SH', lifecycle: 'Inactived'}].map(rule), [true, false, false, false]);
+});
+
+// ---------------- pages that show the target: pure functions taken from their source ----------------
+const pick = (file, ...patterns) => patterns.map(p => { const m = source(file).match(p); assert.ok(m, `${file}: ${p}`); return m[0]; }).join('\n');
+test('E01-REQ-18 Weekly Review: locked weeks take their days, the rest of a week stays (mergeLockedWeeks in v2.js)', () => {
+  const merge = new Function(pick('dashboard.js', /function addDaysIso[\s\S]*?\n}/) + '\n' + pick('v2.js', /const dowOf = .*/, /const sundayOf = .*/, /function mergeLockedWeeks[\s\S]*?\n}/) + '\nreturn mergeLockedWeeks;')();
+  const w = (ps, pe, ws = ps) => ({ws, ps, pe}), lk = (ps, pe, ws = ps) => ({ws, ps, pe, locked: []});
+  const show = r => r.map(x => [x.ws, x.ps, x.pe, x.locked ? 'locked' : x.src.ps + '/' + x.src.pe].join(' '));
+  const file = [w('2026-11-01', '2026-11-07'), w('2026-11-08', '2026-11-14')];
+  assert.equal(merge(file, []), file, 'no lock: untouched');
+  const locked = lk('2026-11-01', '2026-11-07'), over = merge(file, [locked]);
+  assert.deepEqual(show(over), ['2026-11-01 2026-11-01 2026-11-07 locked', '2026-11-08 2026-11-08 2026-11-14 2026-11-08/2026-11-14']);
+  assert.equal(over[0], locked, 'reloaded weekly rows of a locked week: the lock is shown');
+  // month without weekly rows: calendar weeks, the first cut at the month start; a locked week without any target stays
+  assert.deepEqual(show(merge([w('2026-12-01', '2026-12-05', '2026-11-29'), w('2026-12-06', '2026-12-12')], [lk('2026-12-01', '2026-12-05', '2026-11-29')])),
+    ['2026-11-29 2026-12-01 2026-12-05 locked', '2026-12-06 2026-12-06 2026-12-12 2026-12-06/2026-12-12']);
+  // 27/12–02/01 locked: each month gets its own days
+  assert.deepEqual(show(merge([w('2026-12-20', '2026-12-26'), w('2026-12-27', '2026-12-31')], [lk('2026-12-27', '2026-12-31')])).at(-1), '2026-12-27 2026-12-27 2026-12-31 locked');
+  assert.deepEqual(show(merge([w('2027-01-01', '2027-01-02', '2026-12-27'), w('2027-01-03', '2027-01-09')], [lk('2027-01-01', '2027-01-02', '2026-12-27')])),
+    ['2026-12-27 2027-01-01 2027-01-02 locked', '2027-01-03 2027-01-03 2027-01-09 2027-01-03/2027-01-09']);
+  // a period partly locked: the days left on both sides, each knowing the whole period
+  assert.deepEqual(show(merge([w('2026-11-15', '2026-11-30')], [lk('2026-11-22', '2026-11-28')])),
+    ['2026-11-15 2026-11-15 2026-11-21 2026-11-15/2026-11-30', '2026-11-22 2026-11-22 2026-11-28 locked', '2026-11-29 2026-11-29 2026-11-30 2026-11-15/2026-11-30']);
+});
+test('E01-REQ-33 home: a stored copy is used only for the same upload, user and shape, and while fresh (usableCopy in home.js)', () => {
+  const {usable, V, AGE} = new Function(pick('home.js', /const HC_MAX_AGE = .*/, /const usableCopy = .*/) + '\nreturn {usable: usableCopy, V: HC_V, AGE: HC_MAX_AGE};')();
+  const copy = {v: V, uid: 'u1', target: 7, at: 1000}, now = 2000;
+  assert.equal(usable(copy, 'u1', 7, now), true);
+  assert.equal(usable({...copy, target: null}, 'u1', null, now), true, 'no upload yet');
+  assert.equal(usable(copy, 'u1', 8, now), false, 'an upload since');
+  assert.equal(usable({...copy, target: null}, 'u1', 8, now), false, 'the first upload since');
+  assert.equal(usable(copy, 'u1', undefined, now), false, 'run log not readable');
+  assert.equal(usable({v: V, uid: 'u1', at: 1000}, 'u1', undefined, now), false, 'copy of the previous home.js');
+  assert.equal(usable({v: V, uid: 'u1', at: 1000}, 'u1', null, now), false, 'copy of the previous home.js');
+  assert.equal(usable(copy, 'u2', 7, now), false, 'another user');
+  assert.equal(usable(copy, 'u1', 7, copy.at + AGE), false, 'too old');
+  assert.equal(usable(null, 'u1', 7, now), false);
+});
+test('E01-REQ-33 home looks for the source name the confirm writes in the run log', () => {
+  const like = source('home.js').match(/\.like\('source', '([^'%]+)%'\)/)[1];
+  const written = source('supabase_target_upload.sql').match(/insert into ingest_runs [^;]*?values \(clock_timestamp\(\), '([^']+)', 'ok'/)[1];
+  assert.ok(written.startsWith(like), `${written} / ${like}%`);
 });

@@ -2174,7 +2174,7 @@ function wrBuild(){
   sel.onchange = () => { WR.ws = sel.value; WR.pl = null; WR.open.clear(); renderWR(); };
   $('#wrPic').onchange = () => { WR.pl = null; wrTable(); wrPlSelect(); wrEditor(); wrPanels(); wrTargetsDraw(); };
   $('#wrPlSel').onchange = () => { WR.pl = $('#wrPlSel').value || null; wrTable(); wrEditor(); const ed = $('#wrEditor'); if(ed) ed.scrollIntoView({behavior:'smooth', block:'nearest'}); };
-  $('#wrFreeze').onclick = async () => { try { const {data, error} = await sb.rpc('freeze_review_week', {p_week_start: WR.ws}); if(error) throw error; toast(data ? `Đã chụp snapshot ${data} SKU` : 'Tuần này đã khóa hoặc chưa kết thúc'); renderWR(); } catch(e){ toast('Không chụp được: ' + (e.message || e)); } };
+  $('#wrFreeze').onclick = async () => { try { const {data, error} = await sb.rpc('freeze_review_week', {p_week_start: WR.ws}); if(error) throw error; if(data) WR.tw = null; toast(data ? `Đã chụp snapshot ${data} SKU` : 'Tuần này đã khóa hoặc chưa kết thúc'); renderWR(); } catch(e){ toast('Không chụp được: ' + (e.message || e)); } };
   WRbuilt = true;
 }
 function activeWeek(){ const last = addDaysIso(sundayOf(todayISO()), -7); return new Date() < dueOf(last) ? last : sundayOf(todayISO()); }
@@ -2207,7 +2207,7 @@ async function loadWeek(ws){
   try { const {data} = await sb.from('review_weeks').select('*').eq('week_start', ws); frozen = data && data[0] && data[0].frozen_at ? data[0] : null; } catch(e){}
   // auto-freeze once Monday after the week has data (weekend numbers have settled)
   if(!frozen && (weekDone(ws) || new Date() >= snapOf(ws))){
-    try { const {data} = await sb.rpc('freeze_review_week', {p_week_start: ws}); if(data){ const r = await sb.from('review_weeks').select('*').eq('week_start', ws); frozen = r.data && r.data[0]; } } catch(e){}
+    try { const {data} = await sb.rpc('freeze_review_week', {p_week_start: ws}); if(data){ WR.tw = null; const r = await sb.from('review_weeks').select('*').eq('week_start', ws); frozen = r.data && r.data[0]; } } catch(e){}
   }
   const bySku = new Map();
   if(frozen){
@@ -2243,7 +2243,10 @@ async function weekTargets(ws, we, wf){
   tg.forEach(t => { let f = 0; for(let i = 0; i < nd; i++){ const d = addDaysIso(wf, i); if(d.slice(0, 7) === t.month.slice(0, 7)) f += 1 / daysIn(d); } const o = tBy.get(t.sku) || {units:0, gmv:0, ads:0, promo:0}; o.units += (+t.target_units||0) * f; o.gmv += (+t.target_gmv||0) * f; o.ads += (+t.ads_target||0) * f; o.promo += (+t.promo_target||0) * f; tBy.set(t.sku, o); });
   return tBy;
 }
-// Weeks whose weekly targets end before Saturday (cut at the month end): {week_start: period_end}
+// Locked weeks with their days (supabase_target_upload.sql); none when that record cannot be read
+const lockedWeeks = build => selectAll('review_weeks', q => build(q.not('frozen_at', 'is', null).not('week_from', 'is', null)), 'week_start,week_from,week_end').catch(() => []);
+// Weeks whose weekly targets end before Saturday (cut at the month end): {week_start: period_end}.
+// A locked week keeps the days it was locked with (review_weeks), whatever was loaded since.
 async function loadCuts(){
   WR.cut = WR.cut || {};
   try {
@@ -2251,6 +2254,7 @@ async function loadCuts(){
     WR.from = WR.from || {};
     const end = {}, beg = {};
     rows.forEach(r => { if(!end[r.week_start] || r.period_end > end[r.week_start]) end[r.week_start] = r.period_end; if(!beg[r.week_start] || r.period_start < beg[r.week_start]) beg[r.week_start] = r.period_start; });
+    (await lockedWeeks(q => q.gte('week_start', addDaysIso(WR.weeks[WR.weeks.length - 1], -7)).lte('week_start', addDaysIso(WR.weeks[0], 35)))).forEach(w => { beg[w.week_start] = w.week_from; end[w.week_start] = w.week_end; });
     Object.entries(end).forEach(([w, e]) => { if(e !== addDaysIso(w, 6)) WR.cut[w] = e; if(e > addDaysIso(w, 6) && !beg[addDaysIso(w, 7)]) WR.from[addDaysIso(w, 7)] = addDaysIso(e, 1); });
     Object.entries(beg).forEach(([w, b]) => { if(b > w) WR.from[w] = b; });
   } catch(e){}
@@ -2272,9 +2276,25 @@ async function renderWR(){
   wrLock(); wrTable(); wrPlSelect(); wrEditor(); wrHub(); wrPanels(); WRdirty = false;
   wrTargets().catch(e => console.warn(e));
 }
+// The weeks of the month with the locked ones in place: a locked week takes its days, and what is left of another
+// week keeps a share of that week's target (src = the week it is part of). Tested in tests/target-file.test.mjs.
+function mergeLockedWeeks(weeks, locks){
+  if(!locks.length) return weeks;
+  const open = weeks.flatMap(w => {
+    const runs = [];
+    for(let d = w.ps, run = null; d <= w.pe; d = addDaysIso(d, 1)){
+      if(locks.some(l => l.ps <= d && d <= l.pe)) run = null;
+      else if(run) run.pe = d;
+      else runs.push(run = {ws:d === w.ps ? w.ws : sundayOf(d), ps:d, pe:d, src:w});
+    }
+    return runs;
+  });
+  return open.concat(locks).sort((a, b) => a.ps < b.ps ? -1 : 1);
+}
 // Weekly targets of the month of the selected week: one row per calendar week (Sunday → Saturday,
 // cut at the month ends), targets from targets_weekly or the monthly target prorated per day,
-// actuals from sales_daily for the same days. Follows the PIC filter and the global search.
+// actuals from sales_daily for the same days. A locked week shows the target it was locked with
+// (review_week_targets). Follows the PIC filter and the global search.
 async function wrTargets(){
   const m0 = WR.ws.slice(0, 8) + '01';
   if(!WR.tw || WR.tw.month !== m0){
@@ -2287,18 +2307,23 @@ async function wrTargets(){
       weeks.length = 0; [...per.values()].sort((a, b) => a.ps < b.ps ? -1 : 1).forEach(w => weeks.push(w));
     }
     try { mt = await selectAll('targets_monthly', q => q.eq('month', m0)); } catch(e){ mt = []; }
-    const dim = daysIn(m0), mx = V2.state.maxDate || todayISO();
-    for(const w of weeks){
-      const rows = wk.filter(t => t.period_start === w.ps);
-      const days = Math.round((new Date(w.pe + 'T00:00:00') - new Date(w.ps + 'T00:00:00')) / 864e5) + 1;
-      w.weekly = rows.length > 0;
-      w.t = new Map((rows.length ? rows.map(t => [t.sku, {gmv:+t.target_gmv||0, ads:+t.ads_target||0, promo:+t.promo_target||0, units:+t.target_units||0}])
+    const locks = await lockedWeeks(q => q.lte('week_from', mEnd).gte('week_end', m0)).then(async ls => {
+      const rows = ls.length ? await selectPar('review_week_targets', q => q.gte('period_start', m0).lte('period_start', mEnd), ['week_start', 'period_start', 'sku']) : [];
+      return ls.map(l => ({ws:l.week_start, ps:l.week_from < m0 ? m0 : l.week_from, pe:l.week_end > mEnd ? mEnd : l.week_end, locked:rows.filter(r => r.week_start === l.week_start)}));
+    }).catch(() => []);
+    const dim = daysIn(m0), mx = V2.state.maxDate || todayISO(), daysOf = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 864e5) + 1;
+    const all = mergeLockedWeeks(weeks, locks);
+    for(const w of all){
+      const src = w.src || w, rows = w.locked || wk.filter(t => t.period_start === src.ps);
+      const days = daysOf(w.ps, w.pe), part = w.locked ? 1 : days / daysOf(src.ps, src.pe);
+      w.weekly = w.locked ? wk.some(t => t.period_start === w.ps) : rows.length > 0;
+      w.t = new Map((rows.length || w.locked ? rows.map(t => [t.sku, {gmv:(+t.target_gmv||0) * part, ads:(+t.ads_target||0) * part, promo:(+t.promo_target||0) * part, units:(+t.target_units||0) * part}])
         : mt.map(t => [t.sku, {gmv:(+t.target_gmv||0) * days / dim, ads:(+t.ads_target||0) * days / dim, promo:(+t.promo_target||0) * days / dim, units:(+t.target_units||0) * days / dim}])));
       w.to = w.pe < mx ? w.pe : mx;
       w.started = w.ps <= mx;
       w.a = w.started ? new Map((await rpcAll('sales_by_sku', {p_from:w.ps, p_to:w.to})).map(r => [r.sku, r])) : new Map();
     }
-    WR.tw = {month:m0, weeks, weeklyFile: weeks.some(w => w.weekly)};
+    WR.tw = {month:m0, weeks:all, weeklyFile: all.some(w => w.weekly)};
   }
   wrTargetsDraw();
 }
@@ -2322,10 +2347,10 @@ function wrTargetsDraw(){
     ['gmv','ads','promo','units'].forEach(k => { tot.t[k] += t[k]; tot.a[k] += a[k]; });
     const partial = w.started && w.to < w.pe ? ` <span class="v2-note">(số tới ${dm(w.to)})</span>` : '';
     return line(`data-ws="${w.ws}" class="clickable${w.ws === WR.ws ? ' sel' : ''}"`, 'W' + String(weekNo(w.ws)).padStart(2, '0'),
-      `${dm(w.ps)} → ${dm(w.pe)}${partial}${w.weekly ? '' : ' <span class="v2-note">· chia theo ngày</span>'}`, t, a, w.started);
+      `${dm(w.ps)} → ${dm(w.pe)}${partial}${w.weekly ? '' : ' <span class="v2-note">· chia theo ngày</span>'}${w.locked ? ' <span class="v2-note">· đã khóa</span>' : ''}`, t, a, w.started);
   }).join('');
   const mLbl = WR.tw.month.slice(5, 7) + '/' + WR.tw.month.slice(0, 4);
-  $('#wrTargetTitle').innerHTML = `Target theo tuần · tháng ${mLbl}${pic ? ' · ' + esc(pic) : ''}` + tipI((WR.tw.weeklyFile ? 'Target tuần = phân bổ theo tuần trong file target tháng (GMV = units × RRP)' : 'Tháng này chưa có target tuần: lấy target tháng chia theo số ngày') + '.<br>Tuần cuối kéo tới cuối tháng. Thực tế = số bán đúng các ngày đó.<br>MKT = Ads + Promo; Ads / Promo / MKT dưới 100% budget là xanh.<br>Bấm một dòng để mở tuần đó bên dưới.');
+  $('#wrTargetTitle').innerHTML = `Target theo tuần · tháng ${mLbl}${pic ? ' · ' + esc(pic) : ''}` + tipI((WR.tw.weeklyFile ? 'Target tuần = phân bổ theo tuần trong file target tháng (GMV theo units của tuần)' : 'Tháng này chưa có target tuần: lấy target tháng chia theo số ngày') + '.<br>Tuần đã khóa giữ target lúc khóa.<br>Tuần cuối kéo tới cuối tháng. Thực tế = số bán đúng các ngày đó.<br>MKT = Ads + Promo; Ads / Promo / MKT dưới 100% budget là xanh.<br>Bấm một dòng để mở tuần đó bên dưới.');
   $('#wrTarget').innerHTML = `<thead><tr><th>Tuần</th><th>Ngày</th><th class="num g1">Target GMV</th><th class="num">GMV</th><th class="num">%</th><th class="num g1">Ads budget</th><th class="num">Ads</th><th class="num">%</th><th class="num g1">Promo budget</th><th class="num">Promo</th><th class="num">%</th><th class="num g1">MKT budget</th><th class="num">MKT</th><th class="num">%</th><th class="num g1">Target units</th><th class="num">Units</th><th class="num">%</th></tr></thead><tbody>`
     + body + line('class="total" style="border-top:2px solid var(--navy)"', 'Tổng tháng', '', tot.t, tot.a, true) + '</tbody>';
   $$('#wrTarget tr[data-ws]').forEach(tr => tr.onclick = () => { const ws = tr.dataset.ws; const sel = $('#wrWeek');
@@ -2420,7 +2445,7 @@ function wrEditor(){
     const btn = $('#edSave'); btn.disabled = true; btn.textContent = 'Đang lưu…';
     try {
       // make sure the week row exists (due time) before saving so the Late flag is right
-      try { await sb.rpc('freeze_review_week', {p_week_start: WR.ws}); } catch(_){ }
+      try { const {data: n} = await sb.rpc('freeze_review_week', {p_week_start: WR.ws}); if(n){ WR.tw = null; wrTargets().catch(e => console.warn(e)); } } catch(_){ }
       const {data, error} = await sb.from('weekly_reviews').upsert({week_start: WR.ws, main_pl: e.pl, owner: $('#edOw').value, status: $('#edSt').value, issue_text: issue, action_text: action}, {onConflict: 'week_start,main_pl'}).select().single();
       if(error) throw error;
       const acts = parseActions(action, WR.ws);
