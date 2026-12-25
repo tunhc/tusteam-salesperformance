@@ -16,3 +16,6 @@ sql_out/
 
 # Team photos (assets/team): personal photos of colleagues, kept off this public repo; deploy them some other way
 assets/team/
+
+# Supabase CLI scratch state
+supabase/.temp/
