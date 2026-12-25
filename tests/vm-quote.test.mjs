@@ -110,3 +110,50 @@ test('REQ-10, 11: one status and one holder for every ASIN', () => {
   assert.deepEqual([a.pic, a.holder, a.pl, a.start, a.group], ['Pic B', 'Pic B', 'Line 2', '2027-02-05', 'quoted']); assert.equal(b.holder, 'Leader'); assert.deepEqual([c.extra, c.holder], [true, 'Pic A']);
   assert.deepEqual([d.group, d.noVrp, d.po, d.qty, d.holder], ['wait', true, true, 500, 'Leader']);
 });
+const deal = (i, status, over = {}) => ({asin: asin(i), sku: 'T' + String(i).padStart(3, '0'), status, ...(status === 'waiting' ? {} : {price: 25, funding: 3, price_round: 1, decided_round: 1}), ...over});
+test('E05-REQ-41: the file for the VM: four columns, one sheet, nothing of ours anywhere in it', () => {
+  const secret = {sku: 'SECRETSKU', pic: 'Secret Pic', start: '2027-01-05', cm3: 1.2345, picNote: 'Secret note', units: 98765};
+  const wb = VQ.askFile(XLSX, [1, 2, 3].map(i => ({asin: asin(i), name: i === 2 ? '=1+1 & "Example" <2>' : 'Example ' + i, price: 25, funding: 3 + i / 4, ...secret}))), buf = XLSX.write(wb, {type: 'buffer', bookType: 'xlsx'}), got = XLSX.read(buf, {type: 'buffer', cellFormula: true});
+  assert.equal(got.SheetNames.length, 1); assert.ok((got.Workbook.Sheets || []).every(s => !s.Hidden));
+  assert.deepEqual(XLSX.utils.sheet_to_json(got.Sheets[got.SheetNames[0]], {header: 1}), [['ASIN', 'Product name', 'Deal price', 'Funding $ mỗi unit'], [asin(1), 'Example 1', 25, 3.25], [asin(2), '=1+1 & "Example" <2>', 25, 3.5], [asin(3), 'Example 3', 25, 3.75]]);
+  assert.ok(!Object.values(got.Sheets[got.SheetNames[0]]).some(c => c.f || c.c), 'no formula, no comment');
+  // every part of the package: sheets, properties, names
+  const parts = XLSX.CFB.read(buf, {type: 'buffer'}), all = parts.FileIndex.map(f => f.content ? Buffer.from(f.content).toString('utf8') : '').join('\n');
+  assert.equal(parts.FullPaths.filter(p => /worksheets\/[^/]+\.xml$/.test(p)).length, 1); for(const v of Object.values(secret)) assert.ok(!all.includes(String(v)), String(v));
+  assert.doesNotMatch(all, /<dc:creator>[^<]|<cp:lastModifiedBy>[^<]|<Company>[^<]|<dc:title>[^<]|<definedName/);
+});
+test('E05-REQ-43: the template of a later round: two countered, one waiting, and a row added by hand is taken', () => {
+  const rows = term(FIVE, [deal(1, 'counter'), deal(2, 'counter'), deal(3, 'waiting'), ...[4, 5, 6, 7].map(i => deal(i, 'accepted')), deal(8, 'returned'), deal(9, 'declined'), deal(10, 'pending')]);
+  assert.equal(VQ.toQuote(rows, 0).length, 10, 'the first round: all of them');
+  const wb = VQ.template(XLSX, VQ.toQuote(rows, 1)), ws = wb.Sheets[wb.SheetNames[0]], grid = XLSX.utils.sheet_to_json(ws, {header: 1, defval: null});
+  assert.deepEqual(grid[0], HEAD); assert.deepEqual(grid.slice(1).map(r => [r[0], r[1], r[2], r[7]]), [1, 2, 3].map(i => [asin(i), null, null, 'Example ' + i]));
+  XLSX.utils.sheet_add_aoa(ws, [[asin(1), 25, 4], [asin(2), 25, 4], [asin(3), 25, 4], [asin(4), 24, 3]], {origin: 'A2'});
+  const r = VQ.review(new Uint8Array(XLSX.write(wb, {type: 'array', bookType: 'xlsx'})), SKUS, rows, new Set(FIVE.map(l => l.asin)), XLSX);
+  assert.deepEqual([r.errors, r.lines.map(l => l.asin), r.excluded], [[], [1, 2, 3, 4].map(asin), []]);
+});
+test('E05-REQ-44: the latest round next to the one before and to what the PIC asked for', () => {
+  const q = (round_no, i, price, funding) => ({round_no, asin: asin(i), price, funding}), did = (id, action, i, round, price, funding) => ({id, action, asin: asin(i), round, price, funding});
+  const now = (deals, lines, log) => VQ.follow(term(FIVE, deals), lines, log), diffs = (r, k) => [r[k] && VQ.diff(r.price, r[k].price), r[k] && VQ.diff(r.funding, r[k].funding)];
+  let [r] = now([deal(1, 'pending', {funding: 4, price_round: 2})], [q(1, 1, 25, 3), q(2, 1, 25, 4)], [did(1, 'counter', 1, 1, 25, 5)]);
+  assert.deepEqual([diffs(r, 'prev'), diffs(r, 'asked')], [['$0.00', '+$1.00'], ['$0.00', '−$1.00']]);
+  // rounds without a price for it are no rounds of it; also in any order
+  [r] = now([deal(1, 'pending', {price: 24, price_round: 4})], [q(4, 1, 24, 3), q(1, 1, 25, 3), q(3, 2, 9, 1)], []); assert.deepEqual([r.prev.round, diffs(r, 'prev'), r.asked], [1, ['−$1.00', '$0.00'], null]);
+  // one round: nothing to compare; asked for on the latest one: not compared with itself
+  [r] = now([deal(1, 'counter', {ask_price: 25, ask_funding: 5})], [q(1, 1, 25, 3)], [did(1, 'counter', 1, 1, 25, 5)]); assert.deepEqual([r.prev, r.asked], [null, null]);
+  // the last answer of a round counts: a counter that was taken back before the VM answered is none
+  const two = [deal(1, 'pending', {funding: 4, price_round: 2})], lines = [q(1, 1, 25, 3), q(2, 1, 25, 4)];
+  assert.equal(now(two, lines, [did(1, 'counter', 1, 1, 25, 5), did(2, 'accept', 1, 1)])[0].asked, null); assert.equal(now(two, lines, [did(1, 'accept', 1, 1), did(2, 'counter', 1, 1, 25, 6), did(3, 'counter', 1, 1, 25, 5)])[0].asked.funding, 5);
+  // what a row had before is all still there
+  const [plain] = term(FIVE, [deal(1, 'pending', {was_price: 31, list_price: 32, vrp: 30})]), [more] = VQ.follow([plain], lines, []); for(const k in plain) assert.deepEqual(more[k], plain[k], k);
+  assert.equal(now([deal(1, 'waiting')], [], [])[0].prev, null); assert.equal(VQ.diff(10.1, 10.2), '−$0.10');
+});
+test('E05-REQ-42, 48: changed after the file for the VM; another price while it was sent back', () => {
+  const file = (id, round, ...items) => ({id, action: 'ask_file', round, changed_at: '2026-12-25T10:0' + id + ':00Z', changed_by_name: 'Lead', items: items.map(([i, price, funding]) => ({asin: asin(i), price, funding}))}), ask = {ask_price: 25, ask_funding: 5};
+  const of = (d, ...files) => VQ.follow(term(FIVE, [d]), [], files)[0], sent = file(1, 1, [1, 25, 5], [2, 25, 5]);
+  assert.deepEqual([of(deal(1, 'counter', ask), sent).sent, of(deal(1, 'counter', ask), sent).sentChanged], [{price: 25, funding: 5, at: '2026-12-25T10:01:00Z', by: 'Lead'}, false]);
+  assert.equal(of(deal(1, 'counter', {...ask, ask_funding: 6}), sent).sentChanged, true); assert.equal(of(deal(1, 'accepted'), sent).sentChanged, true, 'the PIC takes the price after all');
+  assert.equal(of(deal(1, 'counter', {...ask, ask_funding: 6}), sent, file(2, 1, [1, 25, 6])).sentChanged, false, 'the last file counts'); assert.equal(of(deal(1, 'counter', {...ask, ask_funding: 6}), sent, file(2, 1, [2, 25, 5])).sentChanged, true, 'the last one it is in');
+  for(const d of [deal(3, 'counter', ask), deal(1, 'pending', {price_round: 2})]){ const r = of(d, sent); assert.deepEqual([r.sent, r.sentChanged], [null, false], 'not in a file, or the VM has answered it'); }
+  const back = deal(1, 'returned', {price: 24, price_round: 2, return_reason: 'Funding thấp', returned_at: 'x', returned_by_name: 'Lead'}), lines = [{round_no: 1, asin: asin(1), price: 25, funding: 3}, {round_no: 2, asin: asin(1), price: 24, funding: 3}], [r] = VQ.follow(term(FIVE, [back]), lines, []);
+  assert.deepEqual([r.status, r.holder, r.returnReason, r.returnedBy, r.before, r.newPrice], ['returned', 'Pic A', 'Funding thấp', 'Lead', {price: 25, funding: 3}, true]); assert.equal(term(FIVE, [{...back, status: 'pending'}])[0].returnReason, '', 'an answered one is over');
+});

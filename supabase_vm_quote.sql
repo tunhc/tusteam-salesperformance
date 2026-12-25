@@ -6,6 +6,8 @@
 --   vm_deal_asins    one row per ASIN of a month that has a quote: its status, the latest price, funding and Manual PO, the PIC's decision with its numbers
 --   save_vm_quote()  leader / manager: one file = one round, all of it or nothing
 --   decide_vm_deal() leader / manager; a PIC for their own SKUs: accept, counter (another price or funding) or decline one ASIN
+--   return_vm_deal() leader / manager: an accepted ASIN goes back to its PIC, with the reason
+--   take_vm_counters()  leader / manager: the prices the PICs ask for, for the file to the VM; who took them, when and which numbers is in the history
 --   fill_vm_cm3()    same people: the CM3 of accepted ASINs whose SKU had no cost when they were accepted
 --   vm_deal_moved()  used by save_vm_items() (supabase_vm_list.sql) when the dates of an ASIN with a quote change
 --   deal_vs_vm       trigger on deal_plan: no Vendor Central deal on the days of an accepted VM deal of the same SKU
@@ -16,7 +18,7 @@
 -- The page leaves out the ASINs that are not on the dashboard and names the wrong cells (vm-quote.js); the database checks again.
 -- Run AFTER supabase_deal_plan.sql and supabase_vm_list.sql. The browser reads the tables and cannot write them, whatever the role. Emails are not readable.
 -- Errors: 42501 not allowed, 22023 bad request, PT409 (HTTP 409) somebody changed it meanwhile: look at the file again.
--- Tests: tests/vm-quote.test.sql (test database only).
+-- Tests: tests/vm-quote.test.sql, tests/vm-decide.test.sql, tests/vm-return.test.sql (test database only).
 -- ============================================================================
 create table if not exists vm_quote_rounds (
   month          date not null references vm_lists (month),
@@ -93,6 +95,11 @@ alter table vm_deal_asins add column if not exists warnings        text[] not nu
 alter table vm_deal_asins add column if not exists decided_at      timestamptz;
 alter table vm_deal_asins add column if not exists decided_by      text;       -- email; not readable from the browser
 alter table vm_deal_asins add column if not exists decided_by_name text;
+-- why the leader sent it back; holds while the status is 'returned', the earlier ones are in the history. The decision above stays as it was
+alter table vm_deal_asins add column if not exists return_reason    text;
+alter table vm_deal_asins add column if not exists returned_at      timestamptz;
+alter table vm_deal_asins add column if not exists returned_by      text;      -- email; not readable from the browser
+alter table vm_deal_asins add column if not exists returned_by_name text;
 create index if not exists idx_vm_deal_asins_sku on vm_deal_asins (sku);
 create index if not exists idx_vm_deal_asins_asin on vm_deal_asins (asin);
 
@@ -263,8 +270,8 @@ begin
   if p_action = 'accept' then
     d.status := 'accepted';
     if d.start_date is null then raise exception using errcode = '22023', message = 'Ngày chạy: chưa chọn ngày bắt đầu và ngày kết thúc. Chọn ngày rồi mới đồng ý được.'; end if;
-    -- one that was accepted on these days already and only lacks its reason can be accepted again once it runs
-    if d.start_date < deal_today() and not (v_old.needs_reason and v_old.start_date is not distinct from d.start_date) then raise exception using errcode = '22023', message = format('Ngày chạy: ngày bắt đầu %s đã qua, hôm nay là %s theo giờ US Pacific. Chọn lại ngày rồi mới đồng ý được.', to_char(d.start_date, 'DD/MM/YYYY'), to_char(deal_today(), 'DD/MM/YYYY')); end if;
+    -- one that was accepted on these days already and only lacks its reason, or was sent back, can be accepted again once it runs
+    if d.start_date < deal_today() and not ((v_old.needs_reason or v_old.status = 'returned') and v_old.start_date is not distinct from d.start_date) then raise exception using errcode = '22023', message = format('Ngày chạy: ngày bắt đầu %s đã qua, hôm nay là %s theo giờ US Pacific. Chọn lại ngày rồi mới đồng ý được.', to_char(d.start_date, 'DD/MM/YYYY'), to_char(deal_today(), 'DD/MM/YYYY')); end if;
     perform vm_deal_lock(d.sku);
     v_clash := vm_deal_clash(d.sku, d.start_date, d.end_date);
     if v_clash is not null then raise exception using errcode = '22023', message = format('Trùng ngày với deal VC: %s. Dời hoặc bỏ deal đó ở trang Kế hoạch deal, hoặc đổi ngày của VM deal.', v_clash); end if;
@@ -347,6 +354,43 @@ begin
   return v_n;
 end $$;
 
+-- ---------------- the leader: back to the PIC, and the file for the VM ----------------
+-- An accepted ASIN goes back to its PIC, who decides again. p_version as in decide_vm_deal()
+create or replace function return_vm_deal(p_month date, p_asin text, p_version int, p_reason text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_email text := lower(auth.jwt() ->> 'email'); v_name text := vm_my_name(); v_reason text := nullif(btrim(p_reason, E' \t\r\n'), ''); v_old vm_deal_asins; d vm_deal_asins;
+begin
+  if not is_lead() then raise exception using errcode = '42501', message = 'Chỉ leader hoặc manager trả được VM deal về PIC.'; end if;
+  if v_reason is null then raise exception using errcode = '22023', message = 'Lý do trả về: cần ghi để PIC biết phải sửa gì.'; end if;
+  if length(v_reason) > 2000 then raise exception using errcode = '22023', message = 'Lý do trả về: quá dài, tối đa 2000 ký tự.'; end if;
+  perform 1 from vm_lists where month = p_month for update;   -- one change of a month at a time
+  select * into v_old from vm_deal_asins where month = p_month and asin = p_asin for update;
+  if not found then raise exception using errcode = '22023', message = format('ASIN %s không có trong báo giá VM của tháng này.', coalesce(p_asin, '(trống)')); end if;
+  if v_old.version is distinct from p_version then raise exception using errcode = 'PT409', message = format('ASIN %s vừa có giá mới, ngày mới hoặc quyết định mới. Mở lại ASIN để xem.', p_asin); end if;
+  if v_old.status <> 'accepted' then raise exception using errcode = '22023', message = format('ASIN %s chưa được đồng ý nên không trả về được.', p_asin); end if;
+  update vm_deal_asins set status = 'returned', return_reason = v_reason, returned_at = now(), returned_by = v_email, returned_by_name = v_name, version = version + 1, updated_at = now()
+    where month = p_month and asin = p_asin returning * into d;
+  insert into vm_list_changes (month, action, sku, old_value, new_value, changed_by, changed_by_name)
+  values (p_month, 'return', d.sku, vm_deal_value(v_old), vm_deal_value(d) || jsonb_build_object('return_reason', v_reason), v_email, v_name);
+  return jsonb_build_object('status', d.status, 'version', d.version);
+end $$;
+
+-- Every ASIN of the month whose PIC asks for another price, as stored at this moment: what the page writes into the file for the VM.
+-- → {round, lines: [{asin, name, price, funding}]}. The history keeps the numbers, the page compares them with what the PIC asks for later
+create or replace function take_vm_counters(p_month date) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_list vm_lists; v_lines jsonb;
+begin
+  if not is_lead() then raise exception using errcode = '42501', message = 'Chỉ leader hoặc manager tải được file trả giá.'; end if;
+  select * into v_list from vm_lists where month = p_month for update;
+  select jsonb_agg(jsonb_build_object('asin', d.asin, 'name', coalesce(s.product_name, ''), 'price', d.ask_price, 'funding', d.ask_funding) order by d.asin) into v_lines
+    from vm_deal_asins d left join skus s on s.sku = d.sku where d.month = p_month and d.status = 'counter';
+  if v_lines is null then raise exception using errcode = '22023', message = 'Không có ASIN nào đang trả giá, nên chưa có file để gửi VM.'; end if;
+  insert into vm_list_changes (month, action, new_value, changed_by, changed_by_name)
+  values (p_month, 'ask_file', jsonb_build_object('round', v_list.round_no, 'items', (select jsonb_agg(l - 'name') from jsonb_array_elements(v_lines) l)), lower(auth.jwt() ->> 'email'), vm_my_name());
+  return jsonb_build_object('round', v_list.round_no, 'lines', v_lines);
+end $$;
+
 -- A Vendor Central deal that would share a day with an accepted VM deal of its SKU is not stored, whichever function saves it
 create or replace function deal_vs_vm() returns trigger
 language plpgsql set search_path = public as $$
@@ -368,7 +412,7 @@ do $$
 declare t text; c text; f text; cols jsonb := '{
   "vm_quote_rounds": "month, round_no, file_name, loaded_at, loaded_by_name",
   "vm_quote_lines": "month, round_no, asin, price, funding, vrp_missing, lowest_price, note, star_rating, manual_po, manual_qty, vrp, list_price, was_price",
-  "vm_deal_asins": "month, asin, sku, extra, status, price, funding, price_round, vrp_missing, lowest_price, note, star_rating, manual_po, manual_qty, vrp, list_price, was_price, cm3, cm3_reason, cm3_reason_auto, needs_reason, updated_at, version, decided_round, ask_price, ask_funding, pic_note, start_date, end_date, numbers, units, total_funding, warnings, decided_at, decided_by_name"}';
+  "vm_deal_asins": "month, asin, sku, extra, status, price, funding, price_round, vrp_missing, lowest_price, note, star_rating, manual_po, manual_qty, vrp, list_price, was_price, cm3, cm3_reason, cm3_reason_auto, needs_reason, updated_at, version, decided_round, ask_price, ask_funding, pic_note, start_date, end_date, numbers, units, total_funding, warnings, decided_at, decided_by_name, return_reason, returned_at, returned_by_name"}';
 begin
   for t, c in select * from jsonb_each_text(cols) loop
     execute format('alter table %I enable row level security', t);
@@ -383,7 +427,7 @@ begin
       execute format('create policy %I on %I for select to ai_reader using (true)', 'ai_reader read ' || t, t);
     end if;
   end loop;
-  foreach f in array array['save_vm_quote(date, int, int, text, jsonb)', 'decide_vm_deal(date, text, int, text, jsonb, jsonb, text, numeric, numeric)', 'fill_vm_cm3(date, jsonb)'] loop
+  foreach f in array array['save_vm_quote(date, int, int, text, jsonb)', 'decide_vm_deal(date, text, int, text, jsonb, jsonb, text, numeric, numeric)', 'fill_vm_cm3(date, jsonb)', 'return_vm_deal(date, text, int, text)', 'take_vm_counters(date)'] loop
     execute format('revoke all on function %s from public, anon', f);
     execute format('grant execute on function %s to authenticated, service_role', f);
   end loop;

@@ -18,6 +18,7 @@ const SPT = /spt/i;
 const LEADER = 'Leader';
 const STATUS = {waiting: ['Chờ giá VM', 'gray', true], pending: ['Chờ PIC quyết định', 'amber', false], counter: ['PIC trả giá', 'amber', true],
   accepted: ['Đã đồng ý', 'green', true], declined: ['Đã từ chối', 'gray', false], returned: ['Leader trả về', 'red', false]};
+const DECISIONS = ['accept', 'counter', 'decline'];   // decide_vm_deal()
 const holder = (status, pic) => STATUS[status][2] || pic === VL.NOBODY ? LEADER : pic;
 
 const tidy = v => String(v).normalize('NFC').replace(/\s+/g, ' ').trim();
@@ -37,10 +38,44 @@ function term(deals, lines, items, skus){
       start: it.start_date || '', end: it.end_date || '', event: it.event_id || null, rev: it.rev || 0, version: d.version ?? null,
       // the last decision, as it was stored: VmDecide.decided() says whether it still holds
       cm3: d.cm3 ?? null, reason: d.cm3_reason || '', numbers: d.numbers || null, units: d.units ?? null, total: d.total_funding ?? null, warnings: d.warnings || [], askPrice: d.ask_price ?? null, askFunding: d.ask_funding ?? null, picNote: d.pic_note || '',
-      decidedAt: d.decided_at || null, decidedStart: d.start_date || '', decidedBy: d.decided_by_name || '', group: d.status === 'waiting' ? 'wait' : 'quoted'}; });
+      decidedAt: d.decided_at || null, decidedStart: d.start_date || '', decidedBy: d.decided_by_name || '', decidedRound: d.decided_round ?? null,
+      returnReason: d.status === 'returned' ? d.return_reason || '' : '', returnedAt: d.returned_at || null, returnedBy: d.returned_by_name || '', group: d.status === 'waiting' ? 'wait' : 'quoted'}; });
 }
 
-// rows: term()
+// What the earlier rounds say about each ASIN. rows: term(); lines: rows of vm_quote_lines with a price; log: rows of vm_list_changes, oldest first, as vm-deal.js reads
+// them: {action, asin, round, price, funding} of a decision (the price asked for), {action: 'ask_file', round, items, changed_at, changed_by_name} of a file for the VM.
+// → rows with prev: the round with a price before the latest one; asked: what the PIC asked for before the latest round, and did not take back in that round;
+//   sent: the ASIN in the last file made since its latest price, sentChanged: the PIC asks for something else now, or for nothing;
+//   before: the price and funding the last decision was made on, newPrice: the VM has another one by now
+function follow(rows, lines, log){
+  const priced = new Map(), last = new Map(), files = log.filter(c => c.action === 'ask_file');
+  lines.forEach(l => { if(!priced.has(l.asin)) priced.set(l.asin, []); priced.get(l.asin).push(l); });
+  log.forEach(c => { if(DECISIONS.includes(c.action)) last.set(c.asin + ' ' + c.round, c); });   // the last one of a round counts
+  const same = (a, b) => a.price === b.price && a.funding === b.funding, top = a => a.reduce((x, y) => !x || y.round_no > x.round_no ? y : x, null);
+  return rows.map(r => {
+    const mine = priced.get(r.asin) || [], prev = top(mine.filter(l => l.round_no < r.round)), was = mine.find(l => l.round_no === r.decidedRound) || null;
+    let asked = null; for(let n = (r.round || 0) - 1; n > 0 && !asked; n--){ const c = last.get(r.asin + ' ' + n); if(c && c.action === 'counter') asked = {price: c.price, funding: c.funding, round: n}; }
+    const file = r.round === null ? null : [...files].reverse().find(f => f.round >= r.round && f.items.some(i => i.asin === r.asin)), item = file && file.items.find(i => i.asin === r.asin);
+    return {...r, prev: prev && {price: prev.price, funding: prev.funding, round: prev.round_no}, asked, sent: item ? {price: item.price, funding: item.funding, at: file.changed_at, by: file.changed_by_name || ''} : null,
+      sentChanged: !!item && !(r.status === 'counter' && same(item, {price: r.askPrice, funding: r.askFunding})), before: was && {price: was.price, funding: was.funding}, newPrice: !!was && !same(was, r)};
+  });
+}
+// +$1.00, −$1.00
+const diff = (now, then) => { const c = Math.round(now * 100) - Math.round(then * 100); return (c > 0 ? '+' : c < 0 ? '−' : '') + '$' + Math.abs(c / 100).toFixed(2); };
+
+// The file for the VM with what the PICs ask for: these four columns and nothing else, it leaves the company. lines: take_vm_counters()
+const ASK_COLS = ['ASIN', 'Product name', 'Deal price', 'Funding $ mỗi unit'];
+function askFile(XLSX, lines){
+  const ws = XLSX.utils.aoa_to_sheet([ASK_COLS, ...lines.map(l => [l.asin, l.name, l.price, l.funding])]), wb = XLSX.utils.book_new();
+  lines.forEach((l, i) => ['C', 'D'].forEach(c => { ws[c + (i + 2)].z = '0.00'; }));
+  ws['!cols'] = [{wch: 14}, {wch: 70}, {wch: 12}, {wch: 20}];
+  XLSX.utils.book_append_sheet(wb, ws, 'ASIN');
+  return wb;
+}
+
+// The ASINs the template is filled in with: every one for the first round, afterwards those that wait for the VM. rows: term()
+const toQuote = (rows, rounds) => rounds ? rows.filter(r => r.status === 'counter' || r.status === 'waiting') : rows;
+// rows: toQuote()
 function template(XLSX, rows){
   const ws = XLSX.utils.aoa_to_sheet([COLS.map(c => c[1]), ...rows.map(r => COLS.map(([f]) => f === 'asin' ? r.asin : f === 'name' ? r.name : null))]), wb = XLSX.utils.book_new();
   ws['!cols'] = COLS.map(([f, label]) => ({wch: f === 'name' ? 60 : Math.max(12, label.length + 2)}));
@@ -113,5 +148,5 @@ function review(bytes, skus, rows, listed, XLSX){
   return out;
 }
 
-return {COLS, STATUS, LEADER, holder, term, template, review, asinOf};
+return {COLS, STATUS, LEADER, DECISIONS, holder, term, follow, diff, askFile, toQuote, template, review, asinOf};
 })();
