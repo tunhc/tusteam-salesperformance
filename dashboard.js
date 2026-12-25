@@ -33,6 +33,8 @@ let SKU_TABLE = [];   // raw skus rows of the last loadMonth, all columns (inact
 let HIDDEN_SKUS = new Set();
 // Inactived SKUs that still have a target and must stay on the dashboard (exception list).
 const SHOW_INACTIVE_SKUS = new Set(['R9SH']);
+// The one rule for a SKU hidden from the dashboard (sk = a skus row); also used by the Up target tab
+function isInactiveSku(sk){ return /^inactiv/i.test(String(sk.lifecycle || '').trim()) && !SHOW_INACTIVE_SKUS.has(sk.sku); }
 
 function monthLabel(iso){
   const [y,m] = iso.split('-');
@@ -159,9 +161,8 @@ async function loadMonth(monthIso, raw){
   const daysElapsed = +asOfDate.slice(8,10);
   const daysInMonth = daysInMonthOf(monthIso);
 
-  const isInactive = sk => /^inactiv/i.test(String(sk.lifecycle || '').trim()) && !SHOW_INACTIVE_SKUS.has(sk.sku);
-  HIDDEN_SKUS = new Set((skus||[]).filter(isInactive).map(sk=>sk.sku));
-  const rows = (skus||[]).filter(sk=>!isInactive(sk)).map(sk=>{
+  HIDDEN_SKUS = new Set((skus||[]).filter(isInactiveSku).map(sk=>sk.sku));
+  const rows = (skus||[]).filter(sk=>!isInactiveSku(sk)).map(sk=>{
     const t = targetBySku[sk.sku] || {};
     const dailyRows = (salesBySku[sk.sku] || []).slice().sort((a,b)=>a.date.localeCompare(b.date));
     const daily = dailyRows.map(d=>({date:d.date, units:d.units, gmv:d.gmv, ads:d.ads, promo:d.promo, mkt:+(d.ads+d.promo).toFixed(2), adsGmv:d.ads_gmv||0, adsUnits:d.ads_units||0, clicks:d.total_clicks||0, impressions:d.total_impressions||0, glanceViews:d.glance_views||0, returns:d.customer_returns||0}));

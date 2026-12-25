@@ -2698,8 +2698,19 @@ function loadMarket(){
     .then(() => { if(V2.activeTab === 'mk' && window.MKT) MKT.render(); },
           () => { MKTload = null; if(v) v.innerHTML = '<div class="notice">Không tải được market.js. Tải lại trang để thử lại.</div>'; });
 }
+// Up target: target-file.js (the rules) then target-upload.js (window.UPT), fetched the first time the tab opens.
+let UPTload = null;
+function loadUpTarget(){
+  if(UPTload) return;
+  const v = document.getElementById('view-up'); if(v) v.innerHTML = '<div class="v2-note" style="padding:14px 4px">Đang tải tab Up target…</div>';
+  const add = f => new Promise((ok, fail) => { const s = document.createElement('script'); s.src = f + '?v=' + (window.DASH_V || Date.now()); s.onload = ok; s.onerror = fail; document.head.appendChild(s); });
+  UPTload = add('target-file.js').then(() => add('target-upload.js'))
+    .then(() => { if(V2.activeTab === 'up') UPT.render(); })
+    .catch(e => { console.error(e); UPTload = null; if(v) v.innerHTML = '<div class="notice">Không tải được tab Up target. Tải lại trang để thử lại.</div>'; });
+}
 V2.onTab = function(tab){
   V2.activeTab = tab;
+  if(tab === 'up'){ if(window.UPT) UPT.render(); else loadUpTarget(); return; }   // reads its own data, needs no ROWS
   if(!ROWS.length) return;
   if(tab === 'perf'){ if(SPdirty || !SPbuilt) renderSP(!SPbuilt); }
   else if(tab === 'wr'){ if(WRdirty || !WRbuilt) renderWR(); }
