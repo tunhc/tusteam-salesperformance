@@ -322,8 +322,8 @@ a.it{text-decoration:none;color:inherit}
 .menu a,.menu button{display:flex;align-items:center;gap:9px;width:100%;border:0;background:transparent;padding:8px 10px;border-radius:8px;font:inherit;font-size:13px;color:var(--ink);cursor:pointer;text-decoration:none;text-align:left}
 .menu a:hover,.menu button:hover{background:var(--surface-2)}
 .menu svg{width:16px;height:16px;color:var(--muted)}
-.menu .lead{position:relative;margin-bottom:9px}
-.menu .lead::after{content:"";position:absolute;left:0;right:0;bottom:-5px;border-bottom:1px solid var(--line)}
+.menu .setup{position:relative;margin-bottom:9px}
+.menu .setup::after{content:"";position:absolute;left:0;right:0;bottom:-5px;border-bottom:1px solid var(--line)}
 .pwf{display:flex;flex-direction:column;gap:12px;margin-top:14px}
 .pwf label{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600;color:var(--muted)}
 .pwf input{font-family:inherit;font-size:14px;border:1px solid var(--line);border-radius:9px;padding:9px 10px;background:var(--surface);color:var(--ink)}

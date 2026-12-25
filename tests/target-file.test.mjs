@@ -430,8 +430,10 @@ test('E01-REQ-33 home: a stored copy is used only for the same upload, user and 
   assert.equal(usable(copy, 'u1', 7, copy.at + AGE), false, 'too old');
   assert.equal(usable(null, 'u1', 7, now), false);
 });
-test('E01-REQ-33 home looks for the source name the confirm writes in the run log', () => {
-  const like = source('home.js').match(/\.like\('source', '([^'%]+)%'\)/)[1];
-  const written = source('supabase_target_upload.sql').match(/insert into ingest_runs [^;]*?values \(clock_timestamp\(\), '([^']+)', 'ok'/)[1];
-  assert.ok(written.startsWith(like), `${written} / ${like}%`);
+test('E01-REQ-33 home looks for the source names that Up target and SKU & PIC write in the run log', () => {
+  const likes = [...source('home.js').match(/\.or\('(source\.like[^']+)'\)/)[1].matchAll(/like\."([^%"]+)%"/g)].map(m => m[1]);
+  for(const f of ['supabase_target_upload.sql', 'supabase_sku_edit.sql']){
+    const written = source(f).match(/insert into ingest_runs [^;]*?values \(clock_timestamp\(\), '([^']+)', 'ok'/)[1];
+    assert.ok(likes.some(l => written.startsWith(l)), `${written} / ${likes}`);
+  }
 });

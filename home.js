@@ -869,14 +869,14 @@ function renderRace(){
 // Everything the home page reads (month rows, Keepa ranks, news, returns, the alert views, PIC notes, deal watch) is kept in
 // this browser's IndexedDB after a load that came back without error. The next visit paints from it at once, tagged
 // "Đang cập nhật…", while the normal load runs behind it and replaces it. So the numbers on screen are never more than one
-// load old, and a copy older than HC_MAX_AGE (a day or two later) is not used, nor one from before the last target upload. One copy per browser, for the signed-in user
+// load old, and a copy older than HC_MAX_AGE (a day or two later) is not used, nor one from before the last change of a target, PIC or lifecycle on the dashboard. One copy per browser, for the signed-in user
 // only; signing out clears it. Maps / Sets are stored as they are (structured clone).
 const HC_MAX_AGE = 6 * 3600e3, HC_V = 'h2';
 const HC_KEYS = {S:['month', 'asOf', 'day', 'dim', 'hidden', 'rows', 'hasStretch', 'keepa', 'hist', 'keepaAt', 'histOk', 'histFrom', 'liveN', 'fileAt', 'news', 'newsOk', 'scanLast', 'scanOk', 'ret', 'retOk', 'retFrom', 'retTo'],
   AL:['oos', 'ads', 'sup', 'price', 'listing', 'ok', 'oprN', 'asinN', 'keepaN', 'keepaAt'], IS:['notes', 'ok', 'res', 'tw', 'gvCur', 'gvPrev'], DW:['ok', 'data']};
-// Id of the last target upload (run log, Up target tab), null = none yet, undefined = could not be read. Read before the data
+// Id of the last change made on Up target or SKU & PIC (run log), null = none yet, undefined = could not be read. Read before the data
 // it goes with, so a copy never claims an upload it does not hold.
-const targetUpload = () => S.sb.from('ingest_runs').select('id').like('source', 'target:%').eq('status', 'ok').order('id', {ascending:false}).limit(1)
+const targetUpload = () => S.sb.from('ingest_runs').select('id').or('source.like."target:%",source.like."sku:%"').eq('status', 'ok').order('id', {ascending:false}).limit(1)
   .then(r => r.error ? undefined : r.data && r.data[0] ? r.data[0].id : null, () => undefined);
 const usableCopy = (e, uid, upload, now) => !!e && e.v === HC_V && e.uid === uid && upload !== undefined && e.target === upload && now - e.at < HC_MAX_AGE;
 const HomeCache = (() => {

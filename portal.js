@@ -11,7 +11,7 @@ const SUPABASE_URL = 'https://zlksfonvnxqxdumwlysf.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inpsa3Nmb252bnhxeGR1bXdseXNmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU5ODYxOTUsImV4cCI6MjEwMTU2MjE5NX0.3cYQh3YudltZwyeawJPH7Oj8v-Qt48Eqnu2vWARIiio';
 // Each dashboard tab is its own page (dash-shell.js has the same list)
 const DASH_PAGE = {sales:'tracking-target.html', btr:'btr-tracking.html', inv:'inventory-tracking.html',
-  wr:'weekly-review.html', ads:'ads-performance.html', perf:'product-performance.html', mk:'market.html', projects:'projects.html', up:'target-upload.html'};
+  wr:'weekly-review.html', ads:'ads-performance.html', perf:'product-performance.html', mk:'market.html', projects:'projects.html', up:'target-upload.html', sku:'sku-list.html'};
 const DASH = DASH_PAGE.sales;
 const isDash = href => Object.values(DASH_PAGE).includes(href);
 
@@ -43,6 +43,7 @@ Object.assign(I, {
   moon:'<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
   layers:'<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
   up:'<path d="M12 15V4"/><path d="m7 9 5-5 5 5"/><path d="M5 20h14"/>',
+  table:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M4 15h16M10 10v10"/>',
   dl:'<path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/>',
   pdf:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>',
 });
@@ -162,7 +163,7 @@ function renderUser(){
   const mine = myPerson(); if (mine && photoOf(mine)) btn.insertAdjacentHTML('beforeend', photoImg(mine, 36));
   document.getElementById('railUser').textContent = n;
   menu.innerHTML = `<div class="who"><b>${esc(n)}</b><small>${esc(u)}${TT_AUTH && TT_AUTH.profile ? ' · ' + esc(TT_AUTH.profile.role) : TT_AUTH && TT_AUTH.guest ? ' · khách (chỉ xem)' : ''}</small></div>
-    ${ttIsLead() ? `<a class="lead" href="${DASH_PAGE.up}">${svg('up')}Up target</a>` : ''}
+    ${ttIsLead() || ttMyPic() ? `<div class="setup">${ttIsLead() ? `<a href="${DASH_PAGE.up}">${svg('up')}Up target</a>` : ''}<a href="${DASH_PAGE.sku}">${svg('table')}SKU &amp; PIC</a></div>` : ''}
     <button type="button" data-act="pass">${svg('key')}Đổi mật khẩu</button>
     <a href="${DASH}">${svg('sales')}Mở dashboard</a>
     <button type="button" data-act="out">${svg('logout')}Đăng xuất</button>`;
@@ -639,10 +640,12 @@ const CMD = [
   ...HANDBOOKS.flatMap(h => (h.docs || []).map(d => ({g:'Handbook', t:d.t, s:h.t + ' handbook', href:docUrl(h.id, d.id)}))),
   ...HANDBOOKS.flatMap(h => (h.cats || []).map(c => ({g:'Handbook', t:c.t, s:h.t + ' handbook · danh mục', href:`handbooks.html?id=${h.id}&cat=${c.id}`}))),
 ];
-// Up target (leader and manager only) is in the account menu (renderUser) and, once the login says who this is, in Ctrl K
-function addLeadCmd(){
-  if (!ttIsLead()) return;
-  CMD.splice(CMD.findIndex(c => c.href === DASH_PAGE.mk), 0, {g:'Dashboard', t:'Up target', s:'Tải file mẫu, thay target tháng', href:DASH_PAGE.up});
+// Up target (leader and manager) and SKU & PIC (they and the PICs) are in the account menu (renderUser) and, once the login says who this is, in Ctrl K
+function addSetupCmd(){
+  const add = [];
+  if (ttIsLead()) add.push({g:'Dashboard', t:'Up target', s:'Tải file mẫu, thay target tháng', href:DASH_PAGE.up});
+  if (ttIsLead() || ttMyPic()) add.push({g:'Dashboard', t:'SKU & PIC', s:ttIsLead() ? 'Đổi PIC và lifecycle của SKU' : 'Đổi lifecycle SKU của mình', href:DASH_PAGE.sku});
+  CMD.splice(CMD.findIndex(c => c.href === DASH_PAGE.mk), 0, ...add);
 }
 let cmdSel = 0, cmdList = [];
 function openCmd(){ document.getElementById('cmd').classList.add('on'); const i = document.getElementById('cmdIn'); i.value = ''; drawCmd(''); setTimeout(() => i.focus(), 10); }
@@ -696,5 +699,5 @@ function runCmd(c){ closeCmd(); if (!c) return;
   }
   // persistSession: logged in once per browser, shared with the dashboard pages, until "Đăng xuất"
   const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {auth:{persistSession:true, autoRefreshToken:true, storage:window.localStorage}});
-  ttRequireLogin(sb).then(async user => { if (!user) return; addLeadCmd(); renderUser(); await loadTeamInfo(sb); render(); });
+  ttRequireLogin(sb).then(async user => { if (!user) return; addSetupCmd(); renderUser(); await loadTeamInfo(sb); render(); });
 })();

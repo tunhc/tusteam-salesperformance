@@ -87,7 +87,7 @@ async function save(name, bytes, data, p){
   }catch(e){ res = {error: e}; }
   lockPage(false);
   const {data: saved, error, status} = res, out = $('upOut');
-  if(!error){ dropLoadedData(); out.innerHTML = savedHtml(name, p.month, saved); return; }
+  if(!error){ V2.staleData(); out.innerHTML = savedHtml(name, p.month, saved); return; }
   console.error(error);
   const again = html => {
     out.innerHTML = `<div class="notice" role="alert"><span>${html}</span><button class="btn" type="button" id="upAgain" style="margin-left:auto;white-space:nowrap">Xem lại file này</button></div>`;
@@ -96,18 +96,10 @@ async function save(name, bytes, data, p){
   if(error.code === 'PT409') again(`Chưa lưu: ${sentence(error)} Target đang có không bị file này thay. Xem lại ${esc(name)} so với target hiện tại rồi xác nhận lại.`);
   // no answer, or the connection broke before the end: it may have been saved
   else if(!status || !error.code || /^(08|57P|PGRST001)/.test(error.code)){
-    dropLoadedData();
+    V2.staleData();
     again(`Không nhận được trả lời từ database nên không biết target tháng ${monthName(p.month)} đã được lưu hay chưa. Xem lại file này: nếu cột "Đang có" đã bằng cột "Mới" thì target đã được lưu.`);
   }
   else $('upSaving').innerHTML = notice(`Chưa lưu được: ${sentence(error)} Target đang có không đổi.`);
-}
-// The rows this page loaded are from before the upload: the next tab opens as a new page instead of
-// switching inside this one (DashNav in dashboard.js). On Back / Forward the address has already changed.
-function dropLoadedData(){
-  window.DashNav = (tab, push) => {
-    if(!DASH_PAGES[tab] || tab === DASH_TAB) return;
-    if(push) location.href = DASH_PAGES[tab]; else location.reload();
-  };
 }
 
 // ---------------- results ----------------

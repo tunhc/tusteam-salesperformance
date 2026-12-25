@@ -39,7 +39,7 @@ async function previewed(){
     calls.push({name, args});
     return name === 'target_month' ? Promise.resolve({data: month(), error: null, status: 200}) : {abortSignal: () => Promise.resolve(db.answer)};
   }};
-  const g = {document, sb, V2: {h: {esc: v => String(v ?? '')}}, ttIsLead: () => true, isInactiveSku: () => false, todayISO: () => '2027-02-10',
+  const g = {document, sb, V2: {h: {esc: v => String(v ?? '')}, staleData(){}}, ttIsLead: () => true, isInactiveSku: () => false, todayISO: () => '2027-02-10',
     addMonthsIso: (iso, n) => new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1 + n, 1)).toISOString().slice(0, 10),
     fmtInt: v => String(Math.round(v)), fmtMoney: v => '$' + Math.round(v), DASH_PAGES: {sales: 'tracking-target.html', up: 'target-upload.html'}, DASH_TAB: 'up',
     location: {}, console: {error(){}}};

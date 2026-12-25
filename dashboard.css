@@ -619,8 +619,8 @@ nav.tabs .dme-menu a,nav.tabs .dme-menu button{display:flex;align-items:center;g
 nav.tabs .dme-menu a:hover,nav.tabs .dme-menu button:hover{background:#FFF3EA;color:var(--ink)}
 .dme-menu svg{width:16px;height:16px;color:var(--muted);flex:none}
 nav.tabs .dme-menu a[aria-current]{background:rgba(255,112,0,.1);font-weight:700}
-.dme-menu .lead{position:relative;margin-bottom:9px}
-.dme-menu .lead::after{content:"";position:absolute;left:0;right:0;bottom:-5px;border-bottom:1px solid var(--line)}
+.dme-menu .setup{position:relative;margin-bottom:9px}
+.dme-menu .setup::after{content:"";position:absolute;left:0;right:0;bottom:-5px;border-bottom:1px solid var(--line)}
 .dpw{position:fixed;inset:0;z-index:200;background:rgba(0,20,50,.35);display:grid;place-items:center;padding:16px}
 .dpw-box{background:#fff;border-radius:14px;box-shadow:var(--shadow-lg);padding:20px 22px;width:min(380px,100%);display:grid;gap:10px}
 .dpw-box h3{margin:0;color:var(--navy);font-size:16px}
@@ -633,6 +633,36 @@ nav.tabs .dme-menu a[aria-current]{background:rgba(255,112,0,.1);font-weight:700
 .dpw-act{display:flex;justify-content:flex-end;gap:8px}
 .dpw-act button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 14px;font:inherit;font-weight:700;cursor:pointer;color:var(--ink)}
 .dpw-act button.pri{background:var(--orange);border-color:var(--orange);color:#fff}
+.dpw-act button:disabled{opacity:.5;cursor:default}
+/* SKU & PIC tab (sku-list.js) */
+.sk-lc{flex:1;min-width:260px}
+.sk-lc .cv-toggle{min-height:34px;align-items:center}
+.sk-msg:not(:empty){margin-bottom:10px}.sk-msg .notice{margin-bottom:0}
+.sk-wrap td{vertical-align:middle}
+.sk-wrap.pl{max-width:820px}
+.sk-lc[hidden]{display:none}
+#view-sku .target-head{margin-top:0}
+.sk-wrap td:first-child{position:sticky;left:0;z-index:1;background:var(--card)}
+.sk-wrap th:first-child{left:0;z-index:2}
+.sk-wrap tr:hover td:first-child{background:#FFF3EA}
+.sk-wrap td i{color:var(--muted)}
+.sk-name{max-width:420px;overflow:hidden;text-overflow:ellipsis}
+.sk-name small{display:block;color:var(--muted);font-size:11px}
+.sk-sort{all:unset;cursor:pointer}
+.sk-sort:focus-visible{outline:2px solid var(--orange);outline-offset:3px;border-radius:3px}
+.sk-sel{border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);font:inherit;height:30px;padding:0 8px;min-width:138px;cursor:pointer}
+.sk-sel:hover{border-color:var(--orange)}
+.sk-sel:focus-visible{outline:2px solid var(--orange);outline-offset:1px}
+.sk-sel.on{border-color:var(--orange);background:#FFF3EA;font-weight:700}
+.sk-was{display:block;margin-top:3px;font-size:11px;color:var(--muted)}
+.sk-was button{border:0;background:none;padding:0 2px;font:inherit;font-weight:700;color:var(--orange-dark);cursor:pointer}
+.sk-was button:hover{text-decoration:underline}
+.sk-bar{position:sticky;bottom:16px;z-index:45;width:fit-content;max-width:100%;display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--orange);border-radius:12px;box-shadow:var(--shadow-lg);padding:10px 14px;font-size:12.5px}
+.sk-bar[hidden]{display:none}
+@media (max-width:760px){.sk-bar{bottom:78px}}
+.sk-dlg{border:1px solid var(--line);width:min(560px,calc(100vw - 32px));max-height:calc(100vh - 48px);overflow:auto;color:var(--ink)}
+.sk-dlg::backdrop{background:rgba(0,20,50,.35)}
+.sk-dlg .notice{margin:0}.sk-dlg .tablewrap{max-height:320px}
 /* phone: the search takes its own row, the account button stays on the first row at the right */
 @media (max-width:760px){nav.tabs .dacct{order:1;margin-left:auto}nav.tabs .gsearch{order:2}#gSearchChip{order:3}}
 
@@ -1121,7 +1151,7 @@ nav.tabs .dme-menu a[aria-current]{background:rgba(255,112,0,.1);font-weight:700
 :root[data-theme="dark"] .dme-menu .who{border-bottom:1px solid var(--line);color:var(--ink)}
 :root[data-theme="dark"] .dme-menu .who small{color:var(--muted)}
 :root[data-theme="dark"] .dme-menu svg{color:var(--muted)}
-:root[data-theme="dark"] .dme-menu .lead::after{border-bottom:1px solid var(--line)}
+:root[data-theme="dark"] .dme-menu .setup::after{border-bottom:1px solid var(--line)}
 :root[data-theme="dark"] .dpw{background:rgba(0,20,50,.35)}
 :root[data-theme="dark"] .dpw-box{background:#121E2E;border-radius:14px}
 :root[data-theme="dark"] .dpw-box h3{color:#C9DCF5}
@@ -1133,6 +1163,20 @@ nav.tabs .dme-menu a[aria-current]{background:rgba(255,112,0,.1);font-weight:700
 :root[data-theme="dark"] .dpw-msg.ok{color:var(--green)}
 :root[data-theme="dark"] .dpw-act button{border:1px solid var(--line);background:#121E2E;border-radius:8px;color:var(--ink)}
 :root[data-theme="dark"] .dpw-act button.pri{background:var(--orange);border-color:var(--orange);color:#fff}
+:root[data-theme="dark"] .sk-wrap td:first-child{background:var(--card)}
+:root[data-theme="dark"] .sk-wrap tr:hover td:first-child{background:#3A291C}
+:root[data-theme="dark"] .sk-wrap td i{color:var(--muted)}
+:root[data-theme="dark"] .sk-name small{color:var(--muted)}
+:root[data-theme="dark"] .sk-sort:focus-visible{outline:2px solid var(--orange);outline-offset:3px;border-radius:3px}
+:root[data-theme="dark"] .sk-sel{border:1px solid var(--line);border-radius:8px;background:#121E2E;color:var(--ink)}
+:root[data-theme="dark"] .sk-sel:hover{border-color:var(--orange)}
+:root[data-theme="dark"] .sk-sel:focus-visible{outline:2px solid var(--orange);outline-offset:1px}
+:root[data-theme="dark"] .sk-sel.on{border-color:var(--orange);background:#3A291C}
+:root[data-theme="dark"] .sk-was{color:var(--muted)}
+:root[data-theme="dark"] .sk-was button{border:0;background:none;color:var(--orange-dark)}
+:root[data-theme="dark"] .sk-bar{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--orange);border-radius:12px}
+:root[data-theme="dark"] .sk-dlg{border:1px solid var(--line);color:var(--ink)}
+:root[data-theme="dark"] .sk-dlg::backdrop{background:rgba(0,20,50,.35)}
 :root[data-theme="dark"] .tt-info{border-radius:50%;background:#232B37;color:#C9DCF5;border:1px solid #3E495B}
 :root[data-theme="dark"] .tt-info:hover,:root[data-theme="dark"] .tt-info:focus{background:var(--navy);color:#fff;outline:none}
 :root[data-theme="dark"] .tt-info:focus-visible{outline:2px solid #2a78d6;outline-offset:2px}

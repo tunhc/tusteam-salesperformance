@@ -1833,9 +1833,9 @@ document.getElementById('btnAddProj').addEventListener('click', async ()=>{
 // The rows a page load reads first (month list, skus, targets and sales of the month, and the
 // month-independent lookups of v2.js) are kept in this browser's IndexedDB. The next load, a reload,
 // another dashboard page or a visit from the portal, uses them instead of ~15 requests while
-//   · they are at most BOOT_CACHE_MS old (skus, and targets loaded with the scripts, are not logged anywhere), and
-//   · no sales load or target upload has finished since (ingest_runs, written by every hourly load and by the
-//     Up target tab: one tiny request).
+//   · they are at most BOOT_CACHE_MS old (what the scripts load into skus and targets is not logged anywhere), and
+//   · no sales load, target upload or PIC / lifecycle change has finished since (ingest_runs, written by every hourly
+//     load and by the Up target and SKU & PIC tabs: one tiny request).
 // One copy per browser, for the signed-in user only; signing out clears it.
 const BOOT_CACHE_MS = 30 * 60e3;
 const BOOT_CACHE_V = 'b1|' + SALES_DAILY_COLS;   // shape of what is stored; a change drops old copies

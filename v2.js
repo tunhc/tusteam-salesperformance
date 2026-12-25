@@ -2732,18 +2732,35 @@ function loadMarket(){
           () => { MKTload = null; if(v) v.innerHTML = '<div class="notice">Không tải được market.js. Tải lại trang để thử lại.</div>'; });
 }
 // Up target: target-file.js (the rules) then target-upload.js (window.UPT), fetched the first time the tab opens.
+const addScript = f => new Promise((ok, fail) => { const s = document.createElement('script'); s.src = f + '?v=' + (window.DASH_V || Date.now()); s.onload = ok; s.onerror = fail; document.head.appendChild(s); });
 let UPTload = null;
 function loadUpTarget(){
   if(UPTload) return;
   const v = document.getElementById('view-up'); if(v) v.innerHTML = '<div class="v2-note" style="padding:14px 4px">Đang tải tab Up target…</div>';
-  const add = f => new Promise((ok, fail) => { const s = document.createElement('script'); s.src = f + '?v=' + (window.DASH_V || Date.now()); s.onload = ok; s.onerror = fail; document.head.appendChild(s); });
-  UPTload = add('target-file.js').then(() => add('target-upload.js'))
+  UPTload = addScript('target-file.js').then(() => addScript('target-upload.js'))
     .then(() => { if(V2.activeTab === 'up') UPT.render(); })
     .catch(e => { console.error(e); UPTload = null; if(v) v.innerHTML = '<div class="notice">Không tải được tab Up target. Tải lại trang để thử lại.</div>'; });
 }
+// SKU & PIC: sku-list.js (window.SKUP), the same way
+let SKUPload = null;
+function loadSkuList(){
+  if(SKUPload) return;
+  const v = document.getElementById('view-sku'); if(v) v.innerHTML = '<div class="v2-note" style="padding:14px 4px">Đang tải tab SKU & PIC…</div>';
+  SKUPload = addScript('sku-list.js').then(() => { if(V2.activeTab === 'sku') SKUP.render(); })
+    .catch(e => { console.error(e); SKUPload = null; if(v) v.innerHTML = '<div class="notice">Không tải được tab SKU & PIC. Tải lại trang để thử lại.</div>'; });
+}
+// After a save on Up target or SKU & PIC: the rows this page loaded are from before it, so the next tab opens as a new page
+// instead of switching inside this one (DashNav in dashboard.js). On Back / Forward the address has already changed.
+V2.staleData = function(){
+  window.DashNav = (tab, push) => {
+    if(!DASH_PAGES[tab] || tab === DASH_TAB) return;
+    if(push) location.href = DASH_PAGES[tab]; else location.reload();
+  };
+};
 V2.onTab = function(tab){
   V2.activeTab = tab;
   if(tab === 'up'){ if(window.UPT) UPT.render(); else loadUpTarget(); return; }   // reads its own data, needs no ROWS
+  if(tab === 'sku'){ if(window.SKUP) SKUP.render(); else loadSkuList(); return; }   // same
   if(!ROWS.length) return;
   if(tab === 'perf'){ if(SPdirty || !SPbuilt) renderSP(!SPbuilt); }
   else if(tab === 'wr'){ if(WRdirty || !WRbuilt) renderWR(); }
