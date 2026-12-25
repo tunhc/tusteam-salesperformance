@@ -17,12 +17,12 @@ Object.assign(globalThis, {window: globalThis, ROWS: [], addEventListener(){}, l
     head: {appendChild(s){ if(!s.src) return; const file = s.src.split('?')[0]; scripts.push(file);
       setImmediate(() => { if(scriptFails) return s.onerror(new Error('offline')); run(source(file)); s.onload(); }); }}}});
 
-let db;   // {skus, keepa_prices, sales_daily, cost: cm3_inputs rows, fail: a table or function whose read fails}
+let db;   // {skus, keepa_prices, keepa_products, sales_daily, cost: cm3_inputs rows, fail: a table or function whose read fails}
 function reply(name, rows){ return db.fail === name ? {data: null, error: new Error('read failed: ' + name)} : {data: rows, error: null}; }
 function query(name, all){
   let rows = [...all], cols = null;   // cols: the columns asked for, cut out when the query resolves; null = all
   const only = r => cols ? Object.fromEntries(cols.filter(c => c in r).map(c => [c, r[c]])) : r;
-  const q = {select: c => { cols = !c || c === '*' ? null : c.split(',').map(x => x.trim()); return q; }, eq: (f, v) => keep(r => r[f] === v), lt: (f, v) => keep(r => r[f] < v), gt: (f, v) => keep(r => r[f] > v),
+  const q = {select: c => { cols = !c || c === '*' ? null : c.split(',').map(x => x.trim()); return q; }, eq: (f, v) => keep(r => r[f] === v), in: (f, v) => keep(r => v.includes(r[f])), lt: (f, v) => keep(r => r[f] < v), gt: (f, v) => keep(r => r[f] > v),
     order: (f, o) => { rows.sort((a, b) => (a[f] < b[f] ? -1 : a[f] > b[f] ? 1 : 0) * (o && o.ascending === false ? -1 : 1)); return q; },
     limit: n => { rows = rows.slice(0, n); return q; }, range: (a, b) => { rows = rows.slice(a, b + 1); return q; },
     then: (ok, bad) => Promise.resolve(reply(name, rows.map(only))).then(ok, bad)};
@@ -47,7 +47,7 @@ globalThis.sb = {from: t => query(t, db[t] || TRACKING[t]), rpc: (name, args) =>
 const dash = source('dashboard.js');
 run(cut(dash, 'function addDaysIso(', '// Supabase/PostgREST caps') + cut(dash, 'const PAGE_ASK', '// Months that have a target') + dash.match(/function todayISO\(\)\{[^]*?\n\}/)[0]);
 run(source('v2.js')); run(source('v3.js'));
-run(source('market.js').replace(/\}\)\(\);\s*$/, 'root.marketCalc = {CALC, calcLoad, calcCompute};\n})();'));
+run(source('market.js').replace(/\}\)\(\);\s*$/, 'root.marketCalc = {CALC, calcLoad, calcCompute, D, mergeKeepaProducts};\n})();'));
 V2.h.draw = () => {};
 const DC = await V2.dealCalc();
 
@@ -63,7 +63,7 @@ const cost = over => ({cost: {...COST, ...over}});
 const near = (a, b, tol = .005) => assert.ok(typeof a === 'number' && Math.abs(a - b) <= tol, `${a} is not ${b}`);
 
 beforeEach(() => {
-  db = {skus: [{sku: 'AAA1', asin: 'B0TEST0001', channel: 'DI'}, {sku: 'BBB2', asin: null, channel: null}], cost: [COST], keepa_prices: [{asin: 'B0TEST0001', sku: 'AAA1', buybox_current: 30}],
+  db = {skus: [{sku: 'AAA1', asin: 'B0TEST0001', channel: 'DI'}, {sku: 'BBB2', asin: null, channel: null}], cost: [COST], keepa_prices: [{asin: 'B0TEST0001', sku: 'AAA1', buybox_current: 30}], keepa_products: [],
     sales_daily: [...sold(1, 15, 10, {ads: 21}), ...sold(0, 0, 2, {ads: 4.2})]};   // 15 full days, then 2 units so far today
   V2.clearMemo(); scripts = []; scriptFails = false; els.clear();
   mock.timers.enable({apis: ['Date'], now: NOW});
@@ -159,6 +159,75 @@ test('the price rule still reads the maps of Tracking Target when none are given
   V2.state.priceCheck = V2.priceMaps([{asin: 'B0TEST0001', sku: 'AAA1', buybox_current: 33}]);
   assert.equal(V2.priceNow(r).cur, 33); assert.equal(V2.priceNow(r, V2.priceMaps([])).cur, null);
 });
+
+// ---------------- two Keepa sources, one price ----------------
+// the price of AAA1 as Tracking Target shows it, through the real lsLoad; a new month each time, or the page keeps what it has loaded
+let month = 0;
+async function trackingPrice(r = {sku: 'AAA1', asin: 'B0TEST0001'}){
+  delete V2.state.priceCheck; V2.clearMemo();
+  el('fMonth').value = `${2030 + Math.floor(month / 12)}-${String(month++ % 12 + 1).padStart(2, '0')}-01`; let card = el('supplyCard');
+  const q = mock.method(document, 'querySelector', s => { const c = s === '#supplyCard' ? card : null; if(c) card = null; return c; });
+  V2.renderTrackingExtras([]);
+  for(let i = 0; i < 200 && !V2.state.priceCheck; i++) await new Promise(setImmediate);
+  q.mock.restore(); assert.ok(V2.state.priceCheck, 'Tracking Target did not load');
+  const p = V2.priceNow({...r, sig: {units7: 7, asp7: 28}}); return [p.cur, p.curSrc];
+}
+const OLD = '2026-12-17T12:19:00', NEW = '2026-12-19T13:06:00+00:00';   // as the API returns them: no time zone in keepa_prices
+const file = (buybox_current, keepa_updated_at = OLD, more) => [{asin: 'B0TEST0001', sku: 'AAA1', buybox_current, keepa_updated_at, ...more}];
+const api = (buybox, keepa_last_update = NEW, more) => [{asin: 'B0TEST0001', buybox, keepa_last_update, no_listing: false, ...more}];
+const BB = 'Buy Box (Keepa)', ASP = 'ASP 7 ngày';
+const SOURCES = [
+  ['the newer API row wins', file(30), api(24), [24, BB]],
+  ['the older API row loses', file(30, '2026-12-19T13:06:00'), api(24, '2026-12-18T13:06:00+00:00'), [30, BB]],
+  ['a time without a zone is UTC: 13:06 is after 12:59 UTC', file(30, '2026-12-19T13:06:00'), api(24, '2026-12-19T12:59:00+00:00'), [30, BB]],
+  ['the same moment keeps the export', file(30, '2026-12-19T13:06:00'), api(24), [30, BB]],
+  ['newer without a Buy Box: the 7-day price, not the older Buy Box', file(30), api(null), [28, ASP]],
+  ['older without a Buy Box changes nothing', file(30, '2026-12-20T00:00:00'), api(null), [30, BB]],
+  ['the export has no Buy Box, the newer API row has', file(null), api(24), [24, BB]],
+  ['only in the export', file(30), [], [30, BB]],
+  ['only in the API', [], api(24), [24, BB]],
+  ['only in the API, without a Buy Box', [], api(null), [28, ASP]],
+  ['in neither', [], [], [28, ASP]],
+  ['a product Keepa has no listing for does not count', file(30), api(null, NEW, {no_listing: true}), [30, BB]],
+];
+test('Buy Box from the newer of keepa_prices and keepa_products, in the calculator and in Tracking Target', async () => {
+  db.sales_daily = sold(0, 6, 1, {gmv: 28});
+  for(const [name, prices, products, want] of SOURCES){
+    Object.assign(db, {keepa_prices: prices, keepa_products: products}); V2.clearMemo();
+    const f = await DC.load('AAA1', NOW);
+    assert.deepEqual([f.priceNow, f.priceSource], want, 'calculator: ' + name);
+    assert.deepEqual(await trackingPrice(), want, 'Tracking Target: ' + name);
+  }
+});
+test('a SKU without an ASIN on the dashboard gets the newer price of the ASIN the export names', async () => {
+  db.skus[0].asin = null; db.sales_daily = sold(0, 6, 1, {gmv: 28}); db.keepa_prices = file(30);
+  for(const [buybox, want] of [[24, [24, BB]], [null, [28, ASP]]]){
+    db.keepa_products = api(buybox); V2.clearMemo();
+    const f = await DC.load('AAA1', NOW);
+    assert.deepEqual([f.priceNow, f.priceSource], want); assert.deepEqual(await trackingPrice({sku: 'AAA1'}), want);
+  }
+});
+test('the newer price sets the discount uplift of the deal', async () => {
+  assert.equal((await DC.quote(DEAL)).upliftDiscount, 1.1);   // 25 against 30
+  db.keepa_products = api(25); const r = await DC.quote(DEAL);
+  assert.equal(r.upliftDiscount, 1); assert.equal(r.units, 132); near(r.cm3Deal, -1.39);   // 10 a day x 11 days x 1.2; CM3 does not move
+});
+test('the Market tab picks the same Buy Box', () => {
+  for(const [name, prices, products] of SOURCES){
+    marketCalc.D.keepa = new Map(prices.map(r => [r.asin, r])); marketCalc.D.kx = {prod: new Map(products.map(p => [p.asin, p]))};
+    marketCalc.mergeKeepaProducts();
+    const mk = marketCalc.D.keepa.get('B0TEST0001'), tt = V2.priceMaps(prices, products).kByAsin.get('B0TEST0001');
+    assert.equal(mk && mk.buybox_current, tt && tt.buybox_current, name);
+  }
+});
+test('keepa_products cannot be read: the calculator says so, Tracking Target opens on the export prices', async () => {
+  const warn = mock.method(console, 'warn', () => {});
+  db.keepa_products = api(24); db.fail = 'keepa_products';
+  await assert.rejects(DC.load('AAA1', NOW), {message: 'read failed: keepa_products'});
+  assert.deepEqual(await trackingPrice(), [30, BB]);
+  assert.ok(warn.mock.calls.some(c => c.arguments[0] === 'keepa_products'));
+});
+
 test('E02-REQ-13: funding stays in $ per unit, % is only for display', () => {
   const r = calc({}, {price: 30, funding: 3});
   assert.equal(r.funding, 3); near(r.fundingPct, .1, 1e-12); assert.equal(r.totalFunding, r.units * 3);
@@ -215,7 +284,7 @@ test('E02-REQ-17: wrong input names the field and gives no number', async () => 
   assert.match(DC.compute(null, {...DEAL, price: 0}, V3.cm3Calc).errors.join(), /^Giá deal[^,]*$/);
 });
 test('a failed read is an error, not missing data', async () => {
-  for(const name of ['skus', 'cm3_inputs', 'sales_date_bounds', 'sales_daily', 'sales_trend', 'keepa_prices']){ db.fail = name; V2.clearMemo(); await assert.rejects(DC.quote(DEAL), {message: 'read failed: ' + name}, name); }
+  for(const name of ['skus', 'cm3_inputs', 'sales_date_bounds', 'sales_daily', 'sales_trend', 'keepa_prices', 'keepa_products']){ db.fail = name; V2.clearMemo(); await assert.rejects(DC.quote(DEAL), {message: 'read failed: ' + name}, name); }
   // the read works again: so does the next quote, without waiting
   db.fail = null; assert.equal((await DC.quote(DEAL)).units, 145);
 });

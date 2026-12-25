@@ -730,7 +730,7 @@ async function loadKeepaApi(){
 function mergeKeepaProducts(){
   D.kx.prod.forEach(p => {
     const k = D.keepa.get(p.asin), at = p.keepa_last_update;
-    if(p.no_listing || (k && (!at || utcMs(k.keepa_updated_at) >= utcMs(at)))) return;
+    if(!root.V2.keepaApiNewer(p, k)) return;
     D.keepa.set(p.asin, {asin:p.asin, sku:k ? k.sku : null, buybox_current:p.buybox ?? null, buybox_30d:p.buybox_avg30 ?? null, buybox_90d:p.buybox_avg90 ?? null,
       buybox_seller: p.buybox == null ? null : p.buybox_is_amazon ? 'Amazon' : 'No Amazon', amazon_current:p.amazon ?? null, new_current:p.new ?? null,
       new_avg30:p.new_avg30 ?? null, new_avg90:p.new_avg90 ?? null,
@@ -1405,11 +1405,7 @@ function dealLabel(x){
   const t = DEAL_SHORT[x.deal_type] || x.badge || DEAL_KIND[x.deal_type] || String(x.deal_type || 'Amazon deal').replace(/_/g, ' ').toLowerCase().replace(/^./, c => c.toUpperCase());
   return /PRIME/.test(x.access_type || '') && !/prime/i.test(t) ? t + ' · Prime' : t;
 }
-function utcMs(s){
-  if(!s) return NaN;
-  const iso = String(s).replace(' ', 'T');
-  return Date.parse(/(?:Z|[+-]\d\d:?\d\d)$/i.test(iso) ? iso : iso + 'Z');
-}
+function utcMs(s){ return H().utcMs(s); }
 function dealSignals(items){
   const by = new Map(items.filter(it => !it.y4a).map(it => [it.asin, it])), now = Date.now();
   // a price drop / lightning deal overlapping an Amazon deal of the same ASIN is that deal: only the Amazon deal is shown

@@ -459,13 +459,15 @@ function skuLink(sku, asin){ const a = asin || (skuInfo(sku) || {}).asin; return
 V2.skuLink = skuLink;
 async function lsLoad(month){
   const asOf = V2.state.maxDate || todayISO(), mEnd = monthEndOf(month);
-  const [bases, dates, tw, lines, prices, keepa] = await Promise.all([
+  const [bases, dates, tw, lines, prices, keepa, keepaApi] = await Promise.all([
     rpcAll('forecast_baseline_months', {}).catch(() => []),
     rpcAll('inventory_snapshot_dates', {}).catch(() => []),
     selectAll('targets_weekly', q => q.gte('week_start', addDaysIso(month, -6)).lte('week_start', mEnd)).catch(() => []),
     selectAll('incoming_detail', q => q.eq('country', 'USA'), 'sku,qty,eta_salable_date,eta_salable_original,on_time_status').catch(() => []),   // the 5 of ~30 columns used below
     selectAll('price_reference', null, 'sku,rrp_ref').catch(() => []),
     selectAll('keepa_prices', null, 'asin,sku,buybox_current,keepa_updated_at').catch(() => []),   // priceNow / issue monitor read only these
+    // ordered: pull-keepa rewrites rows all the time, and unordered pages could miss some. A failed read leaves the prices of keepa_prices
+    selectAll('keepa_products', q => q.order('asin'), 'asin,buybox,keepa_last_update,no_listing').catch(e => { console.warn('keepa_products', e); return []; }),
   ]);
   // baseline options: the forecast file of the month first, then inventory snapshots
   const opts = [];
@@ -487,7 +489,8 @@ async function lsLoad(month){
   const group = a => { const m = new Map(); a.forEach(x => { if(!m.has(x.sku)) m.set(x.sku, []); m.get(x.sku).push(x); }); return m; };
   // current price vs the fixed reference price (Optimal Pricing col U), Buy Box from Keepa (col Z)
   const ref = new Map(prices.map(p => [p.sku, p]));
-  V2.state.priceCheck = {ref, ...priceMaps(keepa), loaded: true, keepaAt: keepa.reduce((m, k) => k.keepa_updated_at > m ? k.keepa_updated_at : m, '')};
+  const maps = priceMaps(keepa, keepaApi);
+  V2.state.priceCheck = {ref, ...maps, loaded: true, keepaAt: [...maps.kByAsin.values()].reduce((m, k) => k.keepa_updated_at > m ? k.keepa_updated_at : m, '')};
   return {opts, base, month, mEnd, asOf, bStock, bInc: group(bInc), tw: group(tw.map(x => ({...x, week_start: String(x.week_start).slice(0, 10), period_start: String(x.period_start || x.week_start).slice(0, 10), period_end: String(x.period_end || addDaysIso(String(x.week_start).slice(0, 10), 6)).slice(0, 10)}))),
     sold: by(soldSince, x => +x.units || 0),
     slipOut: by(lines.filter(l => l.eta_salable_original && l.eta_salable_original <= mEnd && l.eta_salable_date > mEnd), x => +x.qty || 0),
@@ -651,9 +654,23 @@ function notesMentions(){
   if(R && R.size) Object.keys(wk).forEach(k => wk[k].forEach((w, s) => { const x = R.get(k + '|' + s); if(x && String(x.seen_week).slice(0, 10) >= w) out[k].delete(s); }));
   return out;
 }
-// keepa_prices rows → the two maps priceNow reads
-function priceMaps(keepa){
-  const kByAsin = new Map(keepa.map(k => [k.asin, k])), kBySku = new Map(); keepa.forEach(k => { if(k.sku && k.buybox_current != null && !kBySku.has(k.sku)) kBySku.set(k.sku, k); });
+// a timestamp in ms; one without a time zone is UTC (keepa_prices.keepa_updated_at)
+function utcMs(s){
+  if(!s) return NaN;
+  const iso = String(s).replace(' ', 'T');
+  return Date.parse(/(?:Z|[+-]\d\d:?\d\d)$/i.test(iso) ? iso : iso + 'Z');
+}
+// Keepa reaches the database twice: the Excel export (keepa_prices) and the hourly API pull (keepa_products). Per ASIN the newer
+// snapshot counts, as a whole: true = use the API row p, false = stay with the export row k (undefined = none). The Market tab asks this too.
+function keepaApiNewer(p, k){
+  const at = p.keepa_last_update;
+  return !(p.no_listing || (k && (!at || utcMs(k.keepa_updated_at) >= utcMs(at))));
+}
+// keepa_prices and keepa_products rows → the two maps priceNow reads. A newer row without a Buy Box stays without one: the older price is not used
+function priceMaps(keepa, api){
+  const kByAsin = new Map(keepa.map(k => [k.asin, k])), kBySku = new Map();
+  (api || []).forEach(p => { const k = kByAsin.get(p.asin); if(keepaApiNewer(p, k)) kByAsin.set(p.asin, {asin: p.asin, sku: k ? k.sku : null, buybox_current: p.buybox ?? null, keepa_updated_at: p.keepa_last_update}); });
+  kByAsin.forEach(k => { if(k.sku && k.buybox_current != null && !kBySku.has(k.sku)) kBySku.set(k.sku, k); });
   return {kByAsin, kBySku};
 }
 // Buy Box now (Keepa col Z) vs reference RRP (Optimal Pricing col U); fallback: ASP 7 days / RRP of the target file
@@ -666,7 +683,7 @@ function priceNow(r, P){
   const cur = k && k.buybox_current > 0 ? +k.buybox_current : (r.sig && r.sig.units7 >= 3 && isNum(r.sig.asp7) ? r.sig.asp7 : null);
   return {cur, ref: refPrice, curSrc: k && k.buybox_current > 0 ? 'Buy Box (Keepa)' : 'ASP 7 ngày', refSrc: ref && ref.rrp_ref > 0 ? 'RRP tham chiếu (Optimal Pricing)' : 'RRP target file'};
 }
-V2.priceNow = priceNow; V2.priceMaps = priceMaps;
+V2.priceNow = priceNow; V2.priceMaps = priceMaps; V2.keepaApiNewer = keepaApiNewer;
 function issueDefs(){
   const nm = notesMentions();
   return [
@@ -2785,7 +2802,7 @@ V2.onTab = function(tab){
   if(window.V3 && V3.onTab) V3.onTab(tab);
   setTimeout(() => $$('#view-' + tab + ' .js-plotly-plot').forEach(p => { try { Plotly.Plots.resize(p); } catch(_){ } }), 60);
 };
-V2.h = { $, $$, esc, div, isNum, f$, f$2, fN, fP, dm, mLabel, sundayOf, addMonths, daysIn, rpcAll, selectAll, selectPar, missingSchema, draw, lay, ax, PAL, CAT5, divScale, deltaHtml, toast, skuInfo, stockOf, matchGS, derive, emptyAgg, addInto, withCm3, recsFor, pearson, ols, strength };
+V2.h = { $, $$, esc, div, isNum, f$, f$2, fN, fP, dm, mLabel, sundayOf, addMonths, daysIn, rpcAll, selectAll, selectPar, missingSchema, draw, lay, ax, PAL, CAT5, divScale, deltaHtml, toast, skuInfo, stockOf, matchGS, derive, emptyAgg, addInto, withCm3, recsFor, pearson, ols, strength, utcMs };
 V2.onMonthChange = function(){ SPdirty = true; WRdirty = true; ADSdirty = true; V2.onTab(V2.activeTab); };
 V2.onAdsFilter = function(){ ADSdirty = true; if(V2.activeTab === 'ads') renderAdsV2(); };
 })();

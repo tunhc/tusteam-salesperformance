@@ -123,9 +123,9 @@ Write RPCs (members only, role checked, the email of the caller recorded):
 | `market_hide_deal(asin, type, start, hidden, note)` | manager, leader, pic | hides a deal (or shows it again) |
 
 Existing tables stay untouched: `keepa_prices` and `keepa_rank_daily` (Keepa Excel export through
-`pull-inventory`) feed the portal home and Tracking Target; `keepa_master*` (the Data team's daily dump, team ASINs
-only) is another team member's pipeline. The Market tab takes the more recent of `keepa_prices` and
-`keepa_products` per ASIN. Later, one Keepa daily table for the whole team would be `keepa_daily`, which already
+`pull-inventory`) feed the portal home and, together with `keepa_products`, Tracking Target and the deal calculator; `keepa_master*` (the Data team's daily dump, team ASINs
+only) is another team member's pipeline. The Market tab, Tracking Target and the deal calculator take the more recent of
+`keepa_prices` and `keepa_products` per ASIN (`V2.keepaApiNewer`). Later, one Keepa daily table for the whole team would be `keepa_daily`, which already
 holds the Yes4All ASINs with Sub Rank and rating; that needs the owners of the other pipelines to agree.
 
 ## 5. Helium 10 upload (`ingest-h10`)
