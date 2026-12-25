@@ -166,7 +166,6 @@ function draw(){
   if(F.mine && !deals.some(handle)) F.mine = false;   // all handled
   if(F.short && !deals.some(short)) F.short = false;
   drawFilters(); drawTodo(); drawBudget(); drawTable();
-  loadSales();
 }
 // the filters of what is on screen: the plan, or the old plan with its own choices and without the two it has no column for
 const inOld = () => group === 'old', chosen = () => inOld() ? OF : F;
@@ -338,6 +337,7 @@ function drawTable(){
   $('dpTable').innerHTML = inOld() ? oldHtml(oldRows) : list.length ? tableHtml(COLS, list, sort, (c, d) => c[3](d), d => ` data-id="${d.id}"`)
     : `<div class="empty">${group === 'gone' ? 'Không có deal nào đã bỏ' : 'Không có deal nào'}${deals.some(d => !!d.removed_at === (group === 'gone')) ? ' khớp bộ lọc' : group === 'gone' ? '' : ' trong kế hoạch'}.</div>`;
   const now = $('dpTable').querySelector('.tablewrap'); if(at && now){ now.scrollLeft = at[0]; now.scrollTop = at[1]; }
+  loadSales();   // here, not in draw(): a filter alone can be the first to show a deal of a new US day
 }
 const say = html => { $('dpMsg').innerHTML = html; };
 
