@@ -618,6 +618,7 @@ nav.tabs .dme:focus-visible{outline:2px solid var(--navy);outline-offset:2px}
 nav.tabs .dme-menu a,nav.tabs .dme-menu button{display:flex;align-items:center;gap:9px;width:100%;border:0;border-radius:8px;background:transparent;padding:8px 10px;font-family:inherit;font-size:13px;font-weight:400;color:var(--ink);cursor:pointer;text-decoration:none;text-align:left}
 nav.tabs .dme-menu a:hover,nav.tabs .dme-menu button:hover{background:#FFF3EA;color:var(--ink)}
 .dme-menu svg{width:16px;height:16px;color:var(--muted);flex:none}
+.dme-menu a[aria-current] svg{color:var(--orange)}
 .dpw{position:fixed;inset:0;z-index:200;background:rgba(0,20,50,.35);display:grid;place-items:center;padding:16px}
 .dpw-box{background:#fff;border-radius:14px;box-shadow:var(--shadow-lg);padding:20px 22px;width:min(380px,100%);display:grid;gap:10px}
 .dpw-box h3{margin:0;color:var(--navy);font-size:16px}
@@ -1118,6 +1119,7 @@ nav.tabs .dme-menu a:hover,nav.tabs .dme-menu button:hover{background:#FFF3EA;co
 :root[data-theme="dark"] .dme-menu .who{border-bottom:1px solid var(--line);color:var(--ink)}
 :root[data-theme="dark"] .dme-menu .who small{color:var(--muted)}
 :root[data-theme="dark"] .dme-menu svg{color:var(--muted)}
+:root[data-theme="dark"] .dme-menu a[aria-current] svg{color:var(--orange)}
 :root[data-theme="dark"] .dpw{background:rgba(0,20,50,.35)}
 :root[data-theme="dark"] .dpw-box{background:#121E2E;border-radius:14px}
 :root[data-theme="dark"] .dpw-box h3{color:#C9DCF5}

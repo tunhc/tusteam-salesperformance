@@ -37,13 +37,16 @@ try { var ttTheme = localStorage.getItem('tt-theme'); if(ttTheme) document.docum
   // shows tab t: title, view, menu highlight (also used when switching tabs inside the page, below)
   function mark(t){
     document.getElementById('dTitle').textContent = T[t];
-    document.getElementById('dCrumb').innerHTML = t === 'mk' ? T.mk + ' <i>/</i> <b>' + MKV[mkView()] + '</b>' : (salesTabs.indexOf(t) >= 0 || t === 'up' ? 'Sales Performance <i>/</i> ' : '') + '<b>' + T[t] + '</b>';
+    document.getElementById('dCrumb').innerHTML = t === 'mk' ? T.mk + ' <i>/</i> <b>' + MKV[mkView()] + '</b>' : (salesTabs.indexOf(t) >= 0 ? 'Sales Performance <i>/</i> ' : '') + '<b>' + T[t] + '</b>';
     document.title = 'Yes4All · ' + T[t];
     document.querySelectorAll('main > .view').forEach(function(v){ v.classList.toggle('active', v.id === 'view-' + t); });
     document.querySelectorAll('#dRail a.nav').forEach(function(a){ a.classList.toggle('on', a.dataset.mkv ? t === 'mk' && a.dataset.mkv === mkView() : a.getAttribute('href') === P[t]); });
     document.querySelectorAll('#dRail .grp').forEach(function(g){ g.querySelector('[data-grp]').classList.toggle('on', !!g.querySelector('a.nav.on')); });
+    document.querySelector('.hdr-mustgain').hidden = t === 'up';   // a sales number: not on the page that sets targets
+    markLeadLink(t);
     app.classList.remove('open');
   }
+  function markLeadLink(t){ var a = document.querySelector('#dMeMenu [data-lead]'); if(a){ if(t === 'up') a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); } }
   mark(tab);
   // Switching between dashboard pages stays inside this page: the URL changes to the tab's own page
   // (history.pushState, so reload / bookmarks / Back work as before), but the data already loaded is
@@ -69,8 +72,8 @@ try { var ttTheme = localStorage.getItem('tt-theme'); if(ttTheme) document.docum
     setTimeout(function(){ window.dispatchEvent(new Event('resize')); }, 60);   // charts take the new width
   };
   document.getElementById('dScrim').onclick = function(){ app.classList.remove('open'); };
-  // account button at the right of the top bar, as on the portal pages: initials, then a menu (who, change the
-  // password, back to the home page, sign out). The name is known once the login check (auth.js) is done.
+  // account button at the right of the top bar, as on the portal pages: initials, then a menu (who, Up target for the
+  // leader and the manager, change the password, back to the home page, sign out). The name is known once the login check (auth.js) is done.
   var ico = function(p){ return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' + p + '</svg>'; };
   var th = document.getElementById('dTheme');
   var paintTheme = function(){ var dark = document.documentElement.dataset.theme === 'dark';
@@ -91,25 +94,21 @@ try { var ttTheme = localStorage.getItem('tt-theme'); if(ttTheme) document.docum
     var ph = TT_PHOTO[(u || '').toLowerCase()];
     if(ph) me.insertAdjacentHTML('beforeend', '<img data-ph="' + ph + '" alt="" width="36" height="36" decoding="async">');   // src filled by auth.js (signed URL)
     meMenu.innerHTML = '<div class="who"><b>' + escH(n) + '</b><small>' + escH(u) + (A.profile ? ' · ' + escH(A.profile.role) : A.guest ? ' · khách (chỉ xem)' : '') + '</small></div>'
+      + (window.ttIsLead && window.ttIsLead() ? '<a data-lead href="' + P.up + '">' + ico('<path d="M12 15V4"/><path d="m7 9 5-5 5 5"/><path d="M5 20h14"/>') + T.up + '</a>' : '')
       + (A.guest ? '' : '<button type="button" data-act="pass">' + ico('<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3"/>') + 'Đổi mật khẩu</button>')
       + '<a href="index.html">' + ico('<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>') + 'Về trang chủ</a>'
       + '<button type="button" data-act="out">' + ico('<path d="M15 4h4v16h-4"/><path d="M10 8l-4 4 4 4"/><path d="M6 12h10"/>') + 'Đăng xuất</button>';
+    markLeadLink(window.DASH_TAB);
   }
   paintAccount();
-  // Up target is for the leader and the manager only: its menu link is added once the role is known
-  function addLeadLink(){
-    if(!window.ttIsLead || !window.ttIsLead() || document.querySelector('#dRail a[href="' + P.up + '"]')) return;
-    var last = document.querySelector('#dRail a.nav[href="' + P.ads + '"]'), on = window.DASH_TAB === 'up';
-    last.insertAdjacentHTML('afterend', link(P.up, T.up, on));
-    if(on) last.closest('.grp').querySelector('[data-grp]').classList.add('on');
-  }
-  var waitAuth = setInterval(function(){ if(window.TT_AUTH && (TT_AUTH.ready || TT_AUTH.name)){ paintAccount(); if(TT_AUTH.ready){ clearInterval(waitAuth); addLeadLink(); } } }, 400);
+  var waitAuth = setInterval(function(){ if(window.TT_AUTH && (TT_AUTH.ready || TT_AUTH.name)){ paintAccount(); if(TT_AUTH.ready) clearInterval(waitAuth); } }, 400);
   setTimeout(function(){ clearInterval(waitAuth); }, 120000);
   var closeMe = function(){ meMenu.hidden = true; me.setAttribute('aria-expanded', 'false'); };
   me.onclick = function(e){ e.stopPropagation(); meMenu.hidden = !meMenu.hidden; me.setAttribute('aria-expanded', String(!meMenu.hidden)); };
   document.addEventListener('click', function(e){ if(!e.target.closest || !e.target.closest('#dAcct')) closeMe(); });
   document.addEventListener('keydown', function(e){ if(e.key === 'Escape') closeMe(); });
   meMenu.onclick = function(e){
+    if(e.target.closest('a')) closeMe();   // the page may open inside this one (DashNav)
     var b = e.target.closest('[data-act]'); if(!b) return;
     closeMe();
     if(b.dataset.act === 'out' && confirm('Đăng xuất khỏi trình duyệt này?') && window.ttLogout) window.ttLogout();
