@@ -79,6 +79,8 @@ const runs = d => !d.removed_at && !OFF.includes(d.status);
 // deals that share a day with this one. A deal that does not run itself overlaps with nothing
 const overlaps = (deals, deal, id) => !runs(deal) ? [] : deals.filter(d => d.id !== id && d.sku === deal.sku && runs(d) && d.start_date <= deal.end_date && d.end_date >= deal.start_date)
   .sort((a, b) => a.start_date < b.start_date ? -1 : 1);
+// accepted VM deals (sku, start_date, end_date) on a day of this Vendor Central deal: with one it cannot be saved
+const vmClash = (vm, deal) => !runs(deal) ? [] : vm.filter(v => v.sku === deal.sku && v.start_date && v.start_date <= deal.end_date && v.end_date >= deal.start_date);
 // last day of the latest deal that ended before today, null = none
 const lastEnd = (deals, sku, day, id) => deals.filter(d => d.id !== id && d.sku === sku && runs(d) && d.end_date < day).reduce((m, d) => m && m > d.end_date ? m : d.end_date, null);
 
@@ -105,5 +107,5 @@ function readEvent(form, events, id){
   return {event, errors};
 }
 
-return {TYPES, STATUSES, LABEL, NO_REASON, today, started, month, loadAt, read, input, sameInputs, work, fill, money, lacks, needsReason, labels, labelKind, overlaps, lastEnd, diff, readEvent};
+return {TYPES, STATUSES, LABEL, NO_REASON, today, started, month, loadAt, read, input, sameInputs, work, fill, money, lacks, needsReason, labels, labelKind, runs, overlaps, vmClash, lastEnd, diff, readEvent};
 })();

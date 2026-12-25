@@ -328,7 +328,14 @@ begin
         and case when l.status = 'closed' then exists (select 1 from vm_list_lines c where c.month = i.month and c.close_no = l.close_no and c.sku = i.sku) else vm_sku_bad(i.sku) is null end
       group by i.month) x;
   end if;
-  v_used := concat_ws(', ', case when v_n > 0 then v_n || ' deal' end, v_used);
+  -- and those the VM quoted (supabase_vm_quote.sql) without being asked
+  if to_regclass('public.vm_deal_asins') is not null then
+    select concat_ws(', ', v_used, string_agg(format('%s ASIN VM tự thêm tháng %s', x.n, to_char(x.month, 'MM/YYYY')), ', ' order by x.month)) into v_used from (
+      select i.month, count(*) n from vm_list_items i join vm_lists l on l.month = i.month where i.event_id = p_id and not i.removed and exists (select 1 from vm_deal_asins d where d.month = i.month and d.sku = i.sku)
+        and not exists (select 1 from vm_list_lines c where c.month = i.month and c.close_no = l.close_no and c.sku = i.sku)
+      group by i.month) x;
+  end if;
+  v_used := concat_ws(', ', case when v_n > 0 then v_n || ' deal' end, nullif(v_used, ''));
   if v_used <> '' then raise exception using errcode = '22023', message = format('Còn %s đang gắn với event này nên không xóa được.', v_used); end if;
   delete from deal_events where id = p_id;   -- a deal already removed keeps the event's name in its history
 end $$;

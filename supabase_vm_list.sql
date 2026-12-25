@@ -101,7 +101,8 @@ create table if not exists vm_list_changes (
   changed_by_name text
 );
 alter table vm_list_changes drop constraint if exists vm_list_changes_action_check;
-alter table vm_list_changes add constraint vm_list_changes_action_check check (action in ('open', 'add', 'remove', 'restore', 'dates', 'done', 'close', 'reopen', 'quote'));
+alter table vm_list_changes add constraint vm_list_changes_action_check check (action in ('open', 'add', 'remove', 'restore', 'dates', 'done', 'close', 'reopen', 'quote',
+  'accept', 'counter', 'decline', 'fill'));   -- the last four: decide_vm_deal() and fill_vm_cm3() in supabase_vm_quote.sql
 create index if not exists idx_vm_list_changes_month on vm_list_changes (month, id desc);
 -- the lists opened before there was a history
 insert into vm_list_changes (changed_at, month, action, new_value, changed_by, changed_by_name)
@@ -148,7 +149,8 @@ end $$;
 --   event (the `event` of each item; null = none. With p_start and p_end the dates too, without them the dates stay). In the history: 'dates'
 --   dates with an `event` in the items sets both, also to no dates
 -- p_items: [{sku, rev, event}], rev = that of its vm_list_items row as the page showed it, 0 = it had none. All or nothing.
--- Once the list is closed only dates and event can change, and only of its lines.
+-- Once the list is closed only dates and event can change: of its lines, and once the VM has quoted of every ASIN of the month.
+--   New dates of an ASIN with a quote: its item also has {deals: [{asin, version, numbers, warnings}], reason}, see vm_deal_moved() in supabase_vm_quote.sql.
 create or replace function save_vm_items(p_month date, p_op text, p_items jsonb, p_start date default null, p_end date default null) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare v_lead boolean := is_lead(); v_mine text := my_pic(); v_email text := lower(auth.jwt() ->> 'email'); v_name text := vm_my_name();
@@ -178,7 +180,8 @@ begin
     if p_start is not null then
       if not isfinite(p_start) or date_trunc('month', p_start)::date <> p_month then
         raise exception using errcode = '22023', message = format('Ngày bắt đầu phải nằm trong tháng %s.', to_char(p_month, 'MM/YYYY'));
-      elsif p_start < v_today then
+      -- a deal that has started keeps its first day while its last one changes
+      elsif p_start < v_today and exists (select 1 from unnest(v_skus) x left join vm_list_items i on i.month = p_month and i.sku = x where i.start_date is distinct from p_start) then
         raise exception using errcode = '22023', message = format('Ngày bắt đầu %s đã qua: hôm nay là %s theo giờ US Pacific.', to_char(p_start, 'DD/MM/YYYY'), to_char(v_today, 'DD/MM/YYYY'));
       elsif not isfinite(p_end) or p_end < p_start then
         raise exception using errcode = '22023', message = 'Ngày kết thúc phải từ ngày bắt đầu trở đi.';
@@ -198,6 +201,10 @@ begin
   if v_bad is not null then raise exception using errcode = 'PT409', message = format('Vừa có người đổi: %s. Xem lại rồi làm lại.', v_bad); end if;
   if v_list.status = 'closed' then
     select x into v_bad from unnest(v_skus) x where not exists (select 1 from vm_list_lines l where l.month = p_month and l.close_no = v_list.close_no and l.sku = x) limit 1;
+    if found and v_list.round_no > 0 then
+      select x into v_bad from unnest(v_skus) x where not exists (select 1 from vm_list_lines l where l.month = p_month and l.close_no = v_list.close_no and l.sku = x)
+        and not exists (select 1 from vm_deal_asins d where d.month = p_month and d.sku = x) limit 1;
+    end if;
     if found then raise exception using errcode = '22023', message = format('SKU %s không có trong danh sách đã chốt.', v_bad); end if;
   elsif p_op <> 'remove' then
     select vm_sku_bad(x) into v_bad from unnest(v_skus) x where vm_sku_bad(x) is not null limit 1;
@@ -222,6 +229,9 @@ begin
     on conflict (month, sku) do update set added = excluded.added, removed = excluded.removed, start_date = excluded.start_date, end_date = excluded.end_date,
       event_id = case when v_event then excluded.event_id else vm_list_items.event_id end,   -- else a deletion of the event may be on its way
       rev = vm_list_items.rev + 1, updated_at = now(), updated_by = excluded.updated_by, updated_by_name = excluded.updated_by_name;
+    if v_list.round_no > 0 and (v_new.start_date, v_new.end_date) is distinct from (v_old.start_date, v_old.end_date) then
+      v_is := v_is || vm_deal_moved(p_month, v_sku, v_new.start_date, v_new.end_date, (select r.item from jsonb_array_elements(p_items) r(item) where r.item ->> 'sku' = v_sku));
+    end if;
     insert into vm_list_changes (month, action, sku, old_value, new_value, changed_by, changed_by_name) values (p_month, case when v_run then 'dates' else p_op end, v_sku, v_was, v_is, v_email, v_name);
     v_n := v_n + 1;
   end loop;

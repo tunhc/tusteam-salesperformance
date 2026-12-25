@@ -63,10 +63,10 @@ function progress(rows, marks){
   return [...by.values()].map(p => { const mark = marks.find(m => m.pic === p.pic) || null, had = new Set(mark ? mark.skus : []);
     return {...p, mark, done: !!mark && !mark.changed && had.size === p.skus.length && p.skus.every(k => had.has(k))}; }).sort((a, b) => a.pic.localeCompare(b.pic, 'vi'));
 }
-// what is wrong with these dates for a list of that month ('' = nothing); save_vm_items() checks the same
+// what is wrong with these dates for a list of that month ('' = nothing); save_vm_items() checks the same. was = the first day it has already: that one may be past
 const dmy = d => d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4);
-const badDates = (month, day, start, end) => !start || !end ? 'Chọn cả ngày bắt đầu và ngày kết thúc.' : start.slice(0, 7) !== month.slice(0, 7) ? `Ngày bắt đầu phải nằm trong tháng ${dmy(month).slice(3)}.`
-  : start < day ? `Ngày bắt đầu ${dmy(start)} đã qua: hôm nay là ${dmy(day)} theo giờ US Pacific.` : end < start ? 'Ngày kết thúc phải từ ngày bắt đầu trở đi.' : '';
+const badDates = (month, day, start, end, was) => !start || !end ? 'Chọn cả ngày bắt đầu và ngày kết thúc.' : start.slice(0, 7) !== month.slice(0, 7) ? `Ngày bắt đầu phải nằm trong tháng ${dmy(month).slice(3)}.`
+  : start < day && start !== was ? `Ngày bắt đầu ${dmy(start)} đã qua: hôm nay là ${dmy(day)} theo giờ US Pacific.` : end < start ? 'Ngày kết thúc phải từ ngày bắt đầu trở đi.' : '';
 // Two SKUs with one ASIN: one row, that of the SKU with more stock
 function perAsin(rows){
   const best = new Map();

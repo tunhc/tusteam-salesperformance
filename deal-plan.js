@@ -27,7 +27,7 @@ const notice = html => `<div class="notice" role="alert"><span>${html}</span></d
 const reason = e => esc(String((e && e.message) || e).replace(/\.?$/, '.'));
 
 // ---------------- data ----------------
-let deals = null, events = [], skus = new Map(), DC = null, run = 0, saving = false, group = 'plan', lateError = '';
+let deals = null, vmDeals = [], events = [], skus = new Map(), DC = null, run = 0, saving = false, group = 'plan', lateError = '';
 let live = new Map();   // id → a deal that lacks numbers, with those found now that are not stored
 let editing = null, late = false; const storing = new Map();   // the deal in the open form; were its numbers left for later; id → the numbers of a deal on their way to the database
 const F = {month: '', pl: '', pic: null, type: '', event: '', status: '', label: '', q: ''}, sort = {key: 'start_date', dir: -1};   // pic null = not chosen yet
@@ -37,13 +37,16 @@ const canAdd = () => lead() || !!mine();
 const eventOf = id => events.find(e => e.id === id), eventName = d => d.event_id === null ? '' : (eventOf(d.event_id) || {}).name || '';
 const shown = d => live.get(d.id) || d;
 
+// the accepted VM deals: no Vendor Central deal on their days (the database refuses it too, deal_vs_vm in supabase_vm_quote.sql)
+const readVm = () => fetchAllRows(o => sb.from('vm_deal_asins').select('month,asin,sku,start_date,end_date', o).eq('status', 'accepted').order('month').order('asin')).catch(e => { if(missingSchema(e)) return []; throw e; });
 async function readPlan(){
   const all = (table, cols) => fetchAllRows(o => sb.from(table).select(cols, o).order('id'));
-  const [d, e] = await Promise.all([all('deal_plan', DEAL_COLS), all('deal_events', EP.COLS)]);
-  return {d, e};
+  const [d, e, v] = await Promise.all([all('deal_plan', DEAL_COLS), all('deal_events', EP.COLS), readVm()]);
+  return {d, e, v};
 }
 // what was read becomes the plan on screen, all at once. A row changed on this page while the plan was read is newer than what was read
-function use({d, e}){
+function use({d, e, v}){
+  vmDeals = v;
   const had = new Map((deals || []).map(x => [x.id, x]));
   deals = d.map(x => { const h = had.get(x.id); return h && h.version > x.version ? h : x; }); events = EP.sort(e);
   live.forEach((v, id) => { const x = deals.find(q => q.id === id); if(!x || x.version !== v.version) live.delete(id); });
@@ -212,6 +215,7 @@ function numbersHtml(d){
       ${item('GMV dự kiến', or(d.gmv, v => money(v, 0)))}${item('Chi phí dự kiến', or(d.cost, v => money(v)), 'unit × funding')}</div>
     <p>Số bán trung bình của ${dmy(d.units_from).slice(0, 5)}–${dmy(d.units_to)}${d.price_source ? `, giá đang bán theo ${esc(d.price_source)}` : ''}, Ads ${pct(d.ads_rate)} GMV.</p>`;
 }
+const vmClash = deal => R.vmClash(vmDeals, deal), vmClashText = (deal, list) => `Trùng ngày với VM deal đã đồng ý của SKU ${deal.sku}: ${list.map(span).join(', ')}. Chọn ngày khác, hoặc đổi VM deal ở trang VM deal trước`;
 const overlapHtml = list => list.length ? notice(`SKU này đã có deal trùng ngày: ${list.map(d => `<b>${esc(d.type)}</b> ${span(d)}`).join(', ')}. Vẫn lưu được.`) : '';
 const options = (list, now, blank) => (blank === undefined ? '' : `<option value="">${blank}</option>`) + list.map(([v, label]) => `<option value="${esc(v)}"${String(v) === String(now ?? '') ? ' selected' : ''}>${esc(label ?? v)}</option>`).join('');
 
@@ -255,7 +259,8 @@ async function editDeal(id){
     const me = ++seen, f = form(), {deal} = R.read(f, DC), s = skus.get(deal.sku), last = s && R.lastEnd(deals, deal.sku, R.today(new Date()), id);
     $('dpfSku').innerHTML = !f.sku.trim() ? '' : !s ? `SKU ${esc(deal.sku)} không có trên dashboard.` : `${ownSku(s) ? '' : `<b class="dp-bad">SKU này không thuộc bạn.</b> `}<b>${esc(s.product_name)}</b><br>${esc([s.asin || 'chưa có ASIN', s.main_pl, s.pic].filter(Boolean).join(' · '))}<br>Deal gần nhất kết thúc: <b>${last ? dmy(last) : 'chưa có'}</b>`;
     const bad = DC.check(R.input(deal)), blank = ['sku', 'type', 'start_date', 'end_date', 'price', 'funding'].some(k => !f[k].trim());
-    $('dpfOver').innerHTML = bad.some(e => /^(SKU|Ngày)/.test(e)) ? '' : overlapHtml(R.overlaps(deals, deal, id));
+    const vm = bad.some(e => /^(SKU|Ngày)/.test(e)) ? [] : vmClash(deal);
+    $('dpfOver').innerHTML = (vm.length ? notice(`<b>Chưa lưu được.</b> ${esc(vmClashText(deal, vm))}.`) : '') + (bad.some(e => /^(SKU|Ngày)/.test(e)) ? '' : overlapHtml(R.overlaps(deals, deal, id)));
     if(blank || bad.length || !s){ askReason(false); $('dpfNums').innerHTML = `<p>${blank || !bad.length ? 'Điền SKU, loại deal, ngày, giá deal và funding để xem số dự kiến.' : bad.map(e => esc(e) + '.').join('<br>')}</p>`; return; }
     if(!$('dpfNums').querySelector('.sk-cm3')) $('dpfNums').innerHTML = '<p>Đang tính số dự kiến…</p>';
     let q;
@@ -290,6 +295,8 @@ async function editDeal(id){
     if(!why && !q.ok) return fail(q.errors);
     if(why) return tell(d, `Chưa tính được số dự kiến nên chưa lưu được: ${why.replace(/\.?$/, '.')} Bấm Tiếp tục để thử lại.`, true);
     const full = R.money({...deal, ...q.numbers, event: eventName(deal) || null});
+    const vm = vmClash(deal);
+    if(vm.length && !(old && R.runs(old) && ['sku', 'start_date', 'end_date'].every(k => old[k] === deal[k]))) return fail(['Ngày bắt đầu: ' + vmClashText(deal, vm)]);
     if(deal.event_id !== null && !eventOf(deal.event_id)) return tell(d, 'Event: event đã chọn không còn nữa, chọn lại.', true);
     $('dpfNums').innerHTML = numbersHtml(full);
     if(R.needsReason(full)){ askReason(true); return fail([`Lý do: CM3 tại giá deal đang âm (${money(full.cm3_deal)}), ghi lý do mới lưu được`]); }

@@ -4,6 +4,8 @@
 // Wrong input: {ok: false, errors: ['Giá deal: …']} and no number. Else {ok: true, missing: ['thiếu cost: FOB'], …numbers},
 // a number that cannot be worked out being null. A failed read rejects the promise: it is never "missing" and never 0.
 //
+// No dates yet: start and end both null. CM3 and the maximum funding are there, days, units, GMV and total funding are null.
+//
 // The CM3 formula is V3.cm3Calc (v3.js) and the selling price is V2.priceNow (v2.js); neither is repeated here.
 // Several prices for one SKU: facts = await DC.load(sku) once, then DC.compute(facts, input, V3.cm3Calc) per price (null facts = unknown SKU, which compute refuses).
 // check, missingCost and compute are pure; load reads Supabase. Tests: node --test tests/deal-calc.test.mjs
@@ -37,6 +39,7 @@ function check(input){
   if(!isNum(funding) || funding < 0) errors.push('Funding: phải là số $ mỗi unit, từ 0 trở lên');
   else if(priceOk && funding > price) errors.push('Funding: không được cao hơn giá deal');
   if(!TYPE_UPLIFT.has(type)) errors.push('Loại deal: phải là một trong ' + [...TYPE_UPLIFT.keys()].join(', '));
+  if(start === null && end === null) return errors;   // no dates yet
   if(!isDate(start)) errors.push('Ngày bắt đầu: không phải ngày hợp lệ');
   if(!isDate(end)) errors.push('Ngày kết thúc: không phải ngày hợp lệ');
   else if(isDate(start) && end < start) errors.push('Ngày kết thúc: trước ngày bắt đầu');
@@ -91,7 +94,7 @@ function compute(facts, input, cm3Calc){
   const out = {ok: true, missing, lane, adsRate,
     normalPrice: null, cm3Normal: null, cm3NormalPct: null, cm3Deal: null, cm3DealPct: null, maxFunding: null,
     funding, fundingPct: funding / price, priceNow: hasPrice ? priceNow : null, priceSource: hasPrice ? priceSource : null,
-    days: dayNo(end) - dayNo(start) + 1, unitsPerDay, unitsFrom, unitsTo, upliftDiscount: null, upliftType: TYPE_UPLIFT.get(type),
+    days: start === null ? null : dayNo(end) - dayNo(start) + 1, unitsPerDay, unitsFrom, unitsTo, upliftDiscount: null, upliftType: TYPE_UPLIFT.get(type),
     units: null, gmv: null, totalFunding: null};
   if(noCost.length) missing.push('thiếu cost: ' + noCost.join(', '));
   else {
@@ -106,8 +109,10 @@ function compute(facts, input, cm3Calc){
   if(!hasPrice) missing.push('thiếu giá đang bán');
   else {
     out.upliftDiscount = discountUplift(price, priceNow);
-    out.units = Math.round(unitsPerDay * out.days * out.upliftDiscount * out.upliftType + 1e-6);
-    out.gmv = out.units * price; out.totalFunding = out.units * funding;
+    if(out.days !== null){
+      out.units = Math.round(unitsPerDay * out.days * out.upliftDiscount * out.upliftType + 1e-6);
+      out.gmv = out.units * price; out.totalFunding = out.units * funding;
+    }
   }
   return out;
 }

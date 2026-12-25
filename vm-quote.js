@@ -34,7 +34,10 @@ function term(deals, lines, items, skus){
     return {sku: d.sku, asin: d.asin, name: (s ? s.product_name : l.name) || '', pic, pl: (s ? s.main_pl : l.pl) || '', subPl: (s ? s.sub_pl : l.subPl) || '', lifecycle: (s ? s.lifecycle : l.lifecycle) || '', channel: (s ? s.channel : l.channel) || '',
       status: d.status, holder: holder(d.status, pic), extra: !!d.extra, price: d.price ?? null, funding: d.funding ?? null, round: d.price_round ?? null, noVrp: d.vrp_missing === true, needsReason: !!d.needs_reason,
       lowest: d.lowest_price ?? null, star: d.star_rating || '', note: d.note || '', po: d.manual_po ?? null, qty: d.manual_po ? d.manual_qty ?? null : null, vrp: d.vrp ?? null, list: d.list_price ?? null, was: d.was_price ?? null,
-      start: it.start_date || '', end: it.end_date || '', group: d.status === 'waiting' ? 'wait' : 'quoted'}; });
+      start: it.start_date || '', end: it.end_date || '', event: it.event_id || null, rev: it.rev || 0, version: d.version ?? null,
+      // the last decision, as it was stored: VmDecide.decided() says whether it still holds
+      cm3: d.cm3 ?? null, reason: d.cm3_reason || '', numbers: d.numbers || null, units: d.units ?? null, total: d.total_funding ?? null, warnings: d.warnings || [], askPrice: d.ask_price ?? null, askFunding: d.ask_funding ?? null, picNote: d.pic_note || '',
+      decidedAt: d.decided_at || null, decidedBy: d.decided_by_name || '', group: d.status === 'waiting' ? 'wait' : 'quoted'}; });
 }
 
 // rows: term()

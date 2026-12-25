@@ -1,0 +1,94 @@
+// VM deal page: what a PIC sees before deciding on a quote of the VM, and what stands in the way (VmDecide). No DOM, no Supabase; the page is
+// vm-deal.js, the database checks who, dates, overlap and reason again (decide_vm_deal in supabase_vm_quote.sql).
+// The numbers come from the deal calculator (deal-calc.js), passed in as DC, through DealRules (deal-rules.js): no formula here.
+// Tests: node --test tests/vm-decide.test.mjs
+globalThis.VmDecide = (function(){
+'use strict';
+const VL = globalThis.VmList, DR = globalThis.DealRules;
+const EPS = 1e-6;
+const cents = v => Math.round(v * 100 + EPS), usd = v => (v < 0 ? '−$' : '$') + Math.abs(v).toFixed(2);
+const int = v => Math.round(v).toLocaleString('en-US');
+const dmy = d => d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4), span = d => `${dmy(d.start_date)}–${dmy(d.end_date)}`;
+const shift = (day, n) => new Date(Date.parse(day) + n * 864e5).toISOString().slice(0, 10);
+
+// ---------------- the lowest price of 30 and 60 days (RULE-16) ----------------
+const WINDOWS = [30, 60];
+const since = today => shift(today, -60);   // the first day that counts
+// rows: [{day, price}] of keepa_daily and keepa_master_daily together, the Buy Box of a day; the lower one of a day counts, a day without a Buy Box does not
+// → [{days, n: days with a price, low}], low null = none. The days before today only
+function lows(rows, today){
+  const by = new Map();
+  rows.forEach(({day, price}) => { if(price > 0 && day < today && day >= since(today)) by.set(day, Math.min(by.get(day) ?? Infinity, cents(price))); });
+  return WINDOWS.map(days => { const vals = [...by].filter(([d]) => d >= shift(today, -days)).map(x => x[1]); return {days, n: vals.length, low: vals.length ? Math.min(...vals) / 100 : null}; });
+}
+// at least 5% under the lowest of 30 days, at least one cent under the lowest of 60. max = the highest price that still passes.
+// state: ok, bad, few = not enough days to say it passes, none = no price at all
+function marks(price, lowest){
+  return lowest.map(({days, n, low}) => {
+    if(!n) return {days, n, low, max: null, state: 'none', text: `Mốc ${days} ngày: chưa có giá Keepa`};
+    const max = days === 30 ? Math.floor(cents(low) * 95 / 100 + EPS) : cents(low) - 1, bad = cents(price) > max, few = n < days ? `Mới có ${n}/${days} ngày giá` : '';
+    return {days, n, low, max: max / 100, state: bad ? 'bad' : few ? 'few' : 'ok',
+      text: bad ? `Không đạt mốc ${days} ngày: phải từ ${usd(max / 100)} trở xuống (thấp nhất ${days} ngày là ${usd(low)}${few ? `, mới có ${n}/${days} ngày giá` : ''})`
+        : few ? `Mốc ${days} ngày: mới có ${n}/${days} ngày giá, chưa kết luận được` : `Đạt mốc ${days} ngày: từ ${usd(max / 100)} trở xuống`};
+  });
+}
+
+// ---------------- the price a PIC tries ----------------
+const number = t => { t = t.replace(',', '.'); return /^\d{1,6}(\.\d{1,2})?$/.test(t) ? +t : NaN; };
+// form: {price, funding} as typed; blank = the number of the VM → {price, funding, same: both are those of the VM, errors}
+function trial(form, row){
+  const typed = f => String(form[f] ?? '').trim(), price = typed('price') ? number(typed('price')) : row.price, funding = typed('funding') ? number(typed('funding')) : row.funding, errors = [];
+  if(!(price > 0)) errors.push('Giá đề nghị: phải là số lớn hơn 0, tối đa 2 số lẻ.');
+  if(!(funding >= 0)) errors.push('Funding đề nghị: phải là số $ mỗi unit, từ 0 trở lên, tối đa 2 số lẻ.');
+  else if(funding > price) errors.push('Funding đề nghị: không được cao hơn giá.');
+  return {price, funding, same: price === row.price && funding === row.funding, errors};
+}
+
+// ---------------- the numbers and what to look at before pressing ----------------
+const DECIDED = ['accepted', 'counter', 'declined', 'returned'];
+const decided = row => DECIDED.includes(row.status) && !!row.decidedAt;
+// the price and funding the decision of an ASIN rests on
+const terms = row => row.status === 'counter' ? {price: row.askPrice, funding: row.askFunding} : {price: row.price, funding: row.funding};
+const dealOf = (row, {price, funding}) => ({sku: row.sku, type: 'VM Deal', price, funding, start_date: row.start || null, end_date: row.end || null});
+// the moment for DealCalc.load: a deal that runs already takes the average before its first day
+const loadAt = (row, now) => row.start ? DR.loadAt(row.start, now) : now;
+
+// row: VmQuote.term(), with the dates to look at; offer: {price, funding}; facts: DealCalc.load(); lowest: lows(); stock: a row of VmList.build(), null = not known;
+// deals: Vendor Central deals (rows of deal_plan); today: US Pacific.
+// → {ok: false, errors} or {ok, numbers: as stored with the decision, gmv, total, marks, needsReason, issues: [{text, stop}]}; stop = it cannot be accepted with this
+function assess({row, offer, facts, lowest, stock, deals, today}, DC, cm3Calc){
+  const deal = dealOf(row, offer), running = !!row.start && row.start < today && !!row.numbers;   // its selling price is the deal price now: it keeps what it was decided on, like a VC deal
+  const r = DR.work(facts, deal, running ? row.numbers : null, DC, cm3Calc);
+  if(!r.ok) return r;
+  const n = r.numbers, issues = [], add = (text, stop = false) => issues.push({text, stop}), checks = marks(offer.price, lowest);
+  if(!row.start) add('Chưa chọn ngày chạy', true);
+  else if(row.start < today) add(`Ngày bắt đầu ${dmy(row.start)} đã qua (giờ US Pacific), cần chọn lại ngày`, true);
+  const clash = row.start ? DR.overlaps(deals, {...deal, status: 'New'}, null) : [];
+  if(clash.length) add(`Trùng ngày với deal VC: ${clash.map(d => `${d.type} ${span(d)}`).join(', ')}. Dời hoặc bỏ deal đó ở Kế hoạch deal, hoặc đổi ngày`, true);
+  if(n.cm3_deal !== null && n.cm3_deal < 0) add('CM3 âm');
+  n.missing.forEach(m => add(m.startsWith('thiếu cost') ? `Thiếu cost, không tính được CM3${m.slice('thiếu cost'.length)}` : 'Thiếu giá đang bán, chưa tính được unit'));
+  checks.filter(m => m.state !== 'ok').forEach(m => add(m.text));
+  const have = stock ? Math.floor(stock.tot + stock.inc + EPS) : null;
+  if(have === null) add('Chưa có số tồn kho, chưa biết có đủ hàng không');
+  else if(n.units > have) add(`Thiếu ${int(n.units - have)} unit hàng: dự kiến bán ${int(n.units)}, có ${int(have)} (tồn và hàng về trước ngày deal)`);
+  return {ok: true, numbers: n, gmv: n.units === null ? null : n.units * offer.price, total: n.units === null ? null : n.units * offer.funding, marks: checks, clash, issues, needsReason: n.cm3_deal !== null && n.cm3_deal < 0 && !row.po};
+}
+
+// an accepted ASIN that had no cost: the numbers stored with it and the CM3 of now; null = still none
+const lacksCost = row => row.status === 'accepted' && row.cm3 === null && !!row.numbers;
+function withCost(row, facts, DC, cm3Calc){
+  const r = DR.work(facts, dealOf(row, row), row.numbers, DC, cm3Calc);
+  return r.ok && r.numbers.cm3_deal !== null ? r.numbers : null;
+}
+// target units of a day: the weekly split of its month when the SKU has one, else the monthly target spread evenly, as in Tồn kho vs target; null = no target
+function dailyTarget(weeks, monthly, day){
+  const first = day.slice(0, 8) + '01', last = new Date(Date.UTC(+day.slice(0, 4), +day.slice(5, 7), 0)).toISOString().slice(0, 10), span = (a, b) => (Date.parse(b) - Date.parse(a)) / 864e5 + 1;
+  const inMonth = weeks.map(w => { const a = String(w.period_start || w.week_start).slice(0, 10); return {a, b: String(w.period_end || shift(String(w.week_start).slice(0, 10), 6)).slice(0, 10), units: +w.target_units || 0}; }).filter(w => w.b >= first && w.a <= last);
+  if(inMonth.length){ const w = inMonth.find(w => day >= w.a && day <= w.b); return w ? w.units / span(w.a, w.b) : null; }
+  return monthly && +monthly.target_units > 0 ? +monthly.target_units / span(first, last) : null;
+}
+// the ASINs somebody has to decide on: their own; a leader also those of nobody
+const waits = (row, me, lead) => (row.status === 'pending' || row.status === 'returned') && ((!!me && row.pic === me) || (lead && row.pic === VL.NOBODY));
+
+return {lows, marks, since, trial, assess, decided, terms, loadAt, lacksCost, withCost, dailyTarget, waits, usd};
+})();
