@@ -2,6 +2,7 @@
 // leader or manager those of every SKU and the events; everybody else reads. A leader or manager can also send a deal back, or ask for
 // something once it runs. Above the plan stands the budget of a month by Main PL. The expected numbers come from the deal calculator
 // (V2.dealCalc) and are stored with the deal, so they stay as they were when it was saved.
+// "Kế hoạch cũ" shows the rows of the old Excel plan (supabase_deal_plan_old.sql), to look up only: nothing else on the page uses them.
 // The rules are in deal-rules.js (DealRules), the tables and the only way to write them in supabase_deal_plan.sql.
 // Loaded by v2.js the first time the tab opens; it reads the plan again every time the tab opens.
 (function(){
@@ -36,6 +37,8 @@ let live = new Map();   // id → a deal that lacks numbers, with those found no
 let editing = null, late = false; const storing = new Map();   // the deal in the open form; were its numbers left for later; id → the numbers of a deal on their way to the database
 let sums = null, sumsError = '', budgetMonth = '', budgetRun = 0;   // the answer of deal_budget(); the month chosen for it
 const F = {month: '', pl: '', pic: null, type: '', event: '', status: '', label: '', q: '', mine: false}, sort = {key: 'start_date', dir: -1};   // pic null = not chosen yet; mine = only the deals this PIC has to handle
+let oldPlan = null, oldError = '', oldRun = 0;   // the old plan; its own filters, so that it opens with every row and the plan keeps those chosen for it
+const OF = {month: '', pl: '', pic: '', type: '', status: '', q: ''}, oldSort = {key: 'row_no', dir: 1};
 const lead = () => !!window.ttIsLead && ttIsLead(), mine = () => window.ttMyPic ? ttMyPic() : '';
 const skuOf = d => skus.get(d.sku) || {}, ownSku = s => lead() || (!!mine() && !!s && s.pic === mine()), canEdit = d => !d.removed_at && ownSku(skus.get(d.sku));
 const canAdd = () => lead() || !!mine();
@@ -60,7 +63,7 @@ const lock = on => { $('dpReload').disabled = $('dpTable').inert = on; ['dpAdd',
 async function load(){
   const me = ++run;
   lock(true); lateError = '';
-  loadBudget();
+  loadBudget(); loadOld();
   try {
     const [plan, s, c] = await Promise.all([readPlan(), fetchAllRows(o => sb.from('skus').select('sku,asin,product_name,main_pl,sub_pl,pic,channel,lifecycle', o).order('sku')), V2.dealCalc()]);
     if(me !== run) return true;
@@ -130,6 +133,20 @@ const COLS = [
 const NONE = '-';   // blank, in a filter
 const FILTERS = [['month', 'dpMonth', 'Tháng', R.month, my], ['pl', 'dpPl', 'Main PL', d => skuOf(d).main_pl || NONE], ['pic', 'dpPic', 'PIC', d => skuOf(d).pic || NONE], ['type', 'dpType', 'Loại deal', d => d.type],
   ['event', 'dpEvent', 'Event', d => eventName(d) || NONE, v => v === NONE ? 'Không có event' : v], ['status', 'dpStatus', 'Trạng thái', d => d.status], ['label', 'dpLabel', 'Nhãn', null, v => v === NONE ? 'Không có nhãn' : v]];
+// key, header, number?, cell: the columns of the old plan (keys as in tools/deal_plan_old.py). One without a value in any row is left out.
+// <key>_url = the link the cell had in the file. A cell can hold something else than its column says ("#VALUE!" in the file): that is shown as it is
+const asNum = f => v => typeof v === 'number' ? f(v) : esc(v), asDay = v => /^\d{4}-\d\d-\d\d$/.test(v) ? dmy(v) : esc(v), dec2 = v => v.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const asLink = (url, html) => /^https?:\/\//i.test(url || '') ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${html}</a>` : html;
+const usd = asNum(v => money(v)), usd0 = asNum(v => money(v, 0)), count = asNum(int);
+const OLD_COLS = [['sku', 'SKU', 0, v => `<b>${esc(v)}</b>`], ['row_no', 'Dòng trong file', 1, String], ['asin', 'ASIN', 0, esc], ['name', 'Tên sản phẩm', 0, v => `<div class="name-cell" title="${esc(v)}">${esc(v)}</div>`], ['pic', 'PIC', 0, esc], ['pl', 'Main PL', 0, esc],
+  ['lifecycle', 'Lifecycle', 0, esc], ['channel', 'Kênh', 0, esc], ['type', 'Loại deal', 0, esc], ['start_date', 'Ngày bắt đầu', 0, asDay], ['end_date', 'Ngày kết thúc', 0, asDay], ['days', 'Số ngày', 1, count],
+  ['price', 'Giá deal', 1, usd], ['price_now', 'Giá đang bán', 1, usd], ['funding', 'Funding mỗi unit', 1, usd], ['funding_pct', '% funding', 1, asNum(pct)], ['funding_kind', 'Kiểu nhập funding', 0, esc], ['funding_input', 'Funding đã nhập', 1, asNum(v => v.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 4}))],
+  ['units_per_day', 'Unit bán mỗi ngày', 1, asNum(dec2)], ['uplift_discount', 'Uplift giảm giá', 1, asNum(times)], ['uplift_type', 'Uplift loại deal', 1, asNum(times)], ['units', 'Unit dự kiến', 1, count], ['gmv', 'GMV dự kiến', 1, usd0], ['cost', 'Chi phí dự kiến', 1, usd],
+  ['budget', 'Ngân sách', 1, usd0], ['budget_left', 'Ngân sách còn lại', 1, usd0], ['inv_y4a', 'Tồn Y4A', 1, count], ['inv_amz', 'Tồn AMZ', 1, count],
+  ['status', 'Trạng thái', 0, esc], ['promo', 'Link promo', 0, esc], ['note', 'Ghi chú', 0, (v, d) => `<div class="dp-text">${d.note_url ? esc(v) : asLink(v, esc(v))}</div>`]];
+const OLD_FILTERS = {month: d => /^\d{4}-\d\d-/.test(d.start_date) ? d.start_date.slice(0, 7) : NONE, pl: d => d.pl || NONE, pic: d => d.pic || NONE, type: d => d.type || NONE, status: d => d.status || NONE};
+const oldHit = d => Object.entries(OLD_FILTERS).every(([k, v]) => !OF[k] || v(d) === OF[k]) && (!OF.q || [d.sku, d.asin, d.name].join(' ').toLowerCase().includes(OF.q.trim().toLowerCase()))
+  && matchGS({sku: d.sku, asin: d.asin, productName: d.name, mainPL: d.pl || 'Unclassified', subPL: skuOf(d).sub_pl || 'Unclassified', pic: d.pic || 'Unassigned'});
 const valuesOf = (key, d) => key === 'label' ? (l => l.length ? l.map(R.labelKind) : [NONE])(R.labels(d)) : [FILTERS.find(f => f[0] === key)[3](d)];
 const passes = d => FILTERS.every(([k]) => !F[k] || valuesOf(k, d).includes(F[k])) && (!F.q || [d.sku, skuOf(d).asin, skuOf(d).product_name].join(' ').toLowerCase().includes(F.q.trim().toLowerCase()))
   && (!F.mine || handle(d));
@@ -137,17 +154,25 @@ const passes = d => FILTERS.every(([k]) => !F[k] || valuesOf(k, d).includes(F[k]
 const found = d => F.mine || (s => matchGS({sku: d.sku, asin: s.asin, productName: s.product_name, mainPL: s.main_pl || 'Unclassified', subPL: s.sub_pl || 'Unclassified', pic: s.pic || 'Unassigned'}))(skuOf(d));
 function draw(){
   if(!deals) return;
-  const rows = deals.map(shown);
+  if(F.mine && !deals.some(handle)) F.mine = false;   // all handled
+  drawFilters(); drawTodo(); drawBudget(); drawTable();
+}
+// the filters of what is on screen: the plan, or the old plan with its own choices and without the two it has no column for
+const inOld = () => group === 'old', chosen = () => inOld() ? OF : F;
+function drawFilters(){
+  const rows = inOld() ? oldPlan || [] : deals.map(shown), F = chosen(), values = inOld() ? (k, d) => [OLD_FILTERS[k](d)] : valuesOf;
+  if($('dpQ').value !== F.q) $('dpQ').value = F.q;
   FILTERS.forEach(([k, id, , , label]) => {
-    const list = [...new Set(rows.flatMap(d => valuesOf(k, d)))].sort((a, b) => (a === NONE) - (b === NONE) || a.localeCompare(b, 'vi'));
-    if(k === 'status') list.sort((a, b) => R.STATUSES.indexOf(a) - R.STATUSES.indexOf(b));
+    const off = inOld() && !OLD_FILTERS[k];
+    $(id).closest('.fld').style.display = off ? 'none' : '';
+    if(off) return;
+    const list = [...new Set(rows.flatMap(d => values(k, d)))].sort((a, b) => (a === NONE) - (b === NONE) || a.localeCompare(b, 'vi'));
+    if(k === 'status') list.sort((a, b) => (a === NONE) - (b === NONE) || R.STATUSES.indexOf(a) - R.STATUSES.indexOf(b));
     if(F[k] && !list.includes(F[k])) list.push(F[k]);   // the chosen one stays
-    const html = '<option value="">Tất cả</option>' + list.map(v => `<option value="${esc(v)}"${v === F[k] ? ' selected' : ''}>${esc(label ? label(v) : v === NONE ? 'Chưa có' : v)}</option>`).join('');
+    const html = '<option value="">Tất cả</option>' + list.map(v => `<option value="${esc(v)}"${v === F[k] ? ' selected' : ''}>${esc(v === NONE && (!label || k === 'month') ? 'Chưa có' : label ? label(v) : v)}</option>`).join('');
     if($(id).was !== html) $(id).innerHTML = $(id).was = html;   // one that is open stays open
     $(id).value = F[k];
   });
-  if(F.mine && !deals.some(handle)) F.mine = false;   // all handled
-  drawTodo(); drawBudget(); drawTable();
 }
 const clearFilters = () => { FILTERS.forEach(([k, id]) => { F[k] = $(id).value = ''; }); F.q = $('dpQ').value = ''; };
 // a PIC sees first what a leader wants of them
@@ -199,19 +224,43 @@ function budgetDetail(pl){
     ${p.out.length ? `<div class="tablewrap dp-wrap"><table><thead><tr><th>Deal chưa được tính</th><th>Loại deal</th><th>Ngày chạy</th><th>Vì sao</th></tr></thead><tbody>${p.out.map(x => `<tr>${name(x.deal)}<td>${esc(x.why)}</td></tr>`).join('')}</tbody></table></div>` : ''}`, [['Đóng', close, true]]).classList.add('dp-wide');
 }
 
+// ---------------- old plan ----------------
+async function loadOld(){
+  const me = ++oldRun;
+  let rows, error = null;
+  try { rows = await fetchAllRows(o => sb.from('deal_plan_old').select('row_no,sku,cells', o).order('row_no')); } catch(e){ error = e; console.error(e); }
+  if(me !== oldRun) return;
+  oldPlan = error ? null : rows.map(r => ({...r.cells, row_no: r.row_no, sku: r.sku}));
+  oldError = !error ? '' : missingSchema(error) ? 'Chưa có bảng: chạy <b>supabase_deal_plan_old.sql</b> trong SQL Editor.' : `Chưa đọc được kế hoạch cũ: ${reason(error)} Bấm Tải lại để thử lại.`;
+  if(deals && inOld()) drawFilters();
+  drawTable();
+}
+function oldHtml(hit){
+  if(oldError) return notice(oldError);
+  if(!oldPlan) return '<div class="empty">Đang tải kế hoạch cũ…</div>';
+  if(!oldPlan.length) return '<div class="empty">Chưa nạp kế hoạch cũ.</div>';
+  const has = (d, k) => (d[k] ?? null) !== null, cols = OLD_COLS.filter(([k]) => oldPlan.some(d => has(d, k)));
+  const [k, , number] = cols.find(c => c[0] === oldSort.key) || cols[1], cmp = compare(d => has(d, k) && (!number || typeof d[k] === 'number') ? d[k] : null, oldSort.dir);
+  return `<div class="hint">Kế hoạch deal trong file Excel trước đây, giữ đúng như file. Chỉ để xem: không sửa được, không tính vào ngân sách và cảnh báo trùng ngày.</div>${hit.length
+    ? tableHtml(cols, [...hit].sort((a, b) => cmp(a, b) || a.row_no - b.row_no), oldSort, ([key, , , cell], d) => has(d, key) ? asLink(d[key + '_url'], cell(d[key], d)) : '') : '<div class="empty">Không có dòng nào khớp bộ lọc.</div>'}`;
+}
+
 // ---------------- table of deals ----------------
+// cols = [key, header, number?], by = the column it is sorted by and the direction, cell(column, row)
+const tableHtml = (cols, list, by, cell, attr = () => '') => `<div class="tablewrap sk-wrap dp-wrap"><table><thead><tr>${cols.map(([k, label, num]) => !k ? '<th></th>' :
+    `<th${num ? ' class="num"' : ''} aria-sort="${by.key === k ? by.dir > 0 ? 'ascending' : 'descending' : 'none'}"><button type="button" class="sk-sort" data-sort="${k}">${label}${by.key === k ? by.dir > 0 ? ' ▲' : ' ▼' : ''}</button></th>`).join('')}</tr></thead>
+    <tbody>${list.map(d => `<tr${attr(d)}>${cols.map(c => `<td${c[2] ? ' class="num"' : ''}>${cell(c, d)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+const compare = (by, dir) => (a, b) => { const x = by(a), y = by(b); if(x === y) return 0; if(x === null) return 1; if(y === null) return -1; return dir * (typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'vi')); };   // blanks last
 function drawTable(){
   if(!deals) return;
-  const hit = deals.map(shown).filter(d => passes(d) && found(d)), gone = hit.filter(d => d.removed_at), n = {plan: hit.length - gone.length, gone: gone.length};
-  $('dpGroups').innerHTML = [['plan', 'Trong kế hoạch'], ['gone', 'Đã bỏ']].map(([g, label]) => `<button class="cv-btn${g === group ? ' active' : ''}" type="button" data-g="${g}" aria-pressed="${g === group}">${label} · ${n[g]}</button>`).join('');
+  const hit = deals.map(shown).filter(d => passes(d) && found(d)), gone = hit.filter(d => d.removed_at), n = {plan: hit.length - gone.length, gone: gone.length}, oldRows = (oldPlan || []).filter(oldHit); n.old = oldPlan ? oldRows.length : '—';
+  $('dpGroups').innerHTML = [['plan', 'Trong kế hoạch'], ['gone', 'Đã bỏ'], ['old', 'Kế hoạch cũ']].map(([g, label]) => `<button class="cv-btn${g === group ? ' active' : ''}" type="button" data-g="${g}" aria-pressed="${g === group}">${label} · ${n[g]}</button>`).join('');
   $('dpLate').innerHTML = lateError ? notice(esc(lateError)) : '';
   const col = COLS.find(c => c[0] === sort.key), by = col[4] || (d => d[sort.key]);
-  const cmp = (a, b) => { const x = by(a), y = by(b); if(x === y) return 0; if(x === null) return 1; if(y === null) return -1; return sort.dir * (typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'vi')); };   // blanks last
+  const cmp = compare(by, sort.dir);
   const list = hit.filter(d => !!d.removed_at === (group === 'gone')).sort((a, b) => cmp(a, b) || b.id - a.id);
   const box = $('dpTable').querySelector('.tablewrap'), at = box && [box.scrollLeft, box.scrollTop];
-  $('dpTable').innerHTML = list.length ? `<div class="tablewrap sk-wrap dp-wrap"><table><thead><tr>${COLS.map(([k, label, num]) => !k ? '<th></th>' :
-    `<th${num ? ' class="num"' : ''} aria-sort="${sort.key === k ? sort.dir > 0 ? 'ascending' : 'descending' : 'none'}"><button type="button" class="sk-sort" data-sort="${k}">${label}${sort.key === k ? sort.dir > 0 ? ' ▲' : ' ▼' : ''}</button></th>`).join('')}</tr></thead>
-    <tbody>${list.map(d => `<tr data-id="${d.id}">${COLS.map(([, , num, cell]) => `<td${num ? ' class="num"' : ''}>${cell(d)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+  $('dpTable').innerHTML = inOld() ? oldHtml(oldRows) : list.length ? tableHtml(COLS, list, sort, (c, d) => c[3](d), d => ` data-id="${d.id}"`)
     : `<div class="empty">${group === 'gone' ? 'Không có deal nào đã bỏ' : 'Không có deal nào'}${deals.some(d => !!d.removed_at === (group === 'gone')) ? ' khớp bộ lọc' : group === 'gone' ? '' : ' trong kế hoạch'}.</div>`;
   const now = $('dpTable').querySelector('.tablewrap'); if(at && now){ now.scrollLeft = at[0]; now.scrollTop = at[1]; }
 }
@@ -451,18 +500,18 @@ function build(page){
         <div class="sk-tools"><div class="cv-toggle" id="dpGroups" role="group" aria-label="Phần của kế hoạch"></div>${lead() ? '<button class="btn" type="button" id="dpEvents">Event</button>' : ''}${canAdd() ? '<button class="btn primary" type="button" id="dpAdd">+ Thêm deal</button>' : ''}</div></div>
       <div class="v2-note sk-msg" id="dpMsg" role="status"></div><div class="sk-msg" id="dpLate" role="status"></div>
       <div id="dpTable"><div class="empty">Đang tải kế hoạch deal…</div></div></div>`;
-  FILTERS.forEach(([k, id]) => { $(id).onchange = e => { F[k] = e.target.value; drawTable(); }; });
+  FILTERS.forEach(([k, id]) => { $(id).onchange = e => { chosen()[k] = e.target.value; drawTable(); }; });
   $('dpTodo').onclick = e => { if(!e.target.closest('[data-mine]') || !deals) return; F.mine = !F.mine; clearFilters(); group = 'plan'; draw(); if($('dpTodo').querySelector('button')) $('dpTodo').querySelector('button').focus(); };
   $('dpBudMonth').onchange = e => { budgetMonth = e.target.value; loadBudget(); };
   $('dpBudget').onclick = e => { const b = e.target.closest('[data-pl]'); if(b && deals && sums) budgetDetail(b.dataset.pl); };
-  $('dpQ').oninput = e => { F.q = e.target.value; drawTable(); };
+  $('dpQ').oninput = e => { chosen().q = e.target.value; drawTable(); };
   $('dpReload').onclick = () => { V2.clearMemo(); say(''); load(); };
-  $('dpGroups').onclick = e => { const b = e.target.closest('[data-g]'); if(b){ group = b.dataset.g; drawTable(); $('dpGroups').querySelector('.active').focus(); } };
+  $('dpGroups').onclick = e => { const b = e.target.closest('[data-g]'); if(b && deals){ group = b.dataset.g; drawFilters(); drawTable(); $('dpGroups').querySelector('.active').focus(); } };
   if($('dpAdd')) $('dpAdd').onclick = () => editDeal(null);
   if($('dpEvents')) $('dpEvents').onclick = () => { if(deals) eventList(); };
   $('dpTable').onclick = e => {
     const s = e.target.closest('[data-sort]'), ed = e.target.closest('[data-edit]'), lg = e.target.closest('[data-log]'), sy = e.target.closest('[data-say]'), st = e.target.closest('[data-settle]');
-    if(s){ const k = s.dataset.sort; sort.dir = sort.key === k ? -sort.dir : COLS.find(c => c[0] === k)[2] ? -1 : 1; sort.key = k; drawTable(); $('dpTable').querySelector(`[data-sort="${k}"]`).focus(); }
+    if(s){ const k = s.dataset.sort, [by, cols] = inOld() ? [oldSort, OLD_COLS] : [sort, COLS]; by.dir = by.key === k ? -by.dir : cols.find(c => c[0] === k)[2] ? -1 : 1; by.key = k; drawTable(); $('dpTable').querySelector(`[data-sort="${k}"]`).focus(); }
     if(ed) editDeal(+ed.dataset.edit);
     if(lg) showLog(+lg.dataset.log);
     if(sy) sayOn(+sy.dataset.say);
