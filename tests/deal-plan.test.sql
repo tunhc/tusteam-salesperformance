@@ -162,6 +162,15 @@ begin
   perform pg_temp.is(pg_temp.try(lead, format('select delete_deal_event(%s, 2)', e)), 'ok %', 'only a removed deal left: the event can go');
   perform pg_temp.ok((select old_value ->> 'event' = 'Zp Event' from deal_plan_log where deal_id = a and action = 'remove'), 'its name stays in the history');
 
+  -- E03-REQ-05, 17, 18, 19: PART B of supabase_auth.sql grants every function to everybody signed in; the internal ones still write and tell nothing
+  grant execute on function deal_store(deal_plan, text, text), deal_for_change(bigint, int), deal_check_sku(text) to authenticated;
+  select * into d from deal_plan where id = a;
+  foreach who in array array['zp.view@yes4all.com', one, lead] loop
+    perform pg_temp.is(pg_temp.try(who, format('select deal_store(jsonb_populate_record(null::deal_plan, %L), ''x'', ''Somebody'')::text', to_jsonb(d) || '{"price":1}')), '42501%', 'deal_store called directly by ' || who);
+    perform pg_temp.is(pg_temp.try(who, format('select deal_for_change(%s, %s)::text', a, d.version)), '42501%', 'deal_for_change called directly by ' || who);
+  end loop;
+  perform pg_temp.ok((select to_jsonb(p) = to_jsonb(d) from deal_plan p where id = a), 'the deal is as it was');
+
   -- E03-REQ-53: a SKU whose only deal was removed
   delete from deal_plan_log where deal_id in (select id from deal_plan where sku = 'ZP01' and id <> a); delete from deal_plan where sku = 'ZP01' and id <> a;
   perform pg_temp.ok(sku_used('ZP01') and not sku_used('ZPXX'), 'used');

@@ -157,9 +157,11 @@ $$;
 -- a row as the browser may see it
 create or replace function deal_row(d deal_plan) returns jsonb language sql stable as $$ select to_jsonb(d) - array['created_by', 'updated_by', 'removed_by'] $$;
 
+-- The three helpers that lock or write (deal_check_sku, deal_for_change, deal_store) are not security definer: they work inside the functions
+-- below, which are, and a direct call has no right to the table. The revoke at the end is not enough: PART B of supabase_auth.sql undoes it.
 -- May the caller change deals of this SKU? Raises when not. The SKU cannot be deleted until the save is done
 create or replace function deal_check_sku(p_sku text) returns void
-language plpgsql security definer set search_path = public as $$
+language plpgsql set search_path = public as $$
 declare v_pic text; v_lead boolean := is_lead(); v_mine text := my_pic();
 begin
   if not v_lead and v_mine is null then raise exception using errcode = '42501', message = 'Bạn không có quyền sửa kế hoạch deal.'; end if;
@@ -168,7 +170,7 @@ begin
 end $$;
 -- The deal, locked, when the caller may change it and nobody else has since it was read
 create or replace function deal_for_change(p_id bigint, p_version int) returns deal_plan
-language plpgsql security definer set search_path = public as $$
+language plpgsql set search_path = public as $$
 declare v deal_plan;
 begin
   if not is_lead() and my_pic() is null then raise exception using errcode = '42501', message = 'Bạn không có quyền sửa kế hoạch deal.'; end if;
@@ -200,7 +202,8 @@ begin
   v_new.note := nullif(btrim(p_deal ->> 'note', E' \t\r\n'), ''); v_new.reason := nullif(btrim(p_deal ->> 'reason', E' \t\r\n'), '');
 
   if v_started and v_new.sku <> v_old.sku then raise exception using errcode = '22023', message = 'SKU: deal đã đến ngày bắt đầu nên không đổi SKU được.'; end if;
-  if not exists (select 1 from skus where sku = v_new.sku) then raise exception using errcode = '22023', message = format('SKU: %s không có trên dashboard.', v_new.sku); end if;
+  perform 1 from skus where sku = v_new.sku for share;   -- locked, so that a SKU deleted at this moment is seen as gone
+  if not found then raise exception using errcode = '22023', message = format('SKU: %s không có trên dashboard.', v_new.sku); end if;
   perform deal_check_sku(v_new.sku);
   if v_new.event_id is not null then
     perform 1 from deal_events where id = v_new.event_id for key share;
@@ -241,7 +244,7 @@ end $$;
 
 -- writes every field a save or a fill can change, one version up
 create or replace function deal_store(d deal_plan, p_email text, p_name text) returns deal_plan
-language plpgsql security definer set search_path = public as $$
+language plpgsql set search_path = public as $$
 declare v deal_plan;
 begin
   update deal_plan set sku = d.sku, type = d.type, start_date = d.start_date, end_date = d.end_date, price = d.price, funding = d.funding, event_id = d.event_id, status = d.status, promo_link = d.promo_link,
