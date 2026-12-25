@@ -1225,9 +1225,9 @@ function spLcUi(){
 function spJumpUi(){ if(!$('#spJump').children.length) $('#spJump').innerHTML = JUMPS.map(([id, l]) => `<a href="#${id}">${l}</a>`).join(''); }
 // the two 7-day windows of the old Product Performance trend rule, ending on the latest data date
 function spWin(){ const mx = V2.state.maxDate || todayISO(); return {f1: addDaysIso(mx, -6), t1: mx, f2: addDaysIso(mx, -13), t2: addDaysIso(mx, -7)}; }
-function spComparePeriod(){
-  if(SP.compare === 'yoy') return [addMonths(SP.from, -12), addMonths(SP.to, -12)];
-  const n = daysBetweenInclusive(SP.from, SP.to); return [addDaysIso(SP.from, -n), addDaysIso(SP.from, -1)];
+function spComparePeriod(S = SP){
+  if(S.compare === 'yoy') return [addMonths(S.from, -12), addMonths(S.to, -12)];
+  const n = daysBetweenInclusive(S.from, S.to); return [addDaysIso(S.from, -n), addDaysIso(S.from, -1)];
 }
 function spScope(ignore){
   return ROWS.filter(r => (!SP.pic || r.pic === SP.pic) && (ignore === 'mpl' || !SP.mpl || r.mainPL === SP.mpl) && (ignore === 'spl' || ignore === 'mpl' || !SP.spl || r.subPL === SP.spl) && (!SP.ch || r.channel === SP.ch) && !SP.lcOff.has(r.lifecycle || '')
@@ -1473,38 +1473,42 @@ function spWhy(scope){
   drawWf('spWf', D.g0, D.g1, D, SP.compare === 'yoy' ? 'GMV năm trước' : 'GMV kỳ trước', 'GMV kỳ này');
 }
 
-function spGrain(){
-  if(SP.grain !== 'auto') return SP.grain;
-  const n = daysBetweenInclusive(SP.from, SP.to);
+function spGrain(S = SP){
+  if(S.grain !== 'auto') return S.grain;
+  const n = daysBetweenInclusive(S.from, S.to);
   return n <= 62 ? 'day' : n <= 400 ? 'week' : 'month';
 }
-async function spTrend(){
-  $$('#spGrain .cv-btn').forEach(b => b.classList.toggle('active', b.dataset.g === SP.grain));
+// S: the choices (period, comparison, grain, metrics); at: where it is drawn, for which SKUs and how CM3 is worked out.
+// Product Performance draws it with its own scope, the pop-up of one SKU (V2.openTrend) with its own S and at
+const TREND_AT = {id:'sp', skus:() => skuParam(spScope()), cm3:() => { const scope = spScope(); return r => withCm3Trend(r, scope); }};
+async function spTrend(S = SP, at = TREND_AT){
+  const el = k => '#' + at.id + k, again = () => spTrend(S, at);
+  $$(el('Grain') + ' .cv-btn').forEach(b => b.classList.toggle('active', b.dataset.g === S.grain));
   const rateColors = CAT5.slice(0, 3);
-  chipRow($('#spAbs'), ABS_KEYS.map(k => ({k, l:M[k].l})), m => m.k === SP.abs, m => { SP.abs = m.k; spTrend(); });
-  chipRow($('#spRates'), RATE_KEYS.map(k => ({k, l:M[k].l})), m => SP.rates.includes(m.k), m => { if(SP.rates.includes(m.k)) SP.rates = SP.rates.filter(x => x !== m.k); else { SP.rates.push(m.k); if(SP.rates.length > 3) SP.rates.shift(); } spTrend(); }, m => rateColors[SP.rates.indexOf(m.k)]);
-  const scope = spScope(); const g = spGrain();
-  const skus = skuParam(scope);
-  const [pf, pt] = spComparePeriod();
-  let cur, prev; const tt = SP.trTok = (SP.trTok || 0) + 1;
-  try { [cur, prev] = await Promise.all([rpcAll('sales_trend', {p_from: SP.from, p_to: SP.to, p_grain: g, p_skus: skus}), rpcAll('sales_trend', {p_from: pf, p_to: pt, p_grain: g, p_skus: skus})]); }
-  catch(e){ if(tt === SP.trTok) $('#spTrend').innerHTML = '<div class="notice">Không tải được trend: ' + esc(e.message || e) + '</div>'; return; }
-  if(tt !== SP.trTok) return;   // a newer request (grain, chip, scope) is on its way
-  const shift = SP.compare === 'yoy' ? (g === 'month' ? (iso => addMonths(iso, 12)) : (iso => addDaysIso(iso, 364))) : (iso => addDaysIso(iso, daysBetweenInclusive(SP.from, SP.to)));
-  const prevBy = new Map(prev.map(r => [ g === 'month' ? shift(r.period) : (g === 'week' ? sundayOf(shift(r.period)) : shift(r.period)), derive(addInto(emptyAgg(), withCm3Trend(r, scope)))]));
-  const cA = cur.map(r => derive(addInto(emptyAgg(), withCm3Trend(r, scope))));
+  chipRow($(el('Abs')), ABS_KEYS.map(k => ({k, l:M[k].l})), m => m.k === S.abs, m => { S.abs = m.k; again(); });
+  chipRow($(el('Rates')), RATE_KEYS.map(k => ({k, l:M[k].l})), m => S.rates.includes(m.k), m => { if(S.rates.includes(m.k)) S.rates = S.rates.filter(x => x !== m.k); else { S.rates.push(m.k); if(S.rates.length > 3) S.rates.shift(); } again(); }, m => rateColors[S.rates.indexOf(m.k)]);
+  const cm3 = at.cm3(), g = spGrain(S), skus = at.skus();
+  const [pf, pt] = spComparePeriod(S);
+  let cur, prev; const tt = S.trTok = (S.trTok || 0) + 1;
+  try { [cur, prev] = await Promise.all([rpcAll('sales_trend', {p_from: S.from, p_to: S.to, p_grain: g, p_skus: skus}), rpcAll('sales_trend', {p_from: pf, p_to: pt, p_grain: g, p_skus: skus})]); }
+  catch(e){ if(tt === S.trTok && $(el('Trend'))){ if(at.none) at.none(null); $(el('Trend')).innerHTML = '<div class="notice">Không tải được trend: ' + esc(e.message || e) + '</div>'; } return; }
+  if(tt !== S.trTok || !$(el('Trend'))) return;   // a newer request (grain, chip, scope) is on its way, or the pop-up is closed
+  if(at.none && at.none(cur, prev)) return;
+  const shift = S.compare === 'yoy' ? (g === 'month' ? (iso => addMonths(iso, 12)) : (iso => addDaysIso(iso, 364))) : (iso => addDaysIso(iso, daysBetweenInclusive(S.from, S.to)));
+  const prevBy = new Map(prev.map(r => [ g === 'month' ? shift(r.period) : (g === 'week' ? sundayOf(shift(r.period)) : shift(r.period)), derive(addInto(emptyAgg(), cm3(r)))]));
+  const cA = cur.map(r => derive(addInto(emptyAgg(), cm3(r))));
   const x = cur.map(r => r.period);
-  const am = M[SP.abs]; const money = ['gmv','mkt','ads','promo','cm3','asp'].includes(SP.abs);
+  const am = M[S.abs]; const money = ['gmv','mkt','ads','promo','cm3','asp'].includes(S.abs);
   const fmtX = g === 'month' ? '%b-%y' : '%d/%m';
   const data = [
-    {type:'bar', x, y:cA.map(a => a[SP.abs]), name:am.l + ' kỳ này', marker:{color:'#2a78d6'}, xaxis:'x', yaxis:'y', hovertemplate:`%{x|${g === 'month' ? '%b-%Y' : '%d/%m/%Y'}}<br>${am.l}: ${money ? '$' : ''}%{y:,.${SP.abs === 'asp' ? 2 : 0}f}<extra></extra>`},
-    {type:'scatter', mode:'lines+markers', x, y:x.map(p => { const a = prevBy.get(p); return a ? a[SP.abs] : null; }), name:am.l + (SP.compare === 'yoy' ? ' năm trước' : ' kỳ trước'), line:{color:'#8A94A3', width:1.6, dash:'dot'}, marker:{size:4, color:'#8A94A3'}, xaxis:'x', yaxis:'y', hovertemplate:`${SP.compare === 'yoy' ? 'LY' : 'Kỳ trước'}: ${money ? '$' : ''}%{y:,.${SP.abs === 'asp' ? 2 : 0}f}<extra></extra>`},
+    {type:'bar', x, y:cA.map(a => a[S.abs]), name:am.l + ' kỳ này', marker:{color:'#2a78d6'}, xaxis:'x', yaxis:'y', hovertemplate:`%{x|${g === 'month' ? '%b-%Y' : '%d/%m/%Y'}}<br>${am.l}: ${money ? '$' : ''}%{y:,.${S.abs === 'asp' ? 2 : 0}f}<extra></extra>`},
+    {type:'scatter', mode:'lines+markers', x, y:x.map(p => { const a = prevBy.get(p); return a ? a[S.abs] : null; }), name:am.l + (S.compare === 'yoy' ? ' năm trước' : ' kỳ trước'), line:{color:'#8A94A3', width:1.6, dash:'dot'}, marker:{size:4, color:'#8A94A3'}, xaxis:'x', yaxis:'y', hovertemplate:`${S.compare === 'yoy' ? 'LY' : 'Kỳ trước'}: ${money ? '$' : ''}%{y:,.${S.abs === 'asp' ? 2 : 0}f}<extra></extra>`},
   ];
-  SP.rates.forEach((k, i) => data.push({type:'scatter', mode:'lines+markers', x, y:cA.map(a => a[k]), name:M[k].l, line:{color:rateColors[i], width:2}, marker:{size:6, color:rateColors[i], line:{width:1.5, color:'#fff'}}, xaxis:'x', yaxis:'y2', hovertemplate:`${M[k].l}: %{y:.${k === 'cr' || k === 'ctr' ? 2 : 1}%}<extra></extra>`}));
-  const pb = V2.periodBar('spTrend', {x, grain:g, full:true});   // thin slider under the chart: narrow / slide the window live
-  draw('spTrend', data, lay({
+  S.rates.forEach((k, i) => data.push({type:'scatter', mode:'lines+markers', x, y:cA.map(a => a[k]), name:M[k].l, line:{color:rateColors[i], width:2}, marker:{size:6, color:rateColors[i], line:{width:1.5, color:'#fff'}}, xaxis:'x', yaxis:'y2', hovertemplate:`${M[k].l}: %{y:.${k === 'cr' || k === 'ctr' ? 2 : 1}%}<extra></extra>`}));
+  const pb = V2.periodBar(at.id + 'Trend', {x, grain:g, full:true});   // thin slider under the chart: narrow / slide the window live
+  draw(at.id + 'Trend', data, lay({
     grid:{rows:2, columns:1, subplots:[['xy'],['xy2']], roworder:'top to bottom'}, dragmode:'pan',
-    xaxis:ax({anchor:'y2', type:'date', tickformat:fmtX, range: pb ? pb.range : undefined}), yaxis:ax({domain:[.44, 1], title:{text:am.l, font:{color:PAL.muted, size:11}}, tickprefix:money ? '$' : '', tickformat:SP.abs === 'asp' ? ',.0f' : '~s', rangemode:'tozero', fixedrange:true}),
+    xaxis:ax({anchor:'y2', type:'date', tickformat:fmtX, range: pb ? pb.range : undefined}), yaxis:ax({domain:[.44, 1], title:{text:am.l, font:{color:PAL.muted, size:11}}, tickprefix:money ? '$' : '', tickformat:S.abs === 'asp' ? ',.0f' : '~s', rangemode:'tozero', fixedrange:true}),
     yaxis2:ax({domain:[0, .36], title:{text:'Tỷ lệ', font:{color:PAL.muted, size:11}}, tickformat:'.0%', rangemode:'tozero', fixedrange:true}),
     hovermode:'x unified', bargap:.3, margin:{l:62, r:16, t:30, b:40}, legend:{orientation:'h', y:1.02, yanchor:'bottom', x:0, font:{color:PAL.muted, size:11}},
   }));
@@ -2128,6 +2132,43 @@ async function openSkuDetail(sku){
 }
 const pick = a => { const o = {}; ['gmv','units','asp','ads','promo','ads_gmv','ads_units','glance_views','clicks','impressions','acos','tacos','cr','ctr','acr','mktGmv','cm3Pct'].forEach(k => { if(isNum(a[k])) o[k] = +(+a[k]).toFixed(4); }); return o; };
 V2.openSkuDetail = openSkuDetail;
+
+// ---- Sức bán của một SKU: the same Xu hướng chart in a pop-up, for one SKU. The deal pages open it (button data-trend);
+//      the period, comparison and metrics chosen are kept until the page is left, so several SKUs are looked at the same way ----
+const TR = {period:'30', from:null, to:null, compare:'yoy', grain:'auto', abs:'gmv', rates:['mktGmv','tacos','cr']};
+const ICON_TREND = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 2v11.5H14"/><path d="m5 10 3-3.5 2 2L13.5 4"/></svg>';
+// the button: an icon next to a SKU in a table, or with its text (label) in a dialog
+V2.trendButton = (sku, label) => !sku ? '' : `<button type="button" class="${label ? 'btn small tr-open' : 'tr-icon'}" data-trend="${esc(sku)}"${label ? '' : ` title="Xem sức bán" aria-label="Xem sức bán của ${esc(sku)}"`}>${ICON_TREND}${label ? `<span>${esc(label)}</span>` : ''}</button>`;
+V2.openTrend = function(sku){
+  if($('#trTrend')) return;
+  const k = skuInfo(sku) || {}, tog = (id, items, attr) => `<div class="cv-toggle" id="${id}">${items.map(([v, l]) => `<button class="cv-btn" data-${attr}="${v}" type="button">${l}</button>`).join('')}</div>`;
+  const d = document.createElement('dialog'); d.className = 'dpw-box tr-dlg'; d.setAttribute('aria-label', 'Sức bán của ' + sku);
+  d.innerHTML = `<div class="tr-top"><div><h3>Sức bán của ${esc(sku)}</h3><p>${[esc(k.productName || ''), k.pic && 'PIC ' + esc(k.pic), esc(k.mainPL || ''), k.asin && `<a href="https://www.amazon.com/dp/${encodeURIComponent(k.asin)}" target="_blank" rel="noopener noreferrer">${esc(k.asin)}</a>`].filter(Boolean).join(' · ')}</p></div><button type="button" class="tr-x" aria-label="Đóng">×</button></div>
+    <div class="pp-time"><div class="fld"><label>Kỳ phân tích</label>${tog('trPresets', PERIODS, 'p')}</div>
+      <div class="fld"><label for="trFrom">Từ – đến</label><div class="pp-dates"><input type="date" id="trFrom" aria-label="Từ ngày"><span aria-hidden="true">–</span><input type="date" id="trTo" aria-label="Đến ngày"></div></div>
+      <div class="fld"><label for="trCompare">So với</label><select id="trCompare"><option value="yoy">Cùng kỳ năm trước</option><option value="pop">Kỳ liền trước</option></select></div></div>
+    <div class="pp-h"><div class="pp-ht"><h2>Xu hướng</h2><span class="pp-q">Chỉ số chính và tỷ lệ thay đổi thế nào theo thời gian?</span></div><div class="pp-h-ctl">${tog('trGrain', [['auto','Tự động'],['day','Ngày'],['week','Tuần'],['month','Tháng']], 'g')}</div></div>
+    <div class="card"><div class="pp-chips"><div class="chipbar" id="trAbs"><span class="lbl2">Chỉ số chính</span></div><div class="chipbar" id="trRates"><span class="lbl2">Tỷ lệ (≤3)</span></div></div>
+      <div id="trNone" class="v2-note pp-empty" role="status">Đang tải số bán…</div><div id="trTrend" class="plot xl"></div></div>`;
+  const at = {id:'tr', skus:() => [sku], cm3:() => r => withCm3(sku, r), none:(cur, prev) => { const no = !!cur && !cur.length;   // null: the read failed, the chart's own place says so
+    $('#trNone').textContent = no ? `${sku} không có số bán từ ${dmy(TR.from)} đến ${dmy(TR.to)}${prev.length ? ', kỳ so sánh thì có' : ''}. Chọn kỳ dài hơn để xem.` : ''; d.classList.toggle('none', no); return no; }};
+  const go = () => {
+    if(TR.period !== 'custom') [TR.from, TR.to] = periodRange(TR.period);
+    $$('#trPresets .cv-btn').forEach(b => { const on = b.dataset.p === TR.period; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); });
+    $('#trFrom').value = TR.from; $('#trTo').value = TR.to; $('#trCompare').value = TR.compare; ['#trFrom', '#trTo'].forEach(i => { $(i).max = V2.state.maxDate || ''; });
+    spTrend(TR, at);
+  };
+  d.onclose = () => { const g = $('#trTrend'); if(window.Plotly && g && g._fullLayout) Plotly.purge(g); d.remove(); };
+  d.onclick = e => { if(e.target === d) d.close(); };   // the grey around it
+  document.body.appendChild(d); d.showModal();
+  d.querySelector('.tr-x').onclick = () => d.close();
+  $('#trPresets').onclick = e => { const b = e.target.closest('[data-p]'); if(b){ TR.period = b.dataset.p; go(); } };
+  $('#trGrain').onclick = e => { const b = e.target.closest('[data-g]'); if(b){ TR.grain = b.dataset.g; go(); } };
+  $('#trCompare').onchange = e => { TR.compare = e.target.value; go(); };
+  $('#trFrom').onchange = $('#trTo').onchange = () => { TR.period = 'custom'; TR.from = $('#trFrom').value || TR.from; TR.to = $('#trTo').value || TR.to; if(TR.from > TR.to) [TR.from, TR.to] = [TR.to, TR.from]; go(); };
+  go();
+};
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-trend]'); if(b) V2.openTrend(b.dataset.trend); });
 
 // =====================================================================
 // WEEKLY REVIEW tab

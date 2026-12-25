@@ -33,7 +33,7 @@ const dash = source('dashboard.js');
 run(cut(dash, 'const SHOW_INACTIVE_SKUS', 'function monthLabel(') + cut(dash, 'const PAGE_ASK', '// Months that have a target'));
 const rpcAll = (n, p) => fetchAllRows(o => sb.rpc(n, p));
 const selectAll = (t, build) => fetchAllRows(() => build(sb.from(t).select('*')));
-globalThis.V2 = {clearMemo(){}, h: {rpcAll, selectAll, selectPar: selectAll, esc: v => String(v ?? ''), toast(){}, matchGS: r => matchGS(r), missingSchema: () => false}};
+globalThis.V2 = {clearMemo(){}, trendButton: sku => `<button data-trend="${sku}"></button>`, h: {rpcAll, selectAll, selectPar: selectAll, esc: v => String(v ?? ''), toast(){}, matchGS: r => matchGS(r), missingSchema: () => false}};
 globalThis.ROWS = []; globalThis.GS = {};
 run(cut(source('v2.js'), 'let plMap', 'V2.matchGS = matchGS'));   // the real quick-search match
 run(source('inventory.js'));
@@ -317,6 +317,17 @@ test('4.2 the page: who gets which buttons, before and after the closing', async
     // the PIC of today chooses the dates, not the one of the closing (SK01 has moved to Pic B)
     const p = await as('Pic B', shut); assert.match(p.table, /data-dates="SK01"/); assert.doesNotMatch(p.table, /data-dates="SK02"/); assert.doesNotMatch(p.acts, /data-act="(file|reopen)"/);
   } finally { fail = null; }
+});
+test('the page: a month without an ASIN of the PIC does not cost them their own filter; one they clear stays cleared', async () => {
+  const past = {...CLOSED, month: '2026-12-01'}; db = {...sample(), vm_lists: [...sample().vm_lists, past], vm_list_lines: [line('SK01', {month: '2026-12-01', pic: 'Pic B'})]}; db.skus.find(s => s.sku === 'SK01').pic = 'Pic B';
+  const $ = await open('Pic A'), chosen = () => ($('vmPic').innerHTML.match(/value="([^"]*)" selected/) || [])[1] || '';
+  const to = async m => { $('vmMonth').onchange({target: {value: m}}); for(let i = 0; i < 500 && ($('vmReload').disabled || !i); i++) await new Promise(r => setImmediate(r)); };
+  assert.equal(chosen(), 'Pic A'); await to('2026-12-01'); assert.equal(chosen(), '', 'none of theirs there'); assert.match($('vmTable').innerHTML, /data-row="SK01"/);
+  await to('2027-01-01'); assert.equal(chosen(), 'Pic A', 'back');
+  $('vmPic').onchange({target: {value: ''}}); await to('2026-12-01'); await to('2027-01-01'); assert.equal(chosen(), '', 'their own choice');
+});
+test('every row has the button for how the SKU sells, also for somebody who can change nothing', async () => {
+  db = sample(); const table = (await open(''))('vmTable').innerHTML, n = r => (table.match(r) || []).length; assert.ok(n(/data-row=/g) > 3); assert.equal(n(/data-trend=/g), n(/data-row=/g));
 });
 test('4.3 the page: the event of each ASIN, for everybody, open and closed', async () => {
   const EVENT = {id: 7, name: 'Example <event>', start_date: '2027-01-05', end_date: '2027-01-15', slots: [], version: 1}, items = [{month: '2027-01-01', ...it('SK01', {event_id: 7})}];

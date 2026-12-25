@@ -180,7 +180,7 @@ async function open(row, page){
     ...(back ? [['Trả về PIC', () => giveBack(), true]] : []),
     ...(may && priced ? [['Từ chối', () => answer('decline')], ['Trả giá', () => answer('counter')], [`Đồng ý giá ${usd(row.price)}`, () => answer('accept'), !back]] : [])];
   const d = page.dialog(`${row.sku} · ${VQ.LABELS[row.state][0]}`, `<div id="voHead">${head(row, null)}</div>
-    <p class="vo-day">Ngày chạy: <b>${row.start ? `${dmy(row.start)} – ${dmy(row.end)}` : 'chưa chọn'}</b> · Event: <b>${esc(page.eventName(row)) || 'không có'}</b></p>
+    <p class="vo-day">Ngày chạy: <b>${row.start ? `${dmy(row.start)} – ${dmy(row.end)}` : 'chưa chọn'}</b> · Event: <b>${esc(page.eventName(row)) || 'không có'}</b> ${V2.trendButton(row.sku, 'Xem sức bán')}</p>
     ${row.final ? finalHtml(row) + (row.final === 'skip' && row.status !== 'returned' ? decisionHtml({...row, needsReason: false}) : '') : priced ? returnedHtml(row) + decisionHtml(row) : '<div class="notice"><span><b>Chờ giá VM.</b> Có giá rồi mới quyết định được, giờ chỉ chọn ngày và event.</span></div>'}
     <div id="voSum" role="status"><p>Đang lấy giá, cost, tồn kho và số bán…</p></div>
     <section id="voMoney" class="vo-bud" aria-live="polite"></section>

@@ -26,7 +26,7 @@ const badge = {over: 'amber', coming: 'amber', nosales: 'red', added: 'gray', la
 const cover = v => v === null ? '—' : v.toFixed(2);
 const sortCover = (r, k) => r[k] === null ? (r.tot > 0 ? Infinity : -1) : r[k];   // stock without sales lasts for ever
 const picName = p => p === VL.NOBODY ? 'Chưa có PIC' : p;
-const pickCell = r => can(r) && r.group !== 'out' && r.group !== 'removed' && r.group !== 'noasin' ? `<label class="vm-pick"><input type="checkbox" data-pick="${esc(r.sku)}"${picked.has(r.sku) ? ' checked' : ''}><b>${esc(r.sku)}</b></label>` : `<b>${esc(r.sku)}</b>`;
+const pickCell = r => can(r) && r.group !== 'out' && r.group !== 'removed' && r.group !== 'noasin' ? `<label class="vm-pick"><input type="checkbox" data-pick="${esc(r.sku)}"${picked.has(r.sku) ? ' checked' : ''}><b>${esc(r.sku)}</b></label>${V2.trendButton(r.sku)}` : `<b>${esc(r.sku)}</b>${V2.trendButton(r.sku)}`;
 // key ('' = cannot be sorted), header, number?, cell, what it sorts by (the cell's field when left out)
 const COLS = [['sku', 'SKU', 0, pickCell],
   ['', '', 0, r => action(r)], ['asin', 'ASIN', 0, r => esc(r.asin) || '—'], ['name', 'Tên sản phẩm', 0, r => esc(r.name)],
