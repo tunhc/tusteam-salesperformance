@@ -356,7 +356,7 @@ function showActual(id){
 async function showMoved(at, d){
   try {
     const log = await fetchAllRows(o => sb.from('vm_list_changes').select('id,action,old_value,new_value,changed_at,changed_by_name', o).eq('month', d.locked.month).eq('sku', d.sku).in('action', ['late', 'edit', 'drop', 'rerun']).order('id')), moves = A.fundingMoves(log, d.asin);
-    if(moves.length) at.innerHTML = notice(`Funding đã đổi: ${moves.map(m => `<b>${money(m.from)} → ${money(m.to)}</b> ngày ${dmy(R.today(new Date(m.at)))}${m.by ? ` (${esc(m.by)})` : ''}`).join('; ')}. Mọi ngày tính theo ${money(d.funding)}.`);
+    if(moves.length) at.innerHTML = notice(`Funding đã đổi: ${moves.map(m => `<b>${money(m.from)} → ${money(m.to)}</b> lúc ${when(m.at)}${m.by ? ` (${esc(m.by)})` : ''}`).join('; ')}. Mọi ngày tính theo ${money(d.funding)}.`);
   } catch(e){ console.error(e); at.innerHTML = notice('Chưa đọc được lịch sử đổi funding.'); }
 }
 
