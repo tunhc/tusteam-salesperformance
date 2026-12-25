@@ -28,6 +28,7 @@ alter table vm_lists add column if not exists close_no       int not null defaul
 alter table vm_lists add column if not exists closed_at      timestamptz;              -- closed_*: null while it is open
 alter table vm_lists add column if not exists closed_by      text;
 alter table vm_lists add column if not exists closed_by_name text;
+alter table vm_lists add column if not exists round_no       int not null default 0;   -- rounds of VM quotes (supabase_vm_quote.sql); from the first on it stays closed
 
 create table if not exists vm_list_items (
   month           date not null references vm_lists (month),
@@ -85,7 +86,7 @@ create table if not exists vm_list_changes (
   id              bigint generated always as identity primary key,
   changed_at      timestamptz not null default clock_timestamp(),
   month           date not null,
-  action          text not null check (action in ('open', 'add', 'remove', 'restore', 'dates', 'done', 'close', 'reopen')),
+  action          text not null,
   sku             text,
   pic             text,
   old_value       jsonb,
@@ -93,6 +94,8 @@ create table if not exists vm_list_changes (
   changed_by      text not null,
   changed_by_name text
 );
+alter table vm_list_changes drop constraint if exists vm_list_changes_action_check;
+alter table vm_list_changes add constraint vm_list_changes_action_check check (action in ('open', 'add', 'remove', 'restore', 'dates', 'done', 'close', 'reopen', 'quote'));
 create index if not exists idx_vm_list_changes_month on vm_list_changes (month, id desc);
 -- the lists opened before there was a history
 insert into vm_list_changes (changed_at, month, action, new_value, changed_by, changed_by_name)
@@ -279,6 +282,7 @@ begin
 end $$;
 
 -- Back to open. What was added, removed, dated and reported done is still there; the lines of the closing stay in vm_list_lines.
+-- Not once the VM has quoted: the quotes belong to the closed list.
 create or replace function reopen_vm_list(p_month date) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare v_list vm_lists;
@@ -287,6 +291,7 @@ begin
   select * into v_list from vm_lists where month = p_month for update;
   if not found then raise exception using errcode = '22023', message = 'Tháng này chưa mở danh sách VM.'; end if;
   if v_list.status <> 'closed' then raise exception using errcode = 'PT409', message = format('Danh sách tháng %s đang mở.', to_char(p_month, 'MM/YYYY')); end if;
+  if v_list.round_no > 0 then raise exception using errcode = 'PT409', message = format('Tháng %s đã có báo giá của VM, không mở lại danh sách được nữa.', to_char(p_month, 'MM/YYYY')); end if;
   update vm_lists set status = 'open', rev = rev + 1, closed_at = null, closed_by = null, closed_by_name = null where month = p_month;
   insert into vm_list_changes (month, action, old_value, new_value, changed_by, changed_by_name)
   values (p_month, 'reopen', jsonb_build_object('status', 'closed', 'close_no', v_list.close_no, 'closed_at', v_list.closed_at, 'closed_by_name', v_list.closed_by_name), '{"status": "open"}', lower(auth.jwt() ->> 'email'), vm_my_name());
@@ -296,7 +301,7 @@ end $$;
 -- Access: signed-in people read everything but the emails; only the functions above write
 do $$
 declare t text; c text; f text; cols jsonb := '{
-  "vm_lists": "month, status, opened_at, opened_by_name, rev, close_no, closed_at, closed_by_name",
+  "vm_lists": "month, status, opened_at, opened_by_name, rev, close_no, closed_at, closed_by_name, round_no",
   "vm_list_items": "month, sku, added, removed, start_date, end_date, rev, updated_at, updated_by_name",
   "vm_list_done": "month, pic, skus, changed, done_at, done_by_name",
   "vm_list_lines": "month, close_no, sku, asin, product_name, pic, main_pl, sub_pl, lifecycle, channel, added, why, start_date, end_date, y4a, amz, inc, ams, moc, moc_after",
