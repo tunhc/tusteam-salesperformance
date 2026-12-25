@@ -33,7 +33,7 @@ function build(skus, nums, start, INV){
     const a = INV.ams(nums.by.get(s.sku), m3.days, m3.cal), inc = (lots.get(s.sku) || []).reduce((t, l) => t + (+l.qty || 0), 0);
     const moc = INV.moc(tot, a), after = INV.moc(tot + inc, a), asin = String(s.asin || '').trim();
     const why = /spt/i.test(s.channel || '') ? 'spt' : moc === null ? (tot > 0 ? 'nosales' : 'empty') : over(moc) ? 'over' : over(after) ? 'coming' : 'under';
-    return {sku: s.sku, asin, name: s.product_name || '', pic: s.pic || 'Unassigned', pl: s.main_pl || '', lifecycle: s.lifecycle || '', channel: s.channel || '',
+    return {sku: s.sku, asin, name: s.product_name || '', pic: s.pic || 'Unassigned', pl: s.main_pl || '', subPl: s.sub_pl || '', lifecycle: s.lifecycle || '', channel: s.channel || '',
       y4a, amz, tot, inc, ams: a.ams, moc, after, why, group: !SUGGESTED.includes(why) ? 'out' : asin ? 'list' : 'noasin'};
   });
 }

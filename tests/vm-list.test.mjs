@@ -30,8 +30,9 @@ const dash = source('dashboard.js');
 run(cut(dash, 'const SHOW_INACTIVE_SKUS', 'function monthLabel(') + cut(dash, 'const PAGE_ASK', '// Months that have a target'));
 const rpcAll = (n, p) => fetchAllRows(o => sb.rpc(n, p));
 const selectAll = (t, build) => fetchAllRows(() => build(sb.from(t).select('*')));
-globalThis.V2 = {clearMemo(){}, h: {rpcAll, selectAll, selectPar: selectAll, esc: v => String(v ?? ''), toast(){}, matchGS: () => true, missingSchema: () => false}};
-globalThis.ROWS = [];
+globalThis.V2 = {clearMemo(){}, h: {rpcAll, selectAll, selectPar: selectAll, esc: v => String(v ?? ''), toast(){}, matchGS: r => matchGS(r), missingSchema: () => false}};
+globalThis.ROWS = []; globalThis.GS = {};
+run(cut(source('v2.js'), 'let plMap', 'V2.matchGS = matchGS'));   // the real quick-search match
 run(source('inventory.js'));
 run(source('vm-list.js'));
 const VL = globalThis.VmList, INV = globalThis.INV;
@@ -116,7 +117,7 @@ function sample(){
     incoming_detail: [lot('SK01', 50, '2026-12-28')], inventory_uploads: [], forecast_weekly: [], vm_lists: [{month: '2027-01-01', status: 'open', opened_at: '2026-12-25T03:00:00Z', opened_by_name: 'Lead'}]};
 }
 const tab = async () => { globalThis.ROWS = db.skus.filter(s => !isInactiveSku(s)).map(s => ({sku: s.sku, productName: s.product_name, mainPL: s.main_pl, pic: s.pic, lifecycle: s.lifecycle, asin: s.asin}));
-  Object.assign(INV._state, {data: null}); await INV._load(); INV._compute(); return new Map(INV._state.rows.map(r => [r.sku, r])); };
+  INV._dropOlder(); await INV._load(); INV._compute(); return new Map(INV._state.rows.map(r => [r.sku, r])); };
 const page = async () => { const shown = db.skus.filter(s => !isInactiveSku(s)).map(s => s.sku), n = await INV.fresh(db.skus.map(s => s.sku), shown); return new Map(VL.build(db.skus, n, '2027-01-01', INV).map(r => [r.sku, r])); };
 test('REQ-04: MOC, AMS and stock equal those of the Inventory tab for every SKU it shows', async () => {
   db = sample(); fail = null; store = new Map(); Object.assign(INV._state, {sales: null, daily: null});
@@ -134,6 +135,17 @@ test('REQ-04, 14: numbers that change while the Inventory tab has older ones kep
   const vm = await page(), inv = await tab();
   ['SK01', 'SK02'].forEach(k => { assert.notEqual(inv.get(k).moc3, before.get(k).moc3); assert.equal(vm.get(k).moc, inv.get(k).moc3); });
   calls = []; await page(); await tab(); assert.equal(calls.filter(n => n === 'sales_date_bounds').length, 1, 'nothing changed: the tab does not read its sales history again');
+});
+test('INV.fresh that ends while the Inventory tab is open or loading does not empty it', async () => {
+  db = sample(); store = new Map(); Object.assign(INV._state, {data: null, sales: null, daily: null, newer: null});
+  await tab(); db.sales.filter(r => r.sku === 'SK01' && r.date === MAX)[0].units += 300;
+  const {data, sales, daily} = INV._state; await page();
+  assert.ok(INV._state.data === data && INV._state.sales === sales && INV._state.daily === daily, 'open: what it shows stays');
+  INV._dropOlder(); assert.ok(!INV._state.data && !INV._state.sales && !INV._state.daily, 'the next opening reads again');
+  const rpc = sb.rpc; let go; const gate = new Promise(r => { go = r; });   // the tab's sales are slow, the VM page's are not
+  sb.rpc = (n, a) => { const q = rpc(n, a), then = q.then; if(a && a.p_grain === 'week') q.then = (ok, bad) => gate.then(() => then(ok, bad)); return q; };
+  try { const loading = INV._load(); await page(); go(); await loading; INV._compute(); assert.ok(INV._state.sales, 'its sales arrived last'); } finally { sb.rpc = rpc; }
+  assert.equal(INV._state.rows.length, 10, 'loading: it still gets its rows');
 });
 test('one formula: MOC 3M and its parts are computed in inventory.js only', () => {
   const rules = source('vm-list.js') + source('vm-deal.js'), inv = source('inventory.js');
@@ -165,6 +177,19 @@ test('the page: opens on the list ahead, says which day and which file it uses',
   assert.equal($('vmBody').hidden, false);
   assert.match($('vmInfo').innerHTML, /01\/2027.*đang mở.*Ngày tạm: <b>01\/01\/2027<\/b>.*Y4A 25\/12\/2026 · AMZ 20\/12\/2026.*24\/12\/2026/);
   assert.match($('vmTable').innerHTML, /data-sku="HID1"/);
+});
+test('the quick search of the top bar: Old PL, a SKU without a PL, text', async () => {
+  db = sample(); db.skus[1].sub_pl = 'Old line'; db.skus[2].main_pl = null;
+  const found = async gs => { Object.assign(GS, {sku: '', pl: null, text: ''}, gs); const $ = await open();
+    return [...$('vmGroups').innerHTML.matchAll(/· (\d+)/g)].reduce((t, m) => t + +m[1], 0); };
+  try {
+    assert.equal(await found({}), 11);
+    assert.equal(await found({pl: {kind: 'subPL', name: 'Old line'}}), 1);
+    assert.equal(await found({pl: {kind: 'mainPL', name: 'Unclassified'}}), 1);
+    assert.equal(await found({pl: {kind: 'mainPL', name: 'Line 1'}}), 10);
+    assert.equal(await found({text: 'old li'}), 1);
+    assert.equal(await found({sku: 'SK03'}), 1);
+  } finally { globalThis.GS = {}; }
 });
 test('REQ-18: a read that fails or is empty: an error and no suggestion', async () => {
   for(const [what, name] of [['sales_trend_by_sku', 'số bán'], ['sales_date_bounds', 'số bán'], ['inventory_sellable', 'tồn kho'], ['amz_inventory_asin', 'tồn kho'], ['incoming_detail', 'hàng về'], ['skus', 'danh sách SKU']]){

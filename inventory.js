@@ -112,7 +112,7 @@ INV.etaFile = r => r.eta_salable_date || r.eta_salable_original || null;
 
 // ---------------------------------------------------------------- state
 const IV = {country: 'USA', pic: '', pl: '', spl: '', sku: '', src: '', risk: '', q: '', etaMode: 'file', gran: 'week', dwk: 0, mode: 'pl',
-  data: null, loadedFor: null, sales: null, daily: null, rows: [], sort: 'oosSort', dir: 1, sel: null,
+  data: null, newer: null, loadedFor: null, sales: null, daily: null, rows: [], sort: 'oosSort', dir: 1, sel: null,
   lf: null, ghost: false, view: 'chart', grid: 'inc', memo: {pl: new Map(), sku: new Map()}};
 const HZN = 16;   // weeks on the chart / projection
 // USA only; the SKU list, PIC, Main PL / Sub PL and lifecycle come from the follow-up (table skus)
@@ -243,19 +243,23 @@ INV.fresh = async function(skus, shown){
     need('tồn kho', h.selectPar('inventory_sellable', q => q.eq('country', c), ['sku']), true),
     need('tồn kho', h.selectPar('amz_inventory_asin', q => q.eq('country', c), ['asin'])),
     need('số bán', sales)]);
-  sameNumbers(sold, shown);
+  const kept = readSalesCache(cacheKey(c, sold.max));
+  if(!kept || !sameSales(kept.daily, sold, shown)) try { localStorage.removeItem(CACHE_K); } catch(e){}
+  IV.newer = {sold, shown};
   return {inc, sell, asin, ...sold};
 };
-// Inventory Tracking shows the same MOC at the same time: what it holds is read again when it opens next,
-// its sales history only when the 3 months just read differ from it
-function sameNumbers(sold, shown){
-  IV.data = null;
-  const same = D => { if(!D || D.maxDate !== sold.max) return false;
-    const m3 = INV.m3(D.dataDays, D.maxDate).days;
-    return m3.join() === sold.days.join() && shown.every(s => { const a = D.by.get(s), b = sold.by.get(s); return m3.every(d => ((a && a.get(d)) || 0) === ((b && b.get(d)) || 0)); }); };
-  if(IV.daily && !same(IV.daily)) IV.sales = IV.daily = null;
-  const kept = readSalesCache(cacheKey('USA', sold.max));
-  if(!kept || !same(kept.daily)) try { localStorage.removeItem(CACHE_K); } catch(e){}
+// are the 3 months of sales in D (IV.daily) the ones INV.fresh just read?
+function sameSales(D, sold, shown){
+  if(!D || D.maxDate !== sold.max) return false;
+  const m3 = INV.m3(D.dataDays, D.maxDate).days;
+  return m3.join() === sold.days.join() && shown.every(s => { const a = D.by.get(s), b = sold.by.get(s); return m3.every(d => ((a && a.get(d)) || 0) === ((b && b.get(d)) || 0)); });
+}
+// The Inventory tab must show the same MOC as the VM deal page: after an INV.fresh it reads its stock again when it opens next, and its
+// sales history only when that differs. Only INV.render calls this: INV.fresh may end while this tab is open or loading, and must not empty it.
+function dropOlder(){
+  if(!IV.newer) return;
+  const {sold, shown} = IV.newer; IV.newer = null; IV.data = null;
+  if(IV.daily && !sameSales(IV.daily, sold, shown)) IV.sales = IV.daily = null;
 }
 // ---------------------------------------------------------------- compute
 // expected extra delay per source × physical status, learned from the file itself:
@@ -464,6 +468,7 @@ INV.render = async function(){
   const host = document.getElementById('view-inv'); if(!host) return;
   const h = H();
   if(!host.dataset.built){ build(host); host.dataset.built = '1'; }
+  dropOlder();
   if(!IV.data || IV.loadedFor !== IV.country){
     host.querySelector('#ivBody').innerHTML = '<tr><td colspan="14" style="padding:18px;color:var(--muted)">Đang tải tồn kho, incoming và số bán…</td></tr>';
     try { await load(); }
@@ -1646,5 +1651,5 @@ if(typeof document !== 'undefined'){
 @media (max-width:1100px){.iv-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.iv-late-grid{grid-template-columns:1fr}}`;
   document.head.appendChild(css);
 }
-INV._state = IV; INV._load = load; INV._compute = compute;
+INV._state = IV; INV._load = load; INV._dropOlder = dropOlder; INV._compute = compute;
 })();

@@ -37,7 +37,7 @@ async function loadLists(){
   lists = data;
 }
 async function loadNumbers(){
-  const skus = await fetchAllRows(o => sb.from('skus').select('sku,asin,product_name,main_pl,pic,lifecycle,channel', o).order('sku')).catch(e => { throw Object.assign(new Error(e.message || e), {what: 'danh sách SKU'}); });
+  const skus = await fetchAllRows(o => sb.from('skus').select('sku,asin,product_name,main_pl,sub_pl,pic,lifecycle,channel', o).order('sku')).catch(e => { throw Object.assign(new Error(e.message || e), {what: 'danh sách SKU'}); });
   // every SKU, also those the other tabs hide
   return {skus, ...await INV.fresh(skus.map(s => s.sku), skus.filter(s => !isInactiveSku(s)).map(s => s.sku))};
 }
@@ -93,7 +93,7 @@ function draw(){
 const text = v => v || '-';   // '-' = blank, in a filter
 const inFilter = (r, skip) => (skip === 'pic' || !F.pic || r.pic === F.pic) && (skip === 'pl' || !F.pl || text(r.pl) === F.pl) && (!F.lc || text(r.lifecycle) === F.lc) && (!F.why || r.why === F.why)
   && (!F.q || [r.sku, r.asin, r.name].join(' ').toLowerCase().includes(F.q.trim().toLowerCase()))
-  && matchGS({sku: r.sku, asin: r.asin, productName: r.name, mainPL: r.pl, subPL: '', pic: r.pic});
+  && matchGS({sku: r.sku, asin: r.asin, productName: r.name, mainPL: r.pl || 'Unclassified', subPL: r.subPl || 'Unclassified', pic: r.pic});   // blank = 'Unclassified' in the quick search, as in ROWS
 function drawFilters(){
   const values = (f, of) => [...new Set((of || rows).map(r => text(r[f])))].sort((a, b) => (a === '-') - (b === '-') || a.localeCompare(b, 'vi'));
   const fill = (id, key, list, label) => { if(F[key] && !list.includes(F[key])) F[key] = '';
