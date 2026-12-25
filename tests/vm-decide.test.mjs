@@ -96,6 +96,12 @@ test('E05-REQ-35: a deal that runs keeps the price and the sales it was decided 
   const was = look().numbers, row = {status: 'accepted', decidedAt: 'x', numbers: was, end: '2027-01-20'}, r = look({row, today: '2027-01-08', facts: {priceNow: 25, unitsPerDay: 40}});
   assert.deepEqual([r.numbers.price_now, r.numbers.units_per_day], [30, 10]);
 });
+test('a deal that never ran takes the numbers of now; one that only lacks its reason can be accepted again', () => {
+  const was = look().numbers, now = {today: '2027-01-08', facts: {priceNow: 26, unitsPerDay: 40}}, r = look({...now, row: {status: 'pending', numbers: was, decidedStart: '2027-01-05'}});
+  assert.deepEqual([r.numbers.price_now, r.numbers.units_per_day], [26, 40]); assert.ok(r.issues.some(i => i.stop));
+  const again = look({...now, row: {status: 'pending', needsReason: true, numbers: was, decidedStart: '2027-01-05'}}); assert.deepEqual([again.numbers.price_now, again.numbers.units_per_day], [30, 10]); assert.ok(!again.issues.some(i => i.stop));
+  assert.ok(look({...now, row: {status: 'pending', needsReason: true, numbers: was, decidedStart: '2027-01-04'}}).issues.some(i => i.stop), 'on other days it is a new deal');
+});
 test('E05-REQ-36: what waits for whom', () => {
   const of = (status, pic) => ({status, pic}), n = (me, lead) => [of('pending', 'Pic A'), of('returned', 'Pic A'), of('pending', 'Pic B'), of('pending', 'Unassigned'), of('declined', 'Pic A'), of('counter', 'Pic A'), of('accepted', 'Pic A'), of('waiting', 'Pic A')].filter(r => WD.waits(r, me, lead)).length;
   assert.deepEqual([n('Pic A', false), n('Pic B', false), n('', true), n('', false), n('Pic A', true)], [2, 1, 1, 0, 3]);

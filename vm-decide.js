@@ -57,12 +57,13 @@ const loadAt = (row, now) => row.start ? DR.loadAt(row.start, now) : now;
 // deals: Vendor Central deals (rows of deal_plan); today: US Pacific.
 // → {ok: false, errors} or {ok, numbers: as stored with the decision, gmv, total, marks, needsReason, issues: [{text, stop}]}; stop = it cannot be accepted with this
 function assess({row, offer, facts, lowest, stock, deals, today}, DC, cm3Calc){
-  const deal = dealOf(row, offer), running = !!row.start && row.start < today && !!row.numbers;   // its selling price is the deal price now: it keeps what it was decided on, like a VC deal
+  const deal = dealOf(row, offer), again = !!row.needsReason && !!row.numbers && row.decidedStart === row.start,   // it was accepted on these days and only lacks its reason
+    running = !!row.start && row.start < today && !!row.numbers && (row.status === 'accepted' || again);   // its selling price is the deal price now: it keeps what it was decided on, like a VC deal
   const r = DR.work(facts, deal, running ? row.numbers : null, DC, cm3Calc);
   if(!r.ok) return r;
   const n = r.numbers, issues = [], add = (text, stop = false) => issues.push({text, stop}), checks = marks(offer.price, lowest);
   if(!row.start) add('Chưa chọn ngày chạy', true);
-  else if(row.start < today) add(`Ngày bắt đầu ${dmy(row.start)} đã qua (giờ US Pacific), cần chọn lại ngày`, true);
+  else if(row.start < today && row.status !== 'accepted' && !again) add(`Ngày bắt đầu ${dmy(row.start)} đã qua (giờ US Pacific), cần chọn lại ngày`, true);
   const clash = row.start ? DR.overlaps(deals, {...deal, status: 'New'}, null) : [];
   if(clash.length) add(`Trùng ngày với deal VC: ${clash.map(d => `${d.type} ${span(d)}`).join(', ')}. Dời hoặc bỏ deal đó ở Kế hoạch deal, hoặc đổi ngày`, true);
   if(n.cm3_deal !== null && n.cm3_deal < 0) add('CM3 âm');

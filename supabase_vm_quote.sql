@@ -83,7 +83,7 @@ alter table vm_deal_asins add column if not exists version         int not null 
 alter table vm_deal_asins add column if not exists decided_round   int;
 alter table vm_deal_asins add column if not exists ask_price       numeric;    -- counter only: what the PIC asks for
 alter table vm_deal_asins add column if not exists ask_funding     numeric;
-alter table vm_deal_asins add column if not exists pic_note        text;       -- of a counter, or why it was declined
+alter table vm_deal_asins add column if not exists pic_note        text;       -- of the decision, or why it was declined; why a loss was accepted is cm3_reason
 alter table vm_deal_asins add column if not exists start_date      date;       -- of an accepted ASIN always those of vm_list_items
 alter table vm_deal_asins add column if not exists end_date        date;
 alter table vm_deal_asins add column if not exists numbers         jsonb;      -- deal_number_keys() in supabase_deal_plan.sql
@@ -263,7 +263,8 @@ begin
   if p_action = 'accept' then
     d.status := 'accepted';
     if d.start_date is null then raise exception using errcode = '22023', message = 'Ngày chạy: chưa chọn ngày bắt đầu và ngày kết thúc. Chọn ngày rồi mới đồng ý được.'; end if;
-    if d.start_date < deal_today() then raise exception using errcode = '22023', message = format('Ngày chạy: ngày bắt đầu %s đã qua, hôm nay là %s theo giờ US Pacific. Chọn lại ngày rồi mới đồng ý được.', to_char(d.start_date, 'DD/MM/YYYY'), to_char(deal_today(), 'DD/MM/YYYY')); end if;
+    -- one that was accepted on these days already and only lacks its reason can be accepted again once it runs
+    if d.start_date < deal_today() and not (v_old.needs_reason and v_old.start_date is not distinct from d.start_date) then raise exception using errcode = '22023', message = format('Ngày chạy: ngày bắt đầu %s đã qua, hôm nay là %s theo giờ US Pacific. Chọn lại ngày rồi mới đồng ý được.', to_char(d.start_date, 'DD/MM/YYYY'), to_char(deal_today(), 'DD/MM/YYYY')); end if;
     perform vm_deal_lock(d.sku);
     v_clash := vm_deal_clash(d.sku, d.start_date, d.end_date);
     if v_clash is not null then raise exception using errcode = '22023', message = format('Trùng ngày với deal VC: %s. Dời hoặc bỏ deal đó ở trang Kế hoạch deal, hoặc đổi ngày của VM deal.', v_clash); end if;
@@ -278,7 +279,10 @@ begin
     if d.manual_po then raise exception using errcode = '22023', message = format('ASIN %s có Manual PO nên phải chạy, không từ chối được. Vẫn trả giá được.', p_asin); end if;
   end if;
   d := vm_deal_count(d, p_numbers, p_warnings);
-  if p_action = 'accept' then d := vm_deal_why(d, v_note); end if;
+  if p_action = 'accept' then
+    d := vm_deal_why(d, v_note);
+    if d.cm3_reason is null then d.pic_note := v_note; end if;   -- no loss to explain: what was written is a note
+  end if;
   d.decided_round := d.price_round; d.decided_at := now(); d.decided_by := lower(auth.jwt() ->> 'email'); d.decided_by_name := vm_my_name();
   perform vm_deal_store(d);
   insert into vm_list_changes (month, action, sku, old_value, new_value, changed_by, changed_by_name) values (p_month, p_action, d.sku, vm_deal_value(v_old), vm_deal_value(d), d.decided_by, d.decided_by_name);

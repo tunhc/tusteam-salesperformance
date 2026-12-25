@@ -213,7 +213,8 @@ begin
 
   foreach v_sku in array v_skus loop
     select * into v_old from vm_list_items where month = p_month and sku = v_sku;
-    if v_run and v_old.removed then raise exception using errcode = '22023', message = format('SKU %s đã bớt khỏi danh sách. Lấy lại trước khi chọn ngày hoặc event.', v_sku); end if;
+    -- on a closed list only a removed SKU that the VM quoted all the same gets here: it runs, so it can have dates
+    if v_run and v_old.removed and v_list.status <> 'closed' then raise exception using errcode = '22023', message = format('SKU %s đã bớt khỏi danh sách. Lấy lại trước khi chọn ngày hoặc event.', v_sku); end if;
     v_new := v_old;
     v_new.added := p_op = 'add' or coalesce(v_old.added, false);
     v_new.removed := p_op = 'remove';

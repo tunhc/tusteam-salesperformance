@@ -44,7 +44,7 @@ const noCost = r => { const m = WD.lacksCost(r) && !late(r) && r.numbers.missing
 const DEAL_COLS = [['sku', 'SKU', 0, pickCell], ['', '', 0, r => `<button class="btn small${WD.waits(r, mine(), lead()) ? ' primary' : ''}" type="button" data-open="${esc(r.asin)}" aria-label="Mở ${esc(r.sku)}">${can(r) && r.status !== 'waiting' ? WD.waits(r, mine(), lead()) ? 'Quyết định' : 'Xem, đổi' : 'Xem'}</button>`], ['asin', 'ASIN', 0, r => esc(r.asin) + (r.extra ? ' <span class="badge gray">VM tự thêm</span>' : '')], ['name', 'Tên sản phẩm', 0, r => esc(r.name)],
   ['status', 'Trạng thái', 0, r => `<span class="badge ${VQ.STATUS[r.status][1]}">${VQ.STATUS[r.status][0]}</span>` + (r.noVrp && r.status === 'waiting' ? ' <span class="badge red">Thiếu VRP</span>' : '') + (r.needsReason ? '<small class="sk-was">CM3 âm, cần lý do</small>' : '') + noCost(r), r => VQ.STATUS[r.status][0]],
   ['holder', 'Đang giữ', 0, r => esc(r.holder)], ['price', 'Giá VM', 1, r => usd(r.price)], ['funding', 'Funding / unit', 1, r => usd(r.funding)], ['round', 'Vòng', 1, r => r.round ?? '—'],
-  ['ask', 'PIC đề nghị', 0, r => r.status === 'counter' ? `${usd(r.askPrice)} / ${usd(r.askFunding)}` : '—', r => r.status === 'counter' ? r.askPrice : ''],
+  ['ask', 'PIC đề nghị', 1, r => r.status === 'counter' ? `${usd(r.askPrice)} / ${usd(r.askFunding)}` : '—', r => r.status === 'counter' ? r.askPrice : -1],
   ['cm3', 'CM3 mỗi unit', 1, r => { const v = cm3Of(r); return v === null ? '—' : `<span${v < 0 ? ' class="dp-bad"' : ''}>${WD.usd(v)}</span>${r.reason ? `<small class="sk-was">${esc(r.reason)}</small>` : ''}`; }, r => cm3Of(r) ?? -Infinity], ['units', 'Unit dự kiến', 1, r => decidedOf(r) && r.units !== null ? int(r.units) : '—', r => decidedOf(r) ? r.units ?? -1 : -1], ['total', 'Tổng funding', 1, r => decidedOf(r) && r.total !== null ? '$' + int(r.total) : '—', r => decidedOf(r) ? r.total ?? -1 : -1],
   ['po', 'Manual PO', 0, r => r.po === null ? '—' : r.po ? 'Có' + (r.qty === null ? '' : ` · ${int(r.qty)}`) : 'Không', r => r.po ? 1 : r.po === null ? 3 : 2], ['start', 'Ngày chạy', 0, r => dates(r)], ['event', 'Event', 0, r => esc(eventName(r)) || '—', r => eventName(r)],
   ['lowest', 'Lowest price', 1, r => usd(r.lowest)], ['star', 'Star Rating', 0, r => esc(r.star) || '—'], ['note', 'Note của VM', 0, r => esc(r.note) || '—'], ['vrp', 'VRP', 1, r => usd(r.vrp)], ['list', 'List price', 1, r => usd(r.list)], ['was', 'Was price', 1, r => usd(r.was)],
@@ -77,7 +77,7 @@ async function readList(m){
   const l = data.find(x => x.month === m), all = (t, cols, key) => fetchAllRows(o => sb.from(t).select(cols, o).eq('month', m).order(key));
   const [items, done, lines, asins, round, events] = !l ? [[], [], [], [], [], []] : await Promise.all([all('vm_list_items', 'sku,added,removed,start_date,end_date,event_id,rev,updated_by_name', 'sku'), all('vm_list_done', 'pic,skus,changed,done_at,done_by_name', 'pic'),
     l.status === 'closed' ? readLines(m, l.close_no) : [],
-    l.round_no ? all('vm_deal_asins', 'asin,sku,extra,status,price,funding,price_round,vrp_missing,lowest_price,note,star_rating,manual_po,manual_qty,vrp,list_price,was_price,needs_reason,version,cm3,cm3_reason,numbers,units,total_funding,warnings,ask_price,ask_funding,pic_note,decided_at,decided_by_name', 'asin') : [],
+    l.round_no ? all('vm_deal_asins', 'asin,sku,extra,status,price,funding,price_round,vrp_missing,lowest_price,note,star_rating,manual_po,manual_qty,vrp,list_price,was_price,needs_reason,version,cm3,cm3_reason,numbers,units,total_funding,warnings,ask_price,ask_funding,pic_note,start_date,decided_at,decided_by_name', 'asin') : [],
     l.round_no ? fetchAllRows(o => sb.from('vm_quote_rounds').select('round_no,file_name,loaded_at,loaded_by_name', o).eq('month', m).eq('round_no', l.round_no).order('round_no')) : [],
     fetchAllRows(o => sb.from('deal_events').select(EP.COLS, o).order('id'))]);
   return {lists: data, month: m, detail: {month: m, items: new Map(items.map(i => [i.sku, i])), done, lines, asins, round: round[0] || null, events: EP.sort(events)}};
@@ -199,7 +199,7 @@ function draw(){
 // what waits for this person, before anything else; the button shows exactly those
 const todo = () => deals.filter(r => WD.waits(r, mine(), lead()));
 function drawTodo(){
-  const n = todo().length, any = !!detail.round && (!!mine() || (lead() && n > 0));
+  const n = todo().length, any = !!detail.round && !!catalog && (!!mine() || (lead() && n > 0));
   if(!n) F.todo = false;
   $('vmTodo').hidden = !any;
   $('vmTodo').innerHTML = !any ? '' : n ? `<b class="vm-n">${n}</b><span>ASIN đang chờ bạn quyết định, tháng ${my(month)}</span><button class="btn${F.todo ? '' : ' primary'}" type="button" data-todo>${F.todo ? 'Xem lại tất cả' : `Mở ${n} ASIN này`}</button>` : `<span class="badge green">Xong</span><span>Không còn ASIN nào chờ bạn quyết định, tháng ${my(month)}</span>`;
@@ -288,7 +288,7 @@ function drawBar(pickable){
 function dialog(title, body, buttons){
   const d = document.createElement('dialog');
   d.className = 'dpw-box sk-dlg'; d.setAttribute('aria-label', title);
-  d.innerHTML = `<h3>${esc(title)}</h3>${body}<div class="dpw-msg" role="status"></div><div class="dpw-act"></div>`;
+  d.innerHTML = `<h3>${esc(title)}</h3>${body}<div class="dpw-foot"><div class="dpw-msg" role="status"></div><div class="dpw-act"></div></div>`;
   buttons.forEach(([label, fn, kind]) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.className = kind === 'left' ? 'sk-del' : kind ? 'pri' : ''; b.onclick = () => fn(d); d.querySelector('.dpw-act').appendChild(b); });
   d.oncancel = e => { if(busy) e.preventDefault(); };
   d.onclose = () => { d.remove(); storeCosts(); };
@@ -314,13 +314,16 @@ function ask(title, body, label, name, args, done, fail){
   d.querySelector('.dpw-act button').focus();
 }
 // The dates and the event of one or several ASINs. What the reader leaves as it was is not sent, so ASINs with different dates or events keep them
-function openDates(list){
+function openDates(all){
+  if(isClosed() && detail.round && !catalog) return say('Chưa tải được danh sách SKU nên chưa đổi ngày được. Bấm Tải lại để thử lại.');
+  const list = all.filter((r, i) => all.findIndex(x => x.sku === r.sku) === i);   // dates and event belong to the SKU, also when it has two ASINs in the month
   const m = month, day = today(), last = VL.addMonths(m, 1), end = new Date(Date.parse(last) - 864e5).toISOString().slice(0, 10), one = list[0], many = list.length > 1;
   const same = list.every(r => r.start === one.start && r.end === one.end), sameEvent = list.every(r => r.event === one.event), KEEP = 'keep';
   const was = {from: same ? one.start : '', to: same ? one.end : '', event: sameEvent ? String(one.event || '') : KEEP};
   // event: undefined = as it is, null = none; from '' = the dates as they are, null = none
   // an ASIN with a decision gets the numbers of the new dates with them (vm_deal_moved)
-  const quoted = r => deals.filter(q => q.sku === r.sku && q.version !== null), decided = list.flatMap(quoted).filter(WD.decided);
+  // the rows as they are when the form opens: the page may read everything again meanwhile
+  const known = new Map(list.map(r => [r.sku, deals.filter(q => q.sku === r.sku && q.version !== null)])), quoted = r => known.get(r.sku), decided = list.flatMap(quoted).filter(WD.decided);
   let counting = false;
   const send = async (d, event, from, to) => {
     if(busy || counting) return;
@@ -450,8 +453,8 @@ const reopen = () => ask(`Mở lại danh sách tháng ${my(month)}?`, '<p>Danh 
 async function openHistory(){
   const m = month, d = dialog(`Lịch sử danh sách tháng ${my(m)}`, '<div class="vm-hist">Đang tải…</div>', [['Đóng', close]]), box = d.querySelector('.vm-hist');
   const state = v => v && v.removed ? 'đã bớt' : v && v.added ? 'PIC thêm' : 'theo luật', days = v => v && v.start ? `${dm(v.start)} – ${dm(v.end)}` : 'chưa có ngày', event = v => v && v.event ? esc(v.event) : 'không có event', n = v => v && v.skus ? `${v.skus.length} ASIN${v.changed ? ', đã đổi' : ''}` : 'chưa xong';
-  const usd2 = v => v === undefined || v === null ? '—' : WD.usd(+v), deal = v => `giá ${usd2(v.price)}, funding ${usd2(v.funding)}, vòng ${+v.round}, ${v.start ? `${dm(v.start)}–${dm(v.end)}` : 'chưa có ngày'}, CM3 ${v.cm3 === undefined ? 'thiếu cost' : usd2(v.cm3)}${v.units === undefined ? '' : `, ${int(v.units)} unit, tổng funding $${int(v.total_funding || 0)}`}${v.reason ? `. Lý do: ${esc(v.reason)}` : ''}${v.note ? `. Ghi chú: ${esc(v.note)}` : ''}${v.warnings ? `<small class="sk-was">Cảnh báo lúc đó: ${v.warnings.map(esc).join('; ')}</small>` : ''}`;
-  const TEXT = {accept: c => `Đồng ý <b>${esc(c.sku)}</b>: ${deal(c.new_value)}`, counter: c => `Trả giá <b>${esc(c.sku)}</b>: đề nghị ${usd2(c.new_value.ask_price)} / ${usd2(c.new_value.ask_funding)}; VM ${deal(c.new_value)}`, decline: c => `Từ chối <b>${esc(c.sku)}</b>: ${deal(c.new_value)}`,
+  const usd2 = v => v === undefined || v === null ? '—' : WD.usd(+v), deal = v => `${v.ask_price === undefined ? `giá ${usd2(v.price)}, funding ${usd2(v.funding)}` : `đề nghị ${usd2(v.ask_price)} / ${usd2(v.ask_funding)} (VM báo ${usd2(v.price)} / ${usd2(v.funding)})`}, vòng ${+v.round}, ${v.start ? `${dm(v.start)}–${dm(v.end)}` : 'chưa có ngày'}, CM3 ${v.cm3 === undefined ? 'thiếu cost' : usd2(v.cm3)}${v.units === undefined ? '' : `, ${int(v.units)} unit, tổng funding $${int(v.total_funding || 0)}`}${v.reason ? `. Lý do: ${esc(v.reason)}` : ''}${v.note ? `. Ghi chú: ${esc(v.note)}` : ''}${v.warnings ? `<small class="sk-was">Cảnh báo lúc đó: ${v.warnings.map(esc).join('; ')}</small>` : ''}`;
+  const TEXT = {accept: c => `Đồng ý <b>${esc(c.sku)}</b>: ${deal(c.new_value)}`, counter: c => `Trả giá <b>${esc(c.sku)}</b>: ${deal(c.new_value)}`, decline: c => `Từ chối <b>${esc(c.sku)}</b>: ${deal(c.new_value)}`,
     fill: c => `<b>${esc(c.sku)}</b> đã có cost, dashboard tính được CM3 ${usd2(c.new_value.cm3)}${c.new_value.status === 'pending' ? ': CM3 âm nên về Chờ PIC quyết định' : c.new_value.reason ? `. Lý do: ${esc(c.new_value.reason)}` : ''}`,
     open: () => 'Mở danh sách', add: c => `Thêm <b>${esc(c.sku)}</b>: ${state(c.old_value)} → ${state(c.new_value)}`, remove: c => `Bớt <b>${esc(c.sku)}</b>: ${state(c.old_value)} → ${state(c.new_value)}`, restore: c => `Lấy lại <b>${esc(c.sku)}</b>: ${state(c.old_value)} → ${state(c.new_value)}`,
     dates: c => { const [a, b] = [c.old_value, c.new_value], ev = event(a) !== event(b), day = days(a) !== days(b) || !ev;   // one entry for both
@@ -504,6 +507,7 @@ function build(page){
   FileSteps.wire('vq', () => downloadFile(true), openQuote);
   $('vmGroups').onclick = e => { const b = e.target.closest('[data-g],[data-find]'); if(!b) return;
     group = b.dataset.g || 'out'; picked.clear();
+    if(F.todo){ F.todo = false; drawTodo(); }   // to another part: no longer only what waits
     if(b.dataset.g) drawTable(); else { F.why = F.lc = ''; drawFilters(); drawTable(); }   // "+ Thêm ASIN": to the SKUs that can be added, ready to search
     if(b.dataset.g) $('vmGroups').querySelector('.active').focus(); else $('vmQ').focus(); };
   $('vmBar').onclick = e => { const b = e.target.closest('[data-bar]'); if(!b) return; const list = shown.filter(r => picked.has(r.sku));
@@ -522,7 +526,7 @@ const RULES = 'MOC = tồn bán được (Y4A + AMZ) ÷ AMS 3M, cùng cách tín
 // again = the page is open already and only the quick search of the top bar changed
 function render(again){
   if(!$('vmBody')) build($('view-vm'));
-  if(again){ if(rows.length) drawTable(); }
+  if(again){ if(rows.length || deals.length){ F.todo = false; drawTodo(); drawTable(); } }
   else if(!busy) load();
 }
 window.VMD = {render};

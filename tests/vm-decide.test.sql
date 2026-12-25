@@ -159,10 +159,22 @@ begin
   perform pg_temp.ok(((pg_temp.d(4)).status, (pg_temp.d(4)).cm3_reason, (pg_temp.d(4)).cm3_reason_auto) = ('accepted', 'Manual PO', true), 'Manual PO: stays');
   perform pg_temp.is(pg_temp.decide(one, 7, 'accept', '{"cm3_deal": -1}', 'Giữ hạng'), 'ok', 'accepted again with a reason'); perform pg_temp.ok(not (pg_temp.d(7)).needs_reason, 'nothing more needed');
 
+  -- the cost came after the first day: accepted again on the same days with a reason, not on other past days
+  update vm_deal_asins set status = 'pending', needs_reason = true, cm3 = -1, cm3_reason = null, start_date = yesterday, end_date = yesterday + 5 where month = '2038-01-01' and asin = pg_temp.a(7);
+  update vm_list_items set start_date = yesterday - 1, end_date = yesterday + 5 where month = '2038-01-01' and sku = 'ZD07'; perform pg_temp.is(pg_temp.decide(one, 7, 'accept', '{"cm3_deal": -1}', 'Giữ hạng'), '22023 Ngày chạy: ngày bắt đầu%', 'other days');
+  update vm_list_items set start_date = yesterday where month = '2038-01-01' and sku = 'ZD07'; perform pg_temp.is(pg_temp.decide(one, 7, 'accept', '{"cm3_deal": -1}'), '22023 Lý do:%', 'still needs the reason');
+  perform pg_temp.is(pg_temp.decide(one, 7, 'accept', '{"cm3_deal": -1}', 'Giữ hạng'), 'ok', 'the days it runs on'); perform pg_temp.is(pg_temp.decide(one, 7, 'accept', '{"cm3_deal": -1}', 'Giữ hạng'), '22023 Ngày chạy: ngày bắt đầu%', 'only that once');
+  -- a note with a profit is kept
+  perform pg_temp.is(pg_temp.decide(one, 2, 'accept', p_note => 'Đẩy hạng'), 'ok', 'accepted with a note'); perform pg_temp.ok(((pg_temp.d(2)).pic_note, (pg_temp.d(2)).cm3_reason is null) = ('Đẩy hạng', true), 'the note is there');
+
   -- E05-REQ-38: an event of an ASIN the VM added
   perform pg_temp.is(pg_temp.try(one, format('select save_vm_items(''2038-01-01'', ''event'', ''[{"sku": "ZD09", "rev": %s, "event": %s}]'')', pg_temp.rev(9), ev)), 'ok', 'an event for it');
   perform pg_temp.is(pg_temp.try(lead, format('select delete_deal_event(%s, 1)', ev)), '22023 Còn 1 ASIN VM tự thêm tháng 01/2038 đang gắn%', 'it cannot be deleted');
   perform pg_temp.is(pg_temp.try(one, format('select save_vm_items(''2038-01-01'', ''event'', ''[{"sku": "ZD08", "rev": %s, "event": %s}]'')', pg_temp.rev(8), ev)), 'ok', 'and for one of the list'); perform pg_temp.is(pg_temp.try(lead, format('select delete_deal_event(%s, 1)', ev)), '22023 Còn 1 ASIN trong danh sách VM tháng 01/2038, 1 ASIN VM tự thêm%', 'both counted once');
+  -- a SKU the PIC had removed, quoted all the same
+  update vm_list_items set event_id = null where event_id = ev; update vm_list_items set removed = true, event_id = ev where month = '2038-01-01' and sku = 'ZD09';
+  perform pg_temp.is(pg_temp.try(lead, format('select delete_deal_event(%s, 1)', ev)), '22023 Còn 1 ASIN VM tự thêm%', 'its event cannot be deleted'); perform pg_temp.is(pg_temp.dates(one, 9, '2038-01-06', '2038-01-10', '{"cm3_deal": 2}'), 'ok', 'it can have dates');
+  perform pg_temp.ok((select not removed and start_date = '2038-01-06' from vm_list_items where month = '2038-01-01' and sku = 'ZD09'), 'stored');
   update vm_list_items set event_id = null where event_id = ev; perform pg_temp.is(pg_temp.try(lead, format('select delete_deal_event(%s, 1)', ev)), 'ok', 'free');
 
   -- nobody goes around the functions

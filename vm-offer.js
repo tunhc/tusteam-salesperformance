@@ -31,12 +31,13 @@ async function recount(row, start, end, page){
   const moved = {...row, start, end};
   return assess(moved, WD.terms(row), await basis(moved, page.today()), page);
 }
-// only shown, a failed read leaves them out
+// only shown: one that could not be read says so, and is read again with the next answer
+const UNREAD = '<i class="vo-lack">chưa tải được</i>';
 async function extras(row, month, today){
   const day = row.start || VL.startDay(month, today), first = month.slice(0, 8) + '01', soft = p => p.catch(e => { console.error(e); return null; });
   const [k, weeks, months, before] = await Promise.all([soft(selectAll('keepa_products', q => q.eq('asin', row.asin), 'asin,image')), soft(selectAll('targets_weekly', q => q.eq('sku', row.sku), 'week_start,period_start,period_end,target_units')),
     soft(selectAll('targets_monthly', q => q.eq('sku', row.sku).eq('month', first), 'target_units')), soft(selectAll('vm_deal_asins', q => q.eq('sku', row.sku).eq('status', 'accepted').lt('end_date', today), 'asin,end_date'))]);
-  return {image: k && k[0] && k[0].image, target: weeks && months ? WD.dailyTarget(weeks, months[0], day) : null, before: before || []};
+  return {failed: !k || !weeks || !months || !before, noImage: !k, image: k && k[0] && k[0].image, noTarget: !weeks || !months, target: weeks && months ? WD.dailyTarget(weeks, months[0], day) : null, before};
 }
 
 // ---------------- what it looks like ----------------
@@ -62,13 +63,13 @@ function decisionHtml(row){
     ${row.reason ? `<br>Lý do: ${esc(row.reason)}` : ''}${row.picNote ? `<br>Ghi chú: ${esc(row.picNote)}` : ''}<small>Số lưu lúc quyết định. Bên dưới là số của hôm nay.</small></div>`;
 }
 function head(row, x, lane){
-  const img = x && x.image ? `<img src="https://m.media-amazon.com/images/I/${encodeURIComponent(String(x.image).replace(/\.[a-z]+$/i, ''))}._SL200_.jpg" alt="">` : `<div class="vo-noimg">${x ? 'thiếu ảnh' : '…'}</div>`;
+  const img = x && x.image ? `<img src="https://m.media-amazon.com/images/I/${encodeURIComponent(String(x.image).replace(/\.[a-z]+$/i, ''))}._SL200_.jpg" alt="">` : `<div class="vo-noimg">${!x ? '…' : x.noImage ? 'chưa tải được ảnh' : 'thiếu ảnh'}</div>`;
   const po = row.po === null ? LACK : row.po ? `<span class="badge amber">Có, phải chạy</span> ${or(row.qty, v => int(v) + ' unit')}` : 'Không';
   return `<div class="vo-head">${img}<div><b>${esc(row.name) || LACK}</b><span>${esc(row.sku)} · <a href="https://www.amazon.com/dp/${encodeURIComponent(row.asin)}" target="_blank" rel="noopener noreferrer">${esc(row.asin)}</a> · PIC ${row.pic === VL.NOBODY ? LACK : esc(row.pic)}</span>
     <span>Main PL ${or(row.pl, esc)} · Lifecycle ${or(row.lifecycle, esc)} · Lane ${lane === undefined ? '…' : or(lane, esc)}</span><span>Manual PO: ${po}</span></div></div>`;
 }
 function groups(row, offer, b, r, stock, x, today){
-  const n = r && r.numbers, f = b.facts, now = f && f.priceNow > 0 ? f.priceNow : null, box = f && f.priceSource === 'Buy Box (Keepa)', vc = DR.lastEnd(b.deals, row.sku, today, null), ended = [vc, ...x.before.map(d => d.end_date)].filter(Boolean).sort().pop();
+  const n = r && r.numbers, f = b.facts, now = f && f.priceNow > 0 ? f.priceNow : null, box = f && f.priceSource === 'Buy Box (Keepa)', vc = DR.lastEnd(b.deals, row.sku, today, null), ended = [vc, ...(x.before || []).map(d => d.end_date)].filter(Boolean).sort().pop();
   const low = ({days, n: got, low: v}) => item(`Thấp nhất ${days} ngày`, v === null ? LACK : usd(v), v === null ? 'chưa có giá Keepa' : got < days ? `mới có ${got}/${days} ngày` : '');
   const dated = v => !row.start ? NODATE : v;
   return (row.price === null ? '' : group('VM báo' + (row.round ? ` (vòng ${row.round})` : ''), [item('Giá deal', usd(row.price), now ? `${row.price > now ? 'cao hơn' : 'giảm'} ${pct(Math.abs(1 - row.price / now))} so với giá đang bán` : '% giảm: thiếu giá đang bán'), item('Funding mỗi unit', usd(row.funding), pct(row.funding / row.price) + ' giá deal'),
@@ -78,8 +79,8 @@ function groups(row, offer, b, r, stock, x, today){
       item('Unit', dated(or(n.units, int))), item('GMV', dated(or(r.gmv, money))), item('Tổng funding', dated(or(r.total, money)))]) : '')
     + group('Giá tham chiếu', [item('Buy Box', box ? usd(now) : LACK, !box && now ? `đang dùng ${esc(f.priceSource)}: ${usd(now)}` : ''), ...b.lowest.map(low), item('VRP', or(row.vrp, usd), row.noVrp ? 'VM báo thiếu VRP' : ''), item('List price', or(row.list, usd)), item('Was price', or(row.was, usd))])
     + group('Tồn và nhu cầu', [item('Tồn Y4A', or(stock && stock.y4a, int)), item('Tồn AMZ', or(stock && stock.amz, int)), item('Hàng về trước ngày deal', or(stock && stock.inc, int), row.start ? '' : 'tính tới ngày tạm'), item('AMS 3M', or(stock && stock.ams, v => v.toFixed(1))),
-      item('MOC 3M', or(stock && stock.moc, v => v.toFixed(2))), item('MOC gồm hàng về', or(stock && stock.after, v => v.toFixed(2))), item('Target mỗi ngày', or(x.target, v => v.toFixed(1) + ' unit'))])
-    + group('Deal gần nhất', [item('Kết thúc', ended ? dmy(ended) : 'chưa có'), item('Uplift thật', 'chưa có'), item('CM3 thật', 'chưa có')]);
+      item('MOC 3M', or(stock && stock.moc, v => v.toFixed(2))), item('MOC gồm hàng về', or(stock && stock.after, v => v.toFixed(2))), item('Target mỗi ngày', x.noTarget ? UNREAD : or(x.target, v => v.toFixed(1) + ' unit'))])
+    + group('Deal gần nhất', [item('Kết thúc', !x.before ? UNREAD : ended ? dmy(ended) : 'chưa có'), item('Uplift thật', 'chưa có'), item('CM3 thật', 'chưa có')]);
 }
 
 // ---------------- the dialog ----------------
@@ -108,7 +109,7 @@ async function open(row, page){
     $('voMore').innerHTML = groups(row, t.errors.length ? row : t, b, r, stock, x, today);
     if($('voNoteLabel')){ const base = assess(row, row, b, page); $('voNoteLabel').textContent = base.ok && base.needsReason ? `Lý do hoặc ghi chú (đồng ý giá ${usd(row.price)} thì bắt buộc ghi lý do vì CM3 âm)` : 'Lý do hoặc ghi chú (không bắt buộc)'; }
   }
-  async function read(){ await page.ready(); [b, x] = await Promise.all([basis(row, today), x || extras(row, month, today)]); }
+  async function read(){ await page.ready(); [b, x] = await Promise.all([basis(row, today), x && !x.failed ? x : extras(row, month, today)]); }
   d.addEventListener('input', () => { say(''); clearTimeout(wait); wait = setTimeout(draw, 120); });
 
   async function answer(action){

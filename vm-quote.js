@@ -37,7 +37,7 @@ function term(deals, lines, items, skus){
       start: it.start_date || '', end: it.end_date || '', event: it.event_id || null, rev: it.rev || 0, version: d.version ?? null,
       // the last decision, as it was stored: VmDecide.decided() says whether it still holds
       cm3: d.cm3 ?? null, reason: d.cm3_reason || '', numbers: d.numbers || null, units: d.units ?? null, total: d.total_funding ?? null, warnings: d.warnings || [], askPrice: d.ask_price ?? null, askFunding: d.ask_funding ?? null, picNote: d.pic_note || '',
-      decidedAt: d.decided_at || null, decidedBy: d.decided_by_name || '', group: d.status === 'waiting' ? 'wait' : 'quoted'}; });
+      decidedAt: d.decided_at || null, decidedStart: d.start_date || '', decidedBy: d.decided_by_name || '', group: d.status === 'waiting' ? 'wait' : 'quoted'}; });
 }
 
 // rows: term()

@@ -702,7 +702,7 @@ nav.tabs .dme-menu a[aria-current]{background:rgba(255,112,0,.1);font-weight:700
 .fs-pick select:focus-visible{outline:2px solid var(--orange);outline-offset:1px}
 .fs-tips{margin:0;padding-left:18px;color:var(--muted);font-size:12px;line-height:1.6}
 @media (max-width:620px){.fs{grid-template-columns:1fr}.fs-next{height:30px}.fs-next svg{transform:rotate(90deg)}}
-.sk-dlg .notice{margin:0}.sk-dlg .tablewrap{max-height:320px}
+.dpw-foot{display:grid;gap:10px}.sk-dlg .notice{margin:0}.sk-dlg .tablewrap{max-height:320px}
 /* VM deal (vm-deal.js) */
 .vm-pick{display:inline-flex;align-items:center;gap:8px;cursor:pointer}
 .vm-pick input,#vmAll{width:16px;height:16px;margin:0;accent-color:var(--orange);cursor:pointer;vertical-align:middle}
@@ -718,7 +718,7 @@ nav.tabs .dme-menu a[aria-current]{background:rgba(255,112,0,.1);font-weight:700
 .vo-issues{list-style:none;margin:0;padding:0;display:grid;gap:6px}.vo-issues li{display:flex;gap:8px;align-items:flex-start}.vo-issues .badge{flex:none}.vo-fine{margin:0}
 .vo .dp-nums b span{display:inline;font-size:inherit;color:inherit}.vo .dp-nums b .dp-bad{color:var(--red)}.vo .dpw-act button:first-child{margin-right:auto}
 .vo-more{display:grid;gap:12px}.vo-more section{border-top:1px solid var(--line);padding-top:8px}.vo-more h4{margin:0 0 6px;font-size:13px;color:var(--navy)}.vo-more b{overflow-wrap:anywhere;white-space:normal}
-.vo .dpw-act{position:sticky;bottom:-20px;margin:0 -22px -20px;padding:10px 22px;background:#fff;border-top:1px solid var(--line);flex-wrap:wrap}.vo .dpw-msg{position:sticky;bottom:34px;background:#fff;padding:4px 0}
+.vo .dpw-foot{position:sticky;bottom:-20px;margin:0 -22px -20px;padding:10px 22px;background:#fff;border-top:1px solid var(--line)}.vo .dpw-act{flex-wrap:wrap}
 #vmPics td{white-space:normal}#vmWhy{max-width:190px}
 :is(#vmTodo,#vmTop,#vmProg,#vmBody)[inert]{opacity:.6}
 /* Kế hoạch deal: a wide table and a long form, on the parts of Chỉnh SKU */
@@ -1291,8 +1291,7 @@ nav.tabs .dme-menu a[aria-current]{background:rgba(255,112,0,.1);font-weight:700
 :root[data-theme="dark"] .vo .dp-nums b .dp-bad{color:var(--red)}
 :root[data-theme="dark"] .vo-more section{border-top:1px solid var(--line)}
 :root[data-theme="dark"] .vo-more h4{color:#C9DCF5}
-:root[data-theme="dark"] .vo .dpw-act{background:#121E2E;border-top:1px solid var(--line)}
-:root[data-theme="dark"] .vo .dpw-msg{background:#121E2E}
+:root[data-theme="dark"] .vo .dpw-foot{background:#121E2E;border-top:1px solid var(--line)}
 :root[data-theme="dark"] .dp-wrap td small{color:var(--muted)}
 :root[data-theme="dark"] .dp-bad{color:var(--red)}
 :root[data-theme="dark"] .dp-nums span,:root[data-theme="dark"] .dp-nums small{color:var(--muted)}
