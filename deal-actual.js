@@ -1,52 +1,78 @@
 // What a deal really sold against its plan, and what it brought once it is done: real uplift and real CM3 (DealActual). No DOM, no Supabase; the page is deal-plan.js, the sales come from
 // deal_sales() in supabase_deal_actual.sql. The only place that compares the two. It takes any deal with sku, start_date, end_date,
-// units and cost (units, cost null = not known), and status, removed_at as in the table deal_plan. Needs deal-rules.js (DealRules); the CM3 comes from the deal calculator (deal-calc.js), passed in as DC.
+// units and cost (units, cost null = not known), and status, removed_at as in the table deal_plan. A VM deal has vm: true, final and funding too. Needs deal-rules.js (DealRules); the CM3 comes from the deal calculator (deal-calc.js), passed in as DC.
 // Tests: node --test tests/deal-actual.test.mjs
 globalThis.DealActual = (function(){
 'use strict';
 
 const SHORT = 'Đang hụt', DONE_SHORT = 'Xong, bán hụt', DONE = 'Đã xong', NO_SALES = 'Chưa có số bán', LOSS = 'Lỗ thật';
 const BEFORE = 15;   // days before the first one that the real uplift compares with
+const cents = v => Math.round(v * 100) / 100;
 const dayNo = iso => Date.parse(iso) / 864e5, isoOf = n => new Date(n * 864e5).toISOString().slice(0, 10), least = (a, b) => a < b ? a : b;
 
-// the deals that have sales to look up: in the plan, not Cancelled or Rejected, first day reached
-const tracked = (deal, today) => DealRules.runs(deal) && DealRules.started(deal, today);
-const key = d => d.sku + ' ' + d.start_date + ' ' + d.end_date;   // what the sales of a deal depend on
+// the deals that have sales to look up: in the plan, not Cancelled or Rejected, first day reached; a VM deal only when it runs in a locked month
+const tracked = (deal, today) => DealRules.runs(deal) && (!deal.vm || deal.final === 'run') && DealRules.started(deal, today);
+const key = d => d.sku + ' ' + d.start_date + ' ' + d.end_date + (d.vm ? ' ' + d.funding : '');   // what the sales of a deal depend on
 
 // deals → what to ask deal_sales() for: their days and the days before them
 const ask = deals => deals.map(d => ({sku: d.sku, start_date: isoOf(dayNo(d.start_date) - BEFORE), end_date: d.end_date}));
-// answer of deal_sales(ask(asked)) → the sales to look up in, and the cost of every SKU
+// answer of deal_sales(ask(asked)) → the sales to look up in, the VM deals that cost money in them, and the cost of every SKU
 function read(data, asked){
   const rows = new Map(data.sales.map(([sku, date, units, gmv, promo, deal, coupon, discount, ads]) => [sku + ' ' + date, {units, gmv, promo, deal, coupon, discount, ads}]));
-  return {through: data.through, days: data.days, rows, costs: data.costs, asked: new Set(asked.map(key))};
+  return {through: data.through, days: data.days, rows, costs: data.costs, asked: new Set(asked.map(key)), vm: asked.filter(d => d.vm && d.final === 'run')};
+}
+
+// ---------------- what the VM deals cost ----------------
+// The files have no cost of a VM deal by itself: it is funding × units ordered, and the file has it inside another kind: in deal while only the hourly file is in,
+// in discount once the daily file is (hourly.ts). It is taken out there, so nothing counts twice.
+const vmCost = (d, r) => cents(d.funding * Math.max(0, r.units));
+// the promo of one day of a SKU as this deal shows it: a VM deal with its own cost, every deal without that of the others
+//   vm = own cost, elsewhere = that of other VM deals, under = $ the file has less than the VM deals cost: then the worked out cost counts, and the kind is 0
+function promoOf(deal, r, sales, date){
+  const on = sales.vm.filter(d => d.sku === deal.sku && d.start_date <= date && date <= d.end_date);
+  if(!on.length) return {...r, vm: 0, elsewhere: 0, under: 0};
+  const kind = sales.days[date] ? 'deal' : 'discount', all = cents(on.reduce((t, d) => t + vmCost(d, r), 0)), vm = deal.vm ? vmCost(deal, r) : 0, rest = Math.max(0, cents(r[kind] - all));
+  return {...r, [kind]: all ? rest : r[kind], promo: all ? cents(r.promo - r[kind] + rest + vm) : r.promo, vm, elsewhere: cents(all - vm), under: vm ? Math.max(0, cents(all - r[kind])) : 0};
+}
+// What the leader changed of the funding after the lock. log: the rows of vm_list_changes of the month of the deal, oldest first → [{from, to, at, by}].
+// An ASIN that does not run keeps no funding in the history, so one that runs again is compared with what it had before
+function fundingMoves(log, asin){
+  const out = []; let last = null;
+  log.filter(c => c.new_value && c.new_value.asin === asin).forEach(c => {
+    const of = v => v && v.funding !== undefined && v.funding !== null ? +v.funding : null, from = of(c.old_value) ?? last, to = of(c.new_value);
+    if(from !== null && to !== null && from !== to) out.push({from, to, at: c.changed_at, by: c.changed_by_name || ''});
+    last = to ?? from;
+  });
+  return out;
 }
 
 // null = nothing to show (not in the plan any more, or before its first day), undefined = the sales of this deal were not read yet
 //   state     'none' no day with sales yet, 'running', 'done' the sales reach the last day
 //   ran, left, missing   days with sales, days after the latest day with sales, days before it on which nobody of the team has sales
 //   units, gmv, promo, deal, coupon, discount, ads   sums over days; other = promo the file put in none of the three
+//   vm, elsewhere, under   see promoOf(): vm is in promo, elsewhere (the cost of other VM deals on these days) is not
 //   expected  units it should have sold by now: spread evenly over the days of the deal; the whole plan once it is done. null = no plan
 //   ratio     units / expected, null = cannot be compared; short = below 80%; label = what to call it, '' = nothing to say
-//   used, over   promo / cost of the whole deal (null = no cost), $ above that cost (0 = not above)
+//   used, over   what the deal spent / cost of the whole deal (null = no cost), $ above that cost (0 = not above). Spent = promo, of a VM deal its own cost only
 //   unsplit   days with the hourly file only: deal and discount are in one sum
-//   days      [{date, missing, units, gmv, promo, expected}]
+//   days      [{date, missing, units, gmv, promo, vm, under, expected}]
 function compute(deal, sales, today){
   if(!tracked(deal, today)) return null;
   if(!sales.asked.has(key(deal))) return undefined;
   const total = dayNo(deal.end_date) - dayNo(deal.start_date) + 1, to = sales.through ? least(deal.end_date, sales.through) : '';
-  const days = [], sum = {units: 0, gmv: 0, promo: 0, deal: 0, coupon: 0, discount: 0, ads: 0}, perDay = deal.units === null ? null : deal.units / total;
+  const days = [], sum = {units: 0, gmv: 0, promo: 0, deal: 0, coupon: 0, discount: 0, ads: 0, vm: 0, elsewhere: 0, under: 0}, perDay = deal.units === null ? null : deal.units / total;
   for(let n = dayNo(deal.start_date); to && n <= dayNo(to); n++){
-    const date = isoOf(n), r = sales.rows.get(deal.sku + ' ' + date), missing = !(date in sales.days);
+    const date = isoOf(n), row = sales.rows.get(deal.sku + ' ' + date), missing = !(date in sales.days), r = row && promoOf(deal, row, sales, date);
     if(r) Object.keys(sum).forEach(f => { sum[f] += r[f]; });
-    days.push({date, missing, units: r ? r.units : 0, gmv: r ? r.gmv : 0, promo: r ? r.promo : 0, expected: missing ? null : perDay});
+    days.push({date, missing, units: r ? r.units : 0, gmv: r ? r.gmv : 0, promo: r ? r.promo : 0, vm: r ? r.vm : 0, under: r ? r.under : 0, expected: missing ? null : perDay});
   }
-  const missing = days.filter(d => d.missing).map(d => d.date), ran = days.length - missing.length, left = total - days.length;
-  const out = {total, ran, left, missing, days, ...sum, other: Math.round((sum.promo - sum.deal - sum.coupon - sum.discount) * 100) / 100, unsplit: days.filter(d => sales.days[d.date]).map(d => d.date)};
+  const missing = days.filter(d => d.missing).map(d => d.date), ran = days.length - missing.length, left = total - days.length, spent = deal.vm ? sum.vm : sum.promo;
+  const out = {total, ran, left, missing, days, ...sum, other: Math.round((sum.promo - sum.deal - sum.coupon - sum.discount - sum.vm) * 100) / 100, unsplit: days.filter(d => sales.days[d.date]).map(d => d.date)};
   if(!ran) return {...out, state: 'none', expected: null, ratio: null, short: false, label: NO_SALES, used: null, over: 0};
   const done = left === 0, share = done ? total : ran;   // units × total against plan × share: no rounding on the way to 80%
   const expected = deal.units === null ? null : deal.units * share / total, short = expected !== null && sum.units * total * 5 < deal.units * share * 4;
   return {...out, state: done ? 'done' : 'running', expected, ratio: expected ? sum.units / expected : null, short, label: short ? done ? DONE_SHORT : SHORT : done ? DONE : '',
-    used: deal.cost ? sum.promo / deal.cost : null, over: deal.cost === null ? 0 : Math.max(0, Math.round(sum.promo * 100) - Math.round(deal.cost * 100)) / 100};
+    used: deal.cost ? spent / deal.cost : null, over: deal.cost === null ? 0 : Math.max(0, Math.round(spent * 100) - Math.round(deal.cost * 100)) / 100};
 }
 
 // the other deals of the SKU that ran on a day of this one: the sales of that day are in both
@@ -87,5 +113,5 @@ const lacks = (deal, r) => [deal.units === null && 'unit dự kiến', deal.cm3_
 // the latest deal the sales reach the last day of, null = none
 const lastDone = (deals, sales, today) => deals.filter(d => { const a = compute(d, sales, today); return a && !a.left; }).reduce((m, d) => m && (m.end_date + m.start_date >= d.end_date + d.start_date) ? m : d, null);
 
-return {SHORT, DONE_SHORT, DONE, NO_SALES, LOSS, BEFORE, tracked, key, ask, read, compute, shared, result, prior, lacks, lastDone};
+return {SHORT, DONE_SHORT, DONE, NO_SALES, LOSS, BEFORE, tracked, key, ask, read, fundingMoves, compute, shared, result, prior, lacks, lastDone};
 })();

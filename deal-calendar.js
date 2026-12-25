@@ -1,7 +1,7 @@
 // The calendar of Kế hoạch deal (DealCalendar): the deals of one month as bars, a row per Main PL that opens into its SKUs, and below it what every PL
 // sold against what it should have. No DOM, no Supabase, no formula for units: deal-plan.js picks the deals and hands in what deal-actual.js worked out.
-// An entry is {deal, vm, pl, sku, a, r}: deal = {id, type, start_date, end_date}, vm = a VM deal (own look, not in the comparison), pl = '' without one,
-// a = DealActual.compute(), r = DealActual.result(); both null for a VM deal and undefined or null while there is nothing to go by.
+// An entry is {deal, vm, pl, sku, a, r}: deal = {id, type, start_date, end_date}, vm = a VM deal (own look), pl = '' without one,
+// a = DealActual.compute(), r = DealActual.result(); both null for a VM deal of a month that is not locked, and undefined or null while there is nothing to go by.
 // Tests: node --test tests/deal-calendar.test.mjs
 globalThis.DealCalendar = (function(){
 'use strict';
@@ -16,7 +16,7 @@ const size = month => { const [y, m] = month.split('-').map(Number); return new 
 const step = (month, by) => { const [y, m] = month.split('-').map(Number); return new Date(Date.UTC(y, m - 1 + by, 1)).toISOString().slice(0, 7); };
 const name = pl => pl || NO_PL, byName = (a, b) => name(a.pl).localeCompare(name(b.pl), 'vi');
 
-// a key of STATUS. Without sales to go by (a VM deal, or not read yet) the days alone say it
+// a key of STATUS. Without sales to go by (a VM deal of an open month, or not read yet) the days alone say it
 function status({deal, a, r}, today){
   if(today < deal.start_date) return 'next';
   if(!a) return deal.end_date < today ? 'done' : 'run';
@@ -63,7 +63,7 @@ function rows(entries, month, today){
 //   units: a day on which two of these deals of a SKU ran counts once (shared = days like that); noPlan = deals without expected units, not in the sums; ratio null = nothing to compare
 function compare(entries, month){
   const pls = new Map();
-  entries.filter(e => !e.vm && e.a && e.a.days.some(d => !d.missing && d.date.slice(0, 7) === month)).forEach(e => {
+  entries.filter(e => e.a && e.a.days.some(d => !d.missing && d.date.slice(0, 7) === month)).forEach(e => {
     if(!pls.has(e.pl)) pls.set(e.pl, {pl: e.pl, units: 0, expected: 0, deals: 0, noPlan: 0, shared: 0, seen: new Set()});
     const p = pls.get(e.pl);
     if(e.a.expected === null) return void p.noPlan++;

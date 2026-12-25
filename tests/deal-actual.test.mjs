@@ -141,3 +141,73 @@ test('E07-REQ-25: nothing before the sales of the last day are in', () => {
   assert.equal(brought(rows, {through: date(13)}), null); assert.equal(brought(rows, {now: date(4)}), null); assert.equal(brought(rows, {over: {status: 'Cancelled'}}), null);
   const r = brought(rows); assert.ok(r.uplift > 0 && r.cm3 !== null);
 });
+
+// ---------------- VM deals of a locked month (story 7.4) ----------------
+// 11 days, 05 to 15/01, 110 units planned, $3 a unit; the sales reach 08/01, the fourth day
+const VM = {...DEAL, id: 'vm 2027-01 B0TEST0001', vm: true, final: 'run', type: 'VM Deal', end_date: day(15), units: 110, funding: 3, cost: 330, status: 'VM đã khóa, sẽ chạy'};
+const vm = over => ({...VM, ...over});
+const line = (n, units, deal, coupon, discount, other = 0, sku = 'AAA1') => [sku, day(n), units, units * 25, deal + coupon + discount + other, deal, coupon, discount, 0];
+const look = (d, rows, all = [d], hourly = []) => A.compute(d, sales(rows, all, team(1, 8, [], hourly)), TODAY);
+const kinds = a => [a.vm, a.deal, a.coupon, a.discount, a.other, a.promo];
+
+test('E07-REQ-40: a VM deal is compared with its plan as any other deal', () => {
+  const a = look(VM, [line(5, 10, 0, 0, 30), line(6, 6, 0, 0, 18), line(7, 7, 0, 0, 21), line(8, 5, 0, 0, 15)]);
+  assert.deepEqual([a.units, a.expected, a.ran, a.left, a.state, a.label, a.days.length], [28, 40, 4, 7, 'running', 'Đang hụt', 4]);
+  assert.equal(look(vm({end_date: day(8), units: 28}), [line(5, 28, 0, 0, 84)]).label, 'Đã xong');
+});
+test('E07-REQ-41: no real numbers for what does not run in a locked month', () => {
+  [{final: 'skip'}, {final: 'wait'}, {final: ''}, {final: null}, {final: undefined}, {start_date: day(10)}].forEach(o => assert.equal(look(vm(o), [line(5, 10, 0, 0, 30)]), null, JSON.stringify(o)));
+  // and one that does not run costs a Vendor Central deal nothing
+  assert.deepEqual(kinds(look(DEAL, [line(5, 10, 0, 0, 75)], [DEAL, vm({final: 'skip'})])), [0, 0, 0, 75, 0, 75]);
+});
+test('E07-REQ-42, 43: funding × units of every day, against the funding of the whole deal', () => {
+  const a = look(vm({cost: 60}), [line(5, 20, 0, 0, 60), line(6, 10, 0, 0, 30), line(7, 0, 0, 5, 0), line(8, -2, 0, 0, 0)]);
+  assert.deepEqual(a.days.map(d => d.vm), [60, 30, 0, 0]); assert.deepEqual([a.vm, a.used, a.over, a.promo], [90, 1.5, 30, 95]);   // the coupon is no cost of the VM deal
+  assert.deepEqual([look(vm({funding: .1}), [line(5, 3, 0, 0, 1), line(6, 3, 0, 0, 1)])].map(x => [x.days[0].vm, x.vm]), [[.3, .6]]);
+  const none = look(vm({cost: null}), [line(5, 20, 0, 0, 60)]); assert.deepEqual([none.used, none.over], [null, 0]);
+});
+test('E07-REQ-44: taken out of the kind the file has it in, the sum stays that of the file', () => {
+  assert.deepEqual(kinds(look(VM, [line(5, 20, 0, 0, 75)])), [60, 0, 0, 15, 0, 75]);              // the example of the ticket: daily file
+  assert.deepEqual(kinds(look(VM, [line(5, 10, 50, 0, 0)], [VM], [5])), [30, 20, 0, 0, 0, 50]);   // hourly file only
+  const a = look(VM, [line(5, 20, 7, 4, 75, 2), line(6, 10, 50, 1, 9)], [VM], [6]); assert.deepEqual(kinds(a), [90, 27, 5, 24, 2, 148]); assert.deepEqual(a.days.map(d => d.promo).slice(0, 2), [88, 60]);
+});
+test('E07-REQ-45: the file has less than the VM deal costs', () => {
+  const a = look(VM, [line(5, 20, 0, 5, 40), line(6, 10, 0, 0, 30)]);
+  assert.deepEqual(kinds(a), [90, 0, 5, 0, 0, 95]); assert.deepEqual([a.under, a.days.map(d => [d.promo, d.under]).slice(0, 2)], [20, [[65, 20], [30, 0]]]);
+  assert.deepEqual(kinds(look(VM, [line(5, 20, 50, 0, 100)], [VM], [5])), [60, 0, 0, 100, 0, 160]);   // hourly: only the kind deal holds it
+});
+test('E07-REQ-46: a Vendor Central deal on the same days has no VM cost in it', () => {
+  const vc = deal({end_date: day(6), cost: 100}), rows = [line(5, 20, 10, 0, 75), line(6, 10, 10, 0, 20), line(7, 10, 0, 0, 30)], all = [vc, VM], s = sales(rows, all);
+  const a = A.compute(vc, s, TODAY), b = A.compute(VM, s, TODAY);
+  assert.deepEqual([kinds(a), a.units, a.elsewhere, a.used, a.over, a.under], [[0, 20, 0, 15, 0, 35], 30, 90, .35, 0, 0]);
+  assert.deepEqual([kinds(b), b.units, b.elsewhere, b.under], [[120, 20, 0, 15, 0, 155], 40, 0, 10]);
+  assert.deepEqual([A.shared(vc, all, s, TODAY), A.shared(VM, all, s, TODAY)], [[VM], [vc]]);
+  // two VM deals of a SKU over the end of a month: each its own, together once out of the file
+  const next = vm({id: 'vm 2027-02 B0TEST0001', start_date: day(6), funding: 1}), two = sales([line(6, 10, 0, 0, 45)], [VM, next]);
+  assert.deepEqual([VM, next].map(d => kinds(A.compute(d, two, TODAY))), [[30, 0, 0, 5, 0, 35], [10, 0, 0, 5, 0, 15]]);
+});
+test('INV-2: the numbers of a Vendor Central deal that meets no VM deal do not change', () => {
+  const rows = [line(5, 10, 10, 5, 15, 2), line(6, 7, 20.13, 0, 0), line(7, 8, 0, 3.1, .2), line(8, 9, 1, 1, 1), line(5, 9, 0, 0, 50, 0, 'BBB2')], d = deal({end_date: day(7)}), hourly = [6];
+  const away = [vm({start_date: day(8)}), vm({sku: 'BBB2'}), vm({start_date: day(1), end_date: day(4)})], alone = look(d, rows, [d], hourly), beside = look(d, rows, [d, ...away], hourly);
+  assert.deepEqual(beside, alone); assert.deepEqual([kinds(beside).map(v => +v.toFixed(2)), beside.units, +beside.used.toFixed(6), beside.over], [[0, 30.13, 8.1, 15.2, 2, 55.43], 25, .184767, 0]);
+  const real = more => { const x = {...PLAN}, s = A.read({through: date(14), days: Object.fromEntries(range(-10, 14, n => [date(n), false])), sales: [sell(1, 5), sell(5, 10, 250, 30, 17.5)], costs: {AAA1: COST}}, [x, ...more]); return A.result(x, A.compute(x, s, NOW), s, 'DI', DC, cm3Calc); };
+  assert.deepEqual(real([vm({sku: 'BBB2'}), vm({start_date: date(-9), end_date: date(4)})]), real([]));
+});
+test('E07-REQ-47: the VM cost is in the real CM3 once', () => {
+  const x = {...PLAN, vm: true, final: 'run', funding: 3}, plan = DC.compute({cost: COST, channel: 'DI', adsRate: .07, unitsPerDay: 1, priceNow: 30}, {sku: 'AAA1', price: 25, funding: 3, type: 'VM Deal', start: day(5), end: day(14)}, cm3Calc).cm3Deal;
+  const real = discount => { const s = A.read({through: date(14), days: Object.fromEntries(range(-10, 14, n => [date(n), false])), sales: [sell(1, 5), ['AAA1', day(5), 10, 250, discount, 0, 0, discount, 17.5]], costs: {AAA1: COST}}, [x]); return A.result(x, A.compute(x, s, NOW), s, 'DI', DC, cm3Calc); };
+  assert.ok(Math.abs(real(30).cm3 - plan) < 1e-6); assert.ok(Math.abs(real(12).cm3 - plan) < 1e-6, 'the file has less');   // only VM promo
+  near(real(30).total, real(30).cm3 * 10); assert.ok(real(45).cm3 < plan); near(real(30).uplift, 3);   // 5 in 15 days, 10 in 10
+});
+test('E07-REQ-48: another funding counts for every day, and the history says from what and when', () => {
+  const rows = [line(5, 20, 0, 0, 60), line(6, 10, 0, 0, 30)]; assert.deepEqual(look(vm({funding: 2}), rows).days.slice(0, 2).map(d => d.vm), [40, 20]);
+  assert.equal(A.compute(vm({funding: 2}), sales(rows, [VM]), TODAY), undefined);   // read with the old funding: asked again, so that a Vendor Central deal beside it changes too
+  const log = (action, a, b, at) => ({action, old_value: a, new_value: {asin: 'B0TEST0001', ...b}, changed_at: at, changed_by_name: 'Lead'}), f = v => ({funding: v});
+  assert.deepEqual(A.fundingMoves([log('edit', f(3), f(3), 'a'), log('edit', f(3), f(2), 'b'), {...log('edit', f(9), f(8), 'x'), new_value: {asin: 'B0OTHER', funding: 8}}], 'B0TEST0001'), [{from: 3, to: 2, at: 'b', by: 'Lead'}]);
+  assert.deepEqual(A.fundingMoves([log('late', {}, f(3), 'a'), log('drop', f(3), {}, 'b'), log('rerun', {}, f(2.5), 'c')], 'B0TEST0001').map(m => [m.from, m.to, m.at]), [[3, 2.5, 'c']]);
+  assert.deepEqual(A.fundingMoves([log('rerun', {}, f(2), 'a')], 'B0TEST0001'), []);
+});
+test('E07-REQ-49, 50: a VM deal can be the latest one, and lacks what any deal lacks', () => {
+  const vc = {...PLAN, start_date: date(-9), end_date: date(-5)}, done = vm({start_date: day(1), end_date: day(4)}), s = A.read({through: day(8), days: team(1, 8), sales: [], costs: {}}, [vc, done, VM]);
+  assert.equal(A.lastDone([vc, done, VM], s, TODAY), done); assert.deepEqual(A.lacks({...done, cm3_deal: null}, {uplift: 1, cm3: null, noCm3: 'thiếu cost: FOB'}), ['CM3 dự kiến', 'CM3 thật (thiếu cost: FOB)']);
+});
