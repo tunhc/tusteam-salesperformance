@@ -536,7 +536,7 @@ function productOf(asin, el){
   const k = products.get(asin) || {}, at = el.closest('[data-deal], [data-cm3]'), x = at && onCalendar().find(e => String(e.deal.id) === (at.dataset.deal || at.dataset.cm3));
   const d = x ? x.deal : [...skus.values()].find(s => s.asin === asin) || {}, s = x && C.status(x, R.today(new Date())), z = x && ['run', 'short'].includes(s) ? amazon(d) : null;
   const sku = d.sku || '';
-  return {...k, brand: sku || k.brand || 'Yes4All', title: k.title || (skus.get(sku) || {}).product_name, y4a: true, badge: x ? (z && z.last && z.last.badge) || d.type : '', kind: x ? C.kind(d.type) : '',
+  return {...k, brand: sku || k.brand || 'Yes4All', title: k.title || (skus.get(sku) || {}).product_name, badge: x ? (z && z.last && z.last.badge) || d.type : '', kind: x ? C.kind(d.type) : '',
     deal: x ? `${esc(C.called({...d, price_now: null}))}${C.depth(d) ? ` <b>${C.depth(d)}</b>` : ''}${(d.price ?? null) !== null ? ` · ${d.price_now > d.price ? money(d.price_now) + ' → ' : ''}<b>${money(d.price)}</b>` : ''} · ${span(d)}<div class="${s}">${C.STATUS[s].join(' ')}</div>` : ''};
 }
 function showDeal(id){

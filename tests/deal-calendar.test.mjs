@@ -85,10 +85,10 @@ test('text of the plan is no html', () => {
   const html = C.calendarHtml(r, M, TODAY, new Set()) + C.calendarHtml(r, M, TODAY, new Set(['<img src=x>'])) + C.chartHtml(C.compare([e], M));
   assert.doesNotMatch(html, /<img|"><b>"/);
 });
-test('a bar is the chip of the Deals alert: picture, SKU, short name and depth, the colour of the type, the ASIN for the card on hover', () => {
+test('a bar says picture, SKU and type in the colour of the type, with the ASIN for the card on hover; the card has the short name and the depth', () => {
   const pic = sku => `<i data-pic="${sku}"></i>`, html = (list, open = new Set()) => C.calendarHtml(C.rows(list, M, TODAY), M, TODAY, open, pic);
   const [x] = entries([deal('A1', d(1), d(20), {type: 'Best Deal', price: 32, price_now: 40})]);
-  assert.match(html([{...x, asin: 'B0TEST0001'}]), /class="dc-bar k-bd [^>]*data-pid="B0TEST0001".*<i data-pic="A1"><\/i><b>A1<\/b><em>BD −20%<\/em>/s); assert.doesNotMatch(html([x]), /data-pid/);   // no ASIN, no card
+  assert.match(html([{...x, asin: 'B0TEST0001'}]), /class="dc-bar k-bd [^>]*data-pid="B0TEST0001".*<i data-pic="A1"><\/i><b>A1<\/b><em>Best Deal<\/em>/s); assert.doesNotMatch(html([x]), /data-pid/);   // no ASIN, no card
   globalThis.DealRules.TYPES.forEach(t => assert.ok(C.KIND[t], t)); assert.equal(C.kind('VM Deal'), 'k-amz');
   assert.deepEqual([['Coupon', 32, 40], ['Lightning Deal', 30, 40], ['PED', 40, 40], ['PED', 45, 40], ['VPC', null, 40], ['VM Deal', 32, null]].map(([type, price, price_now]) => C.called({type, price, price_now})), ['Cpn 20%', 'Lightning −25%', 'PED', 'PED', 'VPC', 'VM']);
   // a trouble is written out next to them, a deal that is over has a tick
