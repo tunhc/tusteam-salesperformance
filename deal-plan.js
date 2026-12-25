@@ -159,18 +159,22 @@ const nums = d => Object.fromEntries(NUMS.map(f => [f, d[f]]));
 function put(row){ const i = deals.findIndex(d => d.id === row.id); if(i < 0) deals.push(row); else deals[i] = row; live.delete(row.id); }
 
 // ---------------- table ----------------
-// The VM deals of the locked months. Not in `deals`: the budget and the calendar take them from vmBudget, so each is there once
-const lockedTerm = d => ({...VQ.term([d], [], new Map(), skus)[0], month: d.month}), lockedDeals = () => locked.filter(d => d.final === 'run').map(d => R.vmRow(lockedTerm(d), d.cm3 === null ? vmLate.get(VmLocked.keyOf(d)) : null));
+// The VM deals of the locked months. Not in `deals`: the budget takes them from vmBudget, so each is there once
+const lockedTerm = d => ({...VQ.term([d], [], new Map(), skus)[0], month: d.month}), lockedRows = () => locked.filter(d => d.final === 'run').map(d => R.vmRow(lockedTerm(d), d.cm3 === null ? vmLate.get(VmLocked.keyOf(d)) : null));
+let rowsOf = {};   // the rows made last and what they were made of: a row stays the same one, so its comparison is worked out once
+const lockedDeals = () => { if(rowsOf.locked !== locked || rowsOf.late !== vmLate || rowsOf.skus !== skus) rowsOf = {locked, late: vmLate, skus, rows: lockedRows()}; return rowsOf.rows; };
+const everyDeal = () => [...deals.map(shown), ...lockedDeals()];
 const vmButton = (what, t, label, pri) => `<button type="button" class="btn small${pri ? ' primary' : ''}" data-vm="${what}" data-vmid="${esc(R.vmId(t.month, t.asin))}" aria-label="${label} VM deal của SKU ${esc(t.sku)}">${label}</button>`;
-const vmActs = t => `<span class="dp-act">${lead() && t.needsReason ? vmButton('explain', t, 'Ghi lý do', 1) : ''}${lead() ? vmButton('edit', t, 'Sửa') : ''}${vmButton('open', t, 'Xem')}</span>`;
+const actualButton = d => sold(d) ? `<button type="button" class="btn small" data-actual="${esc(d.id)}" aria-label="Số thật từng ngày của deal ${esc(d.type)}, SKU ${esc(d.sku)}">Số thật</button>` : '';
+const vmActs = (t, d) => `<span class="dp-act">${lead() && t.needsReason ? vmButton('explain', t, 'Ghi lý do', 1) : ''}${lead() ? vmButton('edit', t, 'Sửa') : ''}${vmButton('open', t, 'Xem')}${actualButton(d)}</span>`;
 // key, header, number?, cell, what it sorts by (the column of the deal when left out)
 const COLS = [
   ['sku', 'SKU', 0, d => `<b>${esc(d.sku)}</b>`],
-  ['', '', 0, d => d.vm ? vmActs(d.locked) : `<span class="dp-act">${canEdit(d) ? `<button type="button" class="btn small" data-edit="${d.id}" aria-label="Sửa deal ${esc(d.type)} của SKU ${esc(d.sku)}">Sửa</button>` : ''}<button type="button" class="btn small" data-log="${d.id}" aria-label="Lịch sử deal ${esc(d.type)} của SKU ${esc(d.sku)}">Lịch sử</button>${sold(d) ? `<button type="button" class="btn small" data-actual="${d.id}" aria-label="Số thật từng ngày của deal ${esc(d.type)}, SKU ${esc(d.sku)}">Số thật</button>` : ''}${d.request_at && canEdit(d) ? `<button type="button" class="btn small" data-settle="${d.id}" aria-label="Đánh dấu đã xử lý yêu cầu ở deal ${esc(d.type)} của SKU ${esc(d.sku)}">Đã xử lý</button>` : ''}${lead() && R.runs(d) ? ((t => `<button type="button" class="btn small" data-say="${d.id}" aria-label="${t} deal ${esc(d.type)} của SKU ${esc(d.sku)}">${t}</button>`)(R.started(d, R.today(new Date())) ? 'Yêu cầu' : 'Trả về')) : ''}</span>`],
+  ['', '', 0, d => d.vm ? vmActs(d.locked, d) : `<span class="dp-act">${canEdit(d) ? `<button type="button" class="btn small" data-edit="${d.id}" aria-label="Sửa deal ${esc(d.type)} của SKU ${esc(d.sku)}">Sửa</button>` : ''}<button type="button" class="btn small" data-log="${d.id}" aria-label="Lịch sử deal ${esc(d.type)} của SKU ${esc(d.sku)}">Lịch sử</button>${actualButton(d)}${d.request_at && canEdit(d) ? `<button type="button" class="btn small" data-settle="${d.id}" aria-label="Đánh dấu đã xử lý yêu cầu ở deal ${esc(d.type)} của SKU ${esc(d.sku)}">Đã xử lý</button>` : ''}${lead() && R.runs(d) ? ((t => `<button type="button" class="btn small" data-say="${d.id}" aria-label="${t} deal ${esc(d.type)} của SKU ${esc(d.sku)}">${t}</button>`)(R.started(d, R.today(new Date())) ? 'Yêu cầu' : 'Trả về')) : ''}</span>`],
   ['label', 'Nhãn', 0, d => tableBadges(d) + saidHtml(d) || '—', d => allLabels(d).join(' ')],
   ['ran', 'Đã chạy', 0, d => ranHtml(d), d => or0(sold(d), a => a.ran / a.total)], ['sold', 'Bán thật / đáng lẽ', 1, d => soldHtml(d), d => or0(sold(d), a => a.ratio)],
   ['cm3_real', 'CM3 thật / dự kiến', 1, d => cm3RealHtml(d), d => or0(result(d), r => r.cm3)], ['uplift_real', 'Uplift thật / dự kiến', 1, d => upliftHtml(d), d => or0(result(d), r => r.uplift)],
-  ['gmv_real', 'GMV thật', 1, d => sold(d) ? money(sold(d).gmv, 0) : waiting(d), d => or0(sold(d), a => a.gmv)], ['promo_real', 'Promo đã chi / dự kiến', 1, d => promoHtml(d), d => or0(sold(d), a => a.promo)],
+  ['gmv_real', 'GMV thật', 1, d => sold(d) ? money(sold(d).gmv, 0) : waiting(d), d => or0(sold(d), a => a.gmv)], ['promo_real', 'Promo đã chi / dự kiến', 1, d => promoHtml(d), d => or0(sold(d), a => d.vm ? a.vm : a.promo)],
   ['asin', 'ASIN', 0, d => esc(d.asin || skuOf(d).asin) || '—', d => d.asin || skuOf(d).asin || ''],
   ['name', 'Tên sản phẩm', 0, d => `<div class="name-cell" title="${esc(skuOf(d).product_name)}">${esc(skuOf(d).product_name) || '—'}</div>`, d => skuOf(d).product_name || ''],
   ['pic', 'PIC', 0, d => esc(skuOf(d).pic) || '—', d => skuOf(d).pic || ''], ['pl', 'Main PL', 0, d => esc(skuOf(d).main_pl) || '—', d => skuOf(d).main_pl || ''],
@@ -207,7 +211,7 @@ const found = d => F.mine || F.short || (s => matchGS({sku: d.sku, asin: s.asin,
 function draw(){
   if(!deals) return;
   if(F.mine && !deals.some(handle)) F.mine = false;   // all handled
-  if(F.short && !deals.some(short)) F.short = false;
+  if(F.short && !everyDeal().some(short)) F.short = false;
   drawFilters(); drawTodo(); drawBudget(); drawTable();
 }
 // the filters of what is on screen: the plan, or the old plan with its own choices and without the two it has no column for
@@ -232,7 +236,7 @@ const clearFilters = () => { FILTERS.forEach(([k, id]) => { F[k] = $(id).value =
 function drawTodo(){
   const list = deals.filter(handle), back = list.filter(d => d.returned_at).length, ask = list.filter(d => d.request_at).length;
   $('dpTodo').innerHTML = list.length ? notice(`Bạn có <b>${list.length} deal cần xử lý</b>: ${[back && `${back} deal bị leader trả về`, ask && `${ask} deal có yêu cầu`].filter(Boolean).join(', ')}. <button type="button" class="btn small" data-mine>${F.mine ? 'Xem lại cả kế hoạch' : 'Mở các deal này'}</button>`) : '';
-  const late = deals.filter(short).length;
+  const late = everyDeal().filter(short).length;
   const owes = lead() ? locked.filter(d => d.final === 'run' && d.needs_reason) : [];
   if(owes.length) $('dpTodo').innerHTML += notice(`<b>${owes.length} VM deal đã khóa có CM3 âm, chưa có lý do</b>. Deal vẫn chạy, ghi lý do cho từng deal: ${owes.map(d => `${esc(d.sku)} (${my(d.month)}) ${vmButton('explain', d, 'Ghi lý do')}`).join(' ')}`);
   if(late) $('dpTodo').innerHTML += notice(`${lead() ? 'Cả team' : 'Bạn'} có <b>${late} deal đang hụt</b>: bán thấp hơn dự kiến trên 20%. <button type="button" class="btn small" data-short>${F.short ? 'Xem lại cả kế hoạch' : 'Mở các deal này'}</button>`);
@@ -241,7 +245,6 @@ function drawTodo(){
 // ---------------- what the deals really sold ----------------
 // the comparison of a deal as shown in the table; null = nothing to show, undefined = not read yet
 function actual(row){
-  if(row.vm) return null;   // a VM deal is not compared with the sales yet
   const d = shown(row), day = R.today(new Date());
   if(!sales) return A.tracked(d, day) ? undefined : null;
   if(day !== seenDay){ seenDay = day; seenActual = new WeakMap(); seenResult = new WeakMap(); }
@@ -260,7 +263,7 @@ function result(row){
 const short = d => { const a = actual(d); return !!a && a.label === A.SHORT && (lead() || (!!mine() && skuOf(d).pic === mine())); };
 // Asks for the sales when they are not those of the deals on screen: after the plan was read, and after a deal got other days
 async function loadSales(){
-  const day = R.today(new Date()), list = deals.filter(d => A.tracked(d, day)), want = day + [...new Set(list.map(A.key))].sort().join();
+  const day = R.today(new Date()), list = everyDeal().filter(d => A.tracked(d, day)), want = day + [...new Set(list.map(A.key))].sort().join();
   if(want === salesFor) return;   // read, on its way, or failed: Tải lại asks again
   salesFor = want;
   const me = ++salesRun;
@@ -275,7 +278,7 @@ async function loadSales(){
 }
 const waiting = d => actual(d) === undefined && !salesError ? '<small>Đang tải…</small>' : '—';
 const dayList = list => list.map(d => dmy(d).slice(0, 5)).join(', ');
-const sharedHtml = d => { const list = sales ? A.shared(d, deals.map(shown), sales, R.today(new Date())) : []; return list.length ? `Số thật đang tính chung với ${list.map(x => `${esc(x.type)} ${span(x)}`).join(', ')}` : ''; };
+const sharedHtml = d => { const list = sales ? A.shared(d, everyDeal(), sales, R.today(new Date())) : []; return list.length ? `Số thật đang tính chung với ${list.map(x => `${esc(x.type)} ${span(x)}`).join(', ')}` : ''; };
 const stateBadge = a => a.label ? `<span class="badge ${a.label === A.SHORT ? 'red' : a.short ? 'amber' : 'gray'}">${a.label}</span>` : '';
 function ranHtml(d){
   const a = actual(d);
@@ -291,12 +294,12 @@ function soldHtml(d){
 function promoHtml(d){
   const a = sold(d);
   if(!a) return waiting(d);
-  return `<b>${money(a.promo)}</b> / ${or(d.cost, v => money(v))}${a.used === null ? '' : `<small> ${pct(a.used)}</small>`}${a.over ? `<div class="dp-bad">vượt ${money(a.over)}</div>` : ''}`;
+  return `<b>${money(d.vm ? a.vm : a.promo)}</b> / ${or(d.cost, v => money(v))}${a.used === null ? '' : `<small> ${pct(a.used)}</small>`}${a.over ? `<div class="dp-bad">vượt ${money(a.over)}</div>` : ''}${d.vm ? `<div class="dp-real"><small>${a.promo > a.vm ? `funding VM, cả promo ${money(a.promo)}` : 'funding VM'}</small></div>` : ''}`;
 }
 // ---------------- what a finished deal brought ----------------
 const LATER = 'Có khi deal xong';
 const up = v => '×' + (v + 1e-9).toLocaleString('en-US', {minimumFractionDigits: 1, maximumFractionDigits: 2}), gain = v => `${v < 0 ? 'Lỗ' : 'Lời'} ${money(Math.abs(v))}`, first = t => t[0].toUpperCase() + t.slice(1);
-const notYet = d => d.vm ? '—' : actual(d) === undefined ? waiting(d) : R.runs(d) ? `<small>${LATER}</small>` : '—';
+const notYet = d => actual(d) === undefined ? waiting(d) : R.runs(d) ? `<small>${LATER}</small>` : '—';
 const plannedCm3 = d => d.cm3_deal === null ? 'chưa có' : money(d.cm3_deal), wasted = a => `Đã tốn ${money(a.ads)} Ads và ${money(a.promo)} promo`;
 // what to know about the days behind the uplift
 function upliftNotes(d, r){
@@ -332,43 +335,52 @@ function drawFull(list){
     dialog(`${open.length} deal đã xong còn thiếu số`, `<div class="tablewrap dp-wrap"><table><thead><tr><th>SKU</th><th>Loại deal</th><th>Ngày chạy</th><th>Đang thiếu</th></tr></thead><tbody>${open.map(({d, lacks}) => `<tr><td><b>${esc(d.sku)}</b></td><td>${esc(d.type)}</td><td>${span(d)}</td><td class="sk-why">${lacks.map(t => esc(first(t))).join('<br>')}</td></tr>`).join('')}</tbody></table></div>`, [['Đóng', close, true]]).classList.add('dp-wide'); };
 }
 function showActual(id){
-  const d = deals && deals.map(shown).find(x => x.id === id), a = d && sold(d);
+  const d = deals && everyDeal().find(x => String(x.id) === String(id)), a = d && sold(d);
   if(!a || document.querySelector('dialog[open]')) return;
   const item = (label, v, note) => `<div><span>${label}</span><b>${v}</b>${note ? `<small>${note}</small>` : ''}</div>`, also = sharedHtml(d), done = a.state === 'done';
-  dialog(`Số thật của deal ${d.type}, SKU ${d.sku}`, `<p>${span(d)}. Số bán tới hết ngày ${dmy(sales.through)}. ${a.ran} ngày đã chạy${a.left ? `, còn ${a.left}` : ''}.</p>
+  const box = dialog(`Số thật của ${d.vm ? '' : 'deal '}${d.type}, SKU ${d.sku}`, `<p>${span(d)}. Số bán tới hết ngày ${dmy(sales.through)}. ${a.ran} ngày đã chạy${a.left ? `, còn ${a.left}` : ''}.</p>
     ${a.label ? `<div>${stateBadge(a)}</div>` : ''}
-    ${a.missing.length ? notice(`Thiếu số ngày ${dayList(a.missing)}: chưa có số bán của cả team nên không tính là ngày đã chạy.`) : ''}${also ? notice(also + '.') : ''}
+    ${a.missing.length ? notice(`Thiếu số ngày ${dayList(a.missing)}: chưa có số bán của cả team nên không tính là ngày đã chạy.`) : ''}${also ? notice(also + '.') : ''}${d.vm ? '<div class="dp-moved" role="status"></div>' : ''}
     ${resultHtml(d, a, item)}
     <div class="dp-nums">${item('Bán thật', `${int(a.units)} unit`, or(a.ratio, v => pct(v) + ' so với ' + (done ? 'dự kiến' : 'đáng lẽ')).replace('—', ''))}${item(done ? 'Dự kiến cả deal' : 'Đáng lẽ đã bán', a.expected === null ? '—' : `${int(a.expected)} unit`, a.expected === null ? 'Chưa có unit dự kiến, chưa so được' : done ? '' : `dự kiến cả deal ${int(d.units)}`)}${item('GMV thật', money(a.gmv))}</div>
-    <div class="tablewrap dp-wrap"><table><thead><tr><th>Promo đã chi</th><th class="num">Số tiền</th></tr></thead><tbody>${[['Deal', a.deal], ['Coupon', a.coupon], ['Discount', a.discount], ...(a.other ? [['Chưa rõ loại', a.other]] : [])].map(([t, v]) => `<tr><td>${t}</td><td class="num">${money(v)}</td></tr>`).join('')}
-      <tr><td><b>Tổng</b></td><td class="num"><b>${money(a.promo)}</b></td></tr><tr><td>Chi phí dự kiến cả deal</td><td class="num">${or(d.cost, v => money(v))}${a.used === null ? '' : `<small> đã dùng ${pct(a.used)}</small>`}${a.over ? ` <span class="dp-bad">vượt ${money(a.over)}</span>` : ''}</td></tr></tbody></table></div>
+    <div class="tablewrap dp-wrap"><table><thead><tr><th>Promo đã chi</th><th class="num">Số tiền</th></tr></thead><tbody>${[...(d.vm ? [[`VM (${money(d.funding)} × ${int(a.units)} unit)`, a.vm]] : []), ['Deal', a.deal], ['Coupon', a.coupon], ['Discount', a.discount], ...(a.other ? [['Chưa rõ loại', a.other]] : [])].map(([t, v]) => `<tr><td>${t}</td><td class="num">${money(v)}</td></tr>`).join('')}
+      <tr><td><b>Tổng</b></td><td class="num"><b>${money(a.promo)}</b></td></tr><tr><td>${d.vm ? 'Funding VM dự kiến cả deal' : 'Chi phí dự kiến cả deal'}</td><td class="num">${or(d.cost, v => money(v))}${a.used === null ? '' : `<small> đã dùng ${pct(a.used)}</small>`}${a.over ? ` <span class="dp-bad">vượt ${money(a.over)}</span>` : ''}</td></tr></tbody></table></div>
     ${a.unsplit.length ? `<p>Ngày ${dayList(a.unsplit)} mới có file theo giờ: chưa tách được deal và discount, đang nằm chung ở Deal.</p>` : ''}
-    <div class="tablewrap dp-wrap"><table><thead><tr><th>Ngày</th><th class="num">Bán thật</th><th class="num">Dự kiến mỗi ngày</th><th class="num">GMV</th><th class="num">Promo đã chi</th></tr></thead><tbody>${a.days.map(x => `<tr><td>${dmy(x.date)}</td><td class="num${x.missing ? ' dp-bad' : ''}">${x.missing ? 'thiếu số' : int(x.units)}</td><td class="num">${or(x.expected, v => v.toFixed(1))}</td><td class="num">${x.missing && !x.gmv ? '—' : money(x.gmv)}</td><td class="num">${x.missing && !x.promo ? '—' : money(x.promo)}</td></tr>`).join('')}
-      <tr><td><b>Tổng</b></td><td class="num"><b>${int(a.units)}</b></td><td></td><td class="num"><b>${money(a.gmv)}</b></td><td class="num"><b>${money(a.promo)}</b></td></tr></tbody></table></div>`, [['Đóng', close, true]]).classList.add('dp-wide');
+    ${a.under ? notice(`File ghi thấp hơn chi phí VM <b>${money(a.under)}</b> (${a.days.filter(x => x.under).map(x => `${dmy(x.date).slice(0, 5)}: ${money(x.under)}`).join(', ')}). Trang lấy số tính ra: funding × unit.`) : ''}${a.elsewhere ? `<p>Promo và CM3 ở đây chưa gồm ${money(a.elsewhere)} chi phí VM của các ngày trùng: đã tính ở VM deal.</p>` : ''}
+    <div class="tablewrap dp-wrap"><table><thead><tr><th>Ngày</th><th class="num">Bán thật</th><th class="num">Dự kiến mỗi ngày</th><th class="num">GMV</th>${d.vm ? '<th class="num">Chi phí VM</th>' : ''}<th class="num">${d.vm ? 'Cả promo' : 'Promo đã chi'}</th></tr></thead><tbody>${a.days.map(x => `<tr><td>${dmy(x.date)}</td><td class="num${x.missing ? ' dp-bad' : ''}">${x.missing ? 'thiếu số' : int(x.units)}</td><td class="num">${or(x.expected, v => v.toFixed(1))}</td><td class="num">${x.missing && !x.gmv ? '—' : money(x.gmv)}</td>${d.vm ? `<td class="num">${x.missing && !x.vm ? '—' : money(x.vm)}</td>` : ''}<td class="num">${x.missing && !x.promo ? '—' : money(x.promo)}</td></tr>`).join('')}
+      <tr><td><b>Tổng</b></td><td class="num"><b>${int(a.units)}</b></td><td></td><td class="num"><b>${money(a.gmv)}</b></td>${d.vm ? `<td class="num"><b>${money(a.vm)}</b></td>` : ''}<td class="num"><b>${money(a.promo)}</b></td></tr></tbody></table></div>`, [['Đóng', close, true]]);
+  box.classList.add('dp-wide');
+  if(d.vm) showMoved(box.querySelector('.dp-moved'), d);
+}
+// what the leader changed of the funding after the lock: the cost of every day above is at the funding of now
+async function showMoved(at, d){
+  try {
+    const log = await fetchAllRows(o => sb.from('vm_list_changes').select('id,action,old_value,new_value,changed_at,changed_by_name', o).eq('month', d.locked.month).eq('sku', d.sku).in('action', ['late', 'edit', 'drop', 'rerun']).order('id')), moves = A.fundingMoves(log, d.asin);
+    if(moves.length) at.innerHTML = notice(`Funding đã đổi: ${moves.map(m => `<b>${money(m.from)} → ${money(m.to)}</b> lúc ${when(m.at)}${m.by ? ` (${esc(m.by)})` : ''}`).join('; ')}. Mọi ngày tính theo ${money(d.funding)}.`);
+  } catch(e){ console.error(e); at.innerHTML = notice('Chưa đọc được lịch sử đổi funding.'); }
 }
 
 // ---------------- calendar ----------------
-// The one place that says which VM deals are on the calendar, in the shape of a deal of the plan: of a locked month those that run, also a Manual PO the PIC did
-// not accept, else the accepted ones. They come from the budget (VmBudget.vm), one for each ASIN of a month, and are not compared with the sales yet.
-const vmOnCalendar = () => (vmBudget || []).filter(R.vmShown).map(d => { const own = d.final && locked.find(t => t.asin === d.asin && t.month.slice(0, 7) === d.month);   // the event of a locked deal is its own: the leader may have changed it
-  return {...d, id: R.vmId(d.month, d.asin), status: d.final ? R.VM_LOCKED : 'VM đã đồng ý', event_id: own ? own.event_id : (vmEvents && vmEvents.get(d.month + d.sku)) ?? null, event_name: own ? own.event_name : null, missing: []}; });
+// The one place that says which VM deals are on the calendar, in the shape of a deal of the plan: of a locked month the rows of the table, which are compared with the
+// sales, else the accepted ones, from the budget (VmBudget.vm), one for each ASIN of a month.
+const vmOnCalendar = () => [...lockedDeals(), ...(vmBudget || []).filter(d => !d.final && R.vmShown(d)).map(d => ({...d, id: R.vmId(d.month, d.asin), status: 'VM đã đồng ý', event_id: (vmEvents && vmEvents.get(d.month + d.sku)) ?? null, missing: []}))];
 // what the filters leave: the plan without removed, Cancelled and Rejected deals, and the VM deals
 const onCalendar = () => [...deals.map(shown).filter(R.runs), ...vmOnCalendar()].filter(d => passes(d) && found(d))
-  .map(d => ({deal: d, vm: !!d.vm, sku: d.sku, pl: (skuOf(d).main_pl || '').trim(), a: d.vm ? null : actual(d), r: d.vm ? null : result(d)}));
-// the deals of the calendar for the CM3 chart. A VM deal has the numbers of the table, or those stored when the PIC accepted it
+  .map(d => ({deal: d, vm: !!d.vm, sku: d.sku, pl: (skuOf(d).main_pl || '').trim(), a: actual(d), r: result(d)}));
+// the deals of the calendar for the CM3 chart. An accepted VM deal of a month that is not locked has the numbers stored when the PIC accepted it
 function cm3Chart(list){
-  const run = new Map(lockedDeals().map(d => [d.id, d])), own = new Map(vmDeals.map(d => [R.vmId(d.month, d.asin), d.numbers || {}]));
-  return CH.cm3(list.map(({deal: d}) => { const n = !d.vm ? d : run.get(d.id) || own.get(d.id) || {}; return {deal: {id: d.id, sku: d.sku, type: d.type, start_date: d.start_date, end_date: d.end_date, cm3_normal: n.cm3_normal, cm3_deal: n.cm3_deal, missing: n.missing, lane: n.lane}, channel: skuOf(d).channel}; }), calMonth);
+  const own = new Map(vmDeals.map(d => [R.vmId(d.month, d.asin), d.numbers || {}]));
+  return CH.cm3(list.map(({deal: d}) => { const n = d.vm && !d.locked ? own.get(d.id) || {} : d; return {deal: {id: d.id, sku: d.sku, type: d.type, start_date: d.start_date, end_date: d.end_date, cm3_normal: n.cm3_normal, cm3_deal: n.cm3_deal, missing: n.missing, lane: n.lane}, channel: skuOf(d).channel}; }), calMonth);
 }
 function drawCalendar(){
   const box = $('dpTable'), day = R.today(new Date()), had = box.querySelector('.dc-cal'), at = had && had.dataset.month === calMonth ? had.scrollLeft : null, on = document.activeElement;
   const key = on && box.contains(on) ? ['deal', 'open', 'step', 'now', 'cm3', 'cm3all'].map(k => on.dataset[k] !== undefined && `[data-${k}="${CSS.escape(on.dataset[k])}"]`).find(Boolean) : '';
   const list = onCalendar(), rows = C.rows(list, calMonth, day), sum = C.compare(list, calMonth);
-  const wait = [!sales && !salesError && deals.some(d => A.tracked(d, day)) && 'số bán thật', !vmBudget && 'VM deal'].filter(Boolean);
+  const wait = [!sales && !salesError && everyDeal().some(d => A.tracked(d, day)) && 'số bán thật', !vmBudget && 'VM deal'].filter(Boolean);
   box.innerHTML = `<div class="dc-bar-top"><div class="dc-nav" role="group" aria-label="Chọn tháng"><button type="button" class="btn small" data-step="-1" aria-label="Tháng trước">‹ Tháng trước</button><b role="status">Tháng ${my(calMonth)}</b><button type="button" class="btn small" data-step="1" aria-label="Tháng sau">Tháng sau ›</button>${calMonth === day.slice(0, 7) ? '' : '<button type="button" class="btn small" data-now="">Tháng này</button>'}</div><small>${wait.length ? `Đang tải ${wait.join(' và ')}…` : 'Bấm tên PL để xem từng SKU, bấm một thanh để xem deal.'}</small></div>
-    ${vmError ? notice('Chưa đọc được VM deal nên lịch <b>chưa có VM deal</b>. Bấm Tải lại để thử lại.') : vmBudget && !vmEvents && F.event ? notice('Chưa đọc được event của VM deal nên bộ lọc Event có thể thiếu VM deal. Bấm Tải lại để thử lại.') : ''}
+    ${vmError ? notice('Chưa đọc được VM deal của kỳ chưa khóa nên lịch <b>còn thiếu các deal đó</b>. Bấm Tải lại để thử lại.') : vmBudget && !vmEvents && F.event ? notice('Chưa đọc được event của VM deal nên bộ lọc Event có thể thiếu VM deal. Bấm Tải lại để thử lại.') : ''}
     ${rows.length ? C.legendHtml() + C.calendarHtml(rows, calMonth, day, opened) : '<div class="empty">Không có deal nào trong tháng này</div>'}
-    ${rows.length ? `<h4 class="dc-h">Bán thật so với đáng lẽ, theo Main PL</h4><div class="hint">PL hụt nhiều nhất nằm trên cùng. Chỉ tính deal Vendor Central đã chạy trong tháng; deal qua hai tháng tính cả deal.</div>${sum.length ? C.chartHtml(sum) : `<div class="empty">${salesError ? 'Chưa đọc được số bán thật.' : wait.length ? 'Đang tải số bán thật…' : 'Chưa có deal nào có số bán trong tháng này.'}</div>`}
+    ${rows.length ? `<h4 class="dc-h">Bán thật so với đáng lẽ, theo Main PL</h4><div class="hint">PL hụt nhiều nhất nằm trên cùng. Tính deal Vendor Central và VM deal đã khóa có chạy trong tháng; deal qua hai tháng tính cả deal.</div>${sum.length ? C.chartHtml(sum) : `<div class="empty">${salesError ? 'Chưa đọc được số bán thật.' : wait.length ? 'Đang tải số bán thật…' : 'Chưa có deal nào có số bán trong tháng này.'}</div>`}
       <h4 class="dc-h">Lời mỗi unit: giá thường và khi chạy deal</h4><div class="hint">Deal lời ít nhất hoặc lỗ nằm trên cùng. Chỉ gồm deal bắt đầu trong tháng này, theo số dự kiến đã lưu. Bấm một dòng để xem deal.</div>${CH.cm3Html(cm3Chart(list), cm3All)}` : ''}`;
   const now = box.querySelector('.dc-cal');
   if(now){ now.dataset.month = calMonth; now.scrollLeft = at !== null ? at : calMonth === day.slice(0, 7) ? (+day.slice(8) - 4) * C.DAY : 0; }   // a narrow screen opens at today
@@ -377,12 +389,12 @@ function drawCalendar(){
 function showDeal(id){
   const d = onCalendar().map(x => x.deal).find(x => String(x.id) === id);
   if(!d || document.querySelector('dialog[open]')) return;
-  const s = C.status({deal: d, a: d.vm ? null : actual(d), r: d.vm ? null : result(d)}, R.today(new Date())), a = d.vm ? null : sold(d), item = (label, v, note) => `<div><span>${label}</span><b>${v}</b>${note ? `<small>${note}</small>` : ''}</div>`;
-  const real = d.vm ? s === 'next' ? '' : item('Unit bán thật', '—', 'VM deal chưa so với số bán thật') : a ? item('Unit bán thật', int(a.units), a.expected === null ? 'Chưa so được' : `${or(a.ratio, pct)} so với ${a.left ? `đáng lẽ ${int(a.expected)}` : 'dự kiến'}${a.left && d.end_date < R.today(new Date()) ? ', còn chờ số bán ngày cuối' : ''}`)
+  const s = C.status({deal: d, a: actual(d), r: result(d)}, R.today(new Date())), a = sold(d), open = d.vm && !d.final, item = (label, v, note) => `<div><span>${label}</span><b>${v}</b>${note ? `<small>${note}</small>` : ''}</div>`;
+  const real = open ? s === 'next' ? '' : item('Unit bán thật', '—', 'Có khi kỳ đã khóa') : a ? item('Unit bán thật', int(a.units), a.expected === null ? 'Chưa so được' : `${or(a.ratio, pct)} so với ${a.left ? `đáng lẽ ${int(a.expected)}` : 'dự kiến'}${a.left && d.end_date < R.today(new Date()) ? ', còn chờ số bán ngày cuối' : ''}`)
     : s === 'next' ? '' : item('Unit bán thật', '—', actual(d) === undefined ? salesError ? 'Chưa đọc được số bán' : 'Đang tải…' : A.NO_SALES);
   dialog(`${d.type}, SKU ${d.sku}`, `<p>${esc(skuOf(d).product_name) || ''}</p><div class="dc-legend"><span><span class="dc-key ${s}"><i class="dc-i" aria-hidden="true">${C.STATUS[s][0]}</i></span><b>${C.STATUS[s][1]}</b></span></div>
     <div class="dp-nums">${item('Loại deal', esc(d.type))}${item('SKU', esc(d.sku), esc(skuOf(d).main_pl) || 'Chưa có Main PL')}${item('Ngày chạy', span(d), `${d.days} ngày`)}${item('Giá deal', or(d.price, v => money(v)))}${item('Funding mỗi unit', or(d.funding, v => money(v)))}${item('Unit dự kiến', d.units === null ? 'Chưa có' : int(d.units))}${real}</div>
-    ${d.vm ? `<p>${esc(d.status)}. Chỉ để xem, sửa ở trang VM deal.</p>` : ''}`, [...(a ? [['Số thật từng ngày', box => { box.close(); showActual(d.id); }]] : []), ['Đóng', close, true]]);
+    ${d.vm ? `<p>${esc(d.status)}. ${open ? 'Chỉ để xem, sửa ở trang VM deal.' : 'Chỉ leader sửa được, ở phần Bảng hoặc trang VM deal.'}</p>` : ''}`, [...(a ? [['Số thật từng ngày', box => { box.close(); showActual(d.id); }]] : []), ['Đóng', close, true]]);
 }
 
 // ---------------- budget ----------------
@@ -650,7 +662,7 @@ async function editDeal(id){
       ${changesHtml(changes.filter(([f]) => !skip.includes(f)), !old)}${old && R.sameInputs(deal, old) ? '<p>Số dự kiến giữ như lúc lưu trước.</p>' : `<div class="dp-box">${numbersHtml(full)}</div>`}`, 'Xác nhận lưu',
       () => dayCame() ? box.close() : send(box, () => sb.rpc('save_deal', {p_id: id, p_version: old && old.version, p_deal: deal, p_numbers: q.numbers}), row => { put(row); group = 'plan';
         if(F.mine && !handle(row) && (!old || !deals.some(handle))) F.mine = false;   // a new deal, or the last one handled: back to the whole plan
-        if(F.short && !short(row) && (!old || !deals.some(short))) F.short = false;
+        if(F.short && !short(row) && (!old || !everyDeal().some(short))) F.short = false;
         if(!found(row)) say(notice(`Đã lưu deal của SKU <b>${esc(row.sku)}</b>. Bảng đang không hiện deal này vì ô tìm nhanh ở đầu trang.`));
         else if(!F.mine && !F.short && !passes(row)) clearFilters();   // the deal just saved is on screen
         if(inCal() && !C.place(row, calMonth)) calMonth = R.month(row);
@@ -726,7 +738,7 @@ function editEvent(old){
 }
 
 // ---------------- page ----------------
-const RULES = 'Số dự kiến được tính lúc lưu và giữ nguyên khi giá, số bán hay cost đổi sau đó; sửa SKU, loại, ngày, giá deal hoặc funding thì tính lại.<br>• <b>Đáng lẽ đã bán</b> = unit dự kiến × số ngày đã chạy ÷ số ngày của deal. Bán dưới 80% số đó là <b>Đang hụt</b>.<br>• <b>Promo đã chi</b> = mọi promo của SKU trong những ngày deal chạy.<br>• <b>CM3 thật</b> (khi deal xong) = cùng cách tính với CM3 dự kiến, nhưng dùng giá bán trung bình, Ads và promo thật của SKU trong các ngày deal chạy. Âm là <b>Lỗ thật</b>.<br>• <b>Uplift thật</b> = unit bán mỗi ngày trong deal ÷ unit bán mỗi ngày của 15 ngày ngay trước deal.<br>• <b>Unit</b> = số bán trung bình 15 ngày × số ngày × uplift giảm giá × uplift loại deal.<br>• <b>Chi phí</b> = unit × funding mỗi unit.<br>• Deal thiếu cost hoặc thiếu giá đang bán có nhãn, và tự có số khi SKU đủ dữ liệu.<br><b>VM Deal</b> trong bảng là các ASIN "Sẽ chạy" của những kỳ đã khóa, chỉ leader sửa hoặc bỏ được; chưa so với số bán thật.<br>Deal thuộc tháng của ngày bắt đầu, ngày tính theo giờ US Pacific.';
+const RULES = 'Số dự kiến được tính lúc lưu và giữ nguyên khi giá, số bán hay cost đổi sau đó; sửa SKU, loại, ngày, giá deal hoặc funding thì tính lại.<br>• <b>Đáng lẽ đã bán</b> = unit dự kiến × số ngày đã chạy ÷ số ngày của deal. Bán dưới 80% số đó là <b>Đang hụt</b>.<br>• <b>Promo đã chi</b> = mọi promo của SKU trong những ngày deal chạy; chi phí VM chỉ tính ở VM Deal.<br>• <b>CM3 thật</b> (khi deal xong) = cùng cách tính với CM3 dự kiến, nhưng dùng giá bán trung bình, Ads và promo thật của SKU trong các ngày deal chạy. Âm là <b>Lỗ thật</b>.<br>• <b>Uplift thật</b> = unit bán mỗi ngày trong deal ÷ unit bán mỗi ngày của 15 ngày ngay trước deal.<br>• <b>Unit</b> = số bán trung bình 15 ngày × số ngày × uplift giảm giá × uplift loại deal.<br>• <b>Chi phí</b> = unit × funding mỗi unit.<br>• Deal thiếu cost hoặc thiếu giá đang bán có nhãn, và tự có số khi SKU đủ dữ liệu.<br><b>VM Deal</b> trong bảng là các ASIN "Sẽ chạy" của những kỳ đã khóa, chỉ leader sửa hoặc bỏ được. Chi phí VM thật = funding mỗi unit × unit khách đặt của từng ngày.<br>Deal thuộc tháng của ngày bắt đầu, ngày tính theo giờ US Pacific.';
 const BUDGET = 'Ngân sách của cả Main PL trong một tháng, không tính hàng SPT. Bộ lọc của bảng deal không đổi phần này.<br>• <b>Promo dự kiến</b> = promo đã chi + chi phí các deal trong những ngày còn lại (chi phí mỗi deal chia đều theo ngày).<br>• <b>Ads dự kiến</b> = Ads đã chi + Ads trung bình 15 ngày gần nhất × số ngày còn lại.<br>• So với target thường của tháng, không dùng stretch. Bằng đúng target là không vượt.<br>• Không tính SKU đang ẩn, deal đã bỏ, Cancelled, Rejected, và deal bị trả về chưa đến ngày chạy.<br>Vượt ngân sách chỉ là cảnh báo, vẫn lưu deal được.';
 function build(page){
   page.innerHTML = `<div id="dpTodo" role="status"></div>
@@ -767,7 +779,7 @@ function build(page){
     if(lg) showLog(+lg.dataset.log);
     if(sy) sayOn(+sy.dataset.say);
     if(st) settle(+st.dataset.settle);
-    if(ac) showActual(+ac.dataset.actual);
+    if(ac) showActual(ac.dataset.actual);
   };
 }
 // again = the page is open already and only the quick search of the top bar changed

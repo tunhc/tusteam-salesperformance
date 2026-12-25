@@ -67,7 +67,12 @@ test('E07-REQ-34: the whole deal counts, in a month in which it ran', () => {
   const list = entries([deal('A1', '2026-11-29', d(8), {units: 100})], [['A1', '2026-11-29', 10], ['A1', d(2), 70]]);
   [M, '2026-11'].forEach(m => assert.deepEqual(C.compare(list, m).map(p => [p.units, p.expected]), [[80, 100]]));
   assert.deepEqual(C.compare(entries([deal('A1', d(5), '2027-01-05')], [['A1', d(5), 1]]), '2027-01'), []);   // no day of January has sales yet
-  assert.deepEqual(C.compare([{...list[0], vm: true}], M), []);
+});
+test('E07-REQ-51: a VM deal of a locked month has the states of the others and is in the sums, once', () => {
+  const vm = deal('A2', d(5), d(14), {vm: true, final: 'run', funding: 3}), list = entries([deal('A1', d(5), d(14)), vm], [['A1', d(5), 40], ['A2', d(6), 31]]); list[1].vm = true;
+  assert.deepEqual(C.compare(list, M).map(p => [p.pl, p.deals, p.units, p.expected]), [['PL A', 2, 71, 80]]);
+  assert.deepEqual(list.map(e => C.status(e, TODAY)), ['run', 'short']);
+  assert.deepEqual(C.compare([{...list[1], a: null}], M), []);   // of a month that is not locked
 });
 test('E07-REQ-35: a day of two deals of a SKU counts once', () => {
   const two = [deal('A1', d(5), d(7), {units: 10}), deal('A1', d(7), d(8), {units: 4})];

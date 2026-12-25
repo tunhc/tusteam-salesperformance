@@ -31,9 +31,12 @@ async function recount(row, start, end, page){
   const moved = {...row, start, end};
   return assess(moved, WD.terms(row), await basis(moved, page.today()), page);
 }
-// The Vendor Central deals of the SKU that ended, with what was really sold and the cost, for "Deal gần nhất"
+// The Vendor Central deals of the SKU that ended and its VM deals of locked months, with what was really sold and the cost, for "Deal gần nhất". A VM deal that still runs
+// is read too: its cost is not that of a Vendor Central deal on the same days
 async function pastDeals(sku, today){
-  const deals = (await selectAll('deal_plan', q => q.eq('sku', sku).lt('end_date', today), 'id,sku,type,start_date,end_date,status,removed_at,units,cost,uplift_discount,uplift_type')).filter(DR.runs);
+  const [plan, locked] = await Promise.all([selectAll('deal_plan', q => q.eq('sku', sku).lt('end_date', today), 'id,sku,type,start_date,end_date,status,removed_at,units,cost,uplift_discount,uplift_type'),
+    selectAll('vm_deal_asins', q => q.eq('sku', sku).eq('final', 'run').lt('start_date', today), 'month,asin,sku,final,start_date,end_date,funding,units,total_funding,numbers')]);
+  const deals = [...plan.filter(DR.runs), ...locked.map(({numbers, total_funding, ...d}) => ({...d, id: DR.vmId(d.month, d.asin), vm: true, type: 'VM Deal', cost: total_funding, uplift_discount: (numbers || {}).uplift_discount ?? null, uplift_type: (numbers || {}).uplift_type ?? null}))];
   if(!deals.length) return {deals, sales: null};
   const {data, error} = await sb.rpc('deal_sales', {p_deals: DA.ask(deals)});
   if(error) throw error;
