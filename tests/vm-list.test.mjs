@@ -37,7 +37,7 @@ globalThis.V2 = {clearMemo(){}, h: {rpcAll, selectAll, selectPar: selectAll, esc
 globalThis.ROWS = []; globalThis.GS = {};
 run(cut(source('v2.js'), 'let plMap', 'V2.matchGS = matchGS'));   // the real quick-search match
 run(source('inventory.js'));
-run(source('vm-list.js'));
+['vm-list.js', 'event-pick.js', 'target-file.js', 'file-steps.js', 'vm-quote.js'].forEach(f => run(source(f)));   // as v2.js loads them
 const VL = globalThis.VmList, INV = globalThis.INV;
 
 // ---------------- sample data: 90 days up to 24/12/2026, 100 units a month = 10 units on 30 of the 90 days would trip the stock-out rule, so 10/3 a day ----------------
@@ -115,7 +115,7 @@ test('no sales day at all is an error, never "no sales"', () => {
 
 // ---------------- what people decided: added, removed, dates (vm_list_items) ----------------
 const CLOSED = {...{month: '2027-01-01', status: 'closed', opened_at: '2026-12-25T03:00:00Z', opened_by_name: 'Lead'}, rev: 4, close_no: 1, closed_at: '2026-12-26T03:00:00Z', closed_by_name: 'Lead'};
-const it = (id, over = {}) => ({sku: id, added: false, removed: false, start_date: null, end_date: null, rev: 1, updated_by_name: 'Pic A', ...over});
+const it = (id, over = {}) => ({sku: id, added: false, removed: false, start_date: null, end_date: null, event_id: null, rev: 1, updated_by_name: 'Pic A', ...over});
 const with1 = (o, item, s = sku('AAA1')) => VL.build([s], nums(o), '2027-01-01', INV, new Map([['AAA1', item]]))[0];
 const tags = r => r.reasons.map(k => VL.REASON[k]);
 const selling = (y4a, inc = []) => ({sell: [stock('AAA1', y4a)], sales: sells('AAA1', 100), inc});
@@ -145,6 +145,12 @@ test('4.2 REQ-25, 20: the arrivals and the reason go by the chosen date', () => 
   const o = {sell: [stock('AAA1', 200), stock('BBB2', 200)], sales: [...sells('AAA1', 100), ...sells('BBB2', 100)], inc: [lot('AAA1', 150, '2027-01-08'), lot('BBB2', 150, '2027-01-08')]};
   assert.deepEqual(VL.build([sku('AAA1'), sku('BBB2')], nums(o), '2027-01-01', INV, new Map([['AAA1', on('2027-01-10')]])).map(r => r.inc), [150, 0]);
 });
+test('4.3 REQ-24: an ASIN with an event stays on the list like one with a date; the suggestion stays what the rule says', () => {
+  const r = with1(selling(100), it('AAA1', {event_id: 7})); assert.equal(r.group, 'list'); assert.deepEqual(tags(r), ['Không còn đạt luật']); assert.equal(r.event, 7); assert.equal(r.start, '');
+  assert.deepEqual(tags(with1(selling(310), it('AAA1', {event_id: 7}))), ['MOC trên 3']); assert.equal(with1(selling(310), it('AAA1')).event, null);
+  assert.equal(with1(selling(100), it('AAA1', {event_id: 7, removed: true})).back, 'restore');
+  assert.equal(with1(selling(900), it('AAA1', {event_id: 7}), sku('AAA1', {channel: 'AVC SPT'})).group, 'out');
+});
 test('4.2 REQ-22, 23: which dates are refused, on 20/01/2027', () => {
   const bad = (a, b) => VL.badDates('2027-01-01', '2027-01-20', a, b);
   assert.equal(bad('2027-01-27', '2027-02-05'), ''); assert.equal(bad('2027-01-20', '2027-01-20'), '');
@@ -170,12 +176,16 @@ test('4.2 REQ-31, 36: a closed list shows what was stored; only the dates are th
   assert.deepEqual([a.name, a.moc, a.tot, a.group, a.start, a.end, a.rev], ['Example AAA1', 1.5, 310, 'list', '2027-01-10', '2027-01-12', 7]); assert.deepEqual(tags(a), ['PIC thêm']);
   assert.deepEqual([b.start, b.rev], ['', 3], 'dates taken off after the closing'); assert.deepEqual(tags(b), ['Không còn đạt luật']);
 });
+test('4.3 REQ-46: a closed list shows the event of now, not the one of the closing', () => {
+  const [a, b] = VL.closed([line('AAA1', {event_id: 7, event_name: 'Old event'}), line('BBB2', {event_id: 7, event_name: 'Old event'})], new Map([['AAA1', it('AAA1', {event_id: 8})], ['BBB2', it('BBB2')]]));
+  assert.deepEqual([a.event, b.event], [8, null]);
+});
 test('4.2 REQ-37, 38: the file read back: ASIN and Product name, one row per ASIN, nothing else', async () => {
   const url = source('dash-shell.js').match(/https:[^']+xlsx\.full\.min\.js/)[0], cached = join(tmpdir(), 'tusteam-' + url.replace(/\W+/g, '-') + '.cjs');   // the SheetJS file of the page
   if(!existsSync(cached)){ const res = await fetch(url); assert.ok(res.ok, `SheetJS: HTTP ${res.status}`); writeFileSync(cached + process.pid, Buffer.from(await res.arrayBuffer())); renameSync(cached + process.pid, cached); }
   const XLSX = createRequire(import.meta.url)(cached);
   const file = (lines, items = new Map()) => XLSX.write(VL.vmFile(XLSX, VL.closed(lines, items)), {type: 'buffer', bookType: 'xlsx'});
-  const dated = {start_date: '2027-01-27', end_date: '2027-02-05'}, five = ['AAA1', 'BBB2', 'CCC3', 'DDD4', 'EEE5'].map((k, i) => line(k, {pic: 'Secret Pic', channel: 'Secret lane', main_pl: 'Secret line', ams: 7771.5, moc: 7772.5, y4a: 7773, amz: 7774, inc: 7775, ...(i < 2 ? dated : {})}));
+  const dated = {start_date: '2027-01-27', end_date: '2027-02-05'}, five = ['AAA1', 'BBB2', 'CCC3', 'DDD4', 'EEE5'].map((k, i) => line(k, {pic: 'Secret Pic', channel: 'Secret lane', main_pl: 'Secret line', ams: 7771.5, moc: 7772.5, y4a: 7773, amz: 7774, inc: 7775, event_id: 7776, event_name: 'Secret event', ...(i < 2 ? dated : {})}));
   const buf = file(five, new Map([['AAA1', it('AAA1', dated)], ['BBB2', it('BBB2', dated)]])), wb = XLSX.read(buf, {type: 'buffer', bookProps: false});
   assert.deepEqual(wb.SheetNames, ['ASIN']); assert.ok(!(wb.Workbook && wb.Workbook.Names && wb.Workbook.Names.length)); assert.ok((wb.Workbook.Sheets || []).every(s => !s.Hidden));
   assert.deepEqual(XLSX.utils.sheet_to_json(wb.Sheets.ASIN, {header: 1}), [['ASIN', 'Product name'], ...five.map(l => [l.asin, l.product_name])]);
@@ -307,6 +317,13 @@ test('4.2 the page: who gets which buttons, before and after the closing', async
     // the PIC of today chooses the dates, not the one of the closing (SK01 has moved to Pic B)
     const p = await as('Pic B', shut); assert.match(p.table, /data-dates="SK01"/); assert.doesNotMatch(p.table, /data-dates="SK02"/); assert.doesNotMatch(p.acts, /data-act="(file|reopen)"/);
   } finally { fail = null; }
+});
+test('4.3 the page: the event of each ASIN, for everybody, open and closed', async () => {
+  const EVENT = {id: 7, name: 'Example <event>', start_date: '2027-01-05', end_date: '2027-01-15', slots: [], version: 1}, items = [{month: '2027-01-01', ...it('SK01', {event_id: 7})}];
+  for(const more of [{}, {vm_lists: [CLOSED], vm_list_lines: [line('SK01'), line('SK02')]}]) for(const role of ['lead', '']){
+    db = {...sample(), deal_events: [EVENT], vm_list_items: items, ...more}; const table = (await open(role))('vmTable').innerHTML;
+    assert.equal(table.match(/data-sort="event"/g).length, 1); assert.equal(table.match(/Example <event>/g).length, 1); assert.match(table, /data-row="SK01"[^]*?Example <event>/);
+  }
 });
 test('4.2 REQ-37: the month cannot change while the file is made, and can again afterwards', async () => {
   db = {...sample(), vm_lists: [CLOSED], vm_list_lines: [line('SK01')]}; const $ = await open('lead');

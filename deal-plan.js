@@ -6,7 +6,7 @@
 // Loaded by v2.js the first time the tab opens; it reads the plan again every time the tab opens.
 (function(){
 'use strict';
-const {esc, toast, missingSchema, matchGS} = V2.h, R = window.DealRules;
+const {esc, toast, missingSchema, matchGS} = V2.h, R = window.DealRules, EP = window.EventPick;
 const $ = id => document.getElementById(id);
 const SAVE_WAIT = 30e3;
 const NUMS = ['units_per_day', 'units_from', 'units_to', 'price_now', 'price_source', 'ads_rate', 'lane', 'normal_price', 'cm3_normal', 'cm3_deal', 'max_funding', 'uplift_discount', 'uplift_type', 'units', 'missing'];
@@ -45,13 +45,13 @@ const handle = d => !!mine() && skuOf(d).pic === mine() && R.toHandle(d);
 
 async function readPlan(){
   const all = (table, cols) => fetchAllRows(o => sb.from(table).select(cols, o).order('id'));
-  const [d, e] = await Promise.all([all('deal_plan', DEAL_COLS), all('deal_events', 'id,name,start_date,end_date,slots,version')]);
+  const [d, e] = await Promise.all([all('deal_plan', DEAL_COLS), all('deal_events', EP.COLS)]);
   return {d, e};
 }
 // what was read becomes the plan on screen, all at once. A row changed on this page while the plan was read is newer than what was read
 function use({d, e}){
   const had = new Map((deals || []).map(x => [x.id, x]));
-  deals = d.map(x => { const h = had.get(x.id); return h && h.version > x.version ? h : x; }); events = e.sort((a, b) => a.start_date < b.start_date ? 1 : -1);
+  deals = d.map(x => { const h = had.get(x.id); return h && h.version > x.version ? h : x; }); events = EP.sort(e);
   live.forEach((v, id) => { const x = deals.find(q => q.id === id); if(!x || x.version !== v.version) live.delete(id); });
 }
 // Nothing can be opened from a table that is being read again: its rows may be old
@@ -290,8 +290,7 @@ async function editDeal(id){
       <label>SKU<input id="dpf_sku" list="dpf_skus" value="${v('sku')}" autocomplete="off" maxlength="20" placeholder="Gõ SKU hoặc tên"${begun ? ' disabled' : ''}></label>
       <label>Loại deal<select id="dpf_type">${options(R.TYPES.map(t => [t]), old && old.type, 'Chọn loại…')}</select></label>
       <p class="wide" id="dpfSku"></p>
-      <label>Event (không bắt buộc)<select id="dpf_event_id">${options(events.map(e => [e.id, `${e.name} (${span(e)})`]), old && old.event_id, 'Không có')}</select></label>
-      <label id="dpfSlotBox">Khoảng ngày mẫu<select id="dpfSlot"></select></label>
+      ${EP.fields(events, old && old.event_id, 'dpf_event_id', 'dpfSlot')}
       <label class="dp-l">Ngày bắt đầu<input type="date" id="dpf_start_date" value="${v('start_date')}"></label><label>Ngày kết thúc<input type="date" id="dpf_end_date" value="${v('end_date')}"></label>
       <label class="dp-l">Giá deal ($)<input id="dpf_price" value="${v('price')}" inputmode="decimal" maxlength="12" autocomplete="off"></label><label>Funding ($ mỗi unit)<input id="dpf_funding" value="${v('funding')}" inputmode="decimal" maxlength="12" autocomplete="off"></label></div>
       <div id="dpfOver" role="status"></div><div id="dpfNums" class="dp-box" role="status"></div>
@@ -314,11 +313,6 @@ async function editDeal(id){
     if(!cache.has(key)){ const p = DC.load(deal.sku, at); cache.set(key, p); p.catch(() => cache.delete(key)); }
     return R.work(await cache.get(key), deal, begun ? old : null, DC, V3.cm3Calc);
   }
-  function slots(){
-    const e = eventOf(+$('dpf_event_id').value), list = e ? e.slots : [], a = $('dpf_start_date').value, b = $('dpf_end_date').value;
-    $('dpfSlotBox').hidden = !list.length;
-    $('dpfSlot').innerHTML = options(list.map((s, i) => [i, span({start_date: s.start, end_date: s.end})]), list.findIndex(s => s.start === a && s.end === b), 'Tự chọn ngày');
-  }
   const askReason = on => { $('dpfReasonBox').hidden = !on && !$('dpf_reason').value.trim(); };
   async function show(){
     const me = ++seen, f = form(), {deal} = R.read(f, DC), s = skus.get(deal.sku), last = s && R.lastEnd(deals, deal.sku, R.today(new Date()), id);
@@ -333,13 +327,12 @@ async function editDeal(id){
     askReason(q.ok && q.numbers.cm3_deal < 0);
     $('dpfNums').innerHTML = q.ok ? numbersHtml(R.money({...deal, ...q.numbers})) : `<p>${q.errors.map(e => esc(e.replace(/\.?$/, '.'))).join('<br>')}</p>`;
   }
+  const pick = EP.bind($('dpf_event_id'), $('dpfSlot'), $('dpf_start_date'), $('dpf_end_date'), () => events);
   let wait = 0;
   d.oninput = e => { if(busy) return; tell(d, '');
-    if(e.target.id === 'dpf_event_id') slots();
-    if(e.target.id === 'dpfSlot'){ const s = (eventOf(+$('dpf_event_id').value) || {slots: []}).slots[e.target.value]; if(e.target.value !== '' && s){ $('dpf_start_date').value = s.start; $('dpf_end_date').value = s.end; } }
-    if(/_date$/.test(e.target.id)) slots();
+    pick(e.target);
     seen++; clearTimeout(wait); wait = setTimeout(show, 250); };
-  slots(); show();
+  show();
 
   const fail = errors => { tell(d, errors.map(e => e.replace(/\.?$/, '.')).join(' '), true);
     const f = {SKU: 'sku', 'Loại deal': 'type', 'Ngày bắt đầu': 'start_date', 'Ngày kết thúc': 'end_date', 'Giá deal': 'price', Funding: 'funding', 'Lý do': 'reason', 'Link promo': 'promo_link'}[errors[0].split(':')[0]]; if(f) $('dpf_' + f).focus(); };
@@ -438,7 +431,7 @@ function editEvent(old){
     [['Hủy', close], ['Lưu event', () => {
       const r = R.readEvent({name: $('dpeName').value, start_date: $('dpeFrom').value, end_date: $('dpeTo').value, slots: [0, 1, 2].map(i => ({start: $('dpeA' + i).value, end: $('dpeB' + i).value}))}, events, old && old.id);
       if(r.errors.length) return tell(d, r.errors.join('. ') + '.', true);
-      send(d, () => sb.rpc('save_deal_event', {p_id: old && old.id, p_version: old && old.version, p_event: r.event}), e => { events = events.filter(x => x.id !== e.id).concat(e).sort((a, b) => a.start_date < b.start_date ? 1 : -1); toast('Đã lưu event'); after(); });
+      send(d, () => sb.rpc('save_deal_event', {p_id: old && old.id, p_version: old && old.version, p_event: r.event}), e => { events = EP.sort(events.filter(x => x.id !== e.id).concat(e)); toast('Đã lưu event'); after(); });
     }, true]], old ? [['Xóa event', () => { const box = confirmBox('Xóa event?', `<p>Event <b>${esc(old.name)}</b> sẽ mất khỏi danh sách chọn.</p>`, 'Xóa event',
       () => send(box, () => sb.rpc('delete_deal_event', {p_id: old.id, p_version: old.version}), () => { events = events.filter(x => x.id !== old.id); deals.forEach(x => { if(x.event_id === old.id) x.event_id = null; }); toast('Đã xóa event'); after(); }, d)); }]] : []);
 }

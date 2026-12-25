@@ -55,6 +55,10 @@ begin
   if exists (select 1 from sales_daily where sku = p_sku) or exists (select 1 from sales_hourly where sku = p_sku)
     or exists (select 1 from targets_monthly where sku = p_sku) or exists (select 1 from targets_weekly where sku = p_sku)
     or exists (select 1 from review_snapshot where sku = p_sku) or exists (select 1 from review_week_targets where sku = p_sku) then return true; end if;
+  -- VM quotes (supabase_vm_quote.sql): the VM quoted it, or another SKU with its ASIN
+  if to_regclass('public.vm_deal_asins') is not null then
+    if exists (select 1 from vm_deal_asins where sku = p_sku or asin = (select vm_asin(asin) from skus where sku = p_sku)) then return true; end if;
+  end if;
   -- VM deal (supabase_vm_list.sql): somebody added, removed or dated it, or it was on a closed list. A SKU that an open list only
   -- suggests is not stored; without sales that takes 20 units in stock (MIN_IDLE in vm-list.js)
   if to_regclass('public.vm_list_items') is not null and to_regclass('public.vm_list_lines') is not null then

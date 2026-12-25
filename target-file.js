@@ -123,6 +123,7 @@ function toCsv(rows){
 // ---------------- reading a file into one grid ----------------
 // {rows: [{n: Excel row number, cells: []}], delim}: a cell is a trimmed text, a number, or NOT_NUMBER
 // (Excel error, TRUE/FALSE); blank cells are left out and rows without any cell are dropped.
+// A row of an Excel file with numbers formatted as % also has percent: [their positions] (10% is stored as 0.1).
 const NOT_NUMBER = {notNumber: true};
 const fileError = message => Object.assign(new Error(message), {fileError: true});
 const clean = s => String(s).normalize('NFC').trim();
@@ -139,19 +140,19 @@ function readXlsx(bytes, XLSX){
   let ws;
   try { const wb = XLSX.read(bytes, {type: 'array'}); ws = wb.Sheets[SHEET] || wb.Sheets[wb.SheetNames[0]]; } catch(_){ ws = null; }
   if(!ws) throw fileError('Không đọc được file Excel này. Mở bằng Excel, lưu lại dạng .xlsx rồi up lại.');
-  const rows = new Map();
+  const rows = new Map(), percent = new Map();
   // the cells that exist, not !ref: a formatted empty column can claim a million rows
   for(const key of Object.keys(ws)){
     if(key[0] === '!') continue;
     const c = ws[key], at = XLSX.utils.decode_cell(key);
     let v;
-    if(c.t === 'n' && typeof c.v === 'number') v = c.v;
+    if(c.t === 'n' && typeof c.v === 'number'){ v = c.v; if(c.w && c.w.includes('%')) percent.set(at.r, [...(percent.get(at.r) || []), at.c]); }
     else if(c.t === 'b' || c.t === 'e') v = NOT_NUMBER;
     else { v = clean(c.v ?? ''); if(!v) continue; }
     if(!rows.has(at.r)) rows.set(at.r, []);
     rows.get(at.r)[at.c] = v;
   }
-  return {delim: null, rows: [...rows].sort((x, y) => x[0] - y[0]).map(([r, cells]) => ({n: r + 1, cells}))};
+  return {delim: null, rows: [...rows].sort((x, y) => x[0] - y[0]).map(([r, cells]) => ({n: r + 1, cells, ...(percent.has(r) && {percent: percent.get(r)})}))};
 }
 // Own reader: SheetJS guesses dates and numbers in a CSV
 function readCsv(bytes){

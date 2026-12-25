@@ -402,13 +402,21 @@ end $$;
 
 create or replace function delete_deal_event(p_id bigint, p_version int) returns void
 language plpgsql security definer set search_path = public as $$
-declare v_n int;
+declare v_n int; v_used text;
 begin
   if not is_lead() then raise exception using errcode = '42501', message = 'Chỉ leader hoặc manager tạo, sửa và xóa được event.'; end if;
-  perform 1 from deal_events where id = p_id and version = p_version for update;   -- no deal can join the event until this is done
+  perform 1 from deal_events where id = p_id and version = p_version for update;   -- no deal or ASIN can join the event until this is done
   if not found then raise exception using errcode = 'PT409', message = 'Event này vừa bị người khác đổi hoặc xóa.'; end if;
   select count(*) into v_n from deal_plan where event_id = p_id and removed_at is null;
-  if v_n > 0 then raise exception using errcode = '22023', message = format('Còn %s deal đang gắn với event này nên không xóa được.', v_n); end if;
+  -- VM deal (supabase_vm_list.sql, which runs after this file): the ASINs on a list, not those removed from it or that cannot be on one
+  if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'vm_list_items' and column_name = 'event_id') then
+    select string_agg(format('%s ASIN trong danh sách VM tháng %s', x.n, to_char(x.month, 'MM/YYYY')), ', ' order by x.month) into v_used from (
+      select i.month, count(*) n from vm_list_items i join vm_lists l on l.month = i.month where i.event_id = p_id and not i.removed
+        and case when l.status = 'closed' then exists (select 1 from vm_list_lines c where c.month = i.month and c.close_no = l.close_no and c.sku = i.sku) else vm_sku_bad(i.sku) is null end
+      group by i.month) x;
+  end if;
+  v_used := concat_ws(', ', case when v_n > 0 then v_n || ' deal' end, v_used);
+  if v_used <> '' then raise exception using errcode = '22023', message = format('Còn %s đang gắn với event này nên không xóa được.', v_used); end if;
   delete from deal_events where id = p_id;   -- a deal already removed keeps the event's name in its history
 end $$;
 
