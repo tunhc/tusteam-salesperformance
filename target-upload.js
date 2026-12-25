@@ -26,18 +26,17 @@ async function readMonthData(month){
 }
 
 // ---------------- template download ----------------
-async function download(kind){
+async function download(){
   const month = $('upMonth').value, run = monthRun, status = $('upStatus');
   status.textContent = 'Đang tạo file mẫu…';
   try{
-    const [data, XLSX] = await Promise.all([readMonthData(month), kind === 'xlsx' ? ttXLSX() : null]);
+    const data = await readMonthData(month);
     if(run !== monthRun) return;
     const rows = TF.template(data);
     if(rows.length < 2) throw new Error('không có SKU nào đang hiện trên dashboard');
-    const blob = kind === 'xlsx' ? new Blob([TF.toXlsx(rows, XLSX)], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})
-      : new Blob([TF.toCsv(rows)], {type: 'text/csv;charset=utf-8'});
+    const blob = new Blob([TF.toCsv(rows)], {type: 'text/csv;charset=utf-8'});
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = `Target_${month.slice(0, 7)}.${kind}`;
+    a.href = URL.createObjectURL(blob); a.download = `Target_${month.slice(0, 7)}.csv`;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 60e3);
     status.textContent = `Đã tạo ${a.download}: ${rows.length - 1} SKU.`;
@@ -178,7 +177,6 @@ function render(){
   const months = Array.from({length: 2 * MONTHS_AROUND + 1}, (_, i) => addMonthsIso(now, i - MONTHS_AROUND));
   view.innerHTML = `<div class="filterbar">
       <div class="fld"><label for="upMonth">Tháng</label><select id="upMonth">${months.map(m => `<option value="${m}"${m === now ? ' selected' : ''}>${monthName(m)}</option>`).join('')}</select></div>
-      <button class="btn" type="button" id="upXlsx">Tải file mẫu Excel</button>
       <button class="btn" type="button" id="upCsv">Tải file mẫu CSV</button>
       <div class="v2-note" id="upStatus" role="status"></div>
     </div>
@@ -189,8 +187,7 @@ function render(){
         <input type="file" id="upFile" accept=".xlsx,.xls,.csv" hidden></div></div>
     <div id="upOut" aria-live="polite"></div>`;
   $('upMonth').onchange = onMonth;
-  $('upXlsx').onclick = () => download('xlsx');
-  $('upCsv').onclick = () => download('csv');
+  $('upCsv').onclick = download;
   const input = $('upFile'), drop = $('upDrop');
   $('upPick').onclick = () => input.click();
   input.onchange = () => { const f = input.files[0]; input.value = ''; if(f) openFile(f); };   // cleared: the same file can be picked again after editing

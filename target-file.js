@@ -119,16 +119,6 @@ function toCsv(rows){
   const cell = v => v === null ? '' : /[",;\t\r\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
   return '\uFEFF' + rows.map(r => r.map(cell).join(',') + '\r\n').join('');
 }
-function toXlsx(rows, XLSX){
-  const ws = {'!ref': XLSX.utils.encode_range({s: {r: 0, c: 0}, e: {r: rows.length - 1, c: rows[0].length - 1}}),
-    '!cols': rows[0].map(h => ({wch: Math.max(9, h.length + 2)}))};
-  rows.forEach((row, r) => row.forEach((v, c) => {
-    if(v !== null) ws[XLSX.utils.encode_cell({r, c})] = typeof v === 'number' ? {t: 'n', v} : {t: 's', v, z: '@'};
-  }));
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, SHEET);
-  return new Uint8Array(XLSX.write(wb, {type: 'array', bookType: 'xlsx', compression: true}));
-}
 
 // ---------------- reading a file into one grid ----------------
 // {rows: [{n: Excel row number, cells: []}], delim}: a cell is a trimmed text, a number, or NOT_NUMBER
@@ -274,7 +264,7 @@ function check(grid, data){
     if(month === undefined) fail(r.n, 'Tháng', 'Để trống');
     else if(readMonth(month) !== data.month) fail(r.n, 'Tháng', readMonth(month) ? `Khác tháng đang chọn (${monthText(data.month)})` : `Không đọc được tháng, cần ghi ${monthText(data.month)}`);
     if(!sku) fail(r.n, 'SKU', 'Để trống hoặc bị lỗi');
-    else if(!SKU_RE.test(sku)) fail(r.n, 'SKU', `"${sku}" không đúng mã SKU 4 chữ hoặc số` + (sku.length !== 4 ? '. Có thể Excel đã đổi mã khi mở file CSV (0012 thành 12): dùng file mẫu Excel' : ''));
+    else if(!SKU_RE.test(sku)) fail(r.n, 'SKU', `"${sku}" không đúng mã SKU 4 chữ hoặc số` + (sku.length !== 4 ? '. Có thể Excel đã đổi mã khi mở file CSV (0012 thành 12): định dạng ô đó là Text, gõ lại mã rồi lưu' : ''));
     else if(seen.has(sku)) fail(r.n, 'SKU', `${sku} lặp lại, đã có ở dòng ${seen.get(sku)}`);
     else seen.set(sku, r.n);
     numberCols.forEach(c => {
@@ -366,5 +356,5 @@ function review(bytes, data, XLSX){
   return parsed.errors.length ? {errors: parsed.errors} : {errors: [], preview: preview(parsed, data)};
 }
 
-return {METRICS, LABEL, monthText, isPastMonth, weekMarks, weekLabel, readWeekLabel, template, toCsv, toXlsx, isZip, readGrid, check, preview, review};
+return {METRICS, LABEL, monthText, isPastMonth, weekMarks, weekLabel, readWeekLabel, template, toCsv, isZip, readGrid, check, preview, review};
 })();

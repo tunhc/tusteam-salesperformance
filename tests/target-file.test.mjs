@@ -37,6 +37,17 @@ const labels = (m, weekly, locks) => TF.weekMarks(m, weekly, locks).map(TF.weekL
 // a filled file: the month's template header, then one row per object {SKU, Unit, …} (Tháng filled in unless given)
 const fileRows = (data, objects) => { const head = TF.template(data)[0]; return [head, ...objects.map(o => head.map(h => ({Tháng: TF.monthText(data.month), ...o})[h] ?? null))]; };
 const csv = rows => utf8(TF.toCsv(rows));
+// the template saved as .xlsx in Excel: the page gives out CSV only, but takes both back
+function toXlsx(rows, XLSX){
+  const ws = {'!ref': XLSX.utils.encode_range({s: {r: 0, c: 0}, e: {r: rows.length - 1, c: rows[0].length - 1}}),
+    '!cols': rows[0].map(h => ({wch: Math.max(9, h.length + 2)}))};
+  rows.forEach((row, r) => row.forEach((v, c) => {
+    if(v !== null) ws[XLSX.utils.encode_cell({r, c})] = typeof v === 'number' ? {t: 'n', v} : {t: 's', v, z: '@'};
+  }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Target');
+  return new Uint8Array(XLSX.write(wb, {type: 'array', bookType: 'xlsx', compression: true}));
+}
 const reviewCsv = (data, objects) => TF.review(csv(fileRows(data, objects)), data, XLSX);
 const full = (SKU, Unit = 100, GMV = 2000, Ads = 50, Promo = 30, more = {}) => ({SKU, Unit, GMV, Ads, Promo, ...more});
 // what Excel writes after opening the file: its own delimiter and decimal mark, no quotes unless needed
@@ -50,7 +61,7 @@ const nov = dataOf('2026-11-01', {
 });
 
 // ---------------- E01-REQ-02: template ----------------
-test('E01-REQ-02 template has every visible SKU, all columns, and the same cells in Excel and CSV', () => {
+test('E01-REQ-02 template has every visible SKU, all columns, and the same cells once saved as .xlsx', () => {
   const data = dataOf('2027-02-01', {skus: [{sku: 'BBB2', hidden: false}, {sku: '0012', hidden: false}, {sku: 'HID9', hidden: true}], monthly: [month('BBB2', 1234.5, 99999.99, 0, 3)]});
   const rows = TF.template(data);
   assert.deepEqual(rows[0], ['Tháng', 'SKU', 'Unit', 'GMV', 'Ads', 'Promo',
@@ -58,19 +69,10 @@ test('E01-REQ-02 template has every visible SKU, all columns, and the same cells
     'Stretch Unit', 'Stretch GMV', 'Stretch Ads', 'Stretch Promo']);
   assert.deepEqual(rows.slice(1).map(r => r.slice(0, 6)), [['T02/2027', '0012', null, null, null, null], ['T02/2027', 'BBB2', 1234.5, 99999.99, 0, 3]]);
 
-  const x = TF.readGrid(TF.toXlsx(rows, XLSX), XLSX).rows, c = TF.readGrid(csv(rows), XLSX).rows;
+  const x = TF.readGrid(toXlsx(rows, XLSX), XLSX).rows, c = TF.readGrid(csv(rows), XLSX).rows;
   const asText = g => g.map(r => ({n: r.n, cells: Array.from(r.cells, v => v === undefined ? '' : String(v))}));
   assert.deepEqual(asText(x), asText(c));
   assert.equal(x.length, 3);
-});
-
-test('E01-REQ-02 xlsx: sheet Target, month and SKU are text cells, blanks are absent', () => {
-  const rows = TF.template(dataOf('2027-02-01', {skus: [{sku: '0012', hidden: false}], monthly: [month('0012', 0.1 + 0.2, 1, 2, null)]}));
-  const wb = XLSX.read(TF.toXlsx(rows, XLSX), {type: 'array', cellNF: true}), ws = wb.Sheets.Target;
-  assert.deepEqual([ws.A2.t, ws.A2.v, ws.A2.z], ['s', 'T02/2027', '@']);
-  assert.deepEqual([ws.B2.t, ws.B2.v, ws.B2.z], ['s', '0012', '@']);
-  assert.deepEqual([ws.C2.t, ws.C2.v], ['n', 0.1 + 0.2]);
-  assert.equal(ws.F2, undefined);
 });
 
 // ---------------- weeks ----------------
@@ -97,7 +99,7 @@ test('E01-REQ-40 week names show their dates and read back to them, also after a
   const data = dataOf('2027-01-01'), marks = TF.weekMarks(data.month, [], []), rows = TF.template(data);
   assert.equal(TF.weekLabel(marks[0]), '01/01–02/01');
   assert.equal(TF.weekLabel(marks.at(-1)), '31/01');
-  for(const bytes of [csv(rows), TF.toXlsx(rows, XLSX), ansi(resave(rows, ';', ','))]){
+  for(const bytes of [csv(rows), toXlsx(rows, XLSX), ansi(resave(rows, ';', ','))]){
     const names = TF.readGrid(bytes, XLSX).rows[0].cells.filter(h => h.startsWith('Ads ')).map(h => h.slice(4));
     assert.deepEqual(names.map(n => TF.readWeekLabel(n, data.month)), marks);
   }
@@ -115,7 +117,7 @@ test('E01-REQ-41 prefilled with the current values; no value = blank, a stored 0
   assert.ok(rows.find(r => r[1] === 'CCC3').slice(2).every(v => v === null));
 });
 test('E01-REQ-41 re-uploading the template unchanged keeps the totals; a month without target is all blank', () => {
-  for(const bytes of [csv(TF.template(nov)), TF.toXlsx(TF.template(nov), XLSX)]){
+  for(const bytes of [csv(TF.template(nov)), toXlsx(TF.template(nov), XLSX)]){
     const r = TF.review(bytes, nov, XLSX);
     assert.deepEqual(r.errors, []);
     assert.deepEqual(r.preview.next, r.preview.current);
@@ -129,7 +131,7 @@ test('E01-REQ-41 re-uploading the template unchanged keeps the totals; a month w
 test('E01-REQ-03 xlsx, CSV and CSV re-saved by Excel give the same result', () => {
   const data = dataOf('2027-02-01', {monthly: [month('AAA1', 1, 2, 3, 4), month('BBB2', 5, 6, 7, 8)]});
   const rows = fileRows(data, [full('AAA1', 1234.5, 98765.25, 0, 12.125, {'Unit 01/02–06/02': 1000.5, 'Stretch GMV': 1.234}), full('ZZZ9', 1, 2, 3, 4)]);
-  const variants = {xlsx: TF.toXlsx(rows, XLSX), csv: csv(rows),
+  const variants = {xlsx: toXlsx(rows, XLSX), csv: csv(rows),
     'comma utf-8': utf8('\uFEFF' + resave(rows, ',', '.')), 'comma ansi': ansi(resave(rows, ',', '.')),
     'semicolon utf-8': utf8('\uFEFF' + resave(rows, ';', ',')), 'semicolon ansi': ansi(resave(rows, ';', ',')), tab: utf8(resave(rows, '\t', '.'))};
   const parsed = b => { const {errors, weeks, rows} = TF.check(TF.readGrid(b, XLSX), data); return {errors, weeks, rows}; };
@@ -199,7 +201,7 @@ test('files that are not a template at all are rejected with a message', () => {
 test('E01-REQ-05 every bad cell is listed with row, column and reason; a row blank in all four is no error', () => {
   const data = dataOf('2027-02-01'), objects = [full('AAA1', 1, 2, null, 4), full('BBB2', 'abc'), full('CCC3', 1, -5), full('DDD4'), full('ddd4 '), full('12'), {SKU: 'EEE5'}];
   const rows = fileRows(data, objects);
-  for(const bytes of [csv(rows), TF.toXlsx(rows, XLSX)]){
+  for(const bytes of [csv(rows), toXlsx(rows, XLSX)]){
     const {errors, preview} = TF.review(bytes, data, XLSX);
     assert.equal(preview, undefined);
     assert.deepEqual(errors.map(e => [e.row, e.col]), [[2, 'Ads'], [3, 'Unit'], [4, 'GMV'], [6, 'SKU'], [7, 'SKU']]);
@@ -209,7 +211,7 @@ test('E01-REQ-05 every bad cell is listed with row, column and reason; a row bla
 test('E01-REQ-05 week and stretch cells are checked too; Excel errors and TRUE are not numbers', () => {
   const data = dataOf('2027-02-01');
   assert.deepEqual(reviewCsv(data, [full('AAA1', 1, 2, 3, 4, {'Ads 28/02': 'x', 'Stretch GMV': -1})]).errors.map(e => e.col), ['Ads 28/02', 'Stretch GMV']);
-  const wb = XLSX.read(TF.toXlsx(fileRows(data, [full('AAA1')]), XLSX), {type: 'array'});
+  const wb = XLSX.read(toXlsx(fileRows(data, [full('AAA1')]), XLSX), {type: 'array'});
   Object.assign(wb.Sheets.Target, {C2: {t: 'e', v: 0x07}, D2: {t: 'b', v: true}});
   assert.deepEqual(TF.review(new Uint8Array(XLSX.write(wb, {type: 'array', bookType: 'xlsx'})), data, XLSX).errors.map(e => e.col), ['Unit', 'GMV']);
 });
@@ -220,7 +222,7 @@ test('a row blank in all four with week or stretch numbers is accepted, with a n
   assert.deepEqual(preview.missing.map(x => x.sku), ['BBB2'], 'no target in the file');
 });
 test('xlsx: a column formatted down to the last row does not slow the reading', () => {
-  const data = dataOf('2027-02-01'), wb = XLSX.read(TF.toXlsx(fileRows(data, [full('AAA1')]), XLSX), {type: 'array'});
+  const data = dataOf('2027-02-01'), wb = XLSX.read(toXlsx(fileRows(data, [full('AAA1')]), XLSX), {type: 'array'});
   wb.Sheets.Target['!ref'] = 'A1:XFD1048576';
   const t = Date.now(), g = TF.readGrid(new Uint8Array([0x50, 0x4B, 3, 4]), {...XLSX, read: () => wb});
   assert.equal(g.rows.length, 2);
