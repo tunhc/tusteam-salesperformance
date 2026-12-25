@@ -38,7 +38,7 @@ const usd = v => v === null ? '—' : '$' + v.toFixed(2);
 const decidedOf = r => WD.decided(r);
 // the CM3 of an accepted ASIN that got its cost since, before somebody who may change it has opened the page: worked out here, for everybody
 const costs = new Map(), costKey = r => [month, r.asin, r.version].join(), late = r => costs.get(costKey(r)) || null;
-const cm3Of = r => !decidedOf(r) ? null : r.cm3 ?? (late(r) ? late(r).cm3_deal : null);
+const cm3Of = r => !decidedOf(r) && !r.needsReason ? null : r.cm3 ?? (late(r) ? late(r).cm3_deal : null);
 const noCost = r => { const m = WD.lacksCost(r) && !late(r) && r.numbers.missing.find(x => x.startsWith('thiếu cost')); return m ? `<small class="sk-was"><b>Thiếu cost, không tính được CM3</b>${esc(m.slice('thiếu cost'.length))} · <a href="sku-list.html">Chỉnh SKU</a></small>` : ''; };
 // the same for the ASINs of a closed month (rows of VQ.term())
 const DEAL_COLS = [['sku', 'SKU', 0, pickCell], ['', '', 0, r => `<button class="btn small${WD.waits(r, mine(), lead()) ? ' primary' : ''}" type="button" data-open="${esc(r.asin)}" aria-label="Mở ${esc(r.sku)}">${can(r) && r.status !== 'waiting' ? WD.waits(r, mine(), lead()) ? 'Quyết định' : 'Xem, đổi' : 'Xem'}</button>`], ['asin', 'ASIN', 0, r => esc(r.asin) + (r.extra ? ' <span class="badge gray">VM tự thêm</span>' : '')], ['name', 'Tên sản phẩm', 0, r => esc(r.name)],

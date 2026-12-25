@@ -87,7 +87,7 @@ function groups(row, offer, b, r, stock, x, today){
 async function open(row, page){
   const may = page.can(row), priced = row.status !== 'waiting', month = page.month(), today = page.today();
   let b = null, x = null, wait = 0, working = false;
-  const buttons = [['Đóng', d => d.close(), 'left'], ...(may ? [['Chọn ngày, event', d => { if(!working){ d.close(); page.dates(row); } }]] : []),
+  const buttons = [['Đóng', d => d.close()], ...(may ? [['Chọn ngày, event', d => { if(!working){ d.close(); page.dates(row); } }]] : []),
     ...(may && priced ? [['Từ chối', () => answer('decline')], ['Trả giá', () => answer('counter')], [`Đồng ý giá ${usd(row.price)}`, () => answer('accept'), true]] : [])];
   const d = page.dialog(`${row.sku} · ${VQ.STATUS[row.status][0]}`, `<div id="voHead">${head(row, null)}</div>
     <p class="vo-day">Ngày chạy: <b>${row.start ? `${dmy(row.start)} – ${dmy(row.end)}` : 'chưa chọn'}</b> · Event: <b>${esc(page.eventName(row)) || 'không có'}</b></p>
