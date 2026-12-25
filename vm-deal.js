@@ -13,7 +13,7 @@ const my = m => m.slice(5, 7) + '/' + m.slice(0, 4), dm = d => d.slice(8, 10) + 
 const two = n => String(n).padStart(2, '0'), at = t => { const d = new Date(t); return `${two(d.getDate())}/${two(d.getMonth() + 1)}`; }, clock = t => { const d = new Date(t); return `${at(t)} ${two(d.getHours())}:${two(d.getMinutes())}`; };
 const int = v => Math.round(v).toLocaleString('en-US');
 const SAVE_WAIT = 30e3, HISTORY = 300;
-const GROUPS = {list: 'Trong danh sách', removed: 'Đã bớt', out: 'Không được gợi ý', noasin: 'Thiếu ASIN'};
+const GROUPS = {list: 'Danh sách check funding', removed: 'Đã bớt', out: 'Không được gợi ý', noasin: 'Thiếu ASIN'};
 const CLOSED = {quoted: 'Có giá VM', counter: 'PIC trả giá', wait: 'Chờ giá VM', run: 'Sẽ chạy', skip: 'Không chạy', late: 'Manual PO, chờ giá VM', list: 'Đã chốt', step: 'Từ biểu đồ'};   // the parts of a closed list; run, skip and late take the place of the first three once the month is locked. All but 'list' hold the ASINs of VQ.term(). step: those picked in the chart of the steps, only there while they are
 const HINT = {list: 'Các ASIN sẽ hỏi VM trong tháng này. Phần gợi ý tính lại theo số mới nhất mỗi lần mở trang.', pick: 'Bấm Bớt để bỏ một ASIN, + Thêm ASIN để tìm và thêm. Đánh dấu nhiều ASIN để chọn ngày, event hoặc bớt cùng lúc.',
   removed: 'ASIN đã bớt không tự vào lại khi tồn kho đổi. Bấm Lấy lại để đưa về danh sách.',

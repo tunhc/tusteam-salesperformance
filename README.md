@@ -399,7 +399,7 @@ A leader or manager opens one list per month (this month or a later one, US Paci
   | MOC with the arrivals above 3 | Gợi ý | Hàng sắp về |
   | The rest | Không được gợi ý | MOC từ 3 trở xuống |
 
-  "Gợi ý" = the part "Trong danh sách". A suggested SKU without an ASIN goes to "Thiếu ASIN" instead.
+  "Gợi ý" = the part "Danh sách check funding". A suggested SKU without an ASIN goes to "Thiếu ASIN" instead.
 - **A read that fails or comes back empty** (stock, arrivals, sales) shows an error, suggests nothing, and the list cannot be closed.
 - **Who changes what**: a PIC their own SKUs (`skus.pic`), leader and manager all; viewers and guests read. The database checks it, and every save sends the version (`rev`) the page showed: when somebody else changed that ASIN meanwhile it is refused and the page shows the new state.
 - **Bớt** puts an ASIN under "Đã bớt" with who did it; it does not come back when the stock changes, **Lấy lại** brings it back. **+ Thêm** (under "Không được gợi ý") puts it on the list as "PIC thêm", next to the reason of the rule if it has one. SPT, no ASIN and unknown SKUs are refused, also by the database.
