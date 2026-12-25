@@ -9,7 +9,7 @@
 --          The page asks from 15 days before a deal (DealActual.ask), for the real uplift
 --   through  the team's latest day with sales before today in US Pacific, the same rule as deal_budget. Nothing after it is read
 --   days     {day: only the hourly file is in} for the days of these deals on which any SKU of the team sold; a day that is not there has no sales yet
---   sales    [[sku, date, units, gmv, promo, promo_deal, promo_coupon, promo_discount, ads]]
+--   sales    [[sku, date, units, gmv, promo, promo_deal, promo_coupon, promo_discount, ads, ordered_nmv]]
 --   costs    {sku: its row of cm3_inputs()}, no key = no cost row
 -- security invoker: whoever may not read sales_daily gets nothing
 create or replace function deal_sales(p_deals jsonb) returns jsonb
@@ -23,7 +23,7 @@ language sql stable set search_path = public as $$
   s as (select x.* from k cross join lateral (select * from sales_daily where sku = k.sku and date = k.day limit 1) x)
   select jsonb_build_object('through', t.through,
     'days', (select coalesce(jsonb_object_agg(date, coalesce(hourly, false)), '{}') from d),
-    'sales', (select coalesce(jsonb_agg(jsonb_build_array(sku, date, coalesce(units, 0), coalesce(gmv, 0), coalesce(promo, 0), coalesce(promo_deal, 0), coalesce(promo_coupon, 0), coalesce(promo_discount, 0), coalesce(ads, 0)) order by sku, date), '[]') from s),
+    'sales', (select coalesce(jsonb_agg(jsonb_build_array(sku, date, coalesce(units, 0), coalesce(gmv, 0), coalesce(promo, 0), coalesce(promo_deal, 0), coalesce(promo_coupon, 0), coalesce(promo_discount, 0), coalesce(ads, 0), coalesce(ordered_nmv, 0)) order by sku, date), '[]') from s),
     -- only of SKUs the caller may read: cm3_inputs() itself does not ask who calls
     'costs', (select coalesce(jsonb_object_agg(c.sku, to_jsonb(c) - 'updated_at'), '{}') from (select distinct x.sku from jsonb_to_recordset(p_deals) x(sku text)) q join skus on skus.sku = q.sku cross join lateral cm3_inputs(q.sku) c))
   from t

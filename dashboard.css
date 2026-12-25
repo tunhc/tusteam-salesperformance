@@ -735,6 +735,7 @@ nav.tabs .dme-menu a[aria-current]{background:rgba(255,112,0,.1);font-weight:700
 .dp-text{white-space:pre-line;min-width:180px;max-width:300px;max-height:4.2em;overflow:auto}
 .dp-real{white-space:normal;min-width:150px;max-width:230px}
 .dp-moved:empty{display:none}
+.sk-dlg.dp-wide.dp-days{width:min(1120px,calc(100vw - 32px))}
 .dp-box{display:grid;gap:10px}
 .dp-nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 14px}.dp-nums span,.dp-nums small{display:block;font-size:12px;color:var(--muted)}.dp-nums b{font-size:14px;color:var(--ink)}
 .sk-dlg textarea{border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;font-weight:400;background:#fff;color:var(--ink);width:100%;box-sizing:border-box;resize:vertical}

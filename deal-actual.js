@@ -18,7 +18,7 @@ const key = d => d.sku + ' ' + d.start_date + ' ' + d.end_date + (d.vm ? ' ' + d
 const ask = deals => deals.map(d => ({sku: d.sku, start_date: isoOf(dayNo(d.start_date) - BEFORE), end_date: d.end_date}));
 // answer of deal_sales(ask(asked)) → the sales to look up in, the VM deals that cost money in them, and the cost of every SKU
 function read(data, asked){
-  const rows = new Map(data.sales.map(([sku, date, units, gmv, promo, deal, coupon, discount, ads]) => [sku + ' ' + date, {units, gmv, promo, deal, coupon, discount, ads}]));
+  const rows = new Map(data.sales.map(([sku, date, units, gmv, promo, deal, coupon, discount, ads, nmv = null]) => [sku + ' ' + date, {units, gmv, promo, deal, coupon, discount, ads, nmv}]));
   return {through: data.through, days: data.days, rows, costs: data.costs, asked: new Set(asked.map(key)), vm: asked.filter(d => d.vm && d.final === 'run')};
 }
 
@@ -55,19 +55,21 @@ function fundingMoves(log, asin){
 //   ratio     units / expected, null = cannot be compared; short = below 80%; label = what to call it, '' = nothing to say
 //   used, over   what the deal spent / cost of the whole deal (null = no cost), $ above that cost (0 = not above). Spent = promo, of a VM deal its own cost only
 //   unsplit   days with the hourly file only: deal and discount are in one sum
-//   days      [{date, missing, units, gmv, promo, vm, under, expected}]
+//   nmv       real NMV over days, null = deal_sales() of before the NMV
+//   days      [{date, missing, units, gmv, nmv, promo, vm, under, expected}]
 function compute(deal, sales, today){
   if(!tracked(deal, today)) return null;
   if(!sales.asked.has(key(deal))) return undefined;
   const total = dayNo(deal.end_date) - dayNo(deal.start_date) + 1, to = sales.through ? least(deal.end_date, sales.through) : '';
   const days = [], sum = {units: 0, gmv: 0, promo: 0, deal: 0, coupon: 0, discount: 0, ads: 0, vm: 0, elsewhere: 0, under: 0}, perDay = deal.units === null ? null : deal.units / total;
+  let nmv = 0;
   for(let n = dayNo(deal.start_date); to && n <= dayNo(to); n++){
     const date = isoOf(n), row = sales.rows.get(deal.sku + ' ' + date), missing = !(date in sales.days), r = row && promoOf(deal, row, sales, date);
-    if(r) Object.keys(sum).forEach(f => { sum[f] += r[f]; });
-    days.push({date, missing, units: r ? r.units : 0, gmv: r ? r.gmv : 0, promo: r ? r.promo : 0, vm: r ? r.vm : 0, under: r ? r.under : 0, expected: missing ? null : perDay});
+    if(r){ Object.keys(sum).forEach(f => { sum[f] += r[f]; }); nmv = nmv === null || r.nmv === null ? null : nmv + r.nmv; }
+    days.push({date, missing, units: r ? r.units : 0, gmv: r ? r.gmv : 0, nmv: r ? r.nmv : 0, promo: r ? r.promo : 0, vm: r ? r.vm : 0, under: r ? r.under : 0, expected: missing ? null : perDay});
   }
   const missing = days.filter(d => d.missing).map(d => d.date), ran = days.length - missing.length, left = total - days.length, spent = deal.vm ? sum.vm : sum.promo;
-  const out = {total, ran, left, missing, days, ...sum, other: Math.round((sum.promo - sum.deal - sum.coupon - sum.discount - sum.vm) * 100) / 100, unsplit: days.filter(d => sales.days[d.date]).map(d => d.date)};
+  const out = {total, ran, left, missing, days, ...sum, nmv: nmv === null ? null : cents(nmv), other: Math.round((sum.promo - sum.deal - sum.coupon - sum.discount - sum.vm) * 100) / 100, unsplit: days.filter(d => sales.days[d.date]).map(d => d.date)};
   if(!ran) return {...out, state: 'none', expected: null, ratio: null, short: false, label: NO_SALES, used: null, over: 0};
   const done = left === 0, share = done ? total : ran;   // units × total against plan × share: no rounding on the way to 80%
   const expected = deal.units === null ? null : deal.units * share / total, short = expected !== null && sum.units * total * 5 < deal.units * share * 4;
