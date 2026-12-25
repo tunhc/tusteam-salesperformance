@@ -1,12 +1,12 @@
 // VM deal page (window.VMD): the leader opens a month's list, the page suggests the ASINs to ask the VM for, with the reason. The PICs
-// add and remove ASINs, choose dates and report "Xong"; the leader closes the list and downloads the file for the VM, then uploads what the VM
+// add and remove ASINs, choose dates and an event and report "Xong"; the leader closes the list and downloads the file for the VM, then uploads what the VM
 // quotes, round by round: every ASIN has a status and somebody who holds it.
 // The rules are in vm-list.js (VmList) and vm-quote.js (VmQuote), the numbers come from inventory.js (INV.fresh), the lists, the quotes and every
 // save from supabase_vm_list.sql and supabase_vm_quote.sql.
 // Loaded by v2.js the first time the tab opens; it reads the numbers again every time the tab opens.
 (function(){
 'use strict';
-const {esc, toast, missingSchema, matchGS} = V2.h, VL = window.VmList, VQ = window.VmQuote;
+const {esc, toast, missingSchema, matchGS} = V2.h, VL = window.VmList, VQ = window.VmQuote, EP = window.EventPick;
 const $ = id => document.getElementById(id);
 const my = m => m.slice(5, 7) + '/' + m.slice(0, 4), dm = d => d.slice(8, 10) + '/' + d.slice(5, 7), dmy = d => d ? dm(d) + '/' + d.slice(0, 4) : '—';
 const two = n => String(n).padStart(2, '0'), at = t => { const d = new Date(t); return `${two(d.getDate())}/${two(d.getMonth() + 1)}`; }, clock = t => { const d = new Date(t); return `${at(t)} ${two(d.getHours())}:${two(d.getMinutes())}`; };
@@ -14,11 +14,11 @@ const int = v => Math.round(v).toLocaleString('en-US');
 const SAVE_WAIT = 30e3, HISTORY = 300;
 const GROUPS = {list: 'Trong danh sách', removed: 'Đã bớt', out: 'Không được gợi ý', noasin: 'Thiếu ASIN'};
 const CLOSED = {quoted: 'Có giá VM', wait: 'Chờ giá VM', list: 'Đã chốt'};   // the parts of a closed list; the first two hold the ASINs of VQ.term()
-const HINT = {list: 'Các ASIN sẽ hỏi VM trong tháng này. Phần gợi ý tính lại theo số mới nhất mỗi lần mở trang.', pick: 'Bấm Bớt để bỏ một ASIN, + Thêm ASIN để tìm và thêm. Đánh dấu nhiều ASIN để chọn ngày hoặc bớt cùng lúc.',
+const HINT = {list: 'Các ASIN sẽ hỏi VM trong tháng này. Phần gợi ý tính lại theo số mới nhất mỗi lần mở trang.', pick: 'Bấm Bớt để bỏ một ASIN, + Thêm ASIN để tìm và thêm. Đánh dấu nhiều ASIN để chọn ngày, event hoặc bớt cùng lúc.',
   removed: 'ASIN đã bớt không tự vào lại khi tồn kho đổi. Bấm Lấy lại để đưa về danh sách.',
   noasin: 'SKU nên hỏi VM nhưng chưa có ASIN, nên chưa vào danh sách. Bổ sung ASIN ở trang Chỉnh SKU.',
   out: 'SKU không đạt luật gợi ý. Vẫn muốn hỏi VM thì bấm Thêm. SKU kênh SPT không thêm được.',
-  closed: 'Danh sách và số liệu lúc chốt. Không thêm hay bớt ASIN được nữa, ngày chạy vẫn chọn được.',
+  closed: 'Danh sách và số liệu lúc chốt. Không thêm hay bớt ASIN được nữa, ngày chạy và event vẫn chọn được.',
   quoted: 'Giá và funding của vòng mới nhất có giá cho ASIN đó.', wait: 'ASIN chưa có giá VM ở vòng nào.'};
 const badge = {over: 'amber', coming: 'amber', nosales: 'red', added: 'gray', lapsed: 'gray'};
 const cover = v => v === null ? '—' : v.toFixed(2);
@@ -28,7 +28,7 @@ const picName = p => p === VL.NOBODY ? 'Chưa có PIC' : p;
 const COLS = [['sku', 'SKU', 0, r => can(r) && r.group === 'list' ? `<label class="vm-pick"><input type="checkbox" data-pick="${esc(r.sku)}"${picked.has(r.sku) ? ' checked' : ''}><b>${esc(r.sku)}</b></label>` : `<b>${esc(r.sku)}</b>`],
   ['', '', 0, r => action(r)], ['asin', 'ASIN', 0, r => esc(r.asin) || '—'], ['name', 'Tên sản phẩm', 0, r => esc(r.name)],
   ['why', 'Lý do', 0, r => r.reasons.map(k => badge[k] ? `<span class="badge ${badge[k]}">${VL.REASON[k]}</span>` : VL.REASON[k]).join(' ') + (r.group === 'removed' && r.by ? `<small class="sk-was">${esc(r.by)} bớt</small>` : ''), r => r.reasons.map(k => VL.REASON[k]).join()],
-  ['start', 'Ngày chạy', 0, r => dates(r)],
+  ['start', 'Ngày chạy', 0, r => dates(r)], ['event', 'Event', 0, r => esc(eventName(r)) || '—', r => eventName(r)],
   ['moc', 'MOC 3M', 1, r => cover(r.moc), r => sortCover(r, 'moc')], ['after', 'MOC sau khi cộng', 1, r => cover(r.after), r => sortCover(r, 'after')],
   ['inc', 'Hàng về trước ngày deal', 1, r => int(r.inc)], ['ams', 'AMS 3M', 1, r => r.ams.toFixed(1)], ['y4a', 'Tồn Y4A', 1, r => int(r.y4a)], ['amz', 'Tồn AMZ', 1, r => int(r.amz)],
   ['pic', 'PIC', 0, r => esc(picName(r.pic))], ['pl', 'Main PL', 0, r => esc(r.pl) || '—'], ['lifecycle', 'Lifecycle', 0, r => esc(r.lifecycle) || '—'], ['channel', 'Kênh', 0, r => esc(r.channel) || '—']];
@@ -42,7 +42,7 @@ const DEAL_COLS = [['sku', 'SKU', 0, r => `<b>${esc(r.sku)}</b>`], ['asin', 'ASI
   ['lowest', 'Lowest price', 1, r => usd(r.lowest)], ['star', 'Star Rating', 0, r => esc(r.star) || '—'], ['note', 'Note của VM', 0, r => esc(r.note) || '—'], ['vrp', 'VRP', 1, r => usd(r.vrp)], ['list', 'List price', 1, r => usd(r.list)], ['was', 'Was price', 1, r => usd(r.was)],
   ['pic', 'PIC', 0, r => esc(picName(r.pic))], ['pl', 'Main PL', 0, r => esc(r.pl) || '—'], ['lifecycle', 'Lifecycle', 0, r => esc(r.lifecycle) || '—'], ['channel', 'Kênh', 0, r => esc(r.channel) || '—']];
 
-// lists: every month that was opened. detail: what people decided on the list of `month` ({month, items, done, lines, asins, round}). catalog: SKU → its row of
+// lists: every month that was opened. detail: what people decided on the list of `month` ({month, items, done, lines, asins, round, events}). catalog: SKU → its row of
 // skus now, null = not read; owners: SKU → PIC now. deals: the ASINs of a closed month (VQ.term)
 let lists = null, listsError = '', detail = null, nums = null, numsError = '', owners = new Map(), catalog = null, rows = [], deals = [], month = null, start = '', run = 0, listRun = 0, busy = false;
 const F = {pic: null, pl: '', lc: '', why: '', q: ''}, SORT = {list: {key: 'moc', dir: -1}, deal: {key: 'pic', dir: 1}}, picked = new Set();   // pic null = not chosen yet
@@ -52,6 +52,7 @@ const today = () => VL.today(new Date()), thisMonth = () => today().slice(0, 8) 
 const listOf = m => (lists || []).find(l => l.month === m), isClosed = () => !!month && (listOf(month) || {}).status === 'closed';
 const lead = () => !!window.ttIsLead && ttIsLead(), mine = () => window.ttMyPic ? ttMyPic() : '';
 const can = r => lead() || (!!mine() && (owners.get(r.sku) || r.pic) === mine());   // the database checks it again
+const eventName = r => (detail.events.find(e => e.id === r.event) || {}).name || '';
 const listed = () => rows.filter(r => r.group === 'list');
 const notice = html => `<div class="notice">${html}</div>`;
 const say = text => { $('vmSay').innerHTML = text ? notice(esc(text)) : ''; };
@@ -65,18 +66,19 @@ async function readList(m){
   // the latest list still ahead, else next month: the one to open
   m = m || [...data].reverse().map(x => x.month).find(x => x >= thisMonth()) || VL.addMonths(thisMonth(), 1);
   const l = data.find(x => x.month === m), all = (t, cols, key) => fetchAllRows(o => sb.from(t).select(cols, o).eq('month', m).order(key));
-  const [items, done, lines, asins, round] = !l ? [[], [], [], [], []] : await Promise.all([all('vm_list_items', 'sku,added,removed,start_date,end_date,rev,updated_by_name', 'sku'), all('vm_list_done', 'pic,skus,changed,done_at,done_by_name', 'pic'),
+  const [items, done, lines, asins, round, events] = !l ? [[], [], [], [], [], []] : await Promise.all([all('vm_list_items', 'sku,added,removed,start_date,end_date,event_id,rev,updated_by_name', 'sku'), all('vm_list_done', 'pic,skus,changed,done_at,done_by_name', 'pic'),
     l.status === 'closed' ? readLines(m, l.close_no) : [],
     l.round_no ? all('vm_deal_asins', 'asin,sku,extra,status,price,funding,price_round,vrp_missing,lowest_price,note,star_rating,manual_po,manual_qty,vrp,list_price,was_price,needs_reason', 'asin') : [],
-    l.round_no ? fetchAllRows(o => sb.from('vm_quote_rounds').select('round_no,file_name,loaded_at,loaded_by_name', o).eq('month', m).eq('round_no', l.round_no).order('round_no')) : []]);
-  return {lists: data, month: m, detail: {month: m, items: new Map(items.map(i => [i.sku, i])), done, lines, asins, round: round[0] || null}};
+    l.round_no ? fetchAllRows(o => sb.from('vm_quote_rounds').select('round_no,file_name,loaded_at,loaded_by_name', o).eq('month', m).eq('round_no', l.round_no).order('round_no')) : [],
+    fetchAllRows(o => sb.from('deal_events').select(EP.COLS, o).order('id'))]);
+  return {lists: data, month: m, detail: {month: m, items: new Map(items.map(i => [i.sku, i])), done, lines, asins, round: round[0] || null, events: EP.sort(events)}};
 }
 const readLines = (m, no) => fetchAllRows(o => sb.from('vm_list_lines').select('sku,asin,product_name,pic,main_pl,sub_pl,lifecycle,channel,added,why,start_date,end_date,y4a,amz,inc,ams,moc,moc_after', o).eq('month', m).eq('close_no', no).order('sku'));
 async function refreshList(){
   const me = ++listRun;
   try { const r = await readList(month); if(me !== listRun) return; ({lists, month, detail} = r); listsError = ''; }
   catch(e){ if(me !== listRun) return; console.error(e); lists = detail = null;
-    listsError = missingSchema(e) ? 'Chưa có bảng: chạy <b>supabase_vm_list.sql</b> rồi <b>supabase_vm_quote.sql</b> trong SQL Editor.' : 'Không tải được danh sách VM: ' + reason(e) + ' Bấm Tải lại để thử lại.'; }
+    listsError = missingSchema(e) ? 'Chưa có bảng: chạy <b>supabase_deal_plan.sql</b>, <b>supabase_vm_list.sql</b> rồi <b>supabase_vm_quote.sql</b> trong SQL Editor.' : 'Không tải được danh sách VM: ' + reason(e) + ' Bấm Tải lại để thử lại.'; }
   draw();
 }
 async function readSkus(){
@@ -232,7 +234,7 @@ function drawBar(pickable){
   if(all && pickable !== undefined) all.dataset.n = pickable;
   if(all){ all.checked = n > 0 && n === +all.dataset.n; all.indeterminate = n > 0 && !all.checked; }
   bar.className = 'sk-bar vm-bar' + (n ? ' on' : '');
-  bar.innerHTML = n ? `<b>Đã chọn ${n} ASIN</b><button class="btn small primary" type="button" data-bar="dates">Chọn ngày</button>${isClosed() ? '' : '<button class="btn small" type="button" data-bar="remove">Bớt khỏi danh sách</button>'}<button class="btn small" type="button" data-bar="none">Bỏ chọn</button>`
+  bar.innerHTML = n ? `<b>Đã chọn ${n} ASIN</b><button class="btn small primary" type="button" data-bar="dates">Chọn ngày, event</button>${isClosed() ? '' : '<button class="btn small" type="button" data-bar="remove">Bớt khỏi danh sách</button>'}<button class="btn small" type="button" data-bar="none">Bỏ chọn</button>`
     : $('vmAll') && !isClosed() ? `<span class="hint">${HINT.pick}</span>` : '';
 }
 
@@ -263,24 +265,39 @@ function ask(title, body, label, name, args, done){
   const ok = d.querySelector('.pri'); ok.disabled = true; setTimeout(() => { if(!busy) ok.disabled = false; }, 600);
   d.querySelector('.dpw-act button').focus();
 }
+// The dates and the event of one or several ASINs. What the reader leaves as it was is not sent, so ASINs with different dates or events keep them
 function openDates(list){
-  const m = month, day = today(), last = VL.addMonths(m, 1), end = new Date(Date.parse(last) - 864e5).toISOString().slice(0, 10), one = list[0], same = list.every(r => r.start === one.start && r.end === one.end);
-  const send = async (d, from, to) => {
+  const m = month, day = today(), last = VL.addMonths(m, 1), end = new Date(Date.parse(last) - 864e5).toISOString().slice(0, 10), one = list[0], many = list.length > 1;
+  const same = list.every(r => r.start === one.start && r.end === one.end), sameEvent = list.every(r => r.event === one.event), KEEP = 'keep';
+  const was = {from: same ? one.start : '', to: same ? one.end : '', event: sameEvent ? String(one.event || '') : KEEP};
+  // event: undefined = as it is, null = none; from '' = the dates as they are, null = none
+  const send = async (d, event, from, to) => {
     if(busy) return;
-    const bad = await save('save_vm_items', {p_month: m, p_op: 'dates', p_items: list.map(r => ({sku: r.sku, rev: r.rev})), p_start: from, p_end: to});
+    const items = list.map(r => ({sku: r.sku, rev: r.rev, ...(event === undefined ? {} : {event})}));
+    const bad = await save('save_vm_items', {p_month: m, p_op: from === '' ? 'event' : 'dates', p_items: items, p_start: from || null, p_end: to || null});
     if(bad && bad.code === '22023') return dlgSay(d, bad.message);
     d.close();
     if(bad) say(bad.message); else { picked.clear(); drawTable();
-      const gone = list.filter(r => !listed().some(x => x.sku === r.sku)).map(r => r.sku);   // the dates were all that kept them on the list
-      if(gone.length) say(`${gone.join(', ')} không còn đạt luật và không còn ngày chạy, nên đã rời danh sách. Vẫn muốn hỏi VM thì thêm lại ở phần Không được gợi ý.`);
-      toast(from ? `Đã lưu ngày cho ${list.length} ASIN` : `Đã xóa ngày của ${list.length} ASIN`); }
+      const gone = list.filter(r => !listed().some(x => x.sku === r.sku)).map(r => r.sku);   // the dates or the event were all that kept them on the list
+      if(gone.length) say(`${gone.join(', ')} không còn đạt luật và không còn ngày chạy hay event, nên đã rời danh sách. Vẫn muốn hỏi VM thì thêm lại ở phần Không được gợi ý.`);
+      const what = [event !== undefined && 'event', from !== '' && 'ngày'].filter(Boolean).join(' và ');
+      toast(from === null ? `Đã ${event === undefined ? '' : 'lưu event và '}xóa ngày của ${list.length} ASIN` : `Đã lưu ${what} cho ${list.length} ASIN`); }
   };
-  const d = dialog(list.length > 1 ? `Chọn ngày cho ${list.length} ASIN` : `Chọn ngày cho ${one.sku}`, `<p>${list.length > 1 ? list.map(r => esc(r.sku)).join(', ') : esc(one.name)}</p>
-    <div class="sk-form"><label>Ngày bắt đầu<input type="date" name="from" min="${m > day ? m : day}" max="${end}" value="${same ? one.start : ''}"></label>
-      <label>Ngày kết thúc<input type="date" name="to" min="${m > day ? m : day}" value="${same ? one.end : ''}"></label></div>
-    <p>Ngày bắt đầu nằm trong tháng ${my(m)}, theo giờ US Pacific. Ngày kết thúc được sang tháng sau.</p>`,
-    [...(list.some(r => r.start) ? [['Xóa ngày', x => send(x, null, null), 'left']] : []), ['Hủy', close], ['Lưu ngày', x => { const [from, to] = ['from', 'to'].map(k => x.querySelector(`[name=${k}]`).value), bad = VL.badDates(m, today(), from, to); if(bad) dlgSay(x, bad); else send(x, from, to); }, true]]);
-  d.querySelector('[name=from]').onchange = e => { const to = d.querySelector('[name=to]'); if(e.target.value) to.min = e.target.value; };
+  const chosen = () => { const v = $('vmEvent').value; return v === was.event ? undefined : v ? +v : null; };
+  const submit = x => {
+    const [from, to] = ['vmFrom', 'vmTo'].map(k => $(k).value), dated = from !== was.from || to !== was.to, event = chosen();
+    if(!dated && event === undefined) return from ? close(x) : dlgSay(x, 'Chưa chọn event hay ngày chạy.');
+    const bad = !dated ? '' : !from && !to ? 'Muốn bỏ ngày chạy thì bấm Xóa ngày.' : VL.badDates(m, today(), from, to);
+    if(bad) dlgSay(x, bad); else send(x, event, dated ? from : '', dated ? to : '');
+  };
+  const d = dialog(many ? `Ngày chạy và event cho ${list.length} ASIN` : `Ngày chạy và event cho ${one.sku}`, `<p>${many ? list.map(r => esc(r.sku)).join(', ') : esc(one.name)}</p>
+    <div class="sk-form">${EP.fields(detail.events, was.event, 'vmEvent', 'vmSlot', [...(sameEvent ? [] : [[KEEP, 'Giữ event đang có']]), ['', 'Không có']])}
+      <label class="dp-l">Ngày bắt đầu<input type="date" id="vmFrom" name="from" min="${m > day ? m : day}" max="${end}" value="${was.from}"></label>
+      <label>Ngày kết thúc<input type="date" id="vmTo" name="to" min="${m > day ? m : day}" value="${was.to}"></label></div>
+    <p>${same ? '' : 'Các ASIN đang có ngày khác nhau, để trống thì giữ nguyên. '}Ngày bắt đầu nằm trong tháng ${my(m)}, theo giờ US Pacific. Ngày kết thúc được sang tháng sau.</p>`,
+    [...(list.some(r => r.start) ? [['Xóa ngày', x => send(x, chosen(), null, null), 'left']] : []), ['Hủy', close], ['Lưu', submit, true]]);
+  const events = detail.events, pick = EP.bind($('vmEvent'), $('vmSlot'), $('vmFrom'), $('vmTo'), () => events);
+  d.oninput = e => { pick(e.target); dlgSay(d, ''); const from = $('vmFrom').value; if(from) $('vmTo').min = from; };
 }
 // add, remove, back: `list` = the rows
 async function change(op, list){
@@ -359,13 +376,14 @@ async function openQuote(file){
   ask(`Báo giá VM vòng ${no}`, body, `Xác nhận vòng ${no}`, 'save_vm_quote', {p_month: m, p_close_no: l.close_no, p_round: l.round_no, p_file: file.name.slice(-255), p_lines: q.lines},
     () => { group = 'quoted'; draw(); toast(`Đã lưu báo giá vòng ${no}`); });
 }
-const reopen = () => ask(`Mở lại danh sách tháng ${my(month)}?`, '<p>Danh sách trở về trạng thái đang mở, PIC thêm và bớt được. ASIN đã thêm, đã bớt, ngày chạy và trạng thái xong giữ nguyên.</p><p>Bản đã chốt vẫn xem được trong Lịch sử. File đã tải trước đó có thể không còn đúng.</p>',
+const reopen = () => ask(`Mở lại danh sách tháng ${my(month)}?`, '<p>Danh sách trở về trạng thái đang mở, PIC thêm và bớt được. ASIN đã thêm, đã bớt, ngày chạy, event và trạng thái xong giữ nguyên.</p><p>Bản đã chốt vẫn xem được trong Lịch sử. File đã tải trước đó có thể không còn đúng.</p>',
   'Mở lại', 'reopen_vm_list', {p_month: month}, `Đã mở lại danh sách tháng ${my(month)}`);
 async function openHistory(){
   const m = month, d = dialog(`Lịch sử danh sách tháng ${my(m)}`, '<div class="vm-hist">Đang tải…</div>', [['Đóng', close]]), box = d.querySelector('.vm-hist');
-  const state = v => v && v.removed ? 'đã bớt' : v && v.added ? 'PIC thêm' : 'theo luật', days = v => v && v.start ? `${dm(v.start)} – ${dm(v.end)}` : 'chưa có ngày', n = v => v && v.skus ? `${v.skus.length} ASIN${v.changed ? ', đã đổi' : ''}` : 'chưa xong';
+  const state = v => v && v.removed ? 'đã bớt' : v && v.added ? 'PIC thêm' : 'theo luật', days = v => v && v.start ? `${dm(v.start)} – ${dm(v.end)}` : 'chưa có ngày', event = v => v && v.event ? esc(v.event) : 'không có event', n = v => v && v.skus ? `${v.skus.length} ASIN${v.changed ? ', đã đổi' : ''}` : 'chưa xong';
   const TEXT = {open: () => 'Mở danh sách', add: c => `Thêm <b>${esc(c.sku)}</b>: ${state(c.old_value)} → ${state(c.new_value)}`, remove: c => `Bớt <b>${esc(c.sku)}</b>: ${state(c.old_value)} → ${state(c.new_value)}`, restore: c => `Lấy lại <b>${esc(c.sku)}</b>: ${state(c.old_value)} → ${state(c.new_value)}`,
-    dates: c => `Ngày chạy <b>${esc(c.sku)}</b>: ${days(c.old_value)} → ${days(c.new_value)}`, done: c => `Báo xong <b>${esc(picName(c.pic))}</b>: ${n(c.old_value)} → ${n(c.new_value)}`,
+    dates: c => { const [a, b] = [c.old_value, c.new_value], ev = event(a) !== event(b), day = days(a) !== days(b) || !ev;   // one entry for both
+      return [day && `Ngày chạy <b>${esc(c.sku)}</b>: ${days(a)} → ${days(b)}`, ev && `Event <b>${esc(c.sku)}</b>: ${event(a)} → ${event(b)}`].filter(Boolean).join('<br>'); }, done: c => `Báo xong <b>${esc(picName(c.pic))}</b>: ${n(c.old_value)} → ${n(c.new_value)}`,
     close: c => `Chốt lần ${+c.new_value.close_no}: ${+c.new_value.count} ASIN <span class="sk-was"><button type="button" data-no="${+c.new_value.close_no}">Xem ASIN</button></span>`, reopen: c => `Mở lại danh sách đã chốt lần ${+c.old_value.close_no}`,
     quote: c => `Báo giá VM vòng ${+c.new_value.round}: ${+c.new_value.count} ASIN, file ${esc(c.new_value.file)}`};
   try {
@@ -424,7 +442,7 @@ function build(page){
     if(b.dataset.dates) return openDates(row(b.dataset.dates));
     const k = b.dataset.sort; sort.dir = sort.key === k ? -sort.dir : (sort === SORT.deal ? DEAL_COLS : COLS).find(c => c[0] === k)[2] ? -1 : 1; sort.key = k; drawTable(); $('vmTable').querySelector(`[data-sort="${k}"]`).focus(); };
 }
-const RULES = 'MOC = tồn bán được (Y4A + AMZ) ÷ AMS 3M, cùng cách tính với Inventory Tracking.<br>• <b>MOC trên 3</b>: gợi ý.<br>• <b>Hàng sắp về</b>: MOC từ 3 trở xuống, nhưng vượt 3 khi cộng các lô có ETA trước ngày deal. Lô đã quá ETA mà chưa về thì không cộng.<br>• <b>3 tháng không có số bán</b>: gợi ý khi còn từ 20 unit trở lên (Y4A + AMZ, không tính hàng sắp về).<br>• <b>PIC thêm</b>: thêm bằng tay. <b>Không còn đạt luật</b>: đã chọn ngày nên vẫn ở danh sách dù số đã đổi.<br>SKU Withdrawal và Inactived theo cùng luật. Kênh SPT không tham gia.';
+const RULES = 'MOC = tồn bán được (Y4A + AMZ) ÷ AMS 3M, cùng cách tính với Inventory Tracking.<br>• <b>MOC trên 3</b>: gợi ý.<br>• <b>Hàng sắp về</b>: MOC từ 3 trở xuống, nhưng vượt 3 khi cộng các lô có ETA trước ngày deal. Lô đã quá ETA mà chưa về thì không cộng.<br>• <b>3 tháng không có số bán</b>: gợi ý khi còn từ 20 unit trở lên (Y4A + AMZ, không tính hàng sắp về).<br>• <b>PIC thêm</b>: thêm bằng tay. <b>Không còn đạt luật</b>: đã chọn ngày hoặc event nên vẫn ở danh sách dù số đã đổi.<br>SKU Withdrawal và Inactived theo cùng luật. Kênh SPT không tham gia.';
 // again = the page is open already and only the quick search of the top bar changed
 function render(again){
   if(!$('vmBody')) build($('view-vm'));

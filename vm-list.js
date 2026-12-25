@@ -27,7 +27,7 @@ const arrives = (lot, start, INV) => { const eta = INV.etaFile(lot); return lot.
 
 // skus: rows of the table skus. nums = {sell, asin, inc: rows of the inventory tables, by: Map sku → Map date → units, days: dates with sales data, max: latest sales date}
 // items: Map sku → its row of vm_list_items (what people decided). A chosen start date takes the place of `start` for that SKU.
-// → one row per SKU, in the order given: group 'list' (suggested, added, or dated), 'noasin' (would be, but has no ASIN), 'removed' or 'out'
+// → one row per SKU, in the order given: group 'list' (suggested, added, dated or with an event), 'noasin' (would be, but has no ASIN), 'removed' or 'out'
 function build(skus, nums, start, INV, items = new Map()){
   const m3 = INV.m3(nums.days, nums.max), sell = new Map(nums.sell.map(r => [r.sku, r]));
   if(!m3.days.length) throw new Error('Không có ngày bán nào trong 3 tháng');   // AMS would be unknown, not 0
@@ -39,7 +39,7 @@ function build(skus, nums, start, INV, items = new Map()){
     const a = INV.ams(nums.by.get(s.sku), m3.days, m3.cal), inc = (lots.get(s.sku) || []).reduce((t, l) => t + (+l.qty || 0), 0);
     const moc = INV.moc(tot, a), after = INV.moc(tot + inc, a), asin = String(s.asin || '').trim();
     const why = /spt/i.test(s.channel || '') ? 'spt' : moc === null ? (tot >= MIN_IDLE ? 'nosales' : tot > 0 ? 'few' : 'empty') : over(moc) ? 'over' : over(after) ? 'coming' : 'under';
-    const it = items.get(s.sku) || {}, listed = why !== 'spt' && (SUGGESTED.includes(why) || !!it.added || !!it.start_date);
+    const it = items.get(s.sku) || {}, listed = why !== 'spt' && (SUGGESTED.includes(why) || !!it.added || !!it.start_date || !!it.event_id);
     return row({sku: s.sku, asin, name: s.product_name || '', pic: s.pic || NOBODY, pl: s.main_pl || '', subPl: s.sub_pl || '', lifecycle: s.lifecycle || '', channel: s.channel || '',
       y4a, amz, tot, inc, ams: a.ams, moc, after, why, added: !!it.added, group: it.removed && why !== 'spt' ? 'removed' : !listed ? 'out' : asin ? 'list' : 'noasin'}, it);
   });
@@ -47,11 +47,11 @@ function build(skus, nums, start, INV, items = new Map()){
 // what a row of the page has besides the numbers: the stored decision, and the reasons it shows
 function row(r, it = {}){
   const fits = SUGGESTED.includes(r.why), on = r.group === 'list' || r.group === 'noasin';
-  return {...r, start: it.start_date || '', end: it.end_date || '', rev: it.rev || 0, by: it.updated_by_name || '',
-    back: fits || r.added || it.start_date ? 'restore' : 'add',   // how a removed one gets back on the list: as it was, or by hand when nothing else puts it there
+  return {...r, start: it.start_date || '', end: it.end_date || '', event: it.event_id || null, rev: it.rev || 0, by: it.updated_by_name || '',
+    back: fits || r.added || it.start_date || it.event_id ? 'restore' : 'add',   // how a removed one gets back on the list: as it was, or by hand when nothing else puts it there
     reasons: !on ? [r.why] : [...(r.added ? ['added'] : []), ...(fits ? [r.why] : r.added ? [] : ['lapsed'])]};
 }
-// a closed list: the stored lines, with the dates as they are now (vm_list_items), the only thing that still changes
+// a closed list: the stored lines, with the dates and the event as they are now (vm_list_items), the only things that still change
 const closed = (lines, items) => lines.map(l => row({sku: l.sku, asin: l.asin, name: l.product_name, pic: l.pic, pl: l.main_pl || '', subPl: l.sub_pl || '', lifecycle: l.lifecycle || '', channel: l.channel || '',
   y4a: l.y4a, amz: l.amz, tot: l.y4a + l.amz, inc: l.inc, ams: l.ams, moc: l.moc, after: l.moc_after, why: l.why, added: l.added, group: 'list'}, items.get(l.sku)));
 

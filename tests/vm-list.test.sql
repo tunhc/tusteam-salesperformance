@@ -1,5 +1,5 @@
 -- Tests of supabase_vm_list.sql: who may open, change, close and reopen a month's list, and what is refused. TEST DATABASE ONLY.
--- Run supabase_sku_edit.sql and supabase_vm_list.sql on it first.
+-- Run supabase_sku_edit.sql, supabase_deal_plan.sql and supabase_vm_list.sql on it first.
 --   supabase db query --remote=<test project ref> -f tests/vm-list.test.sql --yes
 -- Exit 0 = all passed; the first failure raises and names the check. One transaction that ends in rollback, on invented people and months of 2037.
 do $$ begin
@@ -207,7 +207,65 @@ begin
         perform pg_temp.ok(pg_temp.try(who, format(r, q)) like '42501%', who || ' cannot: ' || format(r, q)); end loop;
     end loop;
   end loop;
+  foreach q in array array['select event_id from vm_list_items', 'select event_id, event_name from vm_list_lines'] loop perform pg_temp.ok(pg_temp.try('zv.view@yes4all.com', q) = 'ok', 'a viewer reads the events: ' || q); end loop;
   foreach q in array array['select updated_by from vm_list_items', 'select done_by from vm_list_done', 'select changed_by from vm_list_changes', 'select closed_by from vm_lists', 'select vm_sku_bad(''ZV01'')'] loop perform pg_temp.ok(pg_temp.try(lead, q) like '42501%', 'not readable: ' || q); end loop;
+end $$;
+
+-- Story 4.3: the event of an ASIN. p_items as above, one event for all of them
+create function pg_temp.ev(p_who text, p_event bigint, p_items text, p_start text default null, p_end text default null) returns text language sql volatile as $$
+  select pg_temp.try(p_who, format('select save_vm_items(''2037-09-01'', ''event'', %L, %L, %L)',
+    (select jsonb_agg(jsonb_build_object('sku', split_part(x, ':', 1), 'rev', split_part(x, ':', 2)::int, 'event', p_event)) from regexp_split_to_table(p_items, ' ') x), p_start, p_end))
+$$;
+create function pg_temp.has(p_sku text) returns text language sql volatile as $$ select concat_ws(' ', event_id, start_date, end_date, rev) from vm_list_items where month = '2037-09-01' and sku = p_sku $$;
+do $$
+declare lead text := 'zv.lead@yes4all.com'; mgr text := 'zv.mgr@yes4all.com'; one text := 'zv.pic@yes4all.com'; two text := 'zv.two@yes4all.com'; who text; a bigint; b bigint; sep text := '2037-09-01'; n int; r text;
+begin
+  insert into deal_events (name, start_date, end_date, slots, updated_by) values ('Zv Event', '2037-09-05', '2037-09-15', '[{"start": "2037-09-05", "end": "2037-09-10"}]', 'x') returning id into a;
+  insert into deal_events (name, start_date, end_date, updated_by) values ('Zv Other', '2037-09-05', '2037-09-15', 'x') returning id into b;
+  perform pg_temp.ok(pg_temp.open(lead, sep) = 'ok', 'a list for the events');
+  -- E04-REQ-24: with the days, without them, without an event
+  perform pg_temp.ok(pg_temp.ev(one, a, 'ZV01:0 ZV02:0', '2037-09-05', '2037-09-10') = 'ok' and pg_temp.has('ZV01') = a || ' 2037-09-05 2037-09-10 1' and pg_temp.has('ZV02') = a || ' 2037-09-05 2037-09-10 1', 'event and days for two');
+  perform pg_temp.ok(pg_temp.ev(two, a, 'ZV04:0') = 'ok' and pg_temp.has('ZV04') = a || ' 1', 'an event alone');
+  perform pg_temp.ok(pg_temp.save(one, 'dates', 'ZV02:1', '2037-09-07', '2037-09-12', sep) = 'ok' and pg_temp.has('ZV02') = a || ' 2037-09-07 2037-09-12 2', 'other days keep the event');
+  perform pg_temp.ok(pg_temp.ev(one, b, 'ZV01:1 ZV02:2') = 'ok' and pg_temp.has('ZV01') = b || ' 2037-09-05 2037-09-10 2' and pg_temp.has('ZV02') = b || ' 2037-09-07 2037-09-12 3', 'another event: everyone keeps their days');
+  perform pg_temp.ok(pg_temp.save(one, 'dates', 'ZV02:3', p_month => sep) = 'ok' and pg_temp.has('ZV02') = b || ' 4', 'days taken off, the event stays');
+  perform pg_temp.ok(pg_temp.ev(one, null, 'ZV02:4') = 'ok' and pg_temp.has('ZV02') = '5', 'event taken off');
+  perform pg_temp.ok(pg_temp.try(one, format('select save_vm_items(%L, ''dates'', ''[{"sku": "ZV03", "rev": 0, "event": %s}]'', ''2037-09-08'', ''2037-09-09'')', sep, a)) = 'ok' and pg_temp.has('ZV03') = a || ' 2037-09-08 2037-09-09 1', 'dates and event');
+  perform pg_temp.ok(pg_temp.try(one, format('select save_vm_items(%L, ''dates'', ''[{"sku": "ZV03", "rev": 1, "event": %s}]'')', sep, b)) = 'ok' and pg_temp.has('ZV03') = b || ' 2', 'the days off and another event, in one save');
+  perform pg_temp.ok(pg_temp.save(one, 'remove', 'ZV03:2', p_month => sep) = 'ok', 'off the list again');
+  perform pg_temp.ok(pg_temp.ev(one, a, 'ZV01:2', '2037-10-01', '2037-10-02') like '22023 Ngày bắt đầu%' and pg_temp.ev(one, a, 'ZV01:2', '2037-09-05') like '22023%' and pg_temp.ev(one, a, 'ZV01:2', '2037-09-05', '2037-09-04') like '22023%', 'wrong days with an event');
+  perform pg_temp.ok(pg_temp.ev(one, -1, 'ZV01:2') like '22023 Event này vừa bị xóa%' and pg_temp.has('ZV01') = b || ' 2037-09-05 2037-09-10 2', 'no such event, nothing stored');
+  perform pg_temp.ok(pg_temp.ev(one, a, 'ZV01:1') like 'PT409%', 'somebody changed it meanwhile');
+  -- RULE-12: own SKUs, and not by a viewer, a guest or without signing in
+  perform pg_temp.ok(pg_temp.ev(one, a, 'ZV04:1') = '42501 SKU ZV04 không thuộc bạn.', 'the SKU of another PIC');
+  foreach who in array array['zv.view@yes4all.com', 'zv.guest@example.com', 'zv.gone@yes4all.com', 'nobody@example.com', 'anon'] loop perform pg_temp.ok(pg_temp.ev(who, a, 'ZV01:2') like '42501%', who || ' cannot set an event'); end loop;
+  perform pg_temp.ok(pg_temp.ev(two, a, 'ZV05:0') like '22023%SPT%', 'SPT');
+  perform pg_temp.ok(pg_temp.done(one, 'Zv Pic', 'ZV01', sep) = 'ok' and pg_temp.ev(one, a, 'ZV01:2') = 'ok', 'reported done, then an event');
+  perform pg_temp.ok((select not changed from vm_list_done where month = sep::date and pic = 'Zv Pic'), 'an event does not end "Xong"');
+  -- the history: one entry, with the names
+  perform pg_temp.ok((select (old_value ->> 'event', new_value ->> 'event', new_value ->> 'start', changed_by_name) = ('Zv Other', 'Zv Event', '2037-09-05', 'Zv Pic') from vm_list_changes where month = sep::date and sku = 'ZV01' order by id desc limit 1), 'old and new event');
+  perform pg_temp.ok((select bool_and(action = 'dates') from vm_list_changes where month = sep::date and sku = 'ZV01'), 'as a change of the dates');
+  -- E04-REQ-45: ZV01 and ZV04 have it
+  r := pg_temp.try(lead, format('select delete_deal_event(%s, 1)', a)); perform pg_temp.ok(r = '22023 Còn 2 ASIN trong danh sách VM tháng 09/2037 đang gắn với event này nên không xóa được.', r);
+  -- E04-REQ-46: closed with the event, which can change afterwards
+  n := (select rev from vm_lists where month = sep::date);
+  perform pg_temp.ok(pg_temp.close(lead, pg_temp.lines('ZV01 ZV02'), n, sep::date) like 'PT409%ZV04%', 'one with only an event cannot be left out');
+  perform pg_temp.ok(pg_temp.close(lead, pg_temp.lines('ZV01 ZV02 ZV04'), n, sep::date) = 'ok', 'closed');
+  perform pg_temp.ok((select string_agg(concat_ws(' ', sku, event_id, event_name), ', ' order by sku) = format('ZV01 %s Zv Event, ZV02, ZV04 %s Zv Event', a, a) from vm_list_lines where month = sep::date), 'the event of each line');
+  perform pg_temp.ok(pg_temp.ev(one, b, 'ZV01:3') = 'ok' and pg_temp.has('ZV01') = b || ' 2037-09-05 2037-09-10 4' and pg_temp.ev(mgr, b, 'ZV02:5') = 'ok' and pg_temp.ev(lead, null, 'ZV02:6') = 'ok', 'PIC, manager and leader change it');
+  perform pg_temp.ok(pg_temp.ev(one, b, 'ZV04:1') like '42501%' and pg_temp.ev(one, b, 'ZV03:3') like '22023%đã chốt%', 'not of another PIC, not one that is not on it');
+  perform pg_temp.ok((select event_name = 'Zv Event' from vm_list_lines where month = sep::date and sku = 'ZV01'), 'the stored line stays');
+  update skus set channel = 'AVC spt' where sku = 'ZV04';
+  r := pg_temp.try(lead, format('select delete_deal_event(%s, 1)', a)); perform pg_temp.ok(r like '22023 Còn 1 ASIN trong%', 'a closed line counts whatever its SKU became: ' || r);
+  update skus set channel = 'DI' where sku = 'ZV04';
+  perform pg_temp.ok(pg_temp.try(lead, format('select reopen_vm_list(%L)', sep)) = 'ok' and pg_temp.has('ZV01') = b || ' 2037-09-05 2037-09-10 4' and pg_temp.has('ZV04') = a || ' 1', 'reopened: the events are there');
+  -- deleting: not while an ASIN on the list has it; one that was removed does not count, and loses it
+  perform pg_temp.ok(pg_temp.save(two, 'remove', 'ZV04:1', p_month => sep) = 'ok' and pg_temp.has('ZV04') = a || ' 2', 'removed with its event');
+  perform pg_temp.ok(pg_temp.ev(two, b, 'ZV04:2') like '22023%đã bớt%', 'no event while it is removed');
+  perform pg_temp.ok(pg_temp.try(lead, format('select delete_deal_event(%s, 1)', a)) = 'ok' and pg_temp.has('ZV04') = '2', 'the event can go');
+  perform pg_temp.ok(pg_temp.save(two, 'restore', 'ZV04:2', p_month => sep) = 'ok' and (select event_name = 'Zv Event' from vm_list_lines where month = sep::date and sku = 'ZV04'), 'the ASIN comes back without it, the closing keeps the name');
+  insert into deal_plan (sku, type, start_date, end_date, price, funding, event_id, created_by, updated_by) values ('ZV01', 'Coupon', '2037-09-05', '2037-09-06', 20, 1, b, 'x', 'x');
+  r := pg_temp.try(lead, format('select delete_deal_event(%s, 1)', b)); perform pg_temp.ok(r = '22023 Còn 1 deal, 1 ASIN trong danh sách VM tháng 09/2037 đang gắn với event này nên không xóa được.', r);
 end $$;
 rollback;
 select 'all checks passed' result;
