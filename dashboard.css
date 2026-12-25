@@ -1037,9 +1037,9 @@ button.dp-tile{cursor:pointer;transition:border-color .15s,box-shadow .15s}butto
 .dp-go{position:absolute;right:14px;top:45px;font-size:12px;font-weight:700;color:var(--navy);text-decoration:underline;text-underline-offset:3px}
 .dp-main-h{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-bottom:12px}.dp-main-h h3{margin:0;font-size:16px}.dp-main-h #dpCols{margin-left:auto}
 .deal-ui .dp-main .filterbar{padding:0;border:0;box-shadow:none;background:transparent;margin-bottom:12px;gap:10px}
-#view-plan .dp-main .filterbar .fld{flex:1 1 150px}#view-plan .dp-main .filterbar .fld.dp-find{flex:1.4 1 220px}
+:is(#view-vm,#view-plan) .dp-main .filterbar .fld{flex:1 1 150px}:is(#view-vm,#view-plan) .dp-main .filterbar .fld.dp-find{flex:1.4 1 220px}
 .dp-row:has(.dp-do [data-edit])+.dp-open .dp-more-act [data-edit]{display:none}
-.dp-fbtn{display:flex;gap:8px;align-items:center}#dpMore{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:10px}#dpMore[hidden]{display:none}
+.dp-fbtn{display:flex;gap:8px;align-items:center}:is(#dpMore,#vmMore){flex:1 0 100%;display:flex;flex-wrap:wrap;gap:10px}:is(#dpMore,#vmMore)[hidden]{display:none}
 .dp-count{display:inline-grid;place-items:center;min-width:18px;height:18px;border-radius:9px;background:var(--navy);color:#fff;font-size:11px}
 .dp-main .dp-notes{margin:10px 0 0}
 .dp-short{max-height:none;overflow:visible;border:0}.dp-short table{font-size:13px}
@@ -1072,7 +1072,7 @@ button.dp-tile{cursor:pointer;transition:border-color .15s,box-shadow .15s}butto
 @media (min-width:761px) and (max-width:1340px){.dp-deal{gap:8px;min-width:190px}.dp-short :is(td,th){padding-left:6px;padding-right:6px}}
 @media (max-width:1180px){.dp-tiles{grid-template-columns:1fr 1fr}.dp-tiles #dpPhases{grid-column:1/-1}.dp-more-g{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:760px){.dp-tiles{gap:8px}#dpPhases{gap:8px}.dp-tile{padding:10px 12px}.dp-n{font-size:22px}.dp-go{position:static}.dp-chip{min-height:36px}.dp-chev{width:40px;height:40px}.dp-more-g{grid-template-columns:minmax(0,1fr)}
-  #view-plan .dp-main .filterbar .fld{flex:1 1 130px}#view-plan .dp-main .filterbar .fld.dp-find{flex:1 0 100%}.dp-fbtn{flex:1 0 100%;flex-wrap:wrap}
+  :is(#view-vm,#view-plan) .dp-main .filterbar .fld{flex:1 1 130px}:is(#view-vm,#view-plan) .dp-main .filterbar .fld.dp-find{flex:1 0 100%}.dp-fbtn{flex:1 0 100%;flex-wrap:wrap}
   .dp-short table,.dp-short tbody,.dp-short td{display:block}.dp-short thead{display:none}.dp-short .dp-sec,.dp-short .dp-sec th{display:block}.dp-lv{margin-left:0}.dc-pics{margin-left:0;flex-wrap:wrap}
   .dp-short .dp-row{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;padding:12px 2px;border-bottom:1px solid var(--line)}.dp-short .dp-row.on{border-bottom:0}.dp-short .dp-row td{padding:0;border:0}.dp-short .dp-row td:first-child,.dp-short .dp-row td:last-child{grid-column:1/-1}
   .dp-short .dp-row td:not(:first-child):not(:last-child)::before{content:attr(data-l);display:block;font-size:12px;font-weight:600;color:var(--muted)}.dp-short .dp-open{display:block}.dp-deal,.dp-pname{max-width:none}.dp-short .dp-open td{padding:0 2px 14px}}
@@ -1092,6 +1092,40 @@ button.dp-tile{cursor:pointer;transition:border-color .15s,box-shadow .15s}butto
 @media (max-width:760px){.tr-dlg{padding:14px 12px}.tr-dlg .card{padding:10px 8px}.tr-dlg .plot.xl{min-height:400px;height:400px}.tr-icon{width:36px;height:36px}}
 .vm-asin{color:inherit;text-decoration:none;border-bottom:1px dashed currentColor}
 .vm-asin:hover{color:var(--navy)}
+
+/* VM deal: the month with its steps, then the PICs (leader, manager), then one card with the filters and the ASINs. The rows are those of Kế hoạch deal (.dp-short) */
+.vm-head{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:center;padding:14px 16px}
+.vm-month .fld{display:flex;align-items:center;gap:10px}.vm-month label{font-size:13px;font-weight:600;color:#4A5663}
+.vm-month select{height:38px;min-width:172px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:#fff;color:var(--navy);font:inherit;font-size:15px;font-weight:700}.vm-month select:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
+#vmTop{display:contents}#vmTop[hidden]{display:none}#vmTop~#vmReload{order:3;height:34px}#vmTop[hidden]~#vmReload{margin-left:auto}
+#vmSum{flex:1 1 260px;min-width:0;font-size:13px}#vmSum .sk-was{display:block;margin-top:2px}#vmSum .badge{margin-left:6px}#vmTop .sk-tools{order:2;margin-left:0}
+#vmFlow{order:4;flex:1 0 100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin:2px 0 0;padding:14px 0 0;border-top:1px solid var(--line);list-style:none}
+#vmFlow li{position:relative;display:flex;gap:10px;align-items:flex-start;padding-right:16px;color:var(--muted);font-size:13px}
+
+#vmFlow li>span:last-child{display:grid;gap:1px;min-width:0}#vmFlow b{font-size:13.5px;font-weight:700}#vmFlow small{font-size:12px;overflow-wrap:anywhere}
+.vm-dot{flex:none;display:grid;place-items:center;width:28px;height:28px;border:2px solid var(--line);border-radius:50%;background:var(--card);color:var(--muted);font-weight:800;font-size:13px}
+#vmFlow .done b{color:var(--ink)}#vmFlow .done .vm-dot{border-color:var(--green-bg);background:var(--green-bg);color:var(--green-ink)}
+#vmFlow .now b{color:var(--navy)}#vmFlow .now small{color:var(--ink)}#vmFlow .now .vm-dot{border-color:var(--orange);background:var(--orange)}
+:root #view-vm #vmFlow .now .vm-dot{color:#002859}.deal-ui .dpw-act .sk-del{color:var(--red-ink)}
+#vmEv{order:5;flex:1 0 100%;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding-top:12px;border-top:1px solid var(--line);font-size:13px;color:var(--ink)}#vmEv[hidden]{display:none}#vmEv .hint{margin:0}#vmEv .btn{margin-left:auto}
+.ev-tag{display:inline-flex;gap:6px;align-items:center;padding:4px 12px;border-radius:20px;background:#E8F0FB;color:var(--navy);font-size:12.5px}
+.vm-prog-h{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline;margin:4px 2px 10px;font-size:12.5px;color:var(--muted)}.vm-prog-h h3{margin:0;font-size:16px;color:var(--navy)}
+#vmProg{margin-bottom:16px}#vmProg[hidden]{display:none}#vmPics{display:grid;grid-template-columns:repeat(auto-fit,minmax(216px,1fr));gap:12px}
+.vm-pt{display:flex;flex-direction:column;gap:4px}.vm-pt-h{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:14px;color:var(--ink)}.vm-pt-h b{overflow-wrap:anywhere}.vm-pt-n{font-size:13px;color:var(--muted)}.vm-pt .dp-n{font-size:24px}
+.vm-pt .dp-bar{max-width:none;margin:2px 0 4px}
+#vmGroups{flex-wrap:wrap}.dp-main-h #vmCols{margin-left:auto}#vmHint:empty{display:none}#vmInfo{margin:14px 0 0;padding-top:10px;border-top:1px solid var(--line)}#vmInfo:empty{display:none}
+.vm-who .vm-sku{display:flex;align-items:center;gap:2px;min-height:26px;flex-wrap:wrap}.vm-box{flex:none;display:grid;place-items:center;align-self:flex-start;height:80px;margin:-12px -4px -12px -14px;padding:0 4px 0 14px;cursor:pointer}.vm-box input{width:16px;height:16px;margin:0;accent-color:var(--orange);cursor:pointer}
+.vm-short thead th:first-child #vmAll{margin-right:14px}.vm-short .btn[data-op]:not(.primary){color:var(--muted)}.vm-short .btn[data-op]:not(.primary):hover{color:var(--red-ink)}
+.vm-more-g{grid-template-columns:repeat(3,minmax(0,1fr))}
+/* a range of days to pick with one press */
+.ev-quick{margin:4px 0 14px}.ev-quick h4,.ev-box h4,.ev-or{margin:0 0 8px;font-size:13px;color:var(--navy)}.ev-quick>div{display:flex;flex-wrap:wrap;gap:8px}
+.ev-chip{display:grid;gap:1px;min-height:44px;padding:7px 14px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);font:inherit;font-size:13px;text-align:left;cursor:pointer}.ev-chip b{font-size:14px;color:var(--navy);font-variant-numeric:tabular-nums}.ev-chip span{font-size:12px;color:var(--muted)}
+.ev-chip:hover{border-color:#9DB2CC;background:#F6F9FD}.ev-chip:focus-visible{outline:2px solid var(--orange);outline-offset:2px}.ev-chip[aria-pressed="true"]{border-color:var(--orange);background:#FFF3EA;box-shadow:inset 0 0 0 1px var(--orange)}
+.ev-box{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.ev-box p{margin:0 0 10px}#dpeRanges{display:grid;gap:8px;margin-bottom:10px}
+.ev-range{display:grid;grid-template-columns:64px 1fr 1fr auto;gap:10px;align-items:start}.ev-range>b{padding-top:28px;font-size:13px;color:var(--ink)}.ev-range label{display:grid;gap:4px;font-size:12px;font-weight:600;color:var(--muted)}.ev-range input{width:100%;box-sizing:border-box}.ev-range .btn{margin-top:20px;height:34px}
+@media (max-width:1000px){#vmFlow{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 0}}
+@media (max-width:760px){.vm-month{flex:1 1 100%}.vm-month select{flex:1;height:44px;font-size:16px}#vmTop .sk-tools{flex:1 1 auto}#vmTop .sk-tools .btn{flex:1 1 auto}#vmFlow{grid-template-columns:minmax(0,1fr);gap:10px}#vmPics{grid-template-columns:minmax(0,1fr);gap:8px}#vmEv .btn{margin-left:0;flex:1 0 100%}
+  .vm-more-g{grid-template-columns:minmax(0,1fr)}.vm-box{margin:-12px -4px -12px -2px;padding:0 8px 0 2px}.vm-box input{width:20px;height:20px}.ev-range{grid-template-columns:1fr 1fr}.ev-range>b{grid-column:1/-1;padding:0}.ev-range .btn{grid-column:1/-1;margin:0}}
 
 /* ==== DARK THEME (generated by tools/gen_dark_css.py, do not edit by hand) ==== */
 :root[data-theme="dark"]{
@@ -1790,6 +1824,37 @@ button.dp-tile{cursor:pointer;transition:border-color .15s,box-shadow .15s}butto
 :root[data-theme="dark"] .tr-dlg #trNone{color:var(--ink)}
 :root[data-theme="dark"] .vm-asin{color:inherit;border-bottom:1px dashed currentColor}
 :root[data-theme="dark"] .vm-asin:hover{color:#C9DCF5}
+:root[data-theme="dark"] .vm-month label{color:#9FABBC}
+:root[data-theme="dark"] .vm-month select{border:1px solid var(--line);border-radius:10px;background:#121E2E;color:#C9DCF5}
+:root[data-theme="dark"] .vm-month select:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
+:root[data-theme="dark"] #vmFlow{border-top:1px solid var(--line)}
+:root[data-theme="dark"] #vmFlow li{color:var(--muted)}
+:root[data-theme="dark"] .vm-dot{border:2px solid var(--line);border-radius:50%;background:var(--card);color:var(--muted)}
+:root[data-theme="dark"] #vmFlow .done b{color:var(--ink)}
+:root[data-theme="dark"] #vmFlow .done .vm-dot{border-color:var(--green-bg);background:var(--green-bg);color:var(--green-ink)}
+:root[data-theme="dark"] #vmFlow .now b{color:#C9DCF5}
+:root[data-theme="dark"] #vmFlow .now small{color:var(--ink)}
+:root[data-theme="dark"] #vmFlow .now .vm-dot{border-color:var(--orange);background:var(--orange)}
+:root[data-theme="dark"] .deal-ui .dpw-act .sk-del{color:var(--red-ink)}
+:root[data-theme="dark"] #vmEv{border-top:1px solid var(--line);color:var(--ink)}
+:root[data-theme="dark"] .ev-tag{border-radius:20px;background:#202C3E;color:#C9DCF5}
+:root[data-theme="dark"] .vm-prog-h{color:var(--muted)}
+:root[data-theme="dark"] .vm-prog-h h3{color:#C9DCF5}
+:root[data-theme="dark"] .vm-pt-h{color:var(--ink)}
+:root[data-theme="dark"] .vm-pt-n{color:var(--muted)}
+:root[data-theme="dark"] #vmInfo{border-top:1px solid var(--line)}
+:root[data-theme="dark"] .vm-short .btn[data-op]:not(.primary){color:var(--muted)}
+:root[data-theme="dark"] .vm-short .btn[data-op]:not(.primary):hover{color:var(--red-ink)}
+:root[data-theme="dark"] .ev-quick h4,:root[data-theme="dark"] .ev-box h4,:root[data-theme="dark"] .ev-or{color:#C9DCF5}
+:root[data-theme="dark"] .ev-chip{border:1px solid var(--line);border-radius:10px;background:#121E2E;color:var(--ink)}
+:root[data-theme="dark"] .ev-chip b{color:#C9DCF5}
+:root[data-theme="dark"] .ev-chip span{color:var(--muted)}
+:root[data-theme="dark"] .ev-chip:hover{border-color:#3E4B5B;background:#1F252D}
+:root[data-theme="dark"] .ev-chip:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
+:root[data-theme="dark"] .ev-chip[aria-pressed="true"]{border-color:var(--orange);background:#3A291C}
+:root[data-theme="dark"] .ev-box{border-top:1px solid var(--line)}
+:root[data-theme="dark"] .ev-range>b{color:var(--ink)}
+:root[data-theme="dark"] .ev-range label{color:var(--muted)}
 /* v3.js */
 :root[data-theme="dark"] .typing{color:var(--muted)}
 :root[data-theme="dark"] .wf-note{color:var(--muted)}

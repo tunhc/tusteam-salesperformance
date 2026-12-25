@@ -13,18 +13,20 @@
 -- Tests: tests/deal-plan.test.sql (test database only).
 -- ============================================================================
 
--- slots = the date ranges a PIC can pick, at most three: [{"start": "2027-01-05", "end": "2027-01-08"}]
+-- slots = the date ranges a PIC can pick, at most twenty: [{"start": "2027-01-05", "end": "2027-01-08"}]
 create table if not exists deal_events (
   id              bigint generated always as identity primary key,
   name            text not null check (btrim(name) <> ''),
   start_date      date not null,
   end_date        date not null check (end_date >= start_date),
-  slots           jsonb not null default '[]' check (jsonb_typeof(slots) = 'array' and jsonb_array_length(slots) <= 3),
+  slots           jsonb not null default '[]' check (jsonb_typeof(slots) = 'array' and jsonb_array_length(slots) <= 20),
   version         int not null default 1,        -- goes up with every change
   updated_at      timestamptz not null default now(),
   updated_by      text not null,                 -- email; not readable from the browser
   updated_by_name text
 );
+alter table deal_events drop constraint if exists deal_events_slots_check;   -- three until 26/12/2026
+alter table deal_events add constraint deal_events_slots_check check (jsonb_typeof(slots) = 'array' and jsonb_array_length(slots) <= 20);
 create unique index if not exists deal_events_name on deal_events (lower(name));
 
 create table if not exists deal_plan (
@@ -380,10 +382,10 @@ begin
   if not is_lead() then raise exception using errcode = '42501', message = 'Chỉ leader hoặc manager tạo, sửa và xóa được event.'; end if;
   v_bad := case when coalesce(v_name, '') = '' then 'Tên event: chưa có' when length(v_name) > 100 then 'Tên event: quá dài'
     when v_from is null then 'Ngày bắt đầu: không phải ngày hợp lệ' when v_to is null then 'Ngày kết thúc: không phải ngày hợp lệ' when v_to < v_from then 'Ngày kết thúc: trước ngày bắt đầu'
-    when jsonb_typeof(v_slots) <> 'array' then 'Khoảng mẫu: không hợp lệ' when jsonb_array_length(v_slots) > 3 then 'Khoảng mẫu: tối đa 3 khoảng' end;
+    when jsonb_typeof(v_slots) <> 'array' then 'Range chạy: không hợp lệ' when jsonb_array_length(v_slots) > 20 then 'Range chạy: tối đa 20 range' end;
   if v_bad is null then
     for s in select n, deal_date(x ->> 'start') a, deal_date(x ->> 'end') b from jsonb_array_elements(v_slots) with ordinality y(x, n) order by n loop
-      v_bad := format('Khoảng mẫu %s: ', s.n) || case when s.a is null or s.b is null then 'không phải ngày hợp lệ' when s.b < s.a then 'ngày kết thúc trước ngày bắt đầu' when s.a < v_from or s.b > v_to then 'nằm ngoài ngày của event' end;
+      v_bad := format('Range chạy %s: ', s.n) || case when s.a is null or s.b is null then 'không phải ngày hợp lệ' when s.b < s.a then 'ngày kết thúc trước ngày bắt đầu' when s.a < v_from or s.b > v_to then 'nằm ngoài ngày của event' end;
       exit when v_bad is not null;
     end loop;
   end if;

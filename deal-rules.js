@@ -196,7 +196,7 @@ function readEvent(form, events, id){
   if(!b) errors.push('Ngày kết thúc: chưa có'); else if(a && b < a) errors.push('Ngày kết thúc: trước ngày bắt đầu');
   form.slots.forEach((s, i) => { if(!s.start && !s.end) return;
     const why = !s.start || !s.end ? 'cần cả hai ngày' : s.end < s.start ? 'ngày kết thúc trước ngày bắt đầu' : (a && s.start < a) || (b && s.end > b) ? 'nằm ngoài ngày của event' : '';
-    if(why) errors.push(`Khoảng mẫu ${i + 1}: ${why}`); });
+    if(why) errors.push(`Range chạy ${i + 1}: ${why}`); });
   return {event, errors};
 }
 

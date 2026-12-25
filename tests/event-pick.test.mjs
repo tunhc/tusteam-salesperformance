@@ -36,6 +36,11 @@ test('days of before: the range is shown, another event without ranges hides the
   f.set('event', '2'); assert.equal(f.slot.parentElement.hidden, true); assert.deepEqual(days(f), ['2027-01-05', '2027-01-10']);
   f.set('event', '1'); f.events([]); f.set('slot', '0'); assert.deepEqual(days(f), ['2027-01-05', '2027-01-10'], 'an event that is gone fills in nothing');
 });
+test('ranges to take with one press: those that fit, by first day; an event without ranges stands for its own days', () => {
+  const all = EP.ranges([PLAIN, NYNU], () => true); assert.deepEqual(all.map(r => [r.id, r.start, r.end]), [[2, '2026-12-30', '2027-01-02'], [1, '2027-01-05', '2027-01-10'], [1, '2027-01-11', '2027-01-15']]);
+  assert.deepEqual(EP.ranges([PLAIN, NYNU], a => a >= '2027-01-11').map(r => r.start), ['2027-01-11']);
+  const html = EP.chips(all); assert.match(html, /data-ev="2" data-a="2026-12-30" data-b="2027-01-02"[^>]*><b>30\/12\/2026–02\/01\/2027<\/b><span>No &lt;range></); assert.match(html, /<b>05\/01–10\/01<\/b>/);
+});
 test('the list of events: the latest first, with its days, escaped, the one of now selected', () => {
   assert.deepEqual(EP.sort([PLAIN, NYNU]).map(e => e.id), [1, 2]);
   const html = EP.fields([NYNU, PLAIN], 2, 'ev', 'sl'); assert.match(html, /<option value="">Không có<\/option><option value="1">NYNU \(05\/01–15\/01\/2027\)<\/option><option value="2" selected>No &lt;range> \(30\/12\/2026–02\/01\/2027\)</);

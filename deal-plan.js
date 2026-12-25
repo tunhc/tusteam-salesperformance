@@ -941,26 +941,9 @@ async function showLog(id){
 }
 
 // ---------------- events ----------------
-function eventList(){
-  const d = dialog('Event', `${events.length ? `<div class="tablewrap"><table><thead><tr><th>Event</th><th>Ngày</th><th>Khoảng ngày mẫu</th><th></th></tr></thead><tbody>${events.map(e => `<tr><td><b>${esc(e.name)}</b></td><td>${span(e)}</td>
-      <td class="sk-why">${e.slots.map(s => span({start_date: s.start, end_date: s.end})).join('<br>') || '—'}</td><td><button type="button" class="btn small" data-event="${e.id}" aria-label="Sửa event ${esc(e.name)}">Sửa</button></td></tr>`).join('')}</tbody></table></div>`
-    : '<p>Chưa có event nào.</p>'}`, [['Đóng', close], ['+ Thêm event', () => { d.close(); editEvent(null); }, true]]);
-  d.addEventListener('click', e => { const b = e.target.closest('[data-event]'); if(b){ d.close(); editEvent(eventOf(+b.dataset.event)); } });
-}
-function editEvent(old){
-  const v = f => esc(old ? old[f] : ''), slot = (i, k) => esc(old && old.slots[i] ? old.slots[i][k] : '');
-  const after = () => { eventList(); draw(); };
-  const d = dialog(old ? `Sửa event ${old.name}` : 'Thêm event', `<div class="sk-form"><label class="wide">Tên event<input id="dpeName" value="${v('name')}" maxlength="100" autocomplete="off"></label>
-      <label class="dp-l">Ngày bắt đầu<input type="date" id="dpeFrom" value="${v('start_date')}"></label><label>Ngày kết thúc<input type="date" id="dpeTo" value="${v('end_date')}"></label>
-      ${[0, 1, 2].map(i => `<label class="dp-l">Khoảng mẫu ${i + 1}, từ<input type="date" id="dpeA${i}" value="${slot(i, 'start')}"></label><label>đến<input type="date" id="dpeB${i}" value="${slot(i, 'end')}"></label>`).join('')}</div>
-      <p>Khoảng mẫu là các khoảng ngày PIC chọn nhanh khi gắn deal vào event, không bắt buộc.${old ? ' Đổi ngày của event không đổi ngày của các deal đã gắn.' : ''}</p>`,
-    [['Hủy', close], ['Lưu event', () => {
-      const r = R.readEvent({name: $('dpeName').value, start_date: $('dpeFrom').value, end_date: $('dpeTo').value, slots: [0, 1, 2].map(i => ({start: $('dpeA' + i).value, end: $('dpeB' + i).value}))}, events, old && old.id);
-      if(r.errors.length) return tell(d, r.errors.join('. ') + '.', true);
-      send(d, () => sb.rpc('save_deal_event', {p_id: old && old.id, p_version: old && old.version, p_event: r.event}), e => { events = EP.sort(events.filter(x => x.id !== e.id).concat(e)); toast('Đã lưu event'); after(); });
-    }, true]], old ? [['Xóa event', () => { const box = confirmBox('Xóa event?', `<p>Event <b>${esc(old.name)}</b> sẽ mất khỏi danh sách chọn.</p>`, 'Xóa event',
-      () => send(box, () => sb.rpc('delete_deal_event', {p_id: old.id, p_version: old.version}), () => { events = events.filter(x => x.id !== old.id); deals.forEach(x => { if(x.event_id === old.id) x.event_id = null; }); toast('Đã xóa event'); after(); }, d)); }]] : []);
-}
+// the dialogs are those of event-pick.js, the same as on VM deal
+const eventBox = EP.manage({events: () => events, dialog, tell: (d, text) => tell(d, text, !!text), close, confirm: confirmBox, read: R.readEvent, save: (d, rpc, args, ok, under) => send(d, () => sb.rpc(rpc, args), ok, under),
+  saved: e => { events = EP.sort(events.filter(x => x.id !== e.id).concat(e)); draw(); }, removed: old => { events = events.filter(x => x.id !== old.id); deals.forEach(x => { if(x.event_id === old.id) x.event_id = null; }); draw(); }});
 
 // ---------------- page ----------------
 const RULES = 'Số dự kiến được tính lúc lưu và giữ nguyên khi giá, số bán hay cost đổi sau đó; sửa SKU, loại, ngày, giá deal hoặc funding thì tính lại.<br>• <b>Đáng lẽ đã bán</b> = unit dự kiến × số ngày đã chạy ÷ số ngày của deal. Bán dưới 80% số đó là <b>Đang hụt</b>.<br>• <b>Promo đã chi</b> = mọi promo của SKU trong những ngày deal chạy; chi phí VM chỉ tính ở VM Deal.<br>• <b>CM3 thật</b> (khi deal xong) = cùng cách tính với CM3 dự kiến, nhưng dùng giá bán trung bình, Ads và promo thật của SKU trong các ngày deal chạy. Âm là <b>Lỗ thật</b>.<br>• <b>Uplift thật</b> = unit bán mỗi ngày trong deal ÷ unit bán mỗi ngày của 15 ngày ngay trước deal.<br>• <b>Trên Amazon</b> = badge, coupon và giá Keepa đọc mỗi ngày một lần. Hai lần đọc liền nhau không thấy: Best Deal, PED có nhãn <b>Mất badge</b>; Coupon, VPC có nhãn <b>Mất coupon</b>. Lần không đọc được thì bỏ qua.<br>• <b>Unit</b> = số bán trung bình 15 ngày × số ngày × uplift giảm giá × uplift loại deal. Leader đổi hai hệ số này ở nút <b>Dự báo đúng tới đâu</b>; deal đã lưu giữ số cũ.<br>• <b>Chi phí</b> = unit × funding mỗi unit.<br>• Deal thiếu cost hoặc thiếu giá đang bán có nhãn, và tự có số khi SKU đủ dữ liệu.<br><b>VM Deal</b> trong bảng là các ASIN "Sẽ chạy" của những kỳ đã khóa, chỉ leader sửa hoặc bỏ được. Chi phí VM thật = funding mỗi unit × unit khách đặt của từng ngày.<br>Deal thuộc tháng của ngày bắt đầu, ngày tính theo giờ US Pacific.';
@@ -1004,7 +987,7 @@ function build(page){
     view = b.dataset.v; if(!calMonth) calMonth = R.today(new Date()).slice(0, 7);
     drawFilters(); drawTable(); $('dpView').querySelector('.active').focus(); };
   if($('dpAdd')) $('dpAdd').onclick = () => editDeal(null);
-  if($('dpEvents')) $('dpEvents').onclick = () => { if(deals) eventList(); };
+  if($('dpEvents')) $('dpEvents').onclick = () => { if(deals) eventBox.list(); };
   $('dpTable').onclick = e => {
     const s = e.target.closest('[data-sort]'), ed = e.target.closest('[data-edit]'), lg = e.target.closest('[data-log]'), sy = e.target.closest('[data-say]'), st = e.target.closest('[data-settle]'), ac = e.target.closest('[data-actual]'), vm = e.target.closest('[data-vm]');
     if(vm) onVm(vm);

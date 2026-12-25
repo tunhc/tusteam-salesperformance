@@ -249,7 +249,7 @@ test('one formula: MOC 3M and its parts are computed in inventory.js only', () =
 // ---------------- the page ----------------
 function fakePage(){
   const byId = new Map();
-  const make = id => { let html = ''; const el = {id, hidden: false, disabled: false, value: '', textContent: '', dataset: {}, insertAdjacentHTML(_, h){ html = h + html; }, querySelector: () => null,
+  const make = id => { let html = ''; const el = {id, hidden: false, disabled: false, value: '', textContent: '', dataset: {}, insertAdjacentHTML(_, h){ html = h + html; }, querySelector: () => null, contains: () => true, append(){},
     get innerHTML(){ return html; }, set innerHTML(v){ html = v; for(const m of v.matchAll(/\bid="([^"]+)"/g)) make(m[1]); }}; byId.set(id, el); return el; };
   make('view-vm');
   return id => byId.get(id) || null;
@@ -307,7 +307,7 @@ test('4.2 the page: who gets which buttons, before and after the closing', async
   assert.equal(count(rows.view.table + rows.view.pics, /<button class="btn/g), 0); assert.equal(count(rows.view.acts, /<button/g), 1, 'the history'); assert.equal(count(rows.view.table, /type="checkbox"/g), 0);
   assert.equal(rows.pic.$('vmPic').innerHTML.match(/value="([^"]*)" selected/)[1], 'Pic A'); assert.equal(count(rows.pic.table, /data-op="remove"/g), count(rows.pic.table, /data-row=/g));
   assert.match(rows.lead.acts, /data-act="close"/); assert.doesNotMatch(rows.lead.acts, /data-act="(file|reopen)"/); for(const k of ['pic', 'view']) assert.doesNotMatch(rows[k].acts, /data-act="(close|file|reopen)"/);
-  assert.equal(count(rows.pic.pics, /data-done=/g), 0); assert.match(rows.pic.acts, /data-done="Pic A">Xong</); assert.doesNotMatch(rows.lead.acts + rows.view.acts, /data-done=/); assert.equal(count(rows.lead.pics, /data-done=/g), 2);
+  assert.equal(count(rows.pic.pics, /data-done=/g), 0); assert.match(rows.pic.acts, /data-done="Pic A">Xong</); assert.doesNotMatch(rows.lead.acts + rows.view.acts, /data-done=/); assert.equal(count(rows.lead.pics, /data-done=/g), 0, 'nobody reports for a PIC'); assert.equal(count(rows.lead.pics, /data-who=/g), 2);
   // closed: from the stored lines, also when the numbers of today cannot be read
   const shut = {vm_lists: [CLOSED], vm_list_lines: [line('SK01'), line('SK02'), line('SK03', {close_no: 2})]};
   fail = 'sales_date_bounds';
@@ -332,15 +332,32 @@ test('every row has the button for how the SKU sells, also for somebody who can 
 test('the picture card: on the SKU, the ASIN and the name of a row, open and closed; the page does without the pictures', async () => {
   for(const more of [{}, {vm_lists: [CLOSED], vm_list_lines: [line('SK01'), line('SK02')]}]) for(const broken of [null, 'keepa_products']){
     db = {...sample(), ...more}; fail = broken; const table = (await open(''))('vmTable').innerHTML; fail = null;
-    const row = table.match(/<tr data-row=[^]*?<\/tr>/)[0], asin = row.match(/data-pid="([^"]+)"/)[1];
-    assert.equal(row.split(`data-pid="${asin}"`).length - 1, 3); assert.ok(row.includes(`href="https://www.amazon.com/dp/${asin}"`));
+    const row = table.match(/<tr[^>]* data-row=[^]*?<\/tr>/)[0], asin = row.match(/data-pid="([^"]+)"/)[1];
+    assert.ok(row.split(`data-pid="${asin}"`).length - 1 >= 3); assert.ok(row.includes(`href="https://www.amazon.com/dp/${asin}"`));
   }
+});
+test('the compact table: no column of the full one is lost, it is in the row or opens under it', () => {
+  const code = source('vm-deal.js'), keys = s => [...s.matchAll(/\['([a-zA-Z0-9]+)', '/g)].map(m => m[1]), part = (from, to) => cut(code, from, to);
+  const full = {list: keys(part('const COLS = [', '\nconst usd')), deal: keys(part('const DEAL_COLS = [', '// what the PICs ask for')), ask: keys(part('const ASK_COLS = [', '\nconst columnsOf'))};
+  const detail = part('const DETAIL = {', '\nconst kindOf');
+  for(const [kind, next] of [['list', 'deal'], ['deal', 'ask'], ['ask', '\0']]){
+    const at = detail.indexOf(kind + ': ['), end = detail.indexOf('\n  ' + next + ': ['), own = detail.slice(at, end < 0 ? undefined : end);
+    assert.ok(full[kind].length > 6); for(const k of full[kind]) assert.ok(['sku', 'start'].includes(k) || own.includes(`'${k}'`), `${kind}: ${k}`);
+  }
+});
+test('Range chạy: the ranges that may start in the month are on the page, the leader makes them there', async () => {
+  const ev = (id, name, slots) => ({id, name, start_date: '2027-01-05', end_date: '2027-01-15', slots, version: 1});
+  const at = async (role, deal_events, more = {}) => { db = {...sample(), deal_events, ...more}; const box = (await open(role))('vmEv'); return {html: box.innerHTML, hidden: box.hidden}; };
+  const two = [ev(1, 'NYNU', [{start: '2027-01-05', end: '2027-01-08'}, {start: '2027-01-11', end: '2027-01-15'}]), ev(2, 'Whole', []), {...ev(3, 'Other month', []), start_date: '2027-02-01', end_date: '2027-02-05'}];
+  const a = await at('lead', two); assert.deepEqual([...a.html.matchAll(/ev-tag"><b>([^<]+)<\/b> ([^<]+)</g)].map(m => m[1] + ' ' + m[2]), ['05/01–08/01 NYNU', '05/01–15/01 Whole', '11/01–15/01 NYNU']); assert.match(a.html, /data-act="events"/);
+  const p = await at('Pic A', two); assert.doesNotMatch(p.html, /data-act=/); assert.equal((await at('Pic A', [])).hidden, true); assert.match((await at('lead', [])).html, /Chưa có range nào.*data-act="events"/);
 });
 test('4.3 the page: the event of each ASIN, for everybody, open and closed', async () => {
   const EVENT = {id: 7, name: 'Example <event>', start_date: '2027-01-05', end_date: '2027-01-15', slots: [], version: 1}, items = [{month: '2027-01-01', ...it('SK01', {event_id: 7})}];
   for(const more of [{}, {vm_lists: [CLOSED], vm_list_lines: [line('SK01'), line('SK02')]}]) for(const role of ['lead', '']){
-    db = {...sample(), deal_events: [EVENT], vm_list_items: items, ...more}; const table = (await open(role))('vmTable').innerHTML;
-    assert.equal(table.match(/data-sort="event"/g).length, 1); assert.equal(table.match(/Example <event>/g).length, 1); assert.match(table, /data-row="SK01"[^]*?Example <event>/);
+    db = {...sample(), deal_events: [EVENT], vm_list_items: items, ...more};
+    store.set('vm-cols', 'full'); const wide = (await open(role))('vmTable').innerHTML; store.delete('vm-cols'); assert.equal(wide.match(/data-sort="event"/g).length, 1); assert.match(wide, /data-row="SK01"[^]*?Example <event>/);
+    const table = (await open(role))('vmTable').innerHTML; assert.equal(table.match(/Example <event>/g).length, 1); assert.match(table, /data-row="SK01"[^]*?Example <event>/);
   }
 });
 test('4.2 REQ-37: the month cannot change while the file is made, and can again afterwards', async () => {

@@ -101,13 +101,19 @@ test('E03-REQ-22: old and new value of what changed', () => {
   assert.deepEqual(R.diff(a, b), [['price', 25, 24], ['event', null, 'NYNU'], ['missing', null, 'thiếu cost: FOB']]);
   assert.ok(R.diff(null, a).some(([f, x, y]) => f === 'price' && x === null && y === 25)); assert.deepEqual(R.diff(a, a), []);
 });
+test('Range chạy: as many as needed, up to the limit the database has too', () => {
+  const slots = Array.from({length: 12}, (_, i) => ({start: `2027-01-${String(i + 5).padStart(2, '0')}`, end: `2027-01-${String(i + 5).padStart(2, '0')}`})), r = R.readEvent({name: 'Example', start_date: '2027-01-05', end_date: '2027-01-20', slots}, [], null);
+  assert.deepEqual(r.errors, []); assert.equal(r.event.slots.length, 12);
+  const most = +readFileSync(new URL('../event-pick.js', import.meta.url), 'utf8').match(/MOST = (\d+)/)[1], sql = readFileSync(new URL('../supabase_deal_plan.sql', import.meta.url), 'utf8');
+  assert.deepEqual([...new Set([...sql.matchAll(/jsonb_array_length\((?:v_)?slots\) (?:<=|>) (\d+)/g)].map(m => +m[1]))], [most]);
+});
 test('E03-REQ-13, 14: events', () => {
   const none = {start: '', end: ''}, form = {name: ' NYNU  2027 ', start_date: '2027-01-05', end_date: '2027-01-15', slots: [{start: '2027-01-05', end: '2027-01-08'}, none, {start: '2027-01-15', end: '2027-01-15'}]}, others = [{id: 4, name: 'nynu 2027'}];
   const r = R.readEvent(form, [], null); assert.deepEqual(r.errors, []); assert.equal(r.event.name, 'NYNU 2027'); assert.equal(r.event.slots.length, 2);
   const why = (over, list = [], id = null) => R.readEvent({...form, ...over}, list, id).errors;
   assert.deepEqual(why({}, others), ['Tên event: đã có event "nynu 2027"']); assert.deepEqual(why({}, others, 4), []);
   assert.ok(why({name: ' '})[0].startsWith('Tên event')); assert.ok(why({end_date: '2027-01-04', slots: []})[0].startsWith('Ngày kết thúc: trước'));
-  assert.deepEqual(why({slots: [none, {start: '2027-01-14', end: '2027-01-16'}, none]}), ['Khoảng mẫu 2: nằm ngoài ngày của event']); assert.equal(why({slots: [{start: '2027-01-04', end: '2027-01-06'}]}).length, 1);
+  assert.deepEqual(why({slots: [none, {start: '2027-01-14', end: '2027-01-16'}, none]}), ['Range chạy 2: nằm ngoài ngày của event']); assert.equal(why({slots: [{start: '2027-01-04', end: '2027-01-06'}]}).length, 1);
   assert.equal(why({slots: [{start: '2027-01-08', end: ''}]}).length, 1); assert.equal(why({slots: [{start: '2027-01-08', end: '2027-01-07'}]}).length, 1);
 });
 
