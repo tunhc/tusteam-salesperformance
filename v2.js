@@ -2228,15 +2228,16 @@ async function loadWeek(ws){
       p:{units:+p.units||0, gmv:+p.gmv||0, ads:+p.ads||0, promo:+p.promo||0, ads_gmv:+p.ads_gmv||0, glance_views:+p.glance_views||0, clicks:+p.clicks||0}, t:tBy.get(sku) || {units:0, gmv:0, ads:0, promo:0}, stock: k ? stockOf(k) : 0}); });
   return {frozen:null, bySku, live:true, liveTo:to};
 }
-// Targets of the review week ws..we per SKU: the weekly split of the target file (targets_weekly)
-// when this week has one, else the monthly target prorated per day.
+// Targets of the review week ws..we per SKU: the weekly split of the target file (targets_weekly), and for a
+// month of the week without one, that month's target per day (review_week_pieces in supabase_target_upload.sql).
 async function weekTargets(ws, we, wf){
   wf = wf || ws;
   const tBy = new Map(); const put = (sku, o) => tBy.set(sku, o);
   let wk = [];
   try { wk = await selectAll('targets_weekly', q => q.eq('week_start', ws)); } catch(e){ wk = []; }
-  if(wk.length){ wk.forEach(t => { const o = tBy.get(t.sku) || {units:0, gmv:0, ads:0, promo:0}; o.units += +t.target_units||0; o.gmv += +t.target_gmv||0; o.ads += +t.ads_target||0; o.promo += +t.promo_target||0; put(t.sku, o); }); return tBy; }
-  const months = [...new Set([wf.slice(0, 7), we.slice(0, 7)])].map(m => m + '-01');
+  if(wk.length){ wk.forEach(t => { const o = tBy.get(t.sku) || {units:0, gmv:0, ads:0, promo:0}; o.units += +t.target_units||0; o.gmv += +t.target_gmv||0; o.ads += +t.ads_target||0; o.promo += +t.promo_target||0; put(t.sku, o); }); }
+  const months = [...new Set([wf.slice(0, 7), we.slice(0, 7)])].filter(m => !wk.some(t => t.period_start.slice(0, 7) === m)).map(m => m + '-01');
+  if(!months.length) return tBy;
   let tg = [];
   try { tg = await selectAll('targets_monthly', q => q.in('month', months)); } catch(e){}
   const nd = Math.round((new Date(we + 'T00:00:00') - new Date(wf + 'T00:00:00')) / 864e5) + 1;
@@ -2245,18 +2246,25 @@ async function weekTargets(ws, we, wf){
 }
 // Locked weeks with their days (supabase_target_upload.sql); none when that record cannot be read
 const lockedWeeks = build => selectAll('review_weeks', q => build(q.not('frozen_at', 'is', null).not('week_from', 'is', null)), 'week_start,week_from,week_end').catch(() => []);
-// Weeks whose weekly targets end before Saturday (cut at the month end): {week_start: period_end}.
-// A locked week keeps the days it was locked with (review_weeks), whatever was loaded since.
+// Days of the review weeks that are not Sunday → Saturday: cut {week_start: last day}, from {week_start: first day}.
+// Same rule as freeze_review_week (supabase_target_upload.sql): a weekly target may make its week longer (last week of a
+// month) and the next week then starts the day after; one that covers fewer days does not cut the week. A locked week
+// keeps the days it was locked with, whatever was loaded since. Tested in tests/target-file.test.mjs.
+function reviewWeekDays(rows, locks){
+  const end = {}, beg = {}, locked = new Set(locks.map(l => l.week_start)), cut = {}, from = {};
+  rows.forEach(r => { if(!(end[r.week_start] >= r.period_end)) end[r.week_start] = r.period_end; if(!(beg[r.week_start] <= r.period_start)) beg[r.week_start] = r.period_start; });
+  locks.forEach(l => { end[l.week_start] = l.week_end; if(l.week_from > l.week_start) from[l.week_start] = l.week_from; });
+  Object.entries(end).forEach(([w, e]) => {
+    const sat = addDaysIso(w, 6), next = addDaysIso(w, 7), free = addDaysIso(e, 1);
+    if(e > sat || (locked.has(w) && e !== sat)) cut[w] = e;
+    if(e > sat && !locked.has(next)){ const f = beg[next] < free ? beg[next] : free; if(f > next) from[next] = f; }
+  });
+  return {cut, from};
+}
 async function loadCuts(){
-  WR.cut = WR.cut || {};
   try {
     const rows = await selectAll('targets_weekly', q => q.gte('week_start', addDaysIso(WR.weeks[WR.weeks.length - 1], -7)).lte('week_start', addDaysIso(WR.weeks[0], 35)));
-    WR.from = WR.from || {};
-    const end = {}, beg = {};
-    rows.forEach(r => { if(!end[r.week_start] || r.period_end > end[r.week_start]) end[r.week_start] = r.period_end; if(!beg[r.week_start] || r.period_start < beg[r.week_start]) beg[r.week_start] = r.period_start; });
-    (await lockedWeeks(q => q.gte('week_start', addDaysIso(WR.weeks[WR.weeks.length - 1], -7)).lte('week_start', addDaysIso(WR.weeks[0], 35)))).forEach(w => { beg[w.week_start] = w.week_from; end[w.week_start] = w.week_end; });
-    Object.entries(end).forEach(([w, e]) => { if(e !== addDaysIso(w, 6)) WR.cut[w] = e; if(e > addDaysIso(w, 6) && !beg[addDaysIso(w, 7)]) WR.from[addDaysIso(w, 7)] = addDaysIso(e, 1); });
-    Object.entries(beg).forEach(([w, b]) => { if(b > w) WR.from[w] = b; });
+    Object.assign(WR, reviewWeekDays(rows, await lockedWeeks(q => q.gte('week_start', addDaysIso(WR.weeks[WR.weeks.length - 1], -7)).lte('week_start', addDaysIso(WR.weeks[0], 35)))));
   } catch(e){}
   const act = activeWeek(); [...$('#wrWeek').options].forEach(o => o.textContent = wrWeekLabel(o.value, act));
   WR.ws = act; $('#wrWeek').value = act;   // the default week depends on the week ends

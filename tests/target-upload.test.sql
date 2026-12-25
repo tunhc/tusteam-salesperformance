@@ -208,6 +208,23 @@ begin
   perform pg_temp.ok((select (round(target_units, 4), round(target_gmv, 4), round(ads_budget, 4), round(promo_budget, 4)) = (90, 900, 180, 270) from review_snapshot where week_start = '2037-12-27' and sku = 'ZT01'), 'snapshot = sum of the pieces');
   perform pg_temp.ok(pg_temp.confirm(lead, dec, pg_temp.months(array['ZT01'], 31), pg_temp.weeks(array['ZT01'], array['2037-12-13/2037-12-19', '2037-12-20/2037-12-26'], 7)) = 'ok', 'December confirmed');
   perform pg_temp.ok(pg_temp.week_units(dec) = '01=50 06=70 13=7 20=7 27=50', 'E01-REQ-18 prorated locked weeks stay');
+  -- the first lock of that week while only one of the two months has weekly rows: all seven days, both months
+  begin
+    update review_weeks set frozen_at = null, week_from = null where week_start = '2037-12-27';
+    perform pg_temp.ok((select count(*) = 1 and min(period_end) = '2037-12-31' from targets_weekly where week_start = '2037-12-27'), 'only December has weekly rows');
+    perform pg_temp.ok(freeze_review_week('2037-12-27') > 0, 'locked with weekly rows of December only');
+    perform pg_temp.ok((select week_from = '2037-12-27' and week_end = '2038-01-02' from review_weeks where week_start = '2037-12-27')
+      and (select string_agg(to_char(period_start, 'DD/MM') || '-' || to_char(period_end, 'DD/MM') || ' ' || round(target_units, 4)::float, ', ' order by period_start) from review_week_targets where week_start = '2037-12-27') = '27/12-31/12 50, 01/01-02/01 40',
+      'first lock with weekly rows of December only keeps the January days');
+    update review_weeks set frozen_at = null, week_from = null where week_start = '2037-12-27';
+    delete from targets_weekly where week_start = '2037-12-27';
+    insert into targets_weekly (sku, week_start, period_start, period_end, target_units) values ('ZT01', '2037-12-27', '2038-01-01', '2038-01-02', 9);
+    perform pg_temp.ok(freeze_review_week('2037-12-27') > 0, 'locked with weekly rows of January only');
+    perform pg_temp.ok((select week_from = '2037-12-27' and week_end = '2038-01-02' from review_weeks where week_start = '2037-12-27')
+      and (select string_agg(to_char(period_start, 'DD/MM') || '-' || to_char(period_end, 'DD/MM') || ' ' || round(target_units, 4)::float, ', ' order by period_start) from review_week_targets where week_start = '2037-12-27') = '27/12-31/12 5, 01/01-02/01 9',
+      'first lock with weekly rows of January only keeps the December days');
+    raise exception using errcode = 'ZT000';   -- undo this block only
+  exception when sqlstate 'ZT000' then null; end;
   -- an admin re-freezes that week while only December has weekly rows: same days, same target
   perform pg_temp.ok(freeze_review_week('2037-12-27', true) > 0, 'shared week re-frozen');
   perform pg_temp.ok((select week_from = '2037-12-27' and week_end = '2038-01-02' from review_weeks where week_start = '2037-12-27')

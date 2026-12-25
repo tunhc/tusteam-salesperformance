@@ -399,6 +399,23 @@ test('E01-REQ-18 Weekly Review: locked weeks take their days, the rest of a week
   assert.deepEqual(show(merge([w('2026-11-15', '2026-11-30')], [lk('2026-11-22', '2026-11-28')])),
     ['2026-11-15 2026-11-15 2026-11-21 2026-11-15/2026-11-30', '2026-11-22 2026-11-22 2026-11-28 locked', '2026-11-29 2026-11-29 2026-11-30 2026-11-15/2026-11-30']);
 });
+test('E01-REQ-18 Weekly Review: the days of a week are those freeze_review_week locks (reviewWeekDays in v2.js)', () => {
+  const days = new Function(pick('dashboard.js', /function addDaysIso[\s\S]*?\n}/) + '\n' + pick('v2.js', /function reviewWeekDays[\s\S]*?\n}/) + '\nreturn reviewWeekDays;')();
+  const r = (week_start, period_start, period_end) => ({week_start, period_start, period_end}), l = (week_start, week_from, week_end) => ({week_start, week_from, week_end});
+  assert.deepEqual(days([r('2026-12-20', '2026-12-20', '2026-12-26')], []), {cut: {}, from: {}});
+  // 27/12–02/01 with weekly rows of one month only: all seven days
+  assert.deepEqual(days([r('2026-12-27', '2026-12-27', '2026-12-31')], []), {cut: {}, from: {}});
+  assert.deepEqual(days([r('2026-12-27', '2027-01-01', '2027-01-02')], []), {cut: {}, from: {}});
+  // 22/11 runs to 30/11: the next week starts 01/12, with or without rows of its own, unless its rows start earlier
+  const nov = r('2026-11-22', '2026-11-22', '2026-11-30'), late = {cut: {'2026-11-22': '2026-11-30'}, from: {'2026-11-29': '2026-12-01'}};
+  assert.deepEqual(days([nov], []), late);
+  assert.deepEqual(days([nov, r('2026-11-29', '2026-12-01', '2026-12-05')], []), late);
+  assert.deepEqual(days([nov, r('2026-11-29', '2026-11-29', '2026-12-05')], []), {cut: late.cut, from: {}});
+  // locked: the days of the lock, also when they are fewer or the rows changed since
+  assert.deepEqual(days([], [l('2026-11-22', '2026-11-22', '2026-11-30'), l('2026-11-29', '2026-12-01', '2026-12-05')]), late);
+  assert.deepEqual(days([nov], [l('2026-11-22', '2026-11-22', '2026-11-28')]), {cut: {}, from: {}});
+  assert.deepEqual(days([], [l('2026-12-27', '2026-12-27', '2026-12-31')]), {cut: {'2026-12-27': '2026-12-31'}, from: {}});
+});
 test('E01-REQ-33 home: a stored copy is used only for the same upload, user and shape, and while fresh (usableCopy in home.js)', () => {
   const {usable, V, AGE} = new Function(pick('home.js', /const HC_MAX_AGE = .*/, /const usableCopy = .*/) + '\nreturn {usable: usableCopy, V: HC_V, AGE: HC_MAX_AGE};')();
   const copy = {v: V, uid: 'u1', target: 7, at: 1000}, now = 2000;

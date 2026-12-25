@@ -64,17 +64,16 @@ create or replace function freeze_review_week(p_week_start date, p_force boolean
                                               p_due_dow int default 2, p_due_time time default '17:00')
 returns int language plpgsql security definer set search_path = public as $$
 declare v_ws date := p_week_start - extract(dow from p_week_start)::int;  -- snap to Sunday
-        v_from date; v_we date; v_old review_weeks; v_n int;
+        v_from date; v_we date; v_free date; v_old review_weeks; v_n int;
 begin
   lock table review_weeks in row exclusive mode;   -- waits for a target upload being saved, so the days below are read after it
-  -- days of the week: the weekly target's period when there is one, else Sunday → Saturday;
-  -- a week that follows an extended week (last week of a month) starts the day after it
-  select min(period_start), max(period_end) into v_from, v_we from targets_weekly where week_start = v_ws;
-  if v_we is null then
-    select max(period_end) + 1 into v_from from targets_weekly where week_start = v_ws - 7 and period_end >= v_ws;
-    v_from := coalesce(v_from, v_ws);
-    v_we := v_ws + 6;
-  end if;
+  -- days of the week: Sunday → Saturday. It runs longer when its weekly target does (last week of a month), and the
+  -- week after such a week starts the day after it. A weekly target that covers fewer days (a week across two months,
+  -- only one of them with weekly rows) does not cut the week: review_week_pieces fills the other month's days.
+  -- Same rule on the page: reviewWeekDays in v2.js
+  v_free := greatest(v_ws, coalesce((select week_end from review_weeks where week_start = v_ws - 7 and frozen_at is not null),
+                                    (select max(period_end) from targets_weekly where week_start = v_ws - 7)) + 1);
+  select least(min(period_start), v_free), greatest(max(period_end), v_ws + 6) into v_from, v_we from targets_weekly where week_start = v_ws;
   if p_force and coalesce(auth.role(), '') in ('anon', 'authenticated') then raise exception 'Only an admin can re-freeze a week'; end if;
   -- the week is locked once the second day after it has data (its last days' numbers have settled):
   -- Monday for a Saturday end; the hourly cron calls this too, so an extended week waits for its end
