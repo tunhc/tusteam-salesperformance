@@ -56,10 +56,11 @@ const DEAL_COLS = [['sku', 'SKU', 0, pickCell], ['', '', 0, r => `<button class=
   ['pic', 'PIC', 0, r => esc(picName(r.pic))], ['pl', 'Main PL', 0, r => esc(r.pl) || '—'], ['lifecycle', 'Lifecycle', 0, r => esc(r.lifecycle) || '—'], ['channel', 'Kênh', 0, r => esc(r.channel) || '—']];
 // what the PICs ask for, for the leader
 const dealCol = k => DEAL_COLS.find(c => c[0] === k), missingOf = r => ((r.numbers || {}).missing || []).find(m => m.startsWith('thiếu cost'));
-const ASK_COLS = [dealCol('sku'), dealCol(''), dealCol('asin'), dealCol('name'), ['price', 'Giá VM', 1, r => usd(r.price)], ['askPrice', 'Giá PIC đề nghị', 1, r => `<b>${usd(r.askPrice)}</b>`], ['dPrice', 'Chênh lệch giá', 1, r => VQ.diff(r.askPrice, r.price), r => r.askPrice - r.price],
+const ASK_COLS = [dealCol('sku'), dealCol(''),
+  ['sent', 'File gửi VM', 0, r => !r.sent ? 'Chưa tải' : (r.sentChanged ? CHANGED : 'Đã tải') + small(`${esc(r.sent.by)} tải ${clock(r.sent.at)}${r.sentChanged ? `, trong file là ${usd(r.sent.price)} / ${usd(r.sent.funding)}` : ''}`), r => !r.sent ? 0 : r.sentChanged ? 1 : 2],
+  dealCol('asin'), dealCol('name'), ['price', 'Giá VM', 1, r => usd(r.price)], ['askPrice', 'Giá PIC đề nghị', 1, r => `<b>${usd(r.askPrice)}</b>`], ['dPrice', 'Chênh lệch giá', 1, r => VQ.diff(r.askPrice, r.price), r => r.askPrice - r.price],
   ['funding', 'Funding VM', 1, r => usd(r.funding)], ['askFunding', 'Funding PIC đề nghị', 1, r => `<b>${usd(r.askFunding)}</b>`], ['dFunding', 'Chênh lệch funding', 1, r => VQ.diff(r.askFunding, r.funding), r => r.askFunding - r.funding],
-  ['cm3', 'CM3 tại giá đề nghị', 1, r => r.cm3 === null ? esc(missingOf(r) || '—') : `<span${r.cm3 < 0 ? ' class="dp-bad"' : ''}>${WD.usd(r.cm3)}</span>`, r => r.cm3 ?? -Infinity], ['pic', 'PIC', 0, r => esc(picName(r.pic))], ['picNote', 'Ghi chú của PIC', 0, r => esc(r.picNote) || '—'],
-  ['sent', 'File gửi VM', 0, r => !r.sent ? 'Chưa tải' : (r.sentChanged ? CHANGED : 'Đã tải') + small(`${esc(r.sent.by)} tải ${clock(r.sent.at)}${r.sentChanged ? `, trong file là ${usd(r.sent.price)} / ${usd(r.sent.funding)}` : ''}`), r => !r.sent ? 0 : r.sentChanged ? 1 : 2]];
+  ['cm3', 'CM3 tại giá đề nghị', 1, r => r.cm3 === null ? esc(missingOf(r) || '—') : `<span${r.cm3 < 0 ? ' class="dp-bad"' : ''}>${WD.usd(r.cm3)}</span>`, r => r.cm3 ?? -Infinity], ['pic', 'PIC', 0, r => esc(picName(r.pic))], ['picNote', 'Ghi chú của PIC', 0, r => esc(r.picNote) || '—']];
 const columnsOf = g => g === 'counter' ? ASK_COLS : g === 'quoted' || g === 'wait' ? DEAL_COLS : COLS;
 
 // lists: every month that was opened. detail: what people decided on the list of `month` ({month, items, done, lines, asins, round, quotes, log, events}). catalog: SKU → its row of
