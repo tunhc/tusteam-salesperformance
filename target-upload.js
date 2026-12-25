@@ -6,7 +6,7 @@
 'use strict';
 const TF = window.TargetFile, {esc} = V2.h;
 const $ = id => document.getElementById(id);
-const MONTHS_AROUND = 12;   // the month list: 12 back to 12 ahead
+const MONTHS_AHEAD = 2;   // the month list: this month and the next two; a past month cannot be picked
 let monthRun = 0, fileRun = 0;   // a newer month or file makes results still loading out of date
 let saving = false;
 
@@ -116,6 +116,7 @@ const table = (heads, rows, foot) => `<div class="tablewrap"><table><thead><tr>$
 const card = (title, hint, body) => `<div class="card"><h3>${title}</h3><div class="hint">${hint}</div>${body}</div>`;
 const metricHeads = TF.METRICS.map(m => [TF.LABEL[m], true]);
 const metricCells = x => TF.METRICS.map(m => `<td class="num">${fmtOf(m)(x[m])}</td>`).join('');
+// only when the page was left open into a new month
 const pastNotice = month => TF.isPastMonth(month, todayISO()) ? notice(`Tháng ${monthName(month)} đã qua. Kiểm tra lại xem có chọn đúng tháng không.`) : '';
 
 function errorsHtml(name, errors){
@@ -164,7 +165,6 @@ function onMonth(){
   monthRun++;
   $('upStatus').textContent = '';
   $('upOut').innerHTML = '';
-  $('upPast').innerHTML = pastNotice($('upMonth').value);
 }
 function render(){
   const view = $('view-up');
@@ -174,13 +174,12 @@ function render(){
   }
   if($('upMonth')) return;   // already open: keep the chosen month and the result on screen
   const now = todayISO().slice(0, 7) + '-01';
-  const months = Array.from({length: 2 * MONTHS_AROUND + 1}, (_, i) => addMonthsIso(now, i - MONTHS_AROUND));
+  const months = Array.from({length: MONTHS_AHEAD + 1}, (_, i) => addMonthsIso(now, i));
   view.innerHTML = `<div class="filterbar">
       <div class="fld"><label for="upMonth">Tháng</label><select id="upMonth">${months.map(m => `<option value="${m}"${m === now ? ' selected' : ''}>${monthName(m)}</option>`).join('')}</select></div>
       <button class="btn" type="button" id="upCsv">Tải file mẫu CSV</button>
       <div class="v2-note" id="upStatus" role="status"></div>
     </div>
-    <div id="upPast"></div>
     <div class="card"><h3>Up file target</h3>
       <div class="hint">Điền vào file mẫu của đúng tháng đang chọn rồi up lại. Mỗi SKU có target cần đủ Unit, GMV, Ads, Promo; SKU không có target thì để trống cả bốn ô. File thay target của cả tháng, không cộng thêm.</div>
       <div class="empty" id="upDrop">Kéo thả file .xlsx hoặc .csv vào đây, hoặc <button class="btn primary" type="button" id="upPick">Chọn file</button>
