@@ -59,7 +59,7 @@ test('E06-REQ-26, 28: a change by the leader: an overlap stops it without a Manu
   assert.equal(stops(look({must: false, end: '2039-05-07', kept: NUMS}, '2039-05-06')), 0, 'a first day that is past does not stop it');
   const kept = look({must: false, end: '2039-05-07', kept: {...NUMS, units_per_day: 5, price_now: 40, ads_rate: .01}}, '2039-05-05').numbers; assert.deepEqual([kept.units_per_day, kept.price_now, kept.ads_rate], [5, 40, .01]);
   assert.equal(look({must: false, kept: null}, '2039-05-06').numbers.units_per_day, 10);
-  assert.equal(look({must: false, end: '2039-05-07'}).needsReason, false); assert.equal(WD.assess({...base, today: TODAY, offer: {price: 12, funding: 3}, row: {...term([raw('a', {final: 'run'})])[0], must: false}}, DC, V3.cm3Calc).needsReason, true);
+  assert.equal(WD.assess({...base, today: TODAY, offer: {price: 25, funding: 1}, row: {...term([raw('a', {final: 'run'})])[0], must: false}}, DC, V3.cm3Calc).needsReason, false); assert.equal(WD.assess({...base, today: TODAY, offer: {price: 12, funding: 3}, row: {...term([raw('a', {final: 'run'})])[0], must: false}}, DC, V3.cm3Calc).needsReason, true);
 });
 test('E06-REQ-30: only a deal that runs waits for its cost', () => {
   const lacks = more => WD.lacksCost(term([raw('a', {cm3: null, ...more})])[0]);

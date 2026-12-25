@@ -484,7 +484,7 @@ function waitHtml(){
 // what the dialogs of VM deal (vm-offer.js, vm-locked.js) need of this page
 const readNums = () => vmReading ||= INV.fresh([...skus.keys()], [...skus.values()].filter(s => !s.hidden).map(s => s.sku)).then(n => { vmNums = {skus: [...skus.values()], ...n}; }).catch(e => { console.error(e); vmReading = null; });
 const vmPage = t => ({month: () => t.month, today: () => R.today(new Date()), lead, nums: () => vmNums, skus: () => skus, ready: readNums, busy: () => saving, can: () => false, events: () => events, eventName: r => (eventOf(r.event) || {}).name || r.eventName || '',
-  say: msg => say(msg ? notice(esc(msg)) : ''), dialog: (title, body, buttons) => dialog(title, body, buttons.filter(b => b[2] !== 'left'), buttons.filter(b => b[2] === 'left')), dlgSay: (d, msg, calm) => tell(d, msg, !calm),
+  say: msg => say(msg ? notice(esc(msg)) : ''), dialog: (title, body, buttons) => dialog(title, body, buttons.filter(b => b[2] !== 'left'), buttons.filter(b => b[2] === 'left').map(b => b.slice(0, 2))), dlgSay: (d, msg, calm) => tell(d, msg, !calm),
   ask: (title, body, label, name, args, done, fail, under) => { const box = confirmBox(title, body, label, () => send(box, () => sb.rpc(name, args), done, under)); }, saved: msg => { toast(msg); load(); }});
 function onVm(b){
   const d = locked.find(x => R.vmId(x.month, x.asin) === b.dataset.vmid), t = d && lockedTerm(d);
