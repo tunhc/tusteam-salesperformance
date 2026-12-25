@@ -26,10 +26,22 @@ const badge = {over: 'amber', coming: 'amber', nosales: 'red', added: 'gray', la
 const cover = v => v === null ? '—' : v.toFixed(2);
 const sortCover = (r, k) => r[k] === null ? (r.tot > 0 ? Infinity : -1) : r[k];   // stock without sales lasts for ever
 const picName = p => p === VL.NOBODY ? 'Chưa có PIC' : p;
-const pickCell = r => can(r) && r.group !== 'out' && r.group !== 'removed' && r.group !== 'noasin' ? `<label class="vm-pick"><input type="checkbox" data-pick="${esc(r.sku)}"${picked.has(r.sku) ? ' checked' : ''}><b>${esc(r.sku)}</b></label>${V2.trendButton(r.sku)}` : `<b>${esc(r.sku)}</b>${V2.trendButton(r.sku)}`;
+const pickCell = r => can(r) && r.group !== 'out' && r.group !== 'removed' && r.group !== 'noasin' ? `<label class="vm-pick"><input type="checkbox" data-pick="${esc(r.sku)}"${picked.has(r.sku) ? ' checked' : ''}><b${pid(r)}>${esc(r.sku)}</b></label>${V2.trendButton(r.sku)}` : `<b${pid(r)}>${esc(r.sku)}</b>${V2.trendButton(r.sku)}`;
+// The ASIN opens its page on Amazon; the pointer on it, on the SKU or on the name shows the card of the product (V2.hoverCard), as in Market
+const asinCell = r => r.asin ? `<a class="vm-asin" data-pid="${esc(r.asin)}" href="https://www.amazon.com/dp/${encodeURIComponent(r.asin)}" target="_blank" rel="noopener noreferrer">${esc(r.asin)}</a>` : '—';
+const pid = r => r.asin ? ` data-pid="${esc(r.asin)}"` : '';
+// ASIN → its row of keepa_products, null = asked and not there (yet). Read after the table is drawn; the page does without
+const products = new Map();
+async function loadProducts(){
+  const asins = [...new Set(shown.map(r => r.asin))].filter(a => a && !products.has(a));
+  asins.forEach(a => products.set(a, null));
+  for(let i = 0; i < asins.length; i += 200) V2.h.selectAll('keepa_products', q => q.in('asin', asins.slice(i, i + 200)), 'asin,image,title,brand,buybox,new,rating,reviews,monthly_sold')
+    .then(list => list.forEach(k => products.set(k.asin, k)), e => { console.warn('keepa_products', e); asins.slice(i, i + 200).forEach(a => products.delete(a)); });
+}
+const productOf = asin => { const k = products.get(asin) || {}, r = shown.find(x => x.asin === asin) || {}; return {...k, brand: k.brand || 'Yes4All', title: k.title || r.name, y4a: true}; };
 // key ('' = cannot be sorted), header, number?, cell, what it sorts by (the cell's field when left out)
 const COLS = [['sku', 'SKU', 0, pickCell],
-  ['', '', 0, r => action(r)], ['asin', 'ASIN', 0, r => esc(r.asin) || '—'], ['name', 'Tên sản phẩm', 0, r => esc(r.name)],
+  ['', '', 0, r => action(r)], ['asin', 'ASIN', 0, asinCell], ['name', 'Tên sản phẩm', 0, r => esc(r.name)],
   ['why', 'Lý do', 0, r => r.reasons.map(k => badge[k] ? `<span class="badge ${badge[k]}">${VL.REASON[k]}</span>` : VL.REASON[k]).join(' ') + (r.group === 'removed' && r.by ? `<small class="sk-was">${esc(r.by)} bớt</small>` : ''), r => r.reasons.map(k => VL.REASON[k]).join()],
   ['start', 'Ngày chạy', 0, r => dates(r)], ['event', 'Event', 0, r => esc(eventName(r)) || '—', r => eventName(r)],
   ['moc', 'MOC 3M', 1, r => cover(r.moc), r => sortCover(r, 'moc')], ['after', 'MOC sau khi cộng', 1, r => cover(r.after), r => sortCover(r, 'after')],
@@ -54,7 +66,7 @@ const finalNotes = r => (r.offFile ? ' ' + OFF_FILE : '') + (r.clash.length ? ` 
 const lockedActs = r => { const b = (what, label, pri) => `<button class="btn small${pri ? ' primary' : ''}" type="button" data-locked="${what}" data-asin="${esc(r.asin)}" aria-label="${label} ${esc(r.sku)}">${label}</button>`;
   return r.final === 'run' ? (r.needsReason ? b('explain', 'Ghi lý do', 1) : '') + b('edit', 'Sửa') : r.price !== null && !VF.monthOver(month, today()) ? b('edit', 'Cho chạy lại') : ''; };
 // the same for the ASINs of a closed month (rows of VQ.term())
-const DEAL_COLS = [['sku', 'SKU', 0, pickCell], ['', '', 0, r => r.final ? `<span class="vk-act">${r.final === 'wait' && lead() ? `${VF.monthOver(month, today()) ? '' : `<button class="btn small primary" type="button" data-late="${esc(r.asin)}" aria-label="Nhập giá ${esc(r.sku)}">Nhập giá</button>`}<button class="btn small" type="button" data-drop="${esc(r.asin)}" aria-label="Không chạy ${esc(r.sku)}">Không chạy</button>` : lead() ? lockedActs(r) : ''}<button class="btn small" type="button" data-open="${esc(r.asin)}" aria-label="Mở ${esc(r.sku)}">Xem</button></span>` : `<button class="btn small${WD.waits(r, mine(), lead()) ? ' primary' : ''}" type="button" data-open="${esc(r.asin)}" aria-label="Mở ${esc(r.sku)}">${can(r) && r.status !== 'waiting' ? WD.waits(r, mine(), lead()) ? 'Quyết định' : 'Xem, đổi' : 'Xem'}</button>`], ['asin', 'ASIN', 0, r => esc(r.asin) + (r.extra ? ' <span class="badge gray">VM tự thêm</span>' : '')], ['name', 'Tên sản phẩm', 0, r => esc(r.name)],
+const DEAL_COLS = [['sku', 'SKU', 0, pickCell], ['', '', 0, r => r.final ? `<span class="vk-act">${r.final === 'wait' && lead() ? `${VF.monthOver(month, today()) ? '' : `<button class="btn small primary" type="button" data-late="${esc(r.asin)}" aria-label="Nhập giá ${esc(r.sku)}">Nhập giá</button>`}<button class="btn small" type="button" data-drop="${esc(r.asin)}" aria-label="Không chạy ${esc(r.sku)}">Không chạy</button>` : lead() ? lockedActs(r) : ''}<button class="btn small" type="button" data-open="${esc(r.asin)}" aria-label="Mở ${esc(r.sku)}">Xem</button></span>` : `<button class="btn small${WD.waits(r, mine(), lead()) ? ' primary' : ''}" type="button" data-open="${esc(r.asin)}" aria-label="Mở ${esc(r.sku)}">${can(r) && r.status !== 'waiting' ? WD.waits(r, mine(), lead()) ? 'Quyết định' : 'Xem, đổi' : 'Xem'}</button>`], ['asin', 'ASIN', 0, r => asinCell(r) + (r.extra ? ' <span class="badge gray">VM tự thêm</span>' : '')], ['name', 'Tên sản phẩm', 0, r => esc(r.name)],
   ['status', 'Trạng thái', 0, r => `<span class="badge ${VQ.LABELS[r.state][1]}">${VQ.LABELS[r.state][0]}</span>` + (r.final ? finalNotes(r) : '') + (r.final ? '' : r.noVrp && r.status === 'waiting' ? ' <span class="badge red">Thiếu VRP</span>' : '') + (r.needsReason && r.final !== 'skip' ? r.final ? ' <span class="badge red">CM3 âm, chưa có lý do</span>' : '<small class="sk-was">CM3 âm, cần lý do</small>' : '') + (r.status === 'returned' && !r.final ? small(`Lý do: <b>${esc(r.returnReason)}</b>`, `${esc(r.returnedBy)} trả ${clock(r.returnedAt)}`) : '') + (lead() && r.sentChanged ? ' ' + CHANGED : '') + (r.final ? '' : noCost(r)), r => VQ.LABELS[r.state][0]],
   ['holder', 'Đang giữ', 0, r => esc(r.holder)], ['price', 'Giá VM', 1, r => usd(r.price) + versus(r, 'price')], ['funding', 'Funding / unit', 1, r => usd(r.funding) + versus(r, 'funding')], ['round', 'Vòng', 1, r => r.round ?? '—'],
   ['ask', 'PIC đề nghị', 1, r => r.status === 'counter' ? `${usd(r.askPrice)} / ${usd(r.askFunding)}` : '—', r => r.status === 'counter' ? r.askPrice : -1],
@@ -353,13 +365,13 @@ function drawTable(){
   [...picked].forEach(k => { if(!pickable.some(r => r.sku === k)) picked.delete(k); });   // only what is on screen can be chosen
   const head = ([k, label, num]) => !k ? '<th></th>' : `<th${num ? ' class="num"' : ''} aria-sort="${sort.key === k ? sort.dir > 0 ? 'ascending' : 'descending' : 'none'}">${k === 'sku' && pickable.length ? '<input type="checkbox" id="vmAll" aria-label="Chọn tất cả"> ' : ''}<button type="button" class="sk-sort" data-sort="${k}">${label}${sort.key === k ? sort.dir > 0 ? ' ▲' : ' ▼' : ''}</button></th>`;
   $('vmTable').innerHTML = shown.length ? `<div class="tablewrap sk-wrap"><table><thead><tr>${cols.map(head).join('')}</tr></thead>
-    <tbody>${shown.map(r => `<tr data-row="${esc(r.sku)}">${cols.map(([k, , num, cell]) => `<td${num ? ' class="num"' : k === 'name' ? ` class="name-cell" title="${esc(r.name)}"` : ''}>${cell(r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+    <tbody>${shown.map(r => `<tr data-row="${esc(r.sku)}">${cols.map(([k, , num, cell]) => `<td${num ? ' class="num"' : k === 'name' ? ` class="name-cell" title="${esc(r.name)}"${pid(r)}` : ''}>${cell(r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
     : `<div class="empty">Không có SKU nào${all.some(r => inPart(r, group)) ? ' khớp bộ lọc' : ' ở phần này'}.</div>`;
   $('vmTable').dataset.of = of;
   $('vmHint').textContent = ofDeals ? HINT[group] + (group === 'quoted' && lead() ? ' Deal đã đồng ý mà chưa ổn: mở ra, ghi lý do rồi bấm Trả về PIC.' : '') : closed ? isLocked() ? HINT.locked : HINT.closed : group === 'list' && pickable.length ? '' : HINT[group];   // the bar below has the hint then
   const now = $('vmTable').querySelector('.tablewrap');
   if(was && now && was[0] === of){ now.scrollTop = was[1]; now.scrollLeft = was[2]; }   // the same table after a save: stay where the reader was
-  drawBar(pickable.length);
+  drawBar(pickable.length); loadProducts();
 }
 function drawBar(pickable){
   const n = picked.size, all = $('vmAll'), bar = $('vmBar');
@@ -652,6 +664,7 @@ function build(page){
     if(b.dataset.g) $('vmGroups').querySelector('.active').focus(); else $('vmQ').focus(); };
   $('vmBar').onclick = e => { const b = e.target.closest('[data-bar]'); if(!b) return; const list = shown.filter(r => picked.has(r.sku));
     if(b.dataset.bar === 'dates') openDates(list); else if(b.dataset.bar === 'remove') change('remove', list); else { picked.clear(); drawTable(); } };
+  V2.hoverCard($('vmTable'), productOf);
   $('vmTable').onchange = e => { const k = e.target.dataset.pick, boxes = () => $('vmTable').querySelectorAll('[data-pick]');
     if(k) picked[e.target.checked ? 'add' : 'delete'](k); else if(e.target.id === 'vmAll') boxes().forEach(x => { x.checked = e.target.checked; picked[x.checked ? 'add' : 'delete'](x.dataset.pick); }); else return;
     drawBar(); };

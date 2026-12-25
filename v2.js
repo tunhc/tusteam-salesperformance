@@ -2170,6 +2170,34 @@ V2.openTrend = function(sku){
 };
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-trend]'); if(b) V2.openTrend(b.dataset.trend); });
 
+// ---- Hover card of an ASIN ([data-pid]): picture, title, price now, rating, sold in a month. Market and VM deal.
+//      of(asin, element) → a row of keepa_products, plus y4a (our own brand) and badge (deal on Amazon); what is missing is left out.
+//      The title tooltip under it is held back while the card shows, so the two do not stack ----
+let pidBox = null;
+V2.hoverCard = function(view, of){
+  const at = e => e.target.closest && e.target.closest('[data-pid]'), hide = () => { if(pidBox) pidBox.classList.remove('show'); };
+  const place = (x, y, up) => { const w = pidBox.offsetWidth, h = pidBox.offsetHeight;
+    pidBox.style.left = Math.max(8, x + 14 + w > innerWidth - 8 ? x - w - 14 : x + 14) + 'px'; pidBox.style.top = Math.max(8, y + 16 + h > innerHeight - 8 ? up - h - 12 : y + 16) + 'px'; };
+  const show = a => {
+    const asin = a.dataset.pid, k = of(asin, a) || {}, price = isNum(k.buybox) ? k.buybox : k.new;
+    const img = k.image ? `https://m.media-amazon.com/images/I/${encodeURIComponent(String(k.image).replace(/\.[a-z]+$/i, ''))}._SL200_.jpg` : '';
+    const meta = [isNum(price) ? `${f$2(price)}${isNum(k.buybox) ? '' : ' <span>New</span>'}` : '', isNum(k.rating) ? `★ ${(+k.rating).toFixed(1)} <span>(${fN(k.reviews || 0)})</span>` : '',
+      isNum(k.monthly_sold) && k.monthly_sold > 0 ? `${fN(k.monthly_sold)}+ <span>/ tháng</span>` : ''].filter(Boolean);
+    const tip = a.closest('[title]'); if(tip){ tip.dataset.ttl = tip.title; tip.removeAttribute('title'); }
+    if(!pidBox){ pidBox = document.createElement('div'); pidBox.className = 'mk-pid'; pidBox.setAttribute('role', 'tooltip'); document.body.appendChild(pidBox); }
+    pidBox.innerHTML = `${img ? `<img src="${img}" alt="" referrerpolicy="no-referrer">` : '<div class="nb">Chưa có ảnh</div>'}<div class="bd"><div class="br${k.y4a ? ' y' : ''}">${esc(k.brand || '—')} · ${esc(asin)}</div><div class="tt">${esc(k.title || 'Chưa có tiêu đề')}</div>${k.badge ? `<div class="amzb"><span class="mk-amzb">${esc(k.badge)}</span></div>` : ''}
+      ${meta.length ? `<div class="mt">${meta.map(x => `<b>${x}</b>`).join('')}</div>` : ''}</div>`;
+    pidBox.classList.add('show');
+  };
+  const back = a => { hide(); const t = a.closest('[data-ttl]'); if(t){ t.title = t.dataset.ttl; delete t.dataset.ttl; } };
+  view.addEventListener('mouseover', e => { const a = at(e); if(a && !a.contains(e.relatedTarget)){ show(a); place(e.clientX, e.clientY, e.clientY); } });
+  view.addEventListener('mouseout', e => { const a = at(e); if(a && !a.contains(e.relatedTarget)) back(a); });
+  view.addEventListener('mousemove', e => { if(!pidBox || !pidBox.classList.contains('show')) return; if(at(e)) place(e.clientX, e.clientY, e.clientY); else hide(); });   // else: the table was drawn again under the pointer
+  view.addEventListener('focusin', e => { const a = at(e); if(a && a === e.target && a.matches(':focus-visible')){ show(a); const r = a.getBoundingClientRect(); place(r.left, r.bottom - 8, r.top); } });
+  view.addEventListener('focusout', e => { const a = at(e); if(a && a === e.target) back(a); });
+  view.addEventListener('click', hide, true); addEventListener('scroll', hide, {passive: true, capture: true});
+};
+
 // =====================================================================
 // WEEKLY REVIEW tab
 // =====================================================================

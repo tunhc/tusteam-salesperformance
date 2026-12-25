@@ -17,7 +17,7 @@ let store = new Map();   // localStorage
 let db = {}, fail = null, calls = [];
 function query(name, all){
   let rows = [...all], cols = null;
-  const q = {select: c => { cols = !c || c === '*' ? null : c.split(','); return q; }, eq: (f, v) => { rows = rows.filter(r => r[f] === v); return q; },
+  const q = {select: c => { cols = !c || c === '*' ? null : c.split(','); return q; }, in: (f, v) => { rows = rows.filter(r => v.includes(r[f])); return q; }, eq: (f, v) => { rows = rows.filter(r => r[f] === v); return q; },
     order: (f, o) => { rows.sort((a, b) => (a[f] < b[f] ? -1 : a[f] > b[f] ? 1 : 0) * (o && o.ascending === false ? -1 : 1)); return q; }, limit: n => { rows = rows.slice(0, n); return q; }, range: (a, b) => { rows = rows.slice(a, b + 1); return q; },
     then: (ok, bad) => Promise.resolve(fail === name ? {data: null, error: new Error('read failed')} : {data: rows.map(r => cols ? Object.fromEntries(cols.map(c => [c, r[c]])) : r), error: null}).then(ok, bad)};
   return q;
@@ -33,7 +33,7 @@ const dash = source('dashboard.js');
 run(cut(dash, 'const SHOW_INACTIVE_SKUS', 'function monthLabel(') + cut(dash, 'const PAGE_ASK', '// Months that have a target'));
 const rpcAll = (n, p) => fetchAllRows(o => sb.rpc(n, p));
 const selectAll = (t, build) => fetchAllRows(() => build(sb.from(t).select('*')));
-globalThis.V2 = {clearMemo(){}, trendButton: sku => `<button data-trend="${sku}"></button>`, h: {rpcAll, selectAll, selectPar: selectAll, esc: v => String(v ?? ''), toast(){}, matchGS: r => matchGS(r), missingSchema: () => false}};
+globalThis.V2 = {clearMemo(){}, hoverCard(){}, trendButton: sku => `<button data-trend="${sku}"></button>`, h: {rpcAll, selectAll, selectPar: selectAll, esc: v => String(v ?? ''), toast(){}, matchGS: r => matchGS(r), missingSchema: () => false}};
 globalThis.ROWS = []; globalThis.GS = {};
 run(cut(source('v2.js'), 'let plMap', 'V2.matchGS = matchGS'));   // the real quick-search match
 run(source('inventory.js'));
@@ -328,6 +328,13 @@ test('the page: a month without an ASIN of the PIC does not cost them their own 
 });
 test('every row has the button for how the SKU sells, also for somebody who can change nothing', async () => {
   db = sample(); const table = (await open(''))('vmTable').innerHTML, n = r => (table.match(r) || []).length; assert.ok(n(/data-row=/g) > 3); assert.equal(n(/data-trend=/g), n(/data-row=/g));
+});
+test('the picture card: on the SKU, the ASIN and the name of a row, open and closed; the page does without the pictures', async () => {
+  for(const more of [{}, {vm_lists: [CLOSED], vm_list_lines: [line('SK01'), line('SK02')]}]) for(const broken of [null, 'keepa_products']){
+    db = {...sample(), ...more}; fail = broken; const table = (await open(''))('vmTable').innerHTML; fail = null;
+    const row = table.match(/<tr data-row=[^]*?<\/tr>/)[0], asin = row.match(/data-pid="([^"]+)"/)[1];
+    assert.equal(row.split(`data-pid="${asin}"`).length - 1, 3); assert.ok(row.includes(`href="https://www.amazon.com/dp/${asin}"`));
+  }
 });
 test('4.3 the page: the event of each ASIN, for everybody, open and closed', async () => {
   const EVENT = {id: 7, name: 'Example <event>', start_date: '2027-01-05', end_date: '2027-01-15', slots: [], version: 1}, items = [{month: '2027-01-01', ...it('SK01', {event_id: 7})}];
