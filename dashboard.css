@@ -727,6 +727,8 @@ nav.tabs .dme-menu a[aria-current]{background:rgba(255,112,0,.1);font-weight:700
 .dp-nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 14px}.dp-nums span,.dp-nums small{display:block;font-size:12px;color:var(--muted)}.dp-nums b{font-size:14px;color:var(--ink)}
 .sk-dlg textarea{border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;font-weight:400;background:#fff;color:var(--ink);width:100%;box-sizing:border-box;resize:vertical}
 .sk-dlg textarea:focus-visible{outline:2px solid var(--orange)}.sk-form .dp-l{grid-column:1}
+.dp-bud{max-height:340px}.dp-bud td:nth-child(3){white-space:normal;min-width:170px}.sk-dlg.dp-wide{width:min(820px,calc(100vw - 32px))}#dpBudget[inert]{opacity:.6}#dpBudget .hint{margin-bottom:8px}
+#dpTodo .btn{margin-left:8px}.sk-head .fld label{margin-right:8px}
 .dp-log{display:grid;gap:14px}.dp-log section{display:grid;gap:6px}
 /* phone: the search takes its own row, the account button stays on the first row at the right */
 @media (max-width:760px){nav.tabs .dacct{order:1;margin-left:auto}nav.tabs .gsearch{order:2}#gSearchChip{order:3}}
