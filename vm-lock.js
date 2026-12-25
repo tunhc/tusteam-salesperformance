@@ -45,7 +45,7 @@ async function open(page, again = {}){
 
   const d = page.dialog(title, `${again.note ? `<div class="notice"><span><b>Chưa khóa.</b> ${esc(again.note)}</span></div>` : ''}<div id="vkSum"></div><div id="vkDates"></div><div id="vkNote"></div><div id="vkLists" class="vo-more"></div>
     <p>Khóa rồi thì <b>không mở lại được</b>: PIC không đổi được giá, ngày hay quyết định, và không nhận thêm báo giá. Bấm Quay lại thì chưa có gì thay đổi.</p>`, [['Quay lại', x => { if(!working) x.close(); }], [title, submit, true]]);
-  d.classList.add('vo');
+  d.classList.add('vo', 'vk');
   const say = (msg, calm) => page.dlgSay(d, msg, calm);
 
   if(p.noDates.length) $('vkDates').innerHTML = `<div class="notice"><div class="vk-dates"><b>Phải chọn ngày cho ${p.noDates.length} SKU trước khi khóa.</b> Có Manual PO nên sẽ chạy, nhưng chưa có ngày.${VF.monthOver(m, today) ? ` Tháng ${my(m)} đã hết nên không chọn được ngày nào. Nếu VM bỏ Manual PO, đưa lên vòng báo giá có cột Manual PO là "không".` : ''}
@@ -117,7 +117,7 @@ function late(row, page){
       <label>Ngày bắt đầu<input type="date" id="vlFrom" min="${min}" max="${last}" value="${keep ? row.start : ''}"></label><label>Ngày kết thúc<input type="date" id="vlTo" min="${min}" value="${keep ? row.end : ''}"></label></div>
     <p>${row.start && !keep ? `Ngày đã chọn trước đó (${dm(row.start)}–${dmy(row.end)}) đã qua, chọn ngày mới. ` : ''}Ngày bắt đầu nằm trong tháng ${my(m)}, theo giờ US Pacific. Lưu xong thì ASIN thành "Sẽ chạy" và có trong lần tải danh sách cuối tiếp theo.</p><div id="vlLook" role="status"></div>`,
     [['Hủy', x => { if(!working) x.close(); }], ['Lưu giá, cho chạy', submit, true]]);
-  d.classList.add('vk-late');
+  d.classList.add('vk');
   const typed = () => {
     const [price, funding, start, end] = ['vlPrice', 'vlFunding', 'vlFrom', 'vlTo'].map(k => $(k).value.trim()), t = WD.trial({price, funding}, {price: null, funding: null}), errors = t.errors.map(e => e.replace('Giá đề nghị', 'Giá deal').replace('Funding đề nghị', 'Funding'));
     if(!funding) errors.push('Funding: chưa có. VM không trả funding thì điền 0.');

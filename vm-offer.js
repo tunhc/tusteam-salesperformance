@@ -127,7 +127,7 @@ function finalHtml(row){
   if(row.final !== 'run') return `<div class="notice"><span><b>${VQ.FINAL[row.final][0]}</b>${row.finalWhy ? `: ${esc(row.finalWhy)}` : ''}<br>${esc(row.finalBy)}, ${clock(row.finalAt)}. ${row.final === 'wait' ? 'Leader nhập giá hoặc bấm Không chạy ở bảng.' : 'Kỳ đã khóa nên không quyết định được nữa.'}${row.final === 'skip' ? was : ''}</span></div>`;
   const cost = row.numbers.missing.find(m => m.startsWith('thiếu cost'));
   return `<div class="vo-was"><b>${VQ.FINAL.run[0]}</b> · ${esc(row.finalBy)} ${clock(row.finalAt)}<br>Giá ${usd(row.price)}, funding ${usd(row.funding)} · CM3 ${row.cm3 === null ? cost ? esc(cost) : LACK : usd(row.cm3)} · ${row.units === null ? 'thiếu giá đang bán, chưa có unit' : `${int(row.units)} unit, GMV ${money(row.gmv)}, tổng funding ${money(row.total)}`}
-    ${row.reason ? `<br>Lý do: ${esc(row.reason)}` : ''}${was}${row.warnings.map(w => `<br><small>${esc(w)}</small>`).join('')}<small>Số lưu lúc khóa kỳ. Bên dưới là số của hôm nay.</small></div>`;
+    ${row.reason ? `<br>Lý do: ${esc(row.reason)}` : ''}${was}${row.warnings.map(w => `<small>${esc(w)}</small>`).join('')}<small>Số lưu lúc khóa kỳ. Bên dưới là số của hôm nay.</small></div>`;
 }
 function head(row, x, lane){
   const img = x && x.image ? `<img src="https://m.media-amazon.com/images/I/${encodeURIComponent(String(x.image).replace(/\.[a-z]+$/i, ''))}._SL200_.jpg" alt="">` : `<div class="vo-noimg">${!x ? '…' : x.noImage ? 'chưa tải được ảnh' : 'thiếu ảnh'}</div>`;
