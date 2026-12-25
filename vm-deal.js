@@ -132,7 +132,7 @@ async function readSkus(){
   const skus = await fetchAllRows(o => sb.from('skus').select('sku,asin,product_name,main_pl,sub_pl,pic,lifecycle,channel', o).order('sku')).catch(e => { throw Object.assign(new Error(e.message || e), {what: 'danh sách SKU'}); });
   owners = new Map(skus.map(s => [s.sku, s.pic || VL.NOBODY])); catalog = new Map(skus.map(s => [s.sku, s]));
   // a PIC opens the tab on their own SKUs
-  if(F.pic === null) F.pic = mine() && skus.some(s => s.pic === mine()) ? mine() : '';
+  if(F.pic === null){ F.pic = mine() && skus.some(s => s.pic === mine()) ? mine() : ''; F.own = !!F.pic; }
   return skus;
 }
 async function loadNumbers(){
@@ -309,6 +309,7 @@ function drawFilters(){
   const values = (f, of) => [...new Set((of || [...rows, ...deals]).map(r => text(r[f])))].sort((a, b) => (a === '-') - (b === '-') || a.localeCompare(b, 'vi'));
   const fill = (id, key, list, label) => { if(F[key] && !list.includes(F[key])) F[key] = '';
     $(id).innerHTML = '<option value="">Tất cả</option>' + list.map(v => `<option value="${esc(v)}"${v === F[key] ? ' selected' : ''}>${esc(label ? label(v) : v === '-' ? 'Chưa có' : v)}</option>`).join(''); };
+  if(F.own && !F.pic && values('pic').includes(mine())) F.pic = mine();   // the month before had no ASIN of this PIC
   fill('vmPic', 'pic', values('pic'), picName);
   fill('vmPl', 'pl', values('pl', [...rows, ...deals].filter(r => !F.pic || r.pic === F.pic)));
   fill('vmLc', 'lc', values('lifecycle'));
@@ -344,9 +345,9 @@ function drawTable(){
     : po.length ? notice(`<span><b>${po.length} ASIN có Manual PO nhưng chưa có giá VM</b>: ${po.map(r => `${esc(r.asin)} (${esc(r.sku)})`).join(', ')}. Lấy giá từ VM trước khi khóa kỳ.</span>`) : '';
   $('vmGroups').innerHTML = parts.map(g => `<button class="cv-btn${g === group ? ' active' : ''}" type="button" data-g="${g}" aria-pressed="${g === group}">${g === 'step' ? `${CLOSED.step}: ${CH.labelOf(step)}` : (closed ? CLOSED : GROUPS)[g]} · ${n[g] || 0}</button>`).join('')
     + (group === 'step' ? '<button class="btn small" type="button" data-unpick>Bỏ chọn</button>' : '')
-    + (editor && !closed && group === 'list' ? '<button class="btn small primary" type="button" data-find>+ Thêm ASIN</button>' : '');
+    + (editor && !closed && group === 'list' ? '<button class="btn small" type="button" data-find>+ Thêm ASIN</button>' : '');
   const cols = columns.filter(c => c[1] || ofDeals || (editor && !closed)), col = columns.find(c => c[0] === sort.key), by = col[4] || (r => r[sort.key]);
-  const first = r => r.final === 'run' && r.needsReason || r.offFile || r.clash && r.clash.length ? 0 : r.status === 'returned' && WD.waits(r, mine(), lead()) ? 0 : 1;   // sent back to this person: on top, whatever the table is sorted by
+  const first = r => r.final === 'run' && r.needsReason || r.offFile || r.clash && r.clash.length ? 0 : (r.status === 'returned' || !lead()) && WD.waits(r, mine(), lead()) ? 0 : 1;   // sent back to this person, and for a PIC every ASIN that waits for them: on top, whatever the table is sorted by
   shown = (group === 'step' ? stepRows() : hit.filter(r => inPart(r, group))).sort((a, b) => { const x = by(a), y = by(b); return first(a) - first(b) || sort.dir * (col[2] ? (x === y ? 0 : x - y) : String(x).localeCompare(String(y), 'vi')) || (a.sku < b.sku ? -1 : 1); });
   const pickable = group in CLOSED ? shown.filter(can) : [];
   [...picked].forEach(k => { if(!pickable.some(r => r.sku === k)) picked.delete(k); });   // only what is on screen can be chosen
@@ -623,16 +624,16 @@ function build(page){
     <div class="card vm-top" id="vmTop" hidden><div id="vmSum"></div><div class="sk-tools" id="vmActs"></div></div>
     <div class="card" id="vmQuote" hidden><div class="sk-head"><h3>Báo giá của VM</h3></div>${FileSteps.html('vq', {down: 'Tải file mẫu', button: 'Tải Excel', downNote: 'Vòng đầu có sẵn mọi ASIN của kỳ. Từ vòng 2 chỉ có ASIN PIC trả giá và ASIN chờ giá VM, thêm dòng khác được. Dán thẳng được bảy cột trong file của VM.',
       up: 'Kéo file đã điền vào đây', upNote: 'File .xlsx hoặc .csv. Funding là $ mỗi unit. Xem trước rồi mới lưu.'})}</div>
-    <div class="card" id="vmChart" hidden><div class="sk-head"><h3>ASIN qua từng bước</h3></div><div id="vmSteps"></div></div>
     <div class="card" id="vmBody" hidden><div class="sk-head"><div><h3>ASIN hỏi VM ${window.tipI ? tipI(RULES) : ''}</h3><div class="hint" id="vmHint"></div></div><div class="cv-toggle" id="vmGroups" role="group" aria-label="Phần của danh sách"></div></div>
       <div id="vmWarn"></div><div id="vmBar"></div><div id="vmTable"></div></div>
+    <div class="card" id="vmChart" hidden><div class="sk-head"><h3>ASIN qua từng bước</h3></div><div id="vmSteps"></div></div>
     <div class="card" id="vmProg" hidden><div class="sk-head"><h3>Tiến độ từng PIC</h3></div><div id="vmPics"></div></div>`;
   const show = (m, part = '') => { restore(); month = m; detail = null; group = part; F.todo = false; picked.clear(); say(''); draw(); refreshList(); };
   $('vmMonth').onchange = e => show(e.target.value);
-  $('vmLeft').onclick = e => { const b = e.target.closest('[data-left]'); if(!b || busy) return; restore(); ['pic', 'pl', 'lc', 'why', 'st', 'holder', 'q'].forEach(k => { F[k] = ''; }); $('vmQ').value = ''; show(b.dataset.left, b.dataset.part || 'late'); };
+  $('vmLeft').onclick = e => { const b = e.target.closest('[data-left]'); if(!b || busy) return; restore(); F.own = false; ['pic', 'pl', 'lc', 'why', 'st', 'holder', 'q'].forEach(k => { F[k] = ''; }); $('vmQ').value = ''; show(b.dataset.left, b.dataset.part || 'late'); };
   // a filter that is touched ends "đang chờ bạn"
   // PIC and Main PL keep the step of the chart, another filter ends it. Status and holder are not those of the part "Đã chốt": on to the ASINs
-  const touch = (k, v) => { if(group === 'step'){ if(k === 'pic' || k === 'pl') before.todo = false; else { restore(); if((k === 'st' || k === 'holder') && v && group === 'list') group = ''; } } F[k] = v; };
+  const touch = (k, v) => { if(group === 'step'){ if(k === 'pic' || k === 'pl') before.todo = false; else { restore(); if((k === 'st' || k === 'holder') && v && group === 'list') group = ''; } } if(k === 'pic') F.own = false; F[k] = v; };
   const again = () => { F.todo = false; if(rows.length || deals.length){ drawTodo(); drawFilters(); drawTable(); } };
   [['vmPic', 'pic'], ['vmPl', 'pl'], ['vmLc', 'lc'], ['vmWhy', 'why'], ['vmSt', 'st'], ['vmHolder', 'holder']].forEach(([id, k]) => { $(id).onchange = e => { touch(k, e.target.value); again(); }; });
   $('vmQ').oninput = e => { const v = e.target.value; touch('q', v); if(e.target.value !== v) e.target.value = v; again(); };

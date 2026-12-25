@@ -43,6 +43,7 @@ try { var ttTheme = localStorage.getItem('tt-theme'); if(ttTheme) document.docum
     document.querySelectorAll('#dRail a.nav').forEach(function(a){ a.classList.toggle('on', a.dataset.mkv ? t === 'mk' && a.dataset.mkv === mkView() : a.getAttribute('href') === P[t]); });
     document.querySelectorAll('#dRail .grp').forEach(function(g){ g.querySelector('[data-grp]').classList.toggle('on', !!g.querySelector('a.nav.on')); });
     document.querySelector('.hdr-mustgain').hidden = t === 'up' || t === 'pic' || t === 'sku';   // a sales number: not on the pages that set up targets and SKUs
+    document.body.classList.toggle('deal-ui', ['vm', 'plan', 'sku', 'pic'].indexOf(t) >= 0);   // the look of the deal pages and their dialogs (dashboard.css)
     markSetupLinks(t);
     app.classList.remove('open');
   }
@@ -159,3 +160,15 @@ window.ttWithXLSX = function(fn){
 };
 // Loaded last: a document.write()-ed script at the top would stall the parser before the shell markup above exists.
 document.write('<script src="tip.js?v=4"><\/script>');
+// A date box shows the date the way the browser is set, often month first; every other date here is day first. So the chosen day is written out under it.
+(function(){
+  var DAY = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+  function write(input){
+    var out = input.nextElementSibling, v = input.value.split('-');
+    if(!out || !out.classList.contains('date-read')){ if(!input.value) return; out = document.createElement('small'); out.className = 'date-read'; input.after(out); }
+    out.textContent = input.value ? DAY[new Date(input.value + 'T00:00:00Z').getUTCDay()] + ', ' + v[2] + '/' + v[1] + '/' + v[0] : '';
+  }
+  var inDialog = function(e){ var i = e.target; if(i.type === 'date' && i.closest('.sk-dlg')) i.closest('.sk-dlg').querySelectorAll('input[type=date]').forEach(write); };   // all of them: picking an event fills both
+  ['input', 'change', 'focusin'].forEach(function(k){ document.addEventListener(k, inDialog); });
+  new MutationObserver(function(){ document.querySelectorAll('.sk-dlg input[type=date]').forEach(write); }).observe(document.body, {childList: true});   // a dialog that opens with dates
+})();

@@ -12,6 +12,7 @@
   --green:#1E8E5A; --green-bg:#E7F5EE;
   --red:#D64545; --red-bg:#FBEAEA;
   --amber:#B8860B; --amber-bg:#FBF3DF;
+  --green-ink:#17704A; --red-ink:#B32D2D; --amber-ink:#775700;   /* the same three as small text on a light ground */
   --shadow:0 2px 10px rgba(0,40,89,.07);
   --shadow-lg:0 10px 30px rgba(0,40,89,.14);
 }
@@ -945,11 +946,68 @@ button.ch-step{cursor:pointer}button.ch-step:hover,.ch-step[aria-pressed="true"]
 .rf-q{border:0;background:none;padding:2px 0;font:inherit;font-size:12px;font-weight:700;color:var(--navy);cursor:pointer;text-decoration:underline;text-decoration-color:#B8C4D6;text-underline-offset:3px}
 .rf-q:hover{color:var(--orange-dark);text-decoration-color:currentColor}
 @media (prefers-reduced-motion:reduce){.rf-btn{transition:none}}
+/* ==== Deal pages: VM deal, Kế hoạch deal, Chỉnh SKU, Chỉnh PIC and their dialogs (body.deal-ui, set by dash-shell.js) ====
+   The work first: a low header, filters on one line, one filled button a screen, text of 12px and up with a contrast of 4.5 and up. */
+.deal-ui header{padding:10px 20px;border-radius:12px;margin-top:14px}
+.deal-ui header .hd-l{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}
+.deal-ui header h1{margin:0;font-size:19px}
+.deal-ui header .pill{font-size:12px;padding:3px 10px;font-weight:600}
+.deal-ui .hdr-mustgain:not([hidden]){display:flex;flex-wrap:wrap;gap:0 10px;align-items:baseline}
+.deal-ui .hdr-mustgain .hmg-lbl{font-size:12px;letter-spacing:0;font-weight:600}
+.deal-ui .hdr-mustgain .hmg-val{font-size:19px}
+.deal-ui main{padding-top:14px;padding-bottom:96px}
+.deal-ui .card{margin-bottom:14px}
+.deal-ui .card h3{font-size:15px}
+.deal-ui .card .hint,.deal-ui .v2-note,.deal-ui .btr-src,.deal-ui .sk-was,.deal-ui .sk-name small,.deal-ui .fs-step small{font-size:12px}
+.deal-ui .notice{font-size:12.5px}
+.deal-ui .btn.small{font-size:12px;min-height:28px}
+.deal-ui .cv-btn{font-family:inherit;font-size:12px;min-height:28px}
+:root .deal-ui .btn.btn.primary,:root .deal-ui .dpw-act button.pri.pri{color:#002859}
+:root .deal-ui .btn.btn.primary:hover,:root .deal-ui .dpw-act button.pri.pri:hover{background:#FF8A2B}
+.deal-ui .btn:focus-visible,.deal-ui .cv-btn:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
+.deal-ui .badge{font-size:11.5px;font-weight:700}
+.deal-ui .badge.green{color:var(--green-ink)}.deal-ui .badge.red{color:var(--red-ink)}.deal-ui .badge.amber{color:var(--amber-ink)}.deal-ui .badge.gray{color:#525C68}
+.deal-ui .dp-bad,.deal-ui .vo .dp-nums b .dp-bad,.deal-ui .vo-sum.bad strong{color:var(--red-ink)}.deal-ui .dp-good,.deal-ui .vo .dp-nums b .dp-good,.deal-ui .vo-sum.ok strong{color:var(--green-ink)}
+.deal-ui table{font-size:13px}
+.deal-ui thead th{font-size:12px;text-transform:none;letter-spacing:0}
+.deal-ui td.num,.deal-ui .dp-nums b{font-variant-numeric:tabular-nums}
+.deal-ui td small{font-size:12px}
+.deal-ui .sk-cost{max-width:440px}
+/* filters: all on one line on a desktop, the buttons as high as the boxes */
+.deal-ui .filterbar{padding:12px 14px;gap:10px 8px;margin-bottom:14px}
+.deal-ui .filterbar label{font-size:12px;text-transform:none;letter-spacing:0;font-weight:600}
+.deal-ui .filterbar .btn.small{height:34px}
+:is(#view-vm,#view-plan) .filterbar .fld{flex:1 1 100px;min-width:0}
+:is(#view-vm,#view-plan) .filterbar .fld:first-child{flex-basis:136px}
+:is(#view-vm,#view-plan) .filterbar .fld:nth-last-child(2){flex-basis:128px}
+:is(#view-vm,#view-plan) .filterbar .fld:last-child{flex:0 0 auto}
+:is(#view-vm,#view-plan) .filterbar :is(select,input[type=text]){min-width:0;max-width:none;width:100%}
+/* the buttons of a row are quiet until the row is looked at: the numbers come first */
+.deal-ui .dp-act{gap:2px}
+.deal-ui .dp-act .btn:not(.primary),.deal-ui .btn[data-pl]:not(.primary),.deal-ui .btn[data-op]:not(.primary){border-color:transparent;background:transparent;color:var(--navy);padding:4px 7px}
+.deal-ui .dp-act .btn:not(.primary):hover,.deal-ui .btn[data-pl]:not(.primary):hover,.deal-ui .btn[data-op]:not(.primary):hover{background:#EEF1F5;border-color:var(--line)}
+/* how the plan is shown (one of three) does not look like what is shown (the filters of the table) */
+.seg{gap:2px;padding:3px;border-radius:10px;background:#EEF1F5}
+.seg .cv-btn{border-color:transparent;background:transparent;border-radius:8px;padding:5px 12px}
+.seg .cv-btn.active{background:#fff;color:var(--navy);box-shadow:0 1px 3px rgba(0,40,89,.22)}
+.dp-notes{display:flex;flex-wrap:wrap;gap:2px 20px;align-items:center;margin-bottom:8px}.dp-notes .hint{margin:0}.dp-notes .hint:empty{display:none}
+#dpGroups{margin-bottom:10px}
+#dpBudCard .sk-head{margin-bottom:4px;align-items:center}#dpBudCard .fld{display:flex;align-items:center}
+#dpBudCard.shut #dpBudget .tablewrap{display:none}#dpBudCard.shut #dpBudget .hint{margin-bottom:0}
+/* the two steps of the quote file: one low line each */
+#vmQuote .fs-step{flex-direction:row;flex-wrap:wrap;justify-content:flex-start;text-align:left;gap:4px 12px;padding:10px 14px 10px 44px}
+#vmQuote .fs-n{top:14px}#vmQuote .fs-ico{display:none}#vmQuote .fs-step small{flex:1 0 100%}
+.deal-ui .sk-dlg a,.deal-ui .sk-was a{color:var(--navy);font-weight:600;text-underline-offset:2px}
+.deal-ui .sk-form label{align-content:start}
+.date-read{display:block;margin-top:3px;font-size:12px;font-weight:600;color:var(--navy)}
+@media (max-width:760px){.deal-ui header{margin-top:10px;padding:10px 14px}.deal-ui .btn,.deal-ui .cv-btn,.deal-ui .btn.small{min-height:40px}.deal-ui .filterbar :is(select,input[type=text]){height:40px;font-size:16px}.deal-ui .filterbar .btn.small{height:40px}
+  :is(#view-vm,#view-plan) .filterbar .fld,:is(#view-vm,#view-plan) .filterbar .fld:first-child{flex:1 1 140px}.seg{width:100%}.seg .cv-btn{flex:1 1 auto;white-space:normal}}
 
 /* ==== DARK THEME (generated by tools/gen_dark_css.py, do not edit by hand) ==== */
 :root[data-theme="dark"]{
   --bg:#0B1320; --card:#121D2E; --surface:#121D2E; --surface-2:#172437; --ink:#E7EDF5; --muted:#9DAABB; --faint:#74839A; --line:#24334A; --grey:#24334A;
   --green:#3DB27A; --green-bg:#12301F; --red:#EB6263; --red-bg:#3A1B1B; --amber:#E0A63A; --amber-bg:#33270E;
+  --green-ink:#3DB27A; --red-ink:#F07F80; --amber-ink:#E0A63A;
   --orange-dark:#FF9A4D; --orange-ink:#FF9A4D; --orange-soft:#3A2412;
   --shadow:none; --shadow-lg:0 10px 30px rgba(0,0,0,.55); color-scheme:dark;
 }
@@ -1547,6 +1605,20 @@ button.ch-step{cursor:pointer}button.ch-step:hover,.ch-step[aria-pressed="true"]
 :root[data-theme="dark"] .rf-foot{border-top:1px solid var(--line)}
 :root[data-theme="dark"] .rf-q{border:0;background:none;color:#C9DCF5;text-decoration-color:#B8C4D6}
 :root[data-theme="dark"] .rf-q:hover{color:var(--orange-dark);text-decoration-color:currentColor}
+:root[data-theme="dark"] .deal-ui .btn:focus-visible,:root[data-theme="dark"] .deal-ui .cv-btn:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
+:root[data-theme="dark"] .deal-ui .badge.green{color:var(--green-ink)}
+:root[data-theme="dark"] .deal-ui .badge.red{color:var(--red-ink)}
+:root[data-theme="dark"] .deal-ui .badge.amber{color:var(--amber-ink)}
+:root[data-theme="dark"] .deal-ui .badge.gray{color:#9FABBC}
+:root[data-theme="dark"] .deal-ui .dp-bad,:root[data-theme="dark"] .deal-ui .vo .dp-nums b .dp-bad,:root[data-theme="dark"] .deal-ui .vo-sum.bad strong{color:var(--red-ink)}
+:root[data-theme="dark"] .deal-ui .dp-good,:root[data-theme="dark"] .deal-ui .vo .dp-nums b .dp-good,:root[data-theme="dark"] .deal-ui .vo-sum.ok strong{color:var(--green-ink)}
+:root[data-theme="dark"] .deal-ui .dp-act .btn:not(.primary),:root[data-theme="dark"] .deal-ui .btn[data-pl]:not(.primary),:root[data-theme="dark"] .deal-ui .btn[data-op]:not(.primary){border-color:transparent;background:transparent;color:#C9DCF5}
+:root[data-theme="dark"] .deal-ui .dp-act .btn:not(.primary):hover,:root[data-theme="dark"] .deal-ui .btn[data-pl]:not(.primary):hover,:root[data-theme="dark"] .deal-ui .btn[data-op]:not(.primary):hover{background:#272E36;border-color:var(--line)}
+:root[data-theme="dark"] .seg{border-radius:10px;background:#272E36}
+:root[data-theme="dark"] .seg .cv-btn{border-color:transparent;background:transparent;border-radius:8px}
+:root[data-theme="dark"] .seg .cv-btn.active{background:#121E2E;color:#C9DCF5}
+:root[data-theme="dark"] .deal-ui .sk-dlg a,:root[data-theme="dark"] .deal-ui .sk-was a{color:#C9DCF5}
+:root[data-theme="dark"] .date-read{color:#C9DCF5}
 /* v3.js */
 :root[data-theme="dark"] .typing{color:var(--muted)}
 :root[data-theme="dark"] .wf-note{color:var(--muted)}

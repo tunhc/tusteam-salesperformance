@@ -850,19 +850,24 @@ const FACTS = 'Mỗi deal đã xong được so: thật bán gấp mấy lần, 
 const BUDGET = 'Ngân sách của cả Main PL trong một tháng, không tính hàng SPT. Bộ lọc của bảng deal không đổi phần này.<br>• <b>Promo dự kiến</b> = promo đã chi + chi phí các deal trong những ngày còn lại (chi phí mỗi deal chia đều theo ngày).<br>• <b>Ads dự kiến</b> = Ads đã chi + Ads trung bình 15 ngày gần nhất × số ngày còn lại.<br>• So với target thường của tháng, không dùng stretch. Bằng đúng target là không vượt.<br>• Không tính SKU đang ẩn, deal đã bỏ, Cancelled, Rejected, và deal bị trả về chưa đến ngày chạy.<br>Vượt ngân sách chỉ là cảnh báo, vẫn lưu deal được.';
 function build(page){
   page.innerHTML = `<div id="dpTodo" role="status"></div>
-    <div class="card"><div class="sk-head"><h3>Ngân sách theo Main PL ${window.tipI ? tipI(BUDGET) : ''}</h3><div class="fld"><label for="dpBudMonth">Tháng</label><select class="sk-sel" id="dpBudMonth"></select></div></div>
+    <div class="card" id="dpBudCard"><div class="sk-head"><h3>Ngân sách theo Main PL ${window.tipI ? tipI(BUDGET) : ''}</h3><div class="sk-tools"><div class="fld"><label for="dpBudMonth">Tháng ngân sách</label><select class="sk-sel" id="dpBudMonth"></select></div><button class="btn" type="button" id="dpBudFold" aria-controls="dpBudget"></button></div></div>
       <div id="dpBudget"><div class="empty">Đang tính ngân sách…</div></div></div>
     <div class="filterbar">${FILTERS.map(([, id, label]) => `<div class="fld"><label for="${id}">${label}</label><select id="${id}"><option value="">Tất cả</option></select></div>`).join('')}
       <div class="fld"><label for="dpQ">Tìm SKU</label><input type="text" id="dpQ" placeholder="SKU, ASIN hoặc tên" autocomplete="off"></div>
       <div class="fld"><label>&nbsp;</label><button class="btn small" id="dpReload" type="button">↻ Tải lại</button></div></div>
     <div class="card"><div class="sk-head"><div><h3>Deal Vendor Central và VM deal đã khóa ${window.tipI ? tipI(RULES) : ''}</h3><div class="hint">${canAdd() ? lead() ? 'Bạn nhập và sửa được deal của mọi SKU.' : 'Bạn nhập và sửa được deal các SKU của mình.' : 'Bạn xem được kế hoạch, không sửa được.'}</div></div>
-        <div class="sk-tools"><div class="cv-toggle" id="dpView" role="group" aria-label="Cách xem"></div><div class="cv-toggle" id="dpGroups" role="group" aria-label="Phần của kế hoạch"></div>${lead() ? '<button class="btn" type="button" id="dpEvents">Event</button>' : ''}${canAdd() ? '<button class="btn primary" type="button" id="dpAdd">+ Thêm deal</button>' : ''}</div></div>
-      <div class="v2-note sk-msg" id="dpMsg" role="status"></div><div class="sk-msg" id="dpLate" role="status"></div><div class="hint" id="dpThrough"></div><div class="hint" id="dpWait"></div><div class="hint" id="dpFull"></div>
+        <div class="sk-tools"><div class="cv-toggle seg" id="dpView" role="group" aria-label="Cách xem"></div>${lead() ? '<button class="btn" type="button" id="dpEvents">Event</button>' : ''}${canAdd() ? '<button class="btn primary" type="button" id="dpAdd">+ Thêm deal</button>' : ''}</div></div>
+      <div class="v2-note sk-msg" id="dpMsg" role="status"></div><div class="sk-msg" id="dpLate" role="status"></div><div class="dp-notes"><div class="hint" id="dpThrough"></div><div class="hint" id="dpWait"></div><div class="hint" id="dpFull"></div></div>
+      <div class="cv-toggle" id="dpGroups" role="group" aria-label="Phần của kế hoạch"></div>
       <div id="dpTable"><div class="empty">Đang tải kế hoạch deal…</div></div></div>`;
   FILTERS.forEach(([k, id]) => { $(id).onchange = e => { chosen()[k] = e.target.value; drawTable(); }; });
   $('dpTodo').onclick = e => { const vm = e.target.closest('[data-vm]'); if(vm) return onVm(vm);
     const to = e.target.closest('[data-short]') ? 'short' : e.target.closest('[data-lost]') ? 'lost' : e.target.closest('[data-mine]') ? 'mine' : ''; if(!to || !deals) return;
     const on = !F[to]; F.mine = F.short = F.lost = false; F[to] = on; clearFilters(); group = 'plan'; view = 'table'; draw(); const b = $('dpTodo').querySelector(`[data-${to}]`); if(b) b.focus(); };
+  // the table of the budget folds away, its line of totals stays; the choice is kept in this browser
+  const fold = shut => { $('dpBudCard').classList.toggle('shut', shut); $('dpBudFold').textContent = shut ? 'Xem từng Main PL' : 'Thu gọn'; $('dpBudFold').setAttribute('aria-expanded', String(!shut)); };
+  let shut = true; try { shut = localStorage.getItem('dp-budget') !== 'open'; } catch(e){} fold(shut);
+  $('dpBudFold').onclick = () => { shut = !shut; fold(shut); try { localStorage.setItem('dp-budget', shut ? 'shut' : 'open'); } catch(e){} };
   $('dpBudMonth').onchange = e => { budgetMonth = e.target.value; loadBudget(); };
   $('dpBudget').onclick = e => { const b = e.target.closest('[data-pl]'); if(b && deals && sums) budgetDetail(b.dataset.pl); };
   $('dpQ').oninput = e => { chosen().q = e.target.value; drawTable(); };
