@@ -2737,7 +2737,7 @@ let UPTload = null;
 function loadUpTarget(){
   if(UPTload) return;
   const v = document.getElementById('view-up'); if(v) v.innerHTML = '<div class="v2-note" style="padding:14px 4px">Đang tải trang Update target…</div>';
-  UPTload = addScript('target-file.js').then(() => addScript('target-upload.js'))
+  UPTload = Promise.all([addScript('target-file.js'), addScript('file-steps.js')]).then(() => addScript('target-upload.js'))
     .then(() => { if(V2.activeTab === 'up') UPT.render(); })
     .catch(e => { console.error(e); UPTload = null; if(v) v.innerHTML = '<div class="notice">Không tải được trang Update target. Tải lại trang để thử lại.</div>'; });
 }
@@ -2748,7 +2748,7 @@ const isSkuTab = t => t === 'pic' || t === 'sku';
 function loadSkuList(){
   if(SKUPload) return;
   const v = document.getElementById('view-sku'); if(v) v.innerHTML = '<div class="v2-note" style="padding:14px 4px">Đang tải…</div>';
-  SKUPload = addScript('target-file.js').then(() => addScript('sku-file.js')).then(() => addScript('sku-list.js')).then(() => { if(isSkuTab(V2.activeTab)) SKUP.render(); })
+  SKUPload = Promise.all([addScript('target-file.js'), addScript('file-steps.js')]).then(() => addScript('sku-file.js')).then(() => addScript('sku-list.js')).then(() => { if(isSkuTab(V2.activeTab)) SKUP.render(); })
     .catch(e => { console.error(e); SKUPload = null; if(v) v.innerHTML = '<div class="notice">Không tải được trang này. Tải lại trang để thử lại.</div>'; });
 }
 // After a save on Update target, Chỉnh PIC or Chỉnh SKU: the rows this page loaded are from before it, so the next tab opens as a new page

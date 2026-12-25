@@ -685,6 +685,19 @@ nav.tabs .dme-menu a[aria-current]{background:rgba(255,112,0,.1);font-weight:700
 .sk-pick input{accent-color:var(--orange)}.sk-pick span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sk-pick small{color:var(--muted)}
 .sk-why{white-space:normal}
 @media (max-width:520px){.sk-form{grid-template-columns:1fr}}
+.sk-filebtn{display:inline-flex;align-items:center;gap:7px}.sk-filebtn svg{width:15px;height:15px;color:var(--orange-dark)}
+/* download, then drop the edited file: the same block on Update target, Chỉnh PIC and Chỉnh SKU (file-steps.js) */
+.fs{display:grid;grid-template-columns:1fr 34px 1fr;align-items:stretch}
+.fs-step{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;padding:20px 16px 16px;border:2px solid var(--line);border-radius:12px;text-align:center;color:var(--ink);font-size:13px}
+.fs-step small{color:var(--muted);font-size:11.5px;overflow-wrap:anywhere}
+.fs-n{position:absolute;left:10px;top:10px;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--navy);color:#fff;font-size:12px;font-weight:700}
+.fs-ico svg{width:38px;height:38px;display:block;color:var(--navy)}.fs-drop .fs-ico svg{color:var(--orange)}
+.fs-next{display:grid;place-items:center;color:var(--muted)}.fs-next svg{width:20px;height:20px}
+.fs-drop{border-style:dashed}.fs-drop:hover,.fs-drop.over{border-color:var(--orange)}.fs-drop.over{background:#FFF3EA}
+.fs-pick{display:flex;align-items:center;gap:8px;font-size:12.5px}.fs-pick select{border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);font:inherit;font-weight:700;height:32px;padding:0 8px}
+.fs-pick select:focus-visible{outline:2px solid var(--orange);outline-offset:1px}
+.fs-tips{margin:0;padding-left:18px;color:var(--muted);font-size:12px;line-height:1.6}
+@media (max-width:620px){.fs{grid-template-columns:1fr}.fs-next{height:30px}.fs-next svg{transform:rotate(90deg)}}
 .sk-dlg .notice{margin:0}.sk-dlg .tablewrap{max-height:320px}
 /* phone: the search takes its own row, the account button stays on the first row at the right */
 @media (max-width:760px){nav.tabs .dacct{order:1;margin-left:auto}nav.tabs .gsearch{order:2}#gSearchChip{order:3}}
@@ -1210,6 +1223,19 @@ nav.tabs .dme-menu a[aria-current]{background:rgba(255,112,0,.1);font-weight:700
 :root[data-theme="dark"] .sk-pick{border:1px solid var(--line);border-radius:8px}
 :root[data-theme="dark"] .sk-dlg .sk-pick label{border-bottom:1px solid var(--line)}
 :root[data-theme="dark"] .sk-pick small{color:var(--muted)}
+:root[data-theme="dark"] .sk-filebtn svg{color:var(--orange-dark)}
+:root[data-theme="dark"] .fs-step{border:2px solid var(--line);border-radius:12px;color:var(--ink)}
+:root[data-theme="dark"] .fs-step small{color:var(--muted)}
+:root[data-theme="dark"] .fs-n{border-radius:50%;background:var(--navy);color:#fff}
+:root[data-theme="dark"] .fs-ico svg{color:#C9DCF5}
+:root[data-theme="dark"] .fs-drop .fs-ico svg{color:var(--orange)}
+:root[data-theme="dark"] .fs-next{color:var(--muted)}
+:root[data-theme="dark"] .fs-drop{border-style:dashed}
+:root[data-theme="dark"] .fs-drop:hover,:root[data-theme="dark"] .fs-drop.over{border-color:var(--orange)}
+:root[data-theme="dark"] .fs-drop.over{background:#3A291C}
+:root[data-theme="dark"] .fs-pick select{border:1px solid var(--line);border-radius:8px;background:#121E2E;color:var(--ink)}
+:root[data-theme="dark"] .fs-pick select:focus-visible{outline:2px solid var(--orange);outline-offset:1px}
+:root[data-theme="dark"] .fs-tips{color:var(--muted)}
 :root[data-theme="dark"] .tt-info{border-radius:50%;background:#232B37;color:#C9DCF5;border:1px solid #3E495B}
 :root[data-theme="dark"] .tt-info:hover,:root[data-theme="dark"] .tt-info:focus{background:var(--navy);color:#fff;outline:none}
 :root[data-theme="dark"] .tt-info:focus-visible{outline:2px solid #2a78d6;outline-offset:2px}

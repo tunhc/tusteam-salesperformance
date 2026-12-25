@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import '../target-file.js';
+import '../file-steps.js';
 
 const TF = globalThis.TargetFile, MONTH = '2027-02-01';
 const code = readFileSync(new URL('../target-upload.js', import.meta.url), 'utf8');
@@ -43,7 +44,8 @@ async function previewed(){
     addMonthsIso: (iso, n) => new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1 + n, 1)).toISOString().slice(0, 10),
     fmtInt: v => String(Math.round(v)), fmtMoney: v => '$' + Math.round(v), DASH_PAGES: {sales: 'tracking-target.html', up: 'target-upload.html'}, DASH_TAB: 'up',
     location: {}, console: {error(){}}};
-  const window = {...g, TargetFile: TF};
+  globalThis.document = document;   // file-steps.js looks its elements up there
+  const window = {...g, TargetFile: TF, FileSteps: globalThis.FileSteps};
   new Function('window', ...Object.keys(g), code)(window, ...Object.values(g));
   window.UPT.render();
   const head = TF.template({...month(), month: MONTH, skus: []})[0];

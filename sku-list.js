@@ -5,7 +5,7 @@
 // The rules are in sku-file.js (SkuFile). Loaded by v2.js the first time the tab opens.
 (function(){
 'use strict';
-const {esc, toast} = V2.h, SF = window.SkuFile, TF = window.TargetFile;
+const {esc, toast} = V2.h, FS = window.FileSteps, SF = window.SkuFile, TF = window.TargetFile;
 const $ = id => document.getElementById(id);
 const VIEWS = {
   pl: {tab: 'Product Line', find: 'Tìm Product Line', ph: 'Tên PL, SKU hoặc ASIN', sort: 'pl', cols: [['pl', 'Main PL'], ['n', 'Số SKU'], ['', 'Lifecycle'], ['pic', 'PIC'], ['', '']],
@@ -295,26 +295,35 @@ function editSku(sku){
 }
 
 // ---------------- file ----------------
+function fileDialog(){
+  const n = SF.template(data, who()).length - 1;
+  const d = dialog('Sửa bằng file', FS.html('sk', {down: 'Tải danh sách hiện tại', button: 'Tải CSV', downNote: `${n} SKU, đã điền sẵn mọi cột.`, up: 'Kéo thả file đã sửa vào đây', upNote: '.csv hoặc .xlsx. Xem lại rồi mới lưu.'})
+    + (lead() ? '<ul class="fs-tips"><li>Ô để trống và SKU không có trong file: giữ nguyên.</li><li>Thêm dòng có mã SKU mới: thêm SKU đó.</li><li>Đổi PIC ở một SKU: cả Product Line đổi theo.</li></ul>'
+      : '<ul class="fs-tips"><li>Chỉ sửa cột Lifecycle, các cột khác để nguyên.</li><li>SKU không có trong file: giữ nguyên.</li></ul>'), [['Đóng', close]]);
+  FS.wire('sk', download, f => openFile(f, d));
+}
 function download(){
   const rows = SF.template(data, who()), a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([TF.toCsv(rows)], {type: 'text/csv;charset=utf-8'})); a.download = `SKU_${todayISO()}.csv`;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 60e3);
-  toast(`Đã tạo ${a.download}: ${rows.length - 1} SKU`);
+  $('skStatus').textContent = `Đã tạo ${a.download}: ${rows.length - 1} SKU.`;
 }
-async function openFile(file){
+// under = the dialog above: stays open below an error, so the corrected file can be dropped again
+async function openFile(file, under){
   if(saving || !data) return;
-  say(`Đang đọc ${esc(file.name)}…`);
+  dlgSay(under, `Đang đọc ${file.name}…`);
   try{
     const bytes = new Uint8Array(await file.arrayBuffer().catch(() => { throw new Error('trình duyệt không mở được file. Đóng file trong Excel rồi chọn lại'); }));
     const [XLSX] = await Promise.all([TF.isZip(bytes) ? ttXLSX() : null, refresh()]);   // against the list as it is now
     const r = SF.review(bytes, data, who(), XLSX);
-    say('');
+    if(!under.open) return;
+    dlgSay(under, '');
     if(r.errors.length) dialog(`File bị từ chối: ${r.errors.length} lỗi`, `<p>${esc(file.name)}. Chưa có gì thay đổi. Sửa các chỗ dưới đây rồi up lại.</p>
       <div class="tablewrap"><table><thead><tr><th class="num">Dòng</th><th>Cột</th><th>Lý do</th></tr></thead><tbody>${r.errors.map(e => `<tr><td class="num">${e.row === null ? 'Cả file' : e.row}</td><td>${esc(e.col)}</td><td class="sk-why">${esc(e.reason)}</td></tr>`).join('')}</tbody></table></div>`, [['Đóng', close, true]]);
-    else if(!r.changes.length && !r.adds.length) say(notice(`${esc(file.name)}: giống hệt danh sách đang có, không có gì để lưu.`));
-    else openReview({...NONE, ...r});
-  }catch(e){ console.error(e); say(notice(`Chưa đọc được ${esc(file.name)}: ${reason(e)} Chưa có gì thay đổi.`)); }
+    else if(!r.changes.length && !r.adds.length) dlgSay(under, `${file.name}: giống hệt danh sách đang có, không có gì để lưu.`);
+    else openReview({...NONE, ...r}, under);
+  }catch(e){ console.error(e); dlgSay(under, `Chưa đọc được ${file.name}: ${String((e && e.message) || e).replace(/\.?$/, '.')} Chưa có gì thay đổi.`, true); }
 }
 async function refresh(){
   try { await load(); drawTable(); }
@@ -335,8 +344,7 @@ async function render(){
         <div class="fld" id="skPicBox"><label for="skPic">PIC</label><select id="skPic"></select></div>
         <div class="fld sk-lc" id="skPicsBox"><label id="skPicsL">PIC</label><div class="cv-toggle" id="skPics" role="group" aria-labelledby="skPicsL"></div></div>
         <div class="fld sk-lc" id="skLcBox"><label id="skLcL">Lifecycle</label><div class="cv-toggle" id="skLc" role="group" aria-labelledby="skLcL"></div></div>
-        <div class="sk-tools">${lead() ? '<button class="btn" type="button" id="skAdd"></button>' : ''}<button class="btn" type="button" id="skCsv">Tải CSV</button><button class="btn" type="button" id="skUp">Up file</button>
-          <input type="file" id="skFile" accept=".csv,.xlsx,.xls" hidden></div>
+        <div class="sk-tools">${lead() ? '<button class="btn" type="button" id="skAdd"></button>' : ''}<button class="btn sk-filebtn" type="button" id="skByFile">${FS.icon('sheet')}Sửa bằng file</button></div>
       </div>
       <div class="card"><div class="sk-head"><div><h3 id="skH"></h3><div class="hint" id="skHint"></div></div>
           <div class="sk-bar" id="skBar"><b id="skCount" role="status"></b><button class="btn" type="button" id="skClear" disabled>Bỏ hết</button><button class="btn primary" type="button" id="skReview" disabled>Xem lại và lưu</button></div></div>
@@ -360,9 +368,7 @@ async function render(){
     $('skClear').onclick = () => { edits.pl.clear(); edits.sku.clear(); drawTable(); $('skQ').focus(); };
     $('skReview').onclick = () => openReview(pendingEdits());
     if($('skAdd')) $('skAdd').onclick = () => { if(data) (view === 'pl' ? addLine : () => editSku(null))(); };
-    $('skCsv').onclick = () => { if(data) download(); };
-    $('skUp').onclick = () => $('skFile').click();
-    $('skFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if(f) openFile(f); };
+    $('skByFile').onclick = () => { if(data && !saving) fileDialog(); };
     window.addEventListener('beforeunload', e => { if(nEdits()) e.preventDefault(); });
   }
   if(view !== want){ setView(want); say(''); if(data) drawTable(); }

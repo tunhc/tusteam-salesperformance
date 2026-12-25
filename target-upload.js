@@ -4,7 +4,8 @@
 // All rules are in target-file.js (TargetFile). Loaded by v2.js the first time the tab opens.
 (function(){
 'use strict';
-const TF = window.TargetFile, {esc} = V2.h;
+const TF = window.TargetFile, FS = window.FileSteps, {esc} = V2.h;
+const DOWN_NOTE = 'Có sẵn SKU của team và target đang có.';
 const $ = id => document.getElementById(id);
 const MONTHS_AHEAD = 2;   // the month list: this month and the next two; a past month cannot be picked
 let monthRun = 0, fileRun = 0;   // a newer month or file makes results still loading out of date
@@ -161,7 +162,7 @@ function savedHtml(name, month, x){
 // ---------------- page ----------------
 function onMonth(){
   monthRun++;
-  $('upStatus').textContent = '';
+  $('upStatus').textContent = DOWN_NOTE;
   $('upOut').innerHTML = '';
 }
 function render(){
@@ -173,25 +174,14 @@ function render(){
   if($('upMonth')) return;   // already open: keep the chosen month and the result on screen
   const now = todayISO().slice(0, 7) + '-01';
   const months = Array.from({length: MONTHS_AHEAD + 1}, (_, i) => addMonthsIso(now, i));
-  view.innerHTML = `<div class="filterbar">
-      <div class="fld"><label for="upMonth">Tháng</label><select id="upMonth">${months.map(m => `<option value="${m}"${m === now ? ' selected' : ''}>${monthName(m)}</option>`).join('')}</select></div>
-      <button class="btn" type="button" id="upCsv">Tải file mẫu CSV</button>
-      <div class="v2-note" id="upStatus" role="status"></div>
-    </div>
-    <div class="card"><h3>Up file target</h3>
+  view.innerHTML = `<div class="card"><h3>Up file target</h3>
       <div class="hint">Điền vào file mẫu của đúng tháng đang chọn rồi up lại. Mỗi SKU có target cần đủ Unit, GMV, Ads, Promo; SKU không có target thì để trống cả bốn ô. File thay target của cả tháng, không cộng thêm.</div>
-      <div class="empty" id="upDrop">Kéo thả file .xlsx hoặc .csv vào đây, hoặc <button class="btn primary" type="button" id="upPick">Chọn file</button>
-        <input type="file" id="upFile" accept=".xlsx,.xls,.csv" hidden></div></div>
+      ${FS.html('up', {down: 'Tải file mẫu của tháng', button: 'Tải file mẫu CSV', downNote: DOWN_NOTE,
+        extra: `<label class="fs-pick">Tháng <select id="upMonth">${months.map(m => `<option value="${m}"${m === now ? ' selected' : ''}>${monthName(m)}</option>`).join('')}</select></label>`,
+        up: 'Kéo thả file đã điền vào đây', upNote: '.csv hoặc .xlsx. Xem trước rồi mới xác nhận.'})}</div>
     <div id="upOut" aria-live="polite"></div>`;
   $('upMonth').onchange = onMonth;
-  $('upCsv').onclick = download;
-  const input = $('upFile'), drop = $('upDrop');
-  $('upPick').onclick = () => input.click();
-  input.onchange = () => { const f = input.files[0]; input.value = ''; if(f) openFile(f); };   // cleared: the same file can be picked again after editing
-  const over = on => { drop.style.borderColor = on ? 'var(--orange)' : ''; };
-  drop.ondragover = e => { e.preventDefault(); over(true); };
-  drop.ondragleave = () => over(false);
-  drop.ondrop = e => { e.preventDefault(); over(false); const f = e.dataTransfer.files[0]; if(f) openFile(f); };
+  FS.wire('up', download, openFile);
 }
 
 window.UPT = {render};
