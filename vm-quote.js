@@ -18,6 +18,8 @@ const SPT = /spt/i;
 const LEADER = 'Leader';
 const STATUS = {waiting: ['Chờ giá VM', 'gray', true], pending: ['Chờ PIC quyết định', 'amber', false], counter: ['PIC trả giá', 'amber', true],
   accepted: ['Đã đồng ý', 'green', true], declined: ['Đã từ chối', 'gray', false], returned: ['Leader trả về', 'red', false]};
+// what the lock of the month made of an ASIN (vm_deal_asins.final): label, badge. From then on the leader holds all of them
+const FINAL = {run: ['Sẽ chạy', 'green'], skip: ['Không chạy', 'gray'], wait: ['Manual PO, chờ giá VM', 'amber']}, LABELS = {...STATUS, ...FINAL};
 const DECISIONS = ['accept', 'counter', 'decline'];   // decide_vm_deal()
 const holder = (status, pic) => STATUS[status][2] || pic === VL.NOBODY ? LEADER : pic;
 
@@ -33,13 +35,15 @@ function term(deals, lines, items, skus){
   const rows = deals.length ? deals : VL.perAsin(lines).map(l => ({asin: asinOf(l.asin), sku: l.sku, status: 'waiting'}));
   return rows.map(d => { const s = skus.get(d.sku), l = from.get(d.sku) || {}, it = items.get(d.sku) || {}, pic = (s ? s.pic : l.pic) || VL.NOBODY;
     return {sku: d.sku, asin: d.asin, name: (s ? s.product_name : l.name) || '', pic, pl: (s ? s.main_pl : l.pl) || '', subPl: (s ? s.sub_pl : l.subPl) || '', lifecycle: (s ? s.lifecycle : l.lifecycle) || '', channel: (s ? s.channel : l.channel) || '',
-      status: d.status, holder: holder(d.status, pic), extra: !!d.extra, price: d.price ?? null, funding: d.funding ?? null, round: d.price_round ?? null, noVrp: d.vrp_missing === true, needsReason: !!d.needs_reason,
+      status: d.status, final: d.final || '', state: d.final || d.status, holder: d.final ? LEADER : holder(d.status, pic), extra: !!d.extra, price: d.price ?? null, funding: d.funding ?? null, round: d.price_round ?? null, noVrp: d.vrp_missing === true, needsReason: !!d.needs_reason,
       lowest: d.lowest_price ?? null, star: d.star_rating || '', note: d.note || '', po: d.manual_po ?? null, qty: d.manual_po ? d.manual_qty ?? null : null, vrp: d.vrp ?? null, list: d.list_price ?? null, was: d.was_price ?? null,
-      start: it.start_date || '', end: it.end_date || '', event: it.event_id || null, rev: it.rev || 0, version: d.version ?? null,
+      // the days of one that runs after the lock are its own: the leader may have chosen them
+      start: (d.final === 'run' ? d.start_date : it.start_date) || '', end: (d.final === 'run' ? d.end_date : it.end_date) || '', event: it.event_id || null, rev: it.rev || 0, version: d.version ?? null,
       // the last decision, as it was stored: VmDecide.decided() says whether it still holds
       cm3: d.cm3 ?? null, reason: d.cm3_reason || '', numbers: d.numbers || null, units: d.units ?? null, total: d.total_funding ?? null, warnings: d.warnings || [], askPrice: d.ask_price ?? null, askFunding: d.ask_funding ?? null, picNote: d.pic_note || '',
       decidedAt: d.decided_at || null, decidedStart: d.start_date || '', decidedBy: d.decided_by_name || '', decidedRound: d.decided_round ?? null,
-      returnReason: d.status === 'returned' ? d.return_reason || '' : '', returnedAt: d.returned_at || null, returnedBy: d.returned_by_name || '', group: d.status === 'waiting' ? 'wait' : 'quoted'}; });
+      returnReason: d.status === 'returned' ? d.return_reason || '' : '', returnedAt: d.returned_at || null, returnedBy: d.returned_by_name || '', 
+      finalWhy: d.final_reason || '', finalAt: d.final_at || null, finalBy: d.final_by_name || '', gmv: d.gmv ?? null, group: d.final ? {run: 'run', skip: 'skip', wait: 'late'}[d.final] : d.status === 'waiting' ? 'wait' : 'quoted'}; });
 }
 
 // What the earlier rounds say about each ASIN. rows: term(); lines: rows of vm_quote_lines with a price; log: rows of vm_list_changes, oldest first, as vm-deal.js reads
@@ -57,7 +61,7 @@ function follow(rows, lines, log){
     let asked = null; for(let n = (r.round || 0) - 1; n > 0 && !asked; n--){ const c = last.get(r.asin + ' ' + n); if(c && c.action === 'counter') asked = {price: c.price, funding: c.funding, round: n}; }
     const file = r.round === null ? null : [...files].reverse().find(f => f.round >= r.round && f.items.some(i => i.asin === r.asin)), item = file && file.items.find(i => i.asin === r.asin);
     return {...r, prev: prev && {price: prev.price, funding: prev.funding, round: prev.round_no}, asked, sent: item ? {price: item.price, funding: item.funding, at: file.changed_at, by: file.changed_by_name || ''} : null,
-      sentChanged: !!item && !(r.status === 'counter' && same(item, {price: r.askPrice, funding: r.askFunding})), before: was && {price: was.price, funding: was.funding}, newPrice: !!was && !same(was, r)};
+      sentChanged: !!item && !r.final && !(r.status === 'counter' && same(item, {price: r.askPrice, funding: r.askFunding})), before: was && {price: was.price, funding: was.funding}, newPrice: !!was && !same(was, r)};
   });
 }
 // +$1.00, −$1.00
@@ -148,5 +152,5 @@ function review(bytes, skus, rows, listed, XLSX){
   return out;
 }
 
-return {COLS, STATUS, LEADER, DECISIONS, holder, term, follow, diff, askFile, toQuote, template, review, asinOf};
+return {COLS, STATUS, FINAL, LABELS, LEADER, DECISIONS, holder, term, follow, diff, askFile, toQuote, template, review, asinOf};
 })();

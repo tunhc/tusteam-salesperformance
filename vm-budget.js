@@ -19,22 +19,22 @@ function factsOf(DC, sku, at, key){
 }
 const each = (list, fn) => { const queue = [...list], work = async () => { while(queue.length) await fn(queue.shift()); }; return Promise.all([1, 2, 3, 4].map(work)); };
 
-// The VM deals for DealRules.budget. An accepted ASIN counts as it was stored; another one with a Manual PO is worked out here, at the latest price of the VM.
+// The VM deals for DealRules.budget. An accepted ASIN counts as it was stored, and so does every one that runs in a locked month; another one with a Manual PO is worked out here, at the latest price of the VM.
 // moved: {month, skus: Set, start, end} = dates about to be saved
 async function vm(DC, moved){
-  let rows, items;
+  let rows, items; const isOpen = r => r.status !== 'accepted' && r.final !== 'run';   // no stored numbers and days to go by
   try {
-    rows = await fetchAllRows(o => sb.from('vm_deal_asins').select('month,asin,sku,status,manual_po,price,funding,start_date,end_date,units,total_funding', o).or('status.eq.accepted,manual_po.is.true').order('month').order('asin'));
-    const months = [...new Set(rows.filter(r => r.status !== 'accepted').map(r => r.month))];
+    rows = await fetchAllRows(o => sb.from('vm_deal_asins').select('month,asin,sku,status,final,manual_po,price,funding,start_date,end_date,units,total_funding', o).or('status.eq.accepted,manual_po.is.true').order('month').order('asin'));
+    const months = [...new Set(rows.filter(isOpen).map(r => r.month))];
     items = months.length ? await fetchAllRows(o => sb.from('vm_list_items').select('month,sku,start_date,end_date', o).in('month', months).not('start_date', 'is', null).order('month').order('sku')) : [];
   } catch(e){ if(missingSchema(e)) return []; throw e; }
   const dates = new Map(items.map(i => [i.month + i.sku, i])), old = new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10);
   const list = rows.map(r => {
-    const open = r.status !== 'accepted', move = moved && moved.month === r.month && moved.skus.has(r.sku), at = !open ? r : move ? {start_date: moved.start, end_date: moved.end} : dates.get(r.month + r.sku) || {};
-    return {month: r.month.slice(0, 7), asin: r.asin, sku: r.sku, status: r.status, po: r.manual_po === true, price: r.price, funding: r.funding, start_date: at.start_date || null, end_date: at.end_date || null, units: open ? null : r.units, cost: open ? null : r.total_funding};
+    const open = isOpen(r), move = moved && moved.month === r.month && moved.skus.has(r.sku), at = !open ? r : move ? {start_date: moved.start, end_date: moved.end} : dates.get(r.month + r.sku) || {};
+    return {month: r.month.slice(0, 7), asin: r.asin, sku: r.sku, status: r.status, final: r.final || '', po: r.manual_po === true, price: r.price, funding: r.funding, start_date: at.start_date || null, end_date: at.end_date || null, units: open ? null : r.units, cost: open ? null : r.total_funding};
   });
   // one that ended long ago has no day left in any budget
-  await each(list.filter(d => d.status !== 'accepted' && d.price !== null && d.start_date && d.end_date >= old), async d => {
+  await each(list.filter(d => isOpen(d) && !d.final && d.price !== null && d.start_date && d.end_date >= old), async d => {
     try {
       const r = DR.work(await factsOf(DC, d.sku, DR.loadAt(d.start_date, new Date()), d.start_date), {...d, type: 'VM Deal'}, null, DC, V3.cm3Calc);
       if(r.ok && r.numbers.units !== null) Object.assign(d, {units: r.numbers.units, cost: r.numbers.units * d.funding});
