@@ -408,7 +408,7 @@ const bar = (ratio, cls = '') => `<span class="dp-bar" aria-hidden="true"><i cla
 const two = (big, small) => `<div class="dp-two"><span>${big}</span>${small ? `<small>${small}</small>` : ''}</div>`;
 function dealCell(d){
   const s = skuOf(d), own = esc(s.pic || '');
-  return `<div class="dp-deal">${pic(d)}<div class="dp-deal-t"><div><b>${esc(d.sku)}</b>${V2.trendButton(d.sku)}<span class="dp-type">${esc(d.type)}</span></div><div class="dp-pname" title="${esc(s.product_name)}">${esc(s.product_name) || 'Chưa có tên'}</div>${own ? `<small>${own}</small>` : ''}${allLabels(d).length ? `<div class="dp-labels">${tableBadges(d)}</div>` : ''}${saidHtml(d)}</div></div>`;
+  return `<div class="dp-deal">${pic(d)}<div class="dp-deal-t"><div><b>${esc(d.sku)}</b>${V2.trendButton(d.sku)}<span class="dp-type mk-dk ${C.kind(d.type)}">${esc(d.type)}</span></div><div class="dp-pname" title="${esc(s.product_name)}">${esc(s.product_name) || 'Chưa có tên'}</div>${own ? `<small>${own}</small>` : ''}${allLabels(d).length ? `<div class="dp-labels">${tableBadges(d)}</div>` : ''}${saidHtml(d)}</div></div>`;
 }
 function timeCell(d){
   const p = phaseOf(d), day = R.today(new Date()), n = p === 'next' ? gap(day, d.start_date) : gap(d.start_date, day) + 1;
@@ -536,7 +536,7 @@ function productOf(asin, el){
   const k = products.get(asin) || {}, at = el.closest('[data-deal], [data-cm3]'), x = at && onCalendar().find(e => String(e.deal.id) === (at.dataset.deal || at.dataset.cm3));
   const d = x ? x.deal : [...skus.values()].find(s => s.asin === asin) || {}, s = x && C.status(x, R.today(new Date())), z = x && ['run', 'short'].includes(s) ? amazon(d) : null;
   return {...k, brand: k.brand || 'Yes4All', title: k.title || skuOf(d).product_name, y4a: true, badge: z && z.last ? z.last.badge : '',
-    deal: x ? `<b>${esc(d.sku)}</b> ${C.typeBadge(d.type)}<div>${span(d)} · ${C.STATUS[s].join(' ')}${(d.price ?? null) !== null ? ` · giá deal <b>${money(d.price)}</b>` : ''}</div>` : ''};
+    deal: x ? `${C.chip(d.sku, d)}<div>${(d.price ?? null) !== null ? `${d.price_now > d.price ? money(d.price_now) + ' → ' : ''}<b>${money(d.price)}</b> · ` : ''}${span(d)}</div><div class="${s}">${C.STATUS[s].join(' ')}</div>` : ''};
 }
 function showDeal(id){
   const d = onCalendar().map(x => x.deal).find(x => String(x.id) === id);

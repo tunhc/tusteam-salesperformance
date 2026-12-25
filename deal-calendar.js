@@ -10,7 +10,10 @@ const DAY = 28;   // px, the narrowest a day gets (--dc-day in dashboard.css)
 const LIMIT = 1.5;   // the scale of the comparison ends at 150% of what should have been sold
 const STATUS = {next: ['○', 'Chưa chạy'], run: ['●', 'Đang chạy'], short: ['▼', 'Đang hụt'], done: ['✓', 'Đã xong'], late: ['▽', 'Xong, bán hụt'], loss: ['✕', 'Lỗ thật']};
 // the colour of a type, the groups of the Deals alert on Home and Market (.mk-dk in dashboard.css): deal badge red, Prime blue, other Amazon deal purple, a lower price amber, coupon green
-const KIND = {'Best Deal': 'bd', 'Lightning Deal': 'bd', PED: 'prime', 'Price Discount': 'drop', Coupon: 'cpn', VPC: 'cpn'}, typeBadge = type => `<span class="mk-dk k-${KIND[type] || 'amz'}">${esc(type)}</span>`;
+const KIND = {'Best Deal': 'bd', 'Lightning Deal': 'bd', PED: 'prime', 'Price Discount': 'drop', Coupon: 'cpn', VPC: 'cpn'}, kind = type => 'k-' + (KIND[type] || 'amz');
+// 'Best Deal −20%', against the price of the day the deal was saved, and with the SKU the chip of the Deals alert
+const called = d => d.type + (d.price_now > 0 && (d.price ?? null) !== null && Math.round((1 - d.price / d.price_now) * 100) > 0 ? ` −${Math.round((1 - d.price / d.price_now) * 100)}%` : '');
+const chip = (sku, d) => `<span class="mk-dk dc-c ${kind(d.type)}">${esc(sku)}<em>${esc(called(d))}</em></span>`;
 const NO_PL = 'Chưa có Main PL';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
 const dayNo = iso => Date.parse(iso) / 864e5, dm = d => d.slice(8, 10) + '/' + d.slice(5, 7), int = v => Math.round(v).toLocaleString('en-US');
@@ -32,21 +35,20 @@ function place(deal, month){
   const first = dayNo(month + '-01'), n = size(month), from = dayNo(deal.start_date) - first + 1, to = dayNo(deal.end_date) - first + 1;
   return to < 1 || from > n ? null : {from: Math.max(1, from), to: Math.min(n, to), before: from < 1, after: to > n};
 }
-// what a bar says: picture, SKU, badge of the type. A trouble is written out, the other states are in the symbol and the legend
+// what a bar says: picture, SKU and type. Its colour is that of the type; how full it is, the symbol and, for a trouble, the words tell the state
 const trouble = i => ['short', 'late', 'loss'].includes(i.status) ? STATUS[i.status][1].toLowerCase() : '';
-// px: the symbol and the edges, the picture, the SKU (bold), the badge, the trouble
-const width = i => 34 + 27 + i.sku.length * 8 + 6 + i.deal.type.length * 6.8 + 16 + (trouble(i) ? trouble(i).length * 6.6 + 6 : 0);
-// where that goes: in the bar when it fits, else after it, before it at the end of the month; no room on either side = the wider one, cut there.
+// px: the picture, the SKU, the type, the symbol, the trouble
+const width = i => 29 + 18 + i.sku.length * 8 + 5 + called(i.deal).length * 6.8 + 18 + (trouble(i) ? trouble(i).length * 6.6 + 6 : 0);
+// That stands above the bar and always begins where the bar begins; only at the end of the month it moves left as far as it has to.
 // a, b = first and last day the bar takes with its words
 function room(i, n){
-  const need = Math.ceil(width(i) / DAY), len = i.to - i.from + 1;
-  if(len >= need) return {...i, a: i.from, b: i.to, words: 'in'};
-  return i.to + need <= n || (need >= i.from && n - i.to >= i.from - 1) ? {...i, a: i.from, b: Math.min(n, i.to + need), words: 'after'} : {...i, a: Math.max(1, i.from - need), b: i.to, words: 'before'};
+  const need = Math.ceil(width(i) / DAY), a = Math.max(1, Math.min(i.from, n - need + 1));
+  return {...i, a, b: Math.max(i.to, Math.min(n, a + need - 1))};
 }
 // bars of one row that meet go on different lines (lane, from 0), words included
 function lanes(items){
   const ends = [];
-  return [...items].sort((x, y) => x.a - y.a || y.b - x.b).map(i => { let lane = ends.findIndex(e => e < i.a); if(lane < 0) lane = ends.length; ends[lane] = i.b; return {...i, lane}; }).sort((x, y) => x.from - y.from || x.lane - y.lane);
+  return [...items].sort((x, y) => x.from - y.from || y.to - x.to).map(i => { let lane = ends.findIndex(e => e < i.a); if(lane < 0) lane = ends.length; ends[lane] = i.b; return {...i, lane}; }).sort((x, y) => x.from - y.from || x.lane - y.lane);
 }
 // → [{pl, count, short, items, skus: [{sku, items}]}], the PL with the most deals that sell too little first
 function rows(entries, month, today){
@@ -80,12 +82,12 @@ function compare(entries, month){
 }
 
 // ---------------- html ----------------
-const icon = s => `<i class="dc-i" aria-hidden="true">${STATUS[s][0]}</i>`;
+const icon = s => `<i class="dc-i ${s}" aria-hidden="true">${STATUS[s][0]}</i>`;
 function bar(i, month, pic){
-  const total = i.b - i.a + 1, len = i.to - i.from + 1, days = dm(i.deal.start_date) + '–' + dm(i.deal.end_date), text = `<span class="dc-t">${pic(i.sku)}<b>${esc(i.sku)}</b>${typeBadge(i.deal.type)}${trouble(i) ? `<small>${trouble(i)}</small>` : ''}</span>`;
+  const total = i.b - i.a + 1, len = i.to - i.from + 1, part = v => +(v / total * 100).toFixed(3) + '%', left = part(i.from - i.a), days = dm(i.deal.start_date) + '–' + dm(i.deal.end_date);
   const on = [i.before && 'còn từ tháng trước', i.after && 'còn tiếp ở tháng sau'].filter(Boolean).map(t => ', ' + t).join('');
   const say = `${i.deal.type}, SKU ${i.sku}, ${days}, ${STATUS[i.status][1].toLowerCase()}${i.vm ? ', VM deal, chỉ để xem' : ''}${on}`;
-  return `<button type="button" class="dc-bar ${i.status}${i.vm ? ' vm' : ''}" data-deal="${esc(i.deal.id)}"${i.asin ? ` data-pid="${esc(i.asin)}"` : ''} style="grid-column:${i.a}/${i.b + 1};grid-row:${i.lane + 1}" aria-label="${esc(say)}" title="${esc(say)}">${i.words === 'before' ? text : ''}<span class="dc-b${i.before ? ' before' : ''}${i.after ? ' after' : ''}" style="width:${+(len / total * 100).toFixed(3)}%">${i.before ? '<i aria-hidden="true">«</i>' : ''}${icon(i.status)}${i.words === 'in' ? text : ''}${i.after ? '<i class="dc-on" aria-hidden="true">»</i>' : ''}</span>${i.words === 'after' ? text : ''}</button>`;
+  return `<button type="button" class="dc-bar ${kind(i.deal.type)} ${i.status}${i.vm ? ' vm' : ''}" data-deal="${esc(i.deal.id)}"${i.asin ? ` data-pid="${esc(i.asin)}"` : ''} style="grid-column:${i.a}/${i.b + 1};grid-row:${i.lane + 1}" aria-label="${esc(say)}" title="${esc(say)}"><span class="dc-l"><span style="flex:0 9999 ${left}"></span><span class="dc-t">${pic(i.sku)}${chip(i.sku, i.deal)}${icon(i.status)}${trouble(i) ? `<small class="${i.status}">${trouble(i)}</small>` : ''}</span></span><span class="dc-b${i.before ? ' before' : ''}${i.after ? ' after' : ''}" style="margin-left:${left};width:${part(len)}">${i.before ? '<i aria-hidden="true">«</i>' : ''}${i.after ? '<i class="dc-on" aria-hidden="true">»</i>' : ''}</span></button>`;
 }
 // open = the PLs that show their SKUs. An open PL has its bars in the rows of the SKUs, so every deal is there once
 // pic(sku) = html of its picture, on every bar; a closed PL also shows those of its first SKUs
@@ -96,7 +98,9 @@ function calendarHtml(list, month, today, open, pic = () => ''){
     ${list.map(p => { const on = open.has(p.pl); return `<div class="dc-row dc-pl"><div class="dc-name"><button type="button" data-open="${esc(p.pl)}" aria-expanded="${on}"><span aria-hidden="true">${on ? '▾' : '▸'}</span> <b>${esc(name(p.pl))}</b></button><small>${p.count} deal${p.short ? `, <span class="dp-bad">${STATUS.short[0]} ${p.short} đang hụt</span>` : ''}</small>${on ? '' : `<span class="dc-pics">${p.skus.slice(0, 5).map(s => pic(s.sku)).join('')}</span>`}</div>${track(on ? [] : p.items)}</div>
       ${on ? p.skus.map(s => `<div class="dc-row dc-sku"><div class="dc-name">${pic(s.sku)}${esc(s.sku)}</div>${track(s.items)}</div>`).join('') : ''}`; }).join('')}</div></div>`;
 }
-const legendHtml = () => `<div class="dc-legend"><b>Chú thích:</b>${Object.entries(STATUS).map(([k, [, label]]) => `<span><span class="dc-key ${k}">${icon(k)}</span>${label}</span>`).join('')}<span><span class="dc-key vm"></span>VM deal, viền đứt</span><span><b>« »</b> còn tiếp ở tháng khác</span><span><span class="dc-key now"></span>Hôm nay</span></div>`;
+const TYPES = [['k-bd', 'Best Deal, Lightning Deal'], ['k-prime', 'PED'], ['k-drop', 'Price Discount'], ['k-cpn', 'Coupon, VPC'], ['k-amz', 'VM Deal, viền đứt']];
+const legendHtml = () => `<div class="dc-legend"><b>Màu:</b>${TYPES.map(([k, t]) => `<span><span class="dc-k ${k}${k === 'k-amz' ? ' vm' : ''}"></span>${t}</span>`).join('')}</div>
+  <div class="dc-legend"><b>Tình trạng:</b>${Object.entries(STATUS).map(([k, [, label]]) => `<span><span class="dc-k ${k}"></span>${icon(k)}${label}</span>`).join('')}<span><b>« »</b> còn tiếp ở tháng khác</span><span><span class="dc-key now"></span>Hôm nay</span></div>`;
 function chartHtml(list){
   const wide = r => Math.min(r, LIMIT) / LIMIT * 100;
   return `<div class="dc-legend"><span><span class="dc-key plan"></span>Đáng lẽ đã bán (100%)</span><span><span class="dc-key sold"></span>Bán thật</span><span><span class="dc-key bad"></span>Bán thật, ${STATUS.short[0]} hụt trên 20%</span></div>
@@ -105,5 +109,5 @@ function chartHtml(list){
         <span class="dc-val">${p.deals ? `<b>${int(p.units)} / ${int(p.expected)}</b> unit${pct ? ` · <b>${pct}</b>` : ''}${p.short ? ` <span class="dp-bad">${STATUS.short[0]} hụt</span>` : ''}` : 'Chưa so được'}</span>${notes.length ? `<small>${notes.join('. ')}.</small>` : ''}</div>`; }).join('')}</div>`;
 }
 
-return {DAY, STATUS, KIND, typeBadge, size, step, status, place, room, lanes, rows, compare, calendarHtml, legendHtml, chartHtml};
+return {DAY, STATUS, KIND, kind, chip, size, step, status, place, room, lanes, rows, compare, calendarHtml, legendHtml, chartHtml};
 })();
