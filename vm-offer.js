@@ -3,7 +3,7 @@
 // save_vm_items(), and return_vm_deal() of the leader. Trying a price saves nothing.
 window.VmOffer = (function(){
 'use strict';
-const {esc, selectAll} = V2.h, VL = window.VmList, VQ = window.VmQuote, WD = window.VmDecide, DR = window.DealRules;
+const {esc, selectAll} = V2.h, VL = window.VmList, VQ = window.VmQuote, WD = window.VmDecide, DR = window.DealRules, DA = window.DealActual;
 const $ = id => document.getElementById(id);
 const dm = d => d.slice(8, 10) + '/' + d.slice(5, 7), dmy = d => dm(d) + '/' + d.slice(0, 4), int = v => Math.round(v).toLocaleString('en-US');
 const pct = v => (v * 100).toFixed(1).replace('-', '−') + '%', money = v => (v < 0 ? '−$' : '$') + Math.abs(v).toLocaleString('en-US', {maximumFractionDigits: 0}), {usd} = WD;
@@ -31,13 +31,22 @@ async function recount(row, start, end, page){
   const moved = {...row, start, end};
   return assess(moved, WD.terms(row), await basis(moved, page.today()), page);
 }
+// The Vendor Central deals of the SKU that ended, with what was really sold and the cost, for "Deal gần nhất"
+async function pastDeals(sku, today){
+  const deals = (await selectAll('deal_plan', q => q.eq('sku', sku).lt('end_date', today), 'id,sku,type,start_date,end_date,status,removed_at,units,cost,uplift_discount,uplift_type')).filter(DR.runs);
+  if(!deals.length) return {deals, sales: null};
+  const {data, error} = await sb.rpc('deal_sales', {p_deals: DA.ask(deals)});
+  if(error) throw error;
+  if(!data.costs) throw new Error('supabase_deal_actual.sql has to run again');
+  return {deals, sales: DA.read(data, deals)};
+}
 // only shown: one that could not be read says so, and is read again with the next answer
 const UNREAD = '<i class="vo-lack">chưa tải được</i>';
 async function extras(row, month, today){
   const day = row.start || VL.startDay(month, today), first = month.slice(0, 8) + '01', soft = p => p.catch(e => { console.error(e); return null; });
-  const [k, weeks, months, before] = await Promise.all([soft(selectAll('keepa_products', q => q.eq('asin', row.asin), 'asin,image')), soft(selectAll('targets_weekly', q => q.eq('sku', row.sku), 'week_start,period_start,period_end,target_units')),
-    soft(selectAll('targets_monthly', q => q.eq('sku', row.sku).eq('month', first), 'target_units')), soft(selectAll('vm_deal_asins', q => q.eq('sku', row.sku).eq('status', 'accepted').lt('end_date', today), 'asin,end_date'))]);
-  return {failed: !k || !weeks || !months || !before, noImage: !k, image: k && k[0] && k[0].image, noTarget: !weeks || !months, target: weeks && months ? WD.dailyTarget(weeks, months[0], day) : null, before};
+  const [k, weeks, months, before, past] = await Promise.all([soft(selectAll('keepa_products', q => q.eq('asin', row.asin), 'asin,image')), soft(selectAll('targets_weekly', q => q.eq('sku', row.sku), 'week_start,period_start,period_end,target_units')),
+    soft(selectAll('targets_monthly', q => q.eq('sku', row.sku).eq('month', first), 'target_units')), soft(selectAll('vm_deal_asins', q => q.eq('sku', row.sku).eq('status', 'accepted').lt('end_date', today), 'asin,end_date')), soft(pastDeals(row.sku, today))]);
+  return {past, failed: !k || !weeks || !months || !before || !past, noImage: !k, image: k && k[0] && k[0].image, noTarget: !weeks || !months, target: weeks && months ? WD.dailyTarget(weeks, months[0], day) : null, before};
 }
 
 // ---------------- every round of the ASIN ----------------
@@ -127,7 +136,17 @@ function groups(row, offer, b, r, stock, x, today){
     + group('Giá tham chiếu', [item('Buy Box', box ? usd(now) : LACK, !box && now ? `đang dùng ${esc(f.priceSource)}: ${usd(now)}` : ''), ...b.lowest.map(low), item('VRP', or(row.vrp, usd), row.noVrp ? 'VM báo thiếu VRP' : ''), item('List price', or(row.list, usd)), item('Was price', or(row.was, usd))])
     + group('Tồn và nhu cầu', [item('Tồn Y4A', or(stock && stock.y4a, int)), item('Tồn AMZ', or(stock && stock.amz, int)), item('Hàng về trước ngày deal', or(stock && stock.inc, int), row.start ? '' : 'tính tới ngày tạm'), item('AMS 3M', or(stock && stock.ams, v => v.toFixed(1))),
       item('MOC 3M', or(stock && stock.moc, v => v.toFixed(2))), item('MOC gồm hàng về', or(stock && stock.after, v => v.toFixed(2))), item('Target mỗi ngày', x.noTarget ? UNREAD : or(x.target, v => v.toFixed(1) + ' unit'))])
-    + group('Deal gần nhất', [item('Kết thúc', !x.before ? UNREAD : ended ? dmy(ended) : 'chưa có'), item('Uplift thật', 'chưa có'), item('CM3 thật', 'chưa có')]);
+    + group('Deal gần nhất', lastItems(x, f, ended, today));
+}
+// the latest finished deal and what it brought, as on Kế hoạch deal. ended = the last day of the latest deal, VM deals too: named when it is a later one
+function lastItems(x, f, ended, today){
+  if(!x.past) return [item('Deal', UNREAD), item('Uplift thật', UNREAD), item('CM3 thật', UNREAD)];
+  const {deals, sales} = x.past, d = sales && DA.lastDone(deals, sales, today), r = d && DA.result(d, DA.compute(d, sales, today), sales, f && f.channel, window.DealCalc, V3.cm3Calc);
+  const later = !x.before ? [item('Kết thúc', UNREAD)] : ended && !(d && d.end_date >= ended) ? [item('Deal kết thúc sau cùng', dmy(ended), 'chưa có kết quả thật')] : [];
+  if(!r) return [item('Deal', 'chưa có'), ...later];
+  const up = v => '×' + (v + 1e-9).toLocaleString('en-US', {minimumFractionDigits: 1, maximumFractionDigits: 2});
+  return [item('Deal', esc(d.type), `${dm(d.start_date)}–${dmy(d.end_date)}`), item('Uplift thật', r.uplift === null ? 'Không tính được' : up(r.uplift), r.uplift === null ? r.noUplift : r.planned === null ? '' : `dự kiến ${up(r.planned)}`),
+    item('CM3 thật mỗi unit', r.cm3 === null ? esc(r.noCm3) : `<span class="${r.loss ? 'dp-bad' : 'dp-good'}">${r.loss ? 'Lỗ' : 'Lời'} ${usd(Math.abs(r.cm3))}</span>`), ...later];
 }
 
 // ---------------- the dialog ----------------
