@@ -333,7 +333,7 @@ function openDates(all){
       if(from === null && held.length) return dlgSay(d, `${names(held)} đã đồng ý nên không bỏ trống ngày được. Đổi sang ngày khác, hoặc đổi quyết định trước.`);
       counting = true; const press = [...d.querySelectorAll('.dpw-act button')]; press.forEach(b => { b.disabled = true; }); dlgSay(d, 'Đang tính lại số dự kiến…', true);
       let why = '';
-      try { const queue = [...moved], work = async () => { for(let r; (r = queue.shift());) now.set(r, await VmOffer.recount(r, from || '', to || '', offerPage)); }; await Promise.all([1, 2, 3, 4].map(work)); if(from && moved.every(r => now.get(r).ok)) money = await VmOffer.budgetTexts(moved, now, from, to, offerPage); }
+      try { const queue = [...moved], work = async () => { for(let r; (r = queue.shift());) now.set(r, await VmOffer.recount(r, from || '', to || '', offerPage)); }; await Promise.all([1, 2, 3, 4].map(work)); if(from && moved.every(r => now.get(r).ok)) money = await VmOffer.budgetTexts(moved, now, list.map(r => r.sku), from, to, offerPage); }
       catch(e){ console.error(e); why = 'Chưa tính lại được số dự kiến nên chưa lưu: ' + ((e && e.message) || e); }
       counting = false; press.forEach(b => { b.disabled = false; });
       if(!d.isConnected) return;

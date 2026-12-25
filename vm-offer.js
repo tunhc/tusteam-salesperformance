@@ -43,15 +43,16 @@ async function extras(row, month, today){
 // ---------------- the budget of the PL ----------------
 // Only a warning: what cannot be read stops no answer. page.skus() = SKU → its row of skus, null = being read again
 const entry = (row, month, start, end, r, status) => DR.vmBudget([{month: month.slice(0, 7), asin: row.asin, sku: row.sku, status: status || 'accepted', po: !!row.po, price: row.price, start_date: start, end_date: end, units: r.numbers.units, cost: r.total}])[0];
-const readMoney = (start, end, moved) => VmBudget.read(DR.months({start_date: start, end_date: end}), moved).catch(e => { console.error(e); return null; });
+const MONEY_WAIT = 15e3;   // an answer waits for the budget, not for ever
+const readMoney = (start, end, moved) => Promise.race([VmBudget.read(DR.months({start_date: start, end_date: end}), moved), new Promise((_, no) => { setTimeout(() => no(new Error('budget: no answer')), MONEY_WAIT); })]).catch(e => { console.error(e); return null; });
 function around(money, deal, page){
   const skus = page.skus(); if(!money || !skus) throw new Error('budget not read');
   return DR.around(money.sums, money.deals, deal, d => { const s = skus.get(d.sku); return s ? {...s, hidden: isInactiveSku(s)} : {}; }, page.today());
 }
 const NO_MONEY = {text: 'Ngân sách: chưa đọc được lúc quyết định', over: false};
-// what the decisions keep about the budget when their dates change together. now: row → recount() → row → text
-async function budgetTexts(moved, now, start, end, page){
-  const month = page.month(), money = await readMoney(start, end, {month, skus: new Set(moved.map(r => r.sku)), start, end}), at = new Map(moved.map(r => [r, entry(r, month, start, end, now.get(r))]));
+// what the decisions keep about the budget when their dates change together. now: row → recount(); skus: all that get these dates, also those without a decision → row → text
+async function budgetTexts(moved, now, skus, start, end, page){
+  const month = page.month(), money = await readMoney(start, end, {month, skus: new Set(skus), start, end}), at = new Map(moved.map(r => [r, entry(r, month, start, end, now.get(r))]));
   if(money) money.deals = money.deals.map(d => { const r = moved.find(r => r.status === 'accepted' && DR.sameVm(d, at.get(r))); return r ? at.get(r) : d; });
   return new Map(moved.map(r => { try { return [r, DR.aroundText(around(money, at.get(r), page)).text]; } catch(e){ return [r, NO_MONEY.text]; } }));
 }
