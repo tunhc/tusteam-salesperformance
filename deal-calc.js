@@ -15,7 +15,9 @@ globalThis.DealCalc = (function(){
 
 const LANES = ['DI', 'DS', 'SPT'], REV = {DI: 'rev_di', DS: 'rev_ds', SPT: 'rev_spt'};
 const TYPE_UPLIFT = new Map([['Price Discount', 1], ['Coupon', 1.15], ['VPC', 1.15], ['VM Deal', 1.2], ['PED', 1.2], ['Best Deal', 1.25], ['Lightning Deal', 1.5]]);
-const DISCOUNT_UPLIFT = [[.4, 2.5], [.3, 1.5], [.2, 1.3], [.1, 1.1]];   // from this discount on; below 10%: 1.05
+const DISCOUNT_UPLIFT = {0: 1.05, 10: 1.1, 20: 1.3, 30: 1.5, 40: 2.5};   // from this discount in % on
+// the two tables in use, for whoever compares them with what deals really did (deal-forecast.js) → {id, type: {type: ×}, discount: {from %: ×}}
+const factors = async () => ({id: null, type: Object.fromEntries(TYPE_UPLIFT), discount: {...DISCOUNT_UPLIFT}});
 const PAGE = 'page';       // source of a cost typed on the page Chỉnh SKU (sku_cost_page in supabase_sku_cost.sql, COST_PAGE in ingest_v2.py)
 const ADS_DEFAULT = .07;   // no GMV in 90 days: the same 7% as the Market calculator
 const EPS = 1e-9;          // 1 − 27/30 is 0.0999…, and must count as 10%
@@ -68,11 +70,13 @@ function missingCost(cost, channel){
   return out;
 }
 
-function discountUplift(price, priceNow){
-  const off = 1 - price / priceNow;
-  if(off <= EPS) return 1;
-  const step = DISCOUNT_UPLIFT.find(([from]) => off >= from - EPS);
-  return step ? step[1] : 1.05;
+// the step of a discount (0.15 = 15% off) in a table: its key, null = no discount
+function discountStep(off, table){
+  return off <= EPS ? null : Object.keys(table).map(Number).filter(from => off >= from / 100 - EPS).reduce((a, b) => Math.max(a, b));
+}
+function discountUplift(off, table = DISCOUNT_UPLIFT){
+  const step = discountStep(off, table);
+  return step === null ? 1 : table[step];
 }
 
 // highest funding per unit, in whole cents and at most the deal price, that keeps CM3 from going negative.
@@ -114,7 +118,7 @@ function compute(facts, input, cm3Calc){
   }
   if(!hasPrice) missing.push('thiếu giá đang bán');
   else {
-    out.upliftDiscount = discountUplift(price, priceNow);
+    out.upliftDiscount = discountUplift(1 - price / priceNow);
     if(out.days !== null){
       out.units = Math.round(unitsPerDay * out.days * out.upliftDiscount * out.upliftType + 1e-6);
       out.gmv = out.units * price; out.totalFunding = out.units * funding;
@@ -170,5 +174,5 @@ async function quote(input){
   return compute(await load(input.sku), input, V3.cm3Calc);
 }
 
-return {TYPES: [...TYPE_UPLIFT.keys()], LANES, REV, PAGE, check, laneOf, missingCost, cm3At, compute, load, quote};
+return {TYPES: [...TYPE_UPLIFT.keys()], LANES, REV, PAGE, factors, discountStep, discountUplift, check, laneOf, missingCost, cm3At, compute, load, quote};
 })();
