@@ -5,11 +5,12 @@ globalThis.VmList = (function(){
 'use strict';
 
 const LIMIT = 3;       // months of cover: above it a SKU is suggested
+const MIN_IDLE = 20;   // units (Y4A + AMZ, without arrivals): a SKU with no sales in 3 months is suggested from here up
 const EPS = 1e-9;      // 300 ÷ 99.99999999999999 must not count as above 3
 const over = moc => moc !== null && moc > LIMIT + EPS;
 
 const REASON = {over: 'MOC trên 3', coming: 'Hàng sắp về', nosales: '3 tháng không có số bán',
-  spt: 'SPT, không tham gia VM deal', under: 'MOC từ 3 trở xuống', empty: 'Hết hàng, 3 tháng không có số bán'};
+  spt: 'SPT, không tham gia VM deal', under: 'MOC từ 3 trở xuống', few: `3 tháng không có số bán, tồn dưới ${MIN_IDLE} unit`, empty: 'Hết hàng, 3 tháng không có số bán'};
 const SUGGESTED = ['over', 'coming', 'nosales'];
 
 // deals run on US Pacific days
@@ -32,7 +33,7 @@ function build(skus, nums, start, INV){
     const {y4a, amz, tot} = INV.stock(sell.get(s.sku), asins.get(s.sku) || []);
     const a = INV.ams(nums.by.get(s.sku), m3.days, m3.cal), inc = (lots.get(s.sku) || []).reduce((t, l) => t + (+l.qty || 0), 0);
     const moc = INV.moc(tot, a), after = INV.moc(tot + inc, a), asin = String(s.asin || '').trim();
-    const why = /spt/i.test(s.channel || '') ? 'spt' : moc === null ? (tot > 0 ? 'nosales' : 'empty') : over(moc) ? 'over' : over(after) ? 'coming' : 'under';
+    const why = /spt/i.test(s.channel || '') ? 'spt' : moc === null ? (tot >= MIN_IDLE ? 'nosales' : tot > 0 ? 'few' : 'empty') : over(moc) ? 'over' : over(after) ? 'coming' : 'under';
     return {sku: s.sku, asin, name: s.product_name || '', pic: s.pic || 'Unassigned', pl: s.main_pl || '', subPl: s.sub_pl || '', lifecycle: s.lifecycle || '', channel: s.channel || '',
       y4a, amz, tot, inc, ams: a.ams, moc, after, why, group: !SUGGESTED.includes(why) ? 'out' : asin ? 'list' : 'noasin'};
   });

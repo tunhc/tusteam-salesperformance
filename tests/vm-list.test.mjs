@@ -90,6 +90,11 @@ test('REQ-07: which lots count', () => {
 test('REQ-08: no sales in 3 months', () => {
   const has = one(sku('AAA1'), {sell: [stock('AAA1', 200)], sales: sells('BBB2', 5)});
   says(has, '3 tháng không có số bán'); assert.equal(has.moc, null); assert.equal(has.ams, 0);
+  // from 20 units up, Y4A and Amazon together; arrivals do not count towards the 20
+  const left = (y4a, amz, inc = []) => one(sku('AAA1'), {sell: [stock('AAA1', y4a, amz)], inc});
+  says(left(12, 8), '3 tháng không có số bán'); says(left(20, 0), '3 tháng không có số bán');
+  for(const r of [left(12, 7), left(19, 0), left(0, 1), left(12, 7, [lot('AAA1', 150, '2026-12-28')])]){ says(r, '3 tháng không có số bán, tồn dưới 20 unit', 'out'); assert.equal(r.moc, null); }
+  says(one(sku('AAA1', {asin: null}), {sell: [stock('AAA1', 19)]}), '3 tháng không có số bán, tồn dưới 20 unit', 'out');
   says(one(sku('AAA1'), {inc: [lot('AAA1', 500, '2026-12-28')]}), 'Hết hàng, 3 tháng không có số bán', 'out');
   says(one(sku('AAA1'), {}), 'Hết hàng, 3 tháng không có số bán', 'out');
 });

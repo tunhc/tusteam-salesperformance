@@ -368,7 +368,8 @@ A leader or manager opens one list per month (this month or a later one, US Paci
   | SKU | Where | Reason |
   |---|---|---|
   | Channel contains "SPT" | Không được gợi ý | SPT, không tham gia VM deal |
-  | No sales in 3 months, stock left | Gợi ý | 3 tháng không có số bán (MOC "—") |
+  | No sales in 3 months, 20 units or more in stock (Y4A + AMZ, arrivals not counted) | Gợi ý | 3 tháng không có số bán (MOC "—") |
+  | No sales in 3 months, 1 to 19 units (even with arrivals) | Không được gợi ý | 3 tháng không có số bán, tồn dưới 20 unit |
   | No sales in 3 months, no stock (even with arrivals) | Không được gợi ý | Hết hàng, 3 tháng không có số bán |
   | MOC above 3 | Gợi ý | MOC trên 3 |
   | MOC with the arrivals above 3 | Gợi ý | Hàng sắp về |
