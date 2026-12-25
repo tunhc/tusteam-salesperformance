@@ -135,5 +135,40 @@ function review(bytes, data, who, XLSX){
   return errors.length || p.errors.length ? {errors: errors.concat(p.errors).sort((a, b) => a.row - b.row)} : p;
 }
 
-return {COLS, LABEL, FIELDS, MARKET_NAMES, usedByMarket, tidy, key, template, plan, review};
+// ---------------- cost (table cm3_cost_stack, saved by supabase_sku_cost.sql, which checks the same rules again) ----------------
+// The lane and the RRP of the cost are not the channel and the RRP of the SKU: they always carry their own names
+const COST = [['lane', 'Lane tính cost'], ['fob', 'FOB'], ['duty_pct', 'Thuế %'], ['weight_lb', 'Cân nặng (lb)'], ['cbm', 'CBM'], ['sell_in', 'Sell-in'], ['rrp', 'RRP tính cost']];
+const COST_LABEL = Object.fromEntries(COST), MISSING = {lane: 'lane tính cost', RRP: 'RRP tính cost'};
+const plain = v => (+v).toFixed(8).replace(/\.?0+$/, '');   // 0.00000005, not 5e-8
+
+// s = a row of sku_list(), cost = its row of sku_costs() or undefined, DC = DealCalc (deal-calc.js)
+// → missing: names of what its CM3 lacks; page: typed on the page; canEdit: this person may type it. A complete cost of the file is changed in the file
+function costState(s, cost, who, DC){
+  const missing = DC.missingCost(cost || null, s.channel).map(m => MISSING[m] || m), page = !!cost && cost.source === DC.PAGE;
+  return {missing, page, canEdit: (!!who.lead || (!!who.pic && s.pic === who.pic)) && (page || missing.length > 0)};
+}
+// what the form opens with, as text: the stored values, and the lane of the SKU's channel when the cost has none
+function costForm(s, cost, DC){
+  const k = cost || {}, channel = String(s.channel || '').trim().toUpperCase(), num = v => +v > 0 ? plain(v) : '';
+  return {lane: DC.laneOf(k, s.channel) || DC.LANES.find(l => channel.startsWith(l)) || '', fob: num(k.fob), duty_pct: k.duty === null || k.duty === undefined ? '' : plain(k.duty * 100),
+    weight_lb: num(k.weight_lb), cbm: num(k.cbm), rrp: num(k.asp_canon), sell: Object.fromEntries(DC.LANES.map(l => [l, num(k[DC.REV[l]])]))};
+}
+// typed = {lane, fob, duty_pct, weight_lb, cbm, sell_in, rrp} as typed → {errors: [{field, col, reason}]}
+// or {errors: [], send: what save_sku_cost() takes, cost: the row it will store, given the one that is there (stored)}
+function checkCost(typed, stored, DC){
+  const errors = [], send = {}, lane = DC.LANES.includes(typed.lane) ? typed.lane : null;
+  if(lane) send.lane = lane; else errors.push({field: 'lane', col: COST_LABEL.lane, reason: 'chọn DI, DS hoặc SPT'});
+  for(const [f, label] of COST.slice(1)){
+    const t = tidy(typed[f] ?? '').replace(/^(\d+),(\d+)$/, '$1.$2');   // a decimal comma
+    const reason = !t ? 'chưa có số' : !/^\d{1,6}(\.\d{1,8})?$/.test(t) ? (/^-\s*\d/.test(t) ? (f === 'duty_pct' ? 'không được âm' : 'phải lớn hơn 0') : 'phải là số, ví dụ 12.5 (tối đa 6 chữ số và 8 số lẻ)')
+      : f === 'duty_pct' ? (+t >= 100 ? 'phải nhỏ hơn 100' : '') : +t === 0 ? 'phải lớn hơn 0' : '';
+    if(reason) errors.push({field: f, col: f === 'sell_in' && lane ? label + ' ' + lane : label, reason}); else send[f] = t;
+  }
+  if(errors.length) return {errors};
+  const n = f => +send[f];
+  return {errors, send, cost: {...stored, lane, fob: n('fob'), duty: +(n('duty_pct') / 100).toFixed(10), weight_lb: n('weight_lb'), cbm: n('cbm'), asp_canon: n('rrp'), [DC.REV[lane]]: n('sell_in'), source: DC.PAGE}};
+}
+const sameCost = (a, b) => !!a && !!b && a.source === b.source && a.lane === b.lane && ['fob', 'duty', 'weight_lb', 'cbm', 'asp_canon', 'rev_di', 'rev_ds', 'rev_spt'].every(f => (a[f] ?? null) === (b[f] ?? null));
+
+return {COLS, LABEL, FIELDS, MARKET_NAMES, usedByMarket, tidy, key, template, plan, review, COST_LABEL, costState, costForm, checkCost, sameCost};
 })();

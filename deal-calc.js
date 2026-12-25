@@ -13,6 +13,7 @@ globalThis.DealCalc = (function(){
 const LANES = ['DI', 'DS', 'SPT'], REV = {DI: 'rev_di', DS: 'rev_ds', SPT: 'rev_spt'};
 const TYPE_UPLIFT = new Map([['Price Discount', 1], ['Coupon', 1.15], ['VPC', 1.15], ['VM Deal', 1.2], ['PED', 1.2], ['Best Deal', 1.25], ['Lightning Deal', 1.5]]);
 const DISCOUNT_UPLIFT = [[.4, 2.5], [.3, 1.5], [.2, 1.3], [.1, 1.1]];   // from this discount on; below 10%: 1.05
+const PAGE = 'page';       // source of a cost typed on the page Chỉnh SKU (sku_cost_page in supabase_sku_cost.sql, COST_PAGE in ingest_v2.py)
 const ADS_DEFAULT = .07;   // no GMV in 90 days: the same 7% as the Market calculator
 const EPS = 1e-9;          // 1 − 27/30 is 0.0999…, and must count as 10%
 
@@ -43,10 +44,11 @@ function check(input){
 }
 
 // the lane of the cost row, as in the Market calculator; null when the row has none, or when the SKU's channel is filled with
-// something else (FBA…; ingest.py writes a blank one as N/A): the row may still say DI from an older load, or from before the channel was edited
+// something else (FBA…; ingest.py writes a blank one as N/A): the row may still say DI from an older load, or from before the channel was edited.
+// A lane typed on the page was chosen for the cost, so it counts whatever the channel
 function laneOf(cost, channel){
   const c = String(channel || '').trim().toUpperCase(), lane = cost && cost.lane;
-  return LANES.includes(lane) && (!c || c === 'N/A' || LANES.some(l => c.startsWith(l))) ? lane : null;
+  return LANES.includes(lane) && (cost.source === PAGE || !c || c === 'N/A' || LANES.some(l => c.startsWith(l))) ? lane : null;
 }
 // names of the cost inputs a SKU has no value for; cost = its cm3_inputs row, or null; channel = skus.channel.
 // 0 is no value, except for duty. Without a known lane nobody can say which sell-in is needed: it is named only when there is none at all.
@@ -146,5 +148,5 @@ async function quote(input){
   return compute(await load(input.sku), input, V3.cm3Calc);
 }
 
-return {TYPES: [...TYPE_UPLIFT.keys()], check, missingCost, compute, load, quote};
+return {TYPES: [...TYPE_UPLIFT.keys()], LANES, REV, PAGE, check, laneOf, missingCost, compute, load, quote};
 })();
