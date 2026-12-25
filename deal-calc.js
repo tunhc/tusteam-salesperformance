@@ -113,6 +113,16 @@ function compute(facts, input, cm3Calc){
 }
 
 // ---------------- data ----------------
+// the Keepa rows V2.priceMaps needs for one SKU: the export by ASIN and by SKU, then the API rows of every ASIN found
+async function keepaMaps(sku, asin){
+  const h = V2.h, cols = 'asin,sku,buybox_current,keepa_updated_at';
+  const [byAsin, bySku] = await Promise.all([
+    asin ? h.selectAll('keepa_prices', q => q.eq('asin', asin), cols) : [],
+    h.selectAll('keepa_prices', q => q.eq('sku', sku), cols),
+  ]);
+  const file = [...byAsin, ...bySku], asins = [...new Set([asin, ...file.map(k => k.asin)].filter(Boolean))];
+  return V2.priceMaps(file, asins.length ? await h.selectAll('keepa_products', q => q.in('asin', asins), 'asin,buybox,keepa_last_update,no_listing') : []);
+}
 // What the numbers of a SKU rest on, at the moment `now`; null when the dashboard has no such SKU. Throws when a read fails.
 async function load(sku, now = new Date()){
   sku = String(sku).trim();
@@ -129,14 +139,13 @@ async function load(sku, now = new Date()){
   const maxDate = bounds[0] && bounds[0].max_date;
   if(!maxDate || !soldDays.length) throw new Error('Dashboard chưa có ngày bán nào.');   // empty sales_daily; a failed read has thrown above
   const last = dayNo(String(soldDays[0].date).slice(0, 10)), to = Math.max(dayNo(String(maxDate).slice(0, 10)), last), {asin, channel} = skus[0];
-  const [daily, byAsin, bySku] = await Promise.all([
+  const [daily, maps] = await Promise.all([
     h.rpcAll('sales_trend', {p_from: isoOf(to - 89), p_to: isoOf(to), p_grain: 'day', p_skus: [sku]}),
-    asin ? h.selectAll('keepa_prices', q => q.eq('asin', asin), 'asin,sku,buybox_current') : [],
-    h.selectAll('keepa_prices', q => q.eq('sku', sku), 'asin,sku,buybox_current'),
+    keepaMaps(sku, asin),
   ]);
   const total = (field, from, upTo) => daily.reduce((t, r) => { const d = dayNo(String(r.period).slice(0, 10)); return d >= from && d <= upTo ? t + (+r[field] || 0) : t; }, 0);
   const gmv90 = total('gmv', to - 89, to), units7 = total('units', to - 6, to);
-  const p = V2.priceNow({sku, asin, sig: {units7, asp7: total('gmv', to - 6, to) / units7}}, V2.priceMaps([...byAsin, ...bySku]));
+  const p = V2.priceNow({sku, asin, sig: {units7, asp7: total('gmv', to - 6, to) / units7}}, maps);
   return {sku, channel, cost: cost[0] || null, adsRate: gmv90 > 0 ? total('ads', to - 89, to) / gmv90 : ADS_DEFAULT,
     unitsPerDay: Math.max(0, total('units', last - 14, last) / 15),   // returns can outweigh sales
     unitsFrom: isoOf(last - 14), unitsTo: isoOf(last), priceNow: p.cur, priceSource: p.cur > 0 ? p.curSrc : null};
