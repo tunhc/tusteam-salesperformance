@@ -33,6 +33,16 @@ function fill(row, facts, DC, cm3Calc){
   if(row.numbers.cm3_deal === null && r.row.cm3_deal < 0 && !row.reason && !row.po) return {loss: r.row.cm3_deal};
   return {numbers: Object.fromEntries(Object.keys(row.numbers).map(k => [k, r.row[k]]))};
 }
+// The budget of every PL with an ASIN that will run, as it will be after this lock. money: VmBudget.read(); month: '2027-05-01'; now: as for items().
+// → the lines of DealRules.budget() with their month. What runs counts as it is about to be stored, the other VM deals as they are
+const lockMonths = p => [...new Set(p.run.filter(x => x.start && x.end >= x.start).flatMap(x => DR.months({start_date: x.start, end_date: x.end})))].sort();
+function budgets(p, money, month, now, skuOf, today){
+  const own = p.all.map(x => { const {row} = x, n = (now.get(row.asin) || {}).numbers, units = x.final !== 'run' ? null : n ? n.units : row.status === 'accepted' ? row.units : null;
+    return {month: month.slice(0, 7), asin: row.asin, sku: row.sku, status: row.status, final: x.final, po: !!row.po, price: row.price, funding: row.funding, start_date: x.start || null, end_date: x.end || null, units, cost: units === null ? null : units * row.funding}; });
+  const deals = [...money.deals.filter(d => !d.vm || d.month !== month.slice(0, 7)), ...DR.vmBudget(own)], mine = new Set(p.run.map(x => (skuOf(x.row).main_pl || '').trim()));
+  const of = money.sums.map(s => ({month: s.month, pls: DR.budget(s, deals, skuOf, today).pls}));
+  return of.flatMap(b => b.pls.filter(q => mine.has(q.pl)).map(q => ({month: b.month, ...q}))).sort((a, b) => a.pl.localeCompare(b.pl, 'vi') || (a.month < b.month ? -1 : 1));
+}
 const monthOver = (month, today) => today >= VL.addMonths(month, 1);   // no first day left: a late price is no longer possible
 
 // ---------------- the final file ----------------
@@ -53,5 +63,5 @@ function changed(rows, last){
   const had = new Map(last.map(l => [l.asin, l]));
   return new Set(rows.filter(r => { const l = had.get(r.asin); return r.final !== 'run' ? !!l : !l || ['name', 'price', 'funding', 'start', 'end'].some(k => l[k] !== r[k]); }).map(r => r.asin));
 }
-return {HANGING, result, clashes, plan, items, fill, monthOver, file, changed};
+return {HANGING, result, clashes, plan, items, fill, lockMonths, budgets, monthOver, file, changed};
 })();

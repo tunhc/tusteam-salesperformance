@@ -4,7 +4,12 @@
 --   lock_vm_month()  leader / manager: every ASIN of the month gets its result at once, or none does: "Sẽ chạy", "Không chạy" or "Manual PO, chờ giá VM"
 --   price_vm_late()  leader / manager: the price that came after the lock, for a Manual PO that waits for one: it runs
 --   drop_vm_late()   leader / manager: such an ASIN does not run after all, with the reason
+--   edit_vm_deal()   leader / manager: another price, funding, days or event for a deal that runs, or an ASIN that did not run runs after all; always with the reason
+--   drop_vm_deal()   leader / manager: a deal that runs is dropped, with the reason
+--   fill_vm_final()  leader / manager: the CM3 of a deal that was locked without cost, once the SKU has it
+--   explain_vm_deal() leader / manager: why such a deal runs at a loss
 --   take_vm_final()  leader / manager: the ASINs that run, for the final file; who took them, when and which numbers is in the history
+-- Nothing gives a locked deal back to its PIC. The page Kế hoạch deal reads the deals that run from vm_deal_asins; there is no copy in deal_plan.
 -- The result is in vm_deal_asins (final and the columns after it), who locked in vm_lists (locked_*), all of it in the history of the month (vm_list_changes).
 -- The numbers are those of the page (deal-calc.js, vm-decide.js, vm-final.js); the database decides the result and checks who, what others changed meanwhile, dates, reason
 -- and that no number is missing without saying why.
@@ -58,7 +63,7 @@ $$;
 create or replace function vm_final_value(d vm_deal_asins) returns jsonb
 language sql stable set search_path = public as $$
   select case when d.final = 'run' then vm_deal_value(d) - array['ask_price', 'ask_funding', 'note'] else jsonb_build_object('asin', d.asin, 'status', d.status) end
-    || jsonb_strip_nulls(jsonb_build_object('sku', d.sku, 'final', d.final, 'why', d.final_reason))
+    || jsonb_strip_nulls(jsonb_build_object('sku', d.sku, 'final', d.final, 'why', d.final_reason, 'event', d.event_name, 'event_id', d.event_id))
 $$;
 
 -- p_rev, p_round = rev and round_no of vm_lists, p_items: [{asin, version, start, end, numbers, warnings}] = every ASIN of the month, all as the page showed them.
@@ -118,9 +123,10 @@ begin
   return v_n;
 end $$;
 
--- ---------------- after the lock: a Manual PO that waits for the price of the VM ----------------
--- The ASIN, locked, when it still waits and nobody else has dealt with it since the page showed it
-create or replace function vm_late_asin(p_month date, p_asin text, p_version int) returns vm_deal_asins
+-- ---------------- after the lock ----------------
+-- The ASIN, locked, when nobody else has dealt with it since the page showed it and it has one of the results p_final. p_else: what to say when it has another one
+drop function if exists vm_late_asin(date, text, int);
+create or replace function vm_locked_asin(p_month date, p_asin text, p_version int, p_final text[], p_else text) returns vm_deal_asins
 language plpgsql set search_path = public as $$
 declare v_list vm_lists; d vm_deal_asins;
 begin
@@ -130,39 +136,139 @@ begin
   select * into d from vm_deal_asins where month = p_month and asin = p_asin for update;
   if not found then raise exception using errcode = '22023', message = format('ASIN %s không có trong kỳ này.', coalesce(p_asin, '(trống)')); end if;
   if d.version is distinct from p_version then raise exception using errcode = 'PT409', message = format('ASIN %s vừa được %s xử lý. Xem lại trong bảng.', p_asin, coalesce(d.final_by_name, 'người khác')); end if;
-  if d.final <> 'wait' then raise exception using errcode = '22023', message = format('ASIN %s không còn chờ giá VM.', p_asin); end if;
+  if d.final <> all (p_final) then raise exception using errcode = '22023', message = format('ASIN %s %s.', p_asin, p_else); end if;
   return d;
 end $$;
 
+create or replace function vm_final_price(p_price numeric, p_funding numeric) returns void
+language plpgsql immutable set search_path = public as $$
+begin
+  if (p_price between 0.01 and 999999.99 and p_price = round(p_price, 2)) is not true then raise exception using errcode = '22023', message = 'Giá VM: phải là số lớn hơn 0, tối đa 2 số lẻ.'; end if;
+  if (p_funding between 0 and p_price and p_funding = round(p_funding, 2)) is not true then raise exception using errcode = '22023', message = 'Funding: phải là số $ mỗi unit, từ 0 trở lên, không cao hơn giá, tối đa 2 số lẻ.'; end if;
+end $$;
+
+-- a reason somebody has to write; p_none: what to say without one
+create or replace function vm_final_reason(p_reason text, p_none text) returns text
+language plpgsql immutable set search_path = public as $$
+declare v text := nullif(btrim(p_reason, E' \t\r\n'), '');
+begin
+  if v is null then raise exception using errcode = '22023', message = p_none; end if;
+  if length(v) > 2000 then raise exception using errcode = '22023', message = 'Lý do: quá dài, tối đa 2000 ký tự.'; end if;
+  return v;
+end $$;
+
+-- stores d and what changed. p_why: the reason of an edit; that of a deal that does not run is final_reason
+create or replace function vm_final_log(p_action text, p_old vm_deal_asins, d vm_deal_asins, p_why text default null) returns jsonb
+language plpgsql set search_path = public as $$
+begin
+  if p_action <> 'fill' then d.final_at := now(); d.final_by := lower(auth.jwt() ->> 'email'); d.final_by_name := vm_my_name(); end if;
+  perform vm_final_store(d);
+  insert into vm_list_changes (month, action, sku, old_value, new_value, changed_by, changed_by_name)
+  values (d.month, p_action, d.sku, vm_final_value(p_old), vm_final_value(d) || jsonb_strip_nulls(jsonb_build_object('why', coalesce(p_why, d.final_reason))), lower(auth.jwt() ->> 'email'), vm_my_name());
+  return jsonb_build_object('final', d.final, 'version', d.version + 1);
+end $$;
+
+-- ---------------- a Manual PO that waits for the price of the VM ----------------
 -- p_numbers: deal_number_keys() at this price; p_warnings: ["…"]. A Vendor Central deal on the same days and the 30 / 60-day marks are only warnings: it has to run
 create or replace function price_vm_late(p_month date, p_asin text, p_version int, p_price numeric, p_funding numeric, p_start date, p_end date, p_numbers jsonb, p_warnings jsonb default '[]') returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare d vm_deal_asins := vm_late_asin(p_month, p_asin, p_version); v_old jsonb := vm_final_value(d);
+declare d vm_deal_asins := vm_locked_asin(p_month, p_asin, p_version, '{wait}', 'không còn chờ giá VM'); v_old vm_deal_asins := d;
 begin
   if deal_today() >= p_month + interval '1 month' then raise exception using errcode = '22023', message = format('Tháng %s đã hết nên không nhập giá được nữa, chỉ còn bấm Không chạy.', to_char(p_month, 'MM/YYYY')); end if;
-  if (p_price between 0.01 and 999999.99 and p_price = round(p_price, 2)) is not true then raise exception using errcode = '22023', message = 'Giá VM: phải là số lớn hơn 0, tối đa 2 số lẻ.'; end if;
-  if (p_funding between 0 and p_price and p_funding = round(p_funding, 2)) is not true then raise exception using errcode = '22023', message = 'Funding: phải là số $ mỗi unit, từ 0 trở lên, không cao hơn giá, tối đa 2 số lẻ.'; end if;
+  perform vm_final_price(p_price, p_funding);
   perform vm_final_days(p_month, p_asin, p_start, p_end);
   perform vm_deal_lock(d.sku);
   d.price := trim_scale(p_price); d.funding := trim_scale(p_funding); d.start_date := p_start; d.end_date := p_end; d.status := 'pending';   -- it has a price now, and nobody accepted it
   d := vm_final_po(d, p_numbers, p_warnings);
-  d.final_at := now(); d.final_by := lower(auth.jwt() ->> 'email'); d.final_by_name := vm_my_name();
-  perform vm_final_store(d);
-  insert into vm_list_changes (month, action, sku, old_value, new_value, changed_by, changed_by_name) values (p_month, 'late', d.sku, v_old, vm_final_value(d), d.final_by, d.final_by_name);
-  return jsonb_build_object('final', d.final, 'version', d.version + 1);
+  return vm_final_log('late', v_old, d);
 end $$;
 
 create or replace function drop_vm_late(p_month date, p_asin text, p_version int, p_reason text) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare d vm_deal_asins := vm_late_asin(p_month, p_asin, p_version); v_old jsonb := vm_final_value(d);
+declare d vm_deal_asins := vm_locked_asin(p_month, p_asin, p_version, '{wait}', 'không còn chờ giá VM'); v_old vm_deal_asins := d;
 begin
-  d.final := 'skip'; d.final_reason := nullif(btrim(p_reason, E' \t\r\n'), '');
-  if d.final_reason is null then raise exception using errcode = '22023', message = 'Lý do: cần ghi vì sao Manual PO này không chạy.'; end if;
-  if length(d.final_reason) > 2000 then raise exception using errcode = '22023', message = 'Lý do: quá dài, tối đa 2000 ký tự.'; end if;
-  d.final_at := now(); d.final_by := lower(auth.jwt() ->> 'email'); d.final_by_name := vm_my_name();
-  perform vm_final_store(d);
-  insert into vm_list_changes (month, action, sku, old_value, new_value, changed_by, changed_by_name) values (p_month, 'drop', d.sku, v_old, vm_final_value(d), d.final_by, d.final_by_name);
-  return jsonb_build_object('final', d.final, 'version', d.version + 1);
+  d.final := 'skip'; d.final_reason := vm_final_reason(p_reason, 'Lý do: cần ghi vì sao Manual PO này không chạy.');
+  return vm_final_log('drop', v_old, d);
+end $$;
+
+-- ---------------- a deal that runs, or runs after all ----------------
+-- p_why: why the leader changes it. p_reason: why it runs at a loss, null = the reason it has. The one never stands for the other.
+-- p_numbers: deal_number_keys() at this price and on these days, p_warnings: ["…"]; not looked at when only the event or a reason is new.
+-- A deal that reached its first day keeps the units per day, the selling price and the Ads % it was planned with, as save_deal() does; the cost is that of now.
+-- An ASIN that did not run needs a price of the VM and gets its days here
+create or replace function edit_vm_deal(p_month date, p_asin text, p_version int, p_price numeric, p_funding numeric, p_start date, p_end date, p_event bigint, p_numbers jsonb, p_warnings jsonb, p_why text, p_reason text default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare d vm_deal_asins := vm_locked_asin(p_month, p_asin, p_version, '{run,skip}', 'còn chờ giá VM: nhập giá hoặc bấm Không chạy'); v_old vm_deal_asins := d; v_why text; v_again boolean := d.final = 'skip'; v_clash text; v_nums jsonb := p_numbers;
+begin
+  v_why := vm_final_reason(p_why, case when v_again then 'Lý do: cần ghi vì sao ASIN này chạy lại.' else 'Lý do sửa: cần ghi vì sao sửa VM deal đã khóa.' end);
+  if d.price is null then raise exception using errcode = '22023', message = format('ASIN %s chưa có giá VM nên không cho chạy được.', p_asin); end if;
+  perform vm_final_price(p_price, p_funding);
+  if p_start is null or p_end is null then raise exception using errcode = '22023', message = 'Ngày chạy: chọn cả ngày bắt đầu và ngày kết thúc.'; end if;
+  if v_again or p_start <> d.start_date then perform vm_final_days(p_month, p_asin, p_start, p_end);
+  elsif not isfinite(p_end) or p_end < p_start then raise exception using errcode = '22023', message = format('Ngày chạy: ngày kết thúc của ASIN %s phải từ ngày bắt đầu trở đi.', p_asin); end if;
+  if p_event is null then d.event_id := null; d.event_name := null;
+  elsif p_event is distinct from d.event_id then
+    select id, name into d.event_id, d.event_name from deal_events where id = p_event for key share;
+    if not found then raise exception using errcode = '22023', message = 'Event: event đã chọn không còn nữa.'; end if;
+  end if;
+  d.price := trim_scale(p_price); d.funding := trim_scale(p_funding); d.start_date := p_start; d.end_date := p_end; d.final := 'run'; d.final_reason := null;
+  if v_again then d.cm3_reason := null; d.cm3_reason_auto := false; end if;   -- that of a decision that did not hold
+
+  if v_again or (d.start_date, d.end_date) <> (v_old.start_date, v_old.end_date) then
+    perform vm_deal_lock(d.sku);
+    v_clash := vm_deal_clash(d.sku, d.start_date, d.end_date);
+    if v_clash is not null and d.manual_po is not true then raise exception using errcode = '22023', message = format('Trùng ngày với deal VC: %s. Dời hoặc bỏ deal đó ở trang Kế hoạch deal, hoặc chọn ngày khác.', v_clash); end if;
+  end if;
+  if v_again or (d.price, d.funding, d.start_date, d.end_date) <> (v_old.price, v_old.funding, v_old.start_date, v_old.end_date) then
+    if not v_again and v_old.start_date <= deal_today() and jsonb_typeof(v_nums) = 'object' then
+      v_nums := v_nums || (select coalesce(jsonb_object_agg(k, v_old.numbers -> k), '{}') from unnest(deal_number_keys()) k where
+        k in ('units_per_day', 'units_from', 'units_to') and v_old.numbers -> 'units_per_day' <> 'null' or k in ('price_now', 'price_source') and v_old.numbers -> 'price_now' <> 'null' or k = 'ads_rate' and v_old.numbers -> 'ads_rate' <> 'null');
+    end if;
+    d := vm_deal_count(d, v_nums, coalesce(p_warnings, '[]'));
+  end if;
+  d := vm_deal_why(d, p_reason); d.needs_reason := false;
+  if d is not distinct from v_old then raise exception using errcode = '22023', message = 'Chưa đổi gì so với deal đang có.'; end if;
+  return vm_final_log(case when v_again then 'rerun' else 'edit' end, v_old, d, v_why);
+end $$;
+
+create or replace function drop_vm_deal(p_month date, p_asin text, p_version int, p_reason text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare d vm_deal_asins := vm_locked_asin(p_month, p_asin, p_version, '{run}', 'không nằm trong các deal sẽ chạy'); v_old vm_deal_asins := d;
+begin
+  d.final := 'skip'; d.final_reason := vm_final_reason(p_reason, 'Lý do: cần ghi vì sao bỏ VM deal này.'); d.needs_reason := false;
+  return vm_final_log('drop', v_old, d);
+end $$;
+
+-- p_items: [{asin, version, numbers}]: locked without a CM3, and the SKU has its cost now; like fill_vm_cm3(), but the deal runs whatever the CM3 is.
+-- A loss without a Manual PO waits for its reason (needs_reason). → how many were stored
+create or replace function fill_vm_final(p_month date, p_items jsonb) returns int
+language plpgsql security definer set search_path = public as $$
+declare v_old vm_deal_asins; d vm_deal_asins; x jsonb; v_bad text; v_n int := 0;
+begin
+  if not is_lead() then raise exception using errcode = '42501', message = 'Chỉ leader hoặc manager xử lý được VM deal của kỳ đã khóa.'; end if;
+  if jsonb_typeof(p_items) is distinct from 'array' then raise exception using errcode = '22023', message = 'Yêu cầu không hợp lệ.'; end if;
+  perform 1 from vm_lists where month = p_month for update;
+  for x in select e from jsonb_array_elements(p_items) e order by e ->> 'asin' loop
+    select * into v_old from vm_deal_asins where month = p_month and asin = x ->> 'asin' for update;
+    continue when not found or v_old.final is distinct from 'run' or v_old.cm3 is not null or v_old.version::text is distinct from x ->> 'version';
+    v_bad := deal_bad_numbers(x -> 'numbers');
+    if v_bad is not null then raise exception using errcode = '22023', message = v_bad || '.'; end if;
+    continue when x -> 'numbers' -> 'cm3_deal' = 'null';
+    d := vm_deal_cost(v_old, x -> 'numbers');
+    if d.cm3 < 0 and d.cm3_reason is null and d.manual_po is not true then d.needs_reason := true; else d := vm_deal_why(d, null); end if;
+    perform vm_final_log('fill', v_old, d);
+    v_n := v_n + 1;
+  end loop;
+  return v_n;
+end $$;
+
+create or replace function explain_vm_deal(p_month date, p_asin text, p_version int, p_reason text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare d vm_deal_asins := vm_locked_asin(p_month, p_asin, p_version, '{run}', 'không nằm trong các deal sẽ chạy'); v_old vm_deal_asins := d;
+begin
+  if (d.cm3 < 0) is not true then raise exception using errcode = '22023', message = format('CM3 của ASIN %s không âm nên không cần lý do.', p_asin); end if;
+  d := vm_deal_why(d, vm_final_reason(p_reason, 'Lý do CM3 âm: cần ghi vì sao deal vẫn chạy.')); d.needs_reason := false;
+  return vm_final_log('reason', v_old, d);
 end $$;
 
 -- ---------------- the final list for the VM ----------------
@@ -185,12 +291,14 @@ end $$;
 do $$
 declare f text;
 begin
-  foreach f in array array['lock_vm_month(date, int, int, jsonb)', 'price_vm_late(date, text, int, numeric, numeric, date, date, jsonb, jsonb)', 'drop_vm_late(date, text, int, text)', 'take_vm_final(date)'] loop
+  foreach f in array array['lock_vm_month(date, int, int, jsonb)', 'price_vm_late(date, text, int, numeric, numeric, date, date, jsonb, jsonb)', 'drop_vm_late(date, text, int, text)', 'take_vm_final(date)',
+    'edit_vm_deal(date, text, int, numeric, numeric, date, date, bigint, jsonb, jsonb, text, text)', 'drop_vm_deal(date, text, int, text)', 'fill_vm_final(date, jsonb)', 'explain_vm_deal(date, text, int, text)'] loop
     execute format('revoke all on function %s from public, anon', f);
     execute format('grant execute on function %s to authenticated, service_role', f);
   end loop;
   -- the parts: nobody calls them from the browser
-  foreach f in array array['vm_final_days(date, text, date, date)', 'vm_final_po(vm_deal_asins, jsonb, jsonb)', 'vm_final_fill(vm_deal_asins, jsonb)', 'vm_final_store(vm_deal_asins)', 'vm_final_value(vm_deal_asins)', 'vm_late_asin(date, text, int)'] loop
+  foreach f in array array['vm_final_days(date, text, date, date)', 'vm_final_po(vm_deal_asins, jsonb, jsonb)', 'vm_final_fill(vm_deal_asins, jsonb)', 'vm_final_store(vm_deal_asins)', 'vm_final_value(vm_deal_asins)',
+    'vm_locked_asin(date, text, int, text[], text)', 'vm_final_price(numeric, numeric)', 'vm_final_reason(text, text)', 'vm_final_log(text, vm_deal_asins, vm_deal_asins, text)'] loop
     execute format('revoke all on function %s from public, anon, authenticated', f);
   end loop;
 end $$;

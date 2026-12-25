@@ -44,7 +44,7 @@ async function open(page, again = {}){
   const ready = x => !x.noDate || !badDates(x.row.sku);
   async function countAll(list){ const queue = list.filter(x => (poRun(x) && ready(x)) || lacking(x)), work = async () => { for(let x; (x = queue.shift());) await count(x); }; await page.ready(); await Promise.all([1, 2, 3, 4].map(work)); }
 
-  const d = page.dialog(title, `${again.note ? `<div class="notice"><span><b>Chưa khóa.</b> ${esc(again.note)}</span></div>` : ''}<div id="vkSum"></div><div id="vkDates"></div><div id="vkNote"></div><div id="vkLists" class="vo-more"></div>
+  const d = page.dialog(title, `${again.note ? `<div class="notice"><span><b>Chưa khóa.</b> ${esc(again.note)}</span></div>` : ''}<div id="vkSum"></div><div id="vkDates"></div><div id="vkNote"></div><section id="vkMoney" class="vo-bud" aria-live="polite"></section><div id="vkLists" class="vo-more"></div>
     <p>Khóa rồi thì <b>không mở lại được</b>: PIC không đổi được giá, ngày hay quyết định, và không nhận thêm báo giá. Bấm Quay lại thì chưa có gì thay đổi.</p>`, [['Quay lại', x => { if(!working) x.close(); }], [title, submit, true]]);
   d.classList.add('vo', 'vk');
   const say = (msg, calm) => page.dlgSay(d, msg, calm);
@@ -56,7 +56,25 @@ async function open(page, again = {}){
   async function recount(sku){
     const me = ++turn; p = VF.plan(page.rows(), page.vc(), today, chosen);
     p.all.filter(x => x.row.sku === sku && x.noDate).forEach(x => now.delete(x.row.asin)); draw();
-    await countAll(p.all.filter(x => x.row.sku === sku && x.noDate)); if(d.isConnected && me === turn) draw();
+    await countAll(p.all.filter(x => x.row.sku === sku && x.noDate)); if(d.isConnected && me === turn){ draw(); budget(); }
+  }
+  // the level of every PL with what will run; a warning only, also when it cannot be read
+  let asked = 0;
+  async function budget(){
+    const me = ++asked, months = VF.lockMonths(p), box = html => { $('vkMoney').innerHTML = `<h4>Ngân sách của PL sau khi khóa</h4>${html}`; };
+    if(!months.length) return void ($('vkMoney').innerHTML = '');
+    if(!$('vkMoney').innerHTML) box('<p>Đang tính ngân sách của PL…</p>');
+    let list = null;
+    try {
+      const money = await Promise.race([VmBudget.read(months), new Promise((_, no) => { setTimeout(() => no(new Error('budget: no answer')), 15e3); })]), skus = page.skus();
+      if(skus) list = VF.budgets(p, money, m, now, x => { const s = skus.get(x.sku); return s ? {...s, hidden: isInactiveSku(s)} : {}; }, today);
+    } catch(e){ console.error(e); }
+    if(!d.isConnected || me !== asked) return;
+    if(!list) return box('<p>Chưa đọc được ngân sách nên chưa biết PL nào vượt. Vẫn khóa được, đóng rồi mở lại để thử lại.</p>');
+    const cents = v => (v < 0 ? '−$' : '$') + Math.abs(v).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}), over = (q, v) => q.level === DR.LEVELS[4] ? '—' : v > 0 ? `<b class="dp-bad">+${cents(v)}</b>` : cents(v);
+    const lack = q => { const n = DR.lacking(q), w = DR.waits(q); return (n.vm ? `<small>${n.vm} ASIN chưa tính</small>` : '') + (n.vc ? `<small>${n.vc} deal VC chưa tính</small>` : '') + (w ? `<small>${w} ASIN chờ giá VM</small>` : ''); };
+    box(!list.length ? '<p>SKU sẽ chạy đều đang ẩn nên không tính vào ngân sách.</p>' : `<div class="tablewrap"><table><thead><tr><th>Main PL</th><th>Tháng</th><th>Mức</th><th class="num">Promo dự kiến</th><th class="num">Chênh lệch promo</th><th class="num">Ads + promo dự kiến</th><th class="num">Chênh lệch MKT</th></tr></thead><tbody>${list.map(q =>
+      `<tr><td><b>${esc(q.pl) || 'Chưa có Main PL'}</b></td><td>${q.month.slice(5)}/${q.month.slice(0, 4)}</td><td><span class="badge ${DR.LEVEL_KIND[DR.LEVELS.indexOf(q.level)]}">${q.level}</span>${lack(q)}</td><td class="num">${cents(q.promo.expected)}</td><td class="num">${over(q, q.promo.diff)}</td><td class="num">${cents(q.mkt.expected)}</td><td class="num">${over(q, q.mkt.diff)}</td></tr>`).join('')}</tbody></table></div><p class="hint">Tính theo các ASIN sẽ chạy, deal VC và số đã chi. Vượt ngân sách vẫn khóa được.</p>`);
   }
 
   const table = (heads, body) => `<div class="tablewrap"><table><thead><tr>${heads.map(h => `<th${/^(Giá|CM3|Unit)/.test(h) ? ' class="num"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`;
@@ -106,7 +124,7 @@ async function open(page, again = {}){
       });
   }
   draw();
-  const first = countAll(p.all).then(() => { if(d.isConnected) draw(); });
+  const first = countAll(p.all).then(() => { if(d.isConnected){ draw(); budget(); } });
 }
 
 // ---------------- a Manual PO that waits for its price ----------------

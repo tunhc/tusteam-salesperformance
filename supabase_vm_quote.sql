@@ -339,6 +339,18 @@ begin
   return case when v_out = '[]' then '{}'::jsonb else jsonb_build_object('deals', v_out) end;
 end $$;
 
+-- d has no CM3 and p_numbers has it: only what depends on the cost, the rest of the numbers stays as decided
+create or replace function vm_deal_cost(d vm_deal_asins, p_numbers jsonb) returns vm_deal_asins
+language plpgsql set search_path = public as $$
+begin
+  d.numbers := d.numbers || (select jsonb_object_agg(k, p_numbers -> k) from unnest(array['lane', 'normal_price', 'cm3_normal', 'cm3_deal', 'max_funding']) k)
+    || jsonb_build_object('missing', (select coalesce(jsonb_agg(m), '[]') from jsonb_array_elements_text(d.numbers -> 'missing') m where m not like 'thiếu cost%'));
+  perform deal_check_numbers(jsonb_populate_record(null::deal_plan, d.numbers));
+  d.cm3 := (d.numbers ->> 'cm3_deal')::float8;
+  d.warnings := array(select w from unnest(d.warnings) w where w not ilike 'thiếu cost%') || case when d.cm3 < 0 then array['CM3 âm'] else '{}' end;
+  return d;
+end $$;
+
 -- p_items: [{asin, version, numbers}]: accepted without a CM3, and the SKU has its cost now. Only what depends on the cost is stored, the rest stays as decided.
 -- One that somebody changed meanwhile is left out: its page works it out again. → how many were stored
 create or replace function fill_vm_cm3(p_month date, p_items jsonb) returns int
@@ -357,12 +369,7 @@ begin
     v_bad := deal_bad_numbers(x -> 'numbers');
     if v_bad is not null then raise exception using errcode = '22023', message = v_bad || '.'; end if;
     continue when x -> 'numbers' -> 'cm3_deal' = 'null';
-    d := v_old;
-    d.numbers := d.numbers || (select jsonb_object_agg(k, x -> 'numbers' -> k) from unnest(array['lane', 'normal_price', 'cm3_normal', 'cm3_deal', 'max_funding']) k)
-      || jsonb_build_object('missing', (select coalesce(jsonb_agg(m), '[]') from jsonb_array_elements_text(d.numbers -> 'missing') m where m not like 'thiếu cost%'));
-    perform deal_check_numbers(jsonb_populate_record(null::deal_plan, d.numbers));
-    d.cm3 := (d.numbers ->> 'cm3_deal')::float8;
-    d.warnings := array(select w from unnest(d.warnings) w where w not ilike 'thiếu cost%') || case when d.cm3 < 0 then array['CM3 âm'] else '{}' end;
+    d := vm_deal_cost(v_old, x -> 'numbers');
     if d.cm3 < 0 and d.cm3_reason is null and d.manual_po is not true then d.status := 'pending'; d.needs_reason := true;
     else d := vm_deal_why(d, null); end if;
     perform vm_deal_store(d);
@@ -454,7 +461,7 @@ begin
     execute format('grant execute on function %s to authenticated, service_role', f);
   end loop;
   -- the parts: nobody calls them from the browser
-  foreach f in array array['vm_quote_sku(text)', 'vm_deal_lock(text)', 'vm_deal_clash(text, date, date)', 'vm_deal_count(vm_deal_asins, jsonb, jsonb)', 'vm_deal_why(vm_deal_asins, text)', 'vm_deal_value(vm_deal_asins)',
+  foreach f in array array['vm_quote_sku(text)', 'vm_deal_lock(text)', 'vm_deal_clash(text, date, date)', 'vm_deal_count(vm_deal_asins, jsonb, jsonb)', 'vm_deal_why(vm_deal_asins, text)', 'vm_deal_cost(vm_deal_asins, jsonb)', 'vm_deal_value(vm_deal_asins)',
     'vm_deal_store(vm_deal_asins)', 'vm_deal_moved(date, text, date, date, jsonb)', 'deal_vs_vm()'] loop
     execute format('revoke all on function %s from public, anon, authenticated', f);
   end loop;

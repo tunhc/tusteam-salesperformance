@@ -147,6 +147,14 @@ function vmBudget(rows){
   return rows.filter(r => r.final ? r.final !== 'skip' : r.status === 'accepted' || r.po).map(r => ({...r, vm: true, type: 'VM Deal', days: r.start_date ? dayNo(r.end_date) - dayNo(r.start_date) + 1 : null,
     why: r.price === null || r.final === 'wait' ? OUT_PRICE : !r.start_date ? OUT_DATES : r.units === null ? r.unread || OUT_UNITS : ''}));
 }
+// is this one of vmBudget() a deal to show: of a locked month what runs, else what the PIC accepted. The calendar has exactly these
+const vmShown = d => !!d.start_date && (d.final ? d.final === 'run' : d.status === 'accepted');
+// A VM deal that runs in a locked month as a row of the plan. t: VmQuote.term() with its month ('yyyy-mm-01'); late: the numbers with a CM3 that is not stored yet.
+// It stays a row of vm_deal_asins, there is no copy in deal_plan: vm true, id a text, and no fields only a Vendor Central deal has
+const VM_LOCKED = 'VM đã khóa, sẽ chạy';
+const vmId = (month, asin) => `vm ${month.slice(0, 7)} ${asin}`;
+const vmRow = (t, late) => money({...(late || t.numbers), id: vmId(t.month, t.asin), vm: true, locked: t, asin: t.asin, sku: t.sku, type: 'VM Deal', start_date: t.start, end_date: t.end, price: t.price, funding: t.funding, event_id: t.event, event_name: t.eventName, status: VM_LOCKED,
+  promo_link: null, promo_code: null, note: null, reason: t.reason || null, removed_at: null, returned_at: null, request_at: null, version: t.version});
 const sameVm = (a, b) => !!a.vm && a.month === b.month && a.asin === b.asin;
 // one deal of vmBudget() → the budget of its PL in the month of each sums, without and with it: it counts once, also when it is in deals already.
 // null = its SKU is in no budget (hidden, SPT); why = it cannot be counted itself
@@ -162,8 +170,10 @@ function aroundText(a){
   return {text: `Ngân sách ${a.pl || 'Chưa có Main PL'} nếu chạy deal này: ${a.months.map(m => `${m.month.slice(5)}/${m.month.slice(0, 4)} ${m.after.level}`).join('; ')}${a.why ? ` (chưa gồm deal này: ${a.why})` : ''}`,
     over: a.months.some(m => LEVELS.indexOf(m.after.level) < 3)};
 }
-// how many deals of a PL its budget does not have yet: {vc: without units, vm: ASINs that lack something}
-const lacking = p => ({vc: p.out.filter(o => !o.deal.vm && o.why === OUT_UNITS).length, vm: p.out.filter(o => o.deal.vm && o.why !== OUT_HIDDEN).length});
+// how many deals of a PL its budget does not have yet: {vc: without units, vm: ASINs that lack something, without those of waits()}
+const lacking = p => ({vc: p.out.filter(o => !o.deal.vm && o.why === OUT_UNITS).length, vm: p.out.filter(o => o.deal.vm && o.deal.final !== 'wait' && o.why !== OUT_HIDDEN).length});
+// the ASINs of a PL that are "Manual PO, chờ giá VM" after the lock of their month: in no sum
+const waits = p => p.out.filter(o => o.deal.final === 'wait' && o.why !== OUT_HIDDEN).length;
 
 // ---------------- history ----------------
 const LABEL = {sku: 'SKU', type: 'Loại deal', start_date: 'Ngày bắt đầu', end_date: 'Ngày kết thúc', price: 'Giá deal', funding: 'Funding', event: 'Event', status: 'Trạng thái', promo_link: 'Link promo', promo_code: 'Mã promotion', note: 'Ghi chú', reason: 'Lý do', return_reason: RETURNED, request_text: 'Yêu cầu của leader',
@@ -188,5 +198,5 @@ function readEvent(form, events, id){
   return {event, errors};
 }
 
-return {TYPES, STATUSES, LABEL, NO_REASON, RETURNED, ASKED, LEVELS, LEVEL_KIND, OUT_UNITS, runs, toHandle, settles, budget, vmBudget, sameVm, around, aroundText, lacking, months, today, started, month, loadAt, read, input, sameInputs, work, fill, money, lacks, needsReason, labels, labelKind, overlaps, vmClash, lastEnd, diff, readEvent};
+return {TYPES, STATUSES, LABEL, NO_REASON, RETURNED, ASKED, LEVELS, LEVEL_KIND, OUT_UNITS, runs, toHandle, settles, budget, vmBudget, vmShown, vmId, vmRow, VM_LOCKED, sameVm, around, aroundText, lacking, waits, months, today, started, month, loadAt, read, input, sameInputs, work, fill, money, lacks, needsReason, labels, labelKind, overlaps, vmClash, lastEnd, diff, readEvent};
 })();

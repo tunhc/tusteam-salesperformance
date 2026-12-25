@@ -422,6 +422,10 @@ begin
       select i.month, count(*) n from vm_list_items i join vm_lists l on l.month = i.month where i.event_id = p_id and exists (select 1 from vm_deal_asins d where d.month = i.month and d.sku = i.sku)
         and not exists (select 1 from vm_list_lines c where c.month = i.month and c.close_no = l.close_no and c.sku = i.sku)
       group by i.month) x;
+    -- and the locked VM deals the leader moved to this event (supabase_vm_final.sql)
+    select concat_ws(', ', nullif(v_used, ''), string_agg(format('%s VM deal đã khóa tháng %s', x.n, to_char(x.month, 'MM/YYYY')), ', ' order by x.month)) into v_used from (
+      select d.month, count(*) n from vm_deal_asins d where d.event_id = p_id and d.final = 'run' and not exists (select 1 from vm_list_items i where i.month = d.month and i.sku = d.sku and i.event_id = p_id)
+      group by d.month) x;
   end if;
   v_used := concat_ws(', ', case when v_n > 0 then v_n || ' deal' end, nullif(v_used, ''));
   if v_used <> '' then raise exception using errcode = '22023', message = format('Còn %s đang gắn với event này nên không xóa được.', v_used); end if;

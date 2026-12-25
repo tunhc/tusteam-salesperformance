@@ -38,7 +38,7 @@ function term(deals, lines, items, skus){
       status: d.status, final: d.final || '', state: d.final || d.status, holder: d.final ? LEADER : holder(d.status, pic), extra: !!d.extra, price: d.price ?? null, funding: d.funding ?? null, round: d.price_round ?? null, noVrp: d.vrp_missing === true, needsReason: !!d.needs_reason,
       lowest: d.lowest_price ?? null, star: d.star_rating || '', note: d.note || '', po: d.manual_po ?? null, qty: d.manual_po ? d.manual_qty ?? null : null, vrp: d.vrp ?? null, list: d.list_price ?? null, was: d.was_price ?? null,
       // the days of one that runs after the lock are its own: the leader may have chosen them
-      start: (d.final === 'run' ? d.start_date : it.start_date) || '', end: (d.final === 'run' ? d.end_date : it.end_date) || '', event: it.event_id || null, rev: it.rev || 0, version: d.version ?? null,
+      start: (d.final === 'run' ? d.start_date : it.start_date) || '', end: (d.final === 'run' ? d.end_date : it.end_date) || '', event: (d.final ? d.event_id : it.event_id) || null, eventName: (d.final && d.event_name) || '', rev: it.rev || 0, version: d.version ?? null,
       // the last decision, as it was stored: VmDecide.decided() says whether it still holds
       cm3: d.cm3 ?? null, reason: d.cm3_reason || '', numbers: d.numbers || null, units: d.units ?? null, total: d.total_funding ?? null, warnings: d.warnings || [], askPrice: d.ask_price ?? null, askFunding: d.ask_funding ?? null, picNote: d.pic_note || '',
       decidedAt: d.decided_at || null, decidedStart: d.start_date || '', decidedBy: d.decided_by_name || '', decidedRound: d.decided_round ?? null,
