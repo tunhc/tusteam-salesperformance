@@ -2,15 +2,16 @@
 // leader or manager those of every SKU and the events; everybody else reads. A leader or manager can also send a deal back, or ask for
 // something once it runs. The VM deals that run in a locked month are in the same table, read from vm_deal_asins; a leader or manager changes them with vm-locked.js. Above the plan stands the budget of a month by Main PL, with the VM deals (vm-budget.js). The expected numbers come from the deal calculator
 // (V2.dealCalc) and are stored with the deal, so they stay as they were when it was saved.
-// "Kế hoạch cũ" shows the rows of the old Excel plan (supabase_deal_plan_old.sql), to look up only: nothing else on the page uses them.
+// "Kế hoạch cũ" shows the rows of the old Excel plan (supabase_deal_plan_old.sql), to look up only: nothing else on the page uses them, except "Dự báo đúng tới đâu".
 // What the deals really sold and brought comes from deal_sales() every time the page opens and is stored nowhere; the comparison is in deal-actual.js.
 // What Amazon shows for them (badge, coupon, price, BSR) comes from deal_amazon() the same way; what it means is in deal-amazon.js (DealAmazon).
 // "Lịch" shows the plan of one month as bars by Main PL, with the accepted VM deals, to look at only: deal-calendar.js (DealCalendar). Below it the CM3 of every deal without and with the deal: deal-charts.js (DealCharts).
+// "Dự báo đúng tới đâu" compares expected with real units by month, and shows what the uplift factors should be, going by the finished deals of the dashboard and of the old plan: deal-forecast.js (DealForecast). To look at only.
 // The rules are in deal-rules.js (DealRules), the tables and the only way to write them in supabase_deal_plan.sql.
 // Loaded by v2.js the first time the tab opens; it reads the plan again every time the tab opens.
 (function(){
 'use strict';
-const {esc, toast, missingSchema, matchGS} = V2.h, R = window.DealRules, A = window.DealActual, Z = window.DealAmazon, C = window.DealCalendar, CH = window.DealCharts, EP = window.EventPick, VQ = window.VmQuote;
+const {esc, toast, missingSchema, matchGS} = V2.h, R = window.DealRules, A = window.DealActual, Z = window.DealAmazon, C = window.DealCalendar, CH = window.DealCharts, FC = window.DealForecast, EP = window.EventPick, VQ = window.VmQuote;
 const $ = id => document.getElementById(id);
 const SAVE_WAIT = 30e3;
 const NUMS = ['units_per_day', 'units_from', 'units_to', 'price_now', 'price_source', 'ads_rate', 'lane', 'normal_price', 'cm3_normal', 'cm3_deal', 'max_funding', 'uplift_discount', 'uplift_type', 'units', 'missing'];
@@ -48,7 +49,8 @@ const F = {month: '', pl: '', pic: null, type: '', event: '', status: '', label:
 let sales = null, salesError = '', salesRun = 0, salesFor = '', seenActual = new WeakMap(), seenResult = new WeakMap(), seenDay = '';   // what the deals sold (DealActual.read); the deals it was asked for last; the comparisons and results worked out so far, on that US day
 let amz = null, amzError = '', amzRun = 0, amzFor = '', seenAmz = new WeakMap(), seenAmzDay = '';   // the same for what Amazon shows (DealAmazon.read)
 let view = 'table', calMonth = '', vmEvents = null; let cm3All = false; const opened = new Set();   // table or calendar; the month of the calendar; event of a VM deal by month and SKU, null = not read; every deal in the CM3 chart, or the first ones; the PLs that show their SKUs
-let oldPlan = null, oldError = '', oldRun = 0;   // the old plan; its own filters, so that it opens with every row and the plan keeps those chosen for it
+let oldPlan = null, oldError = '', oldRun = 0, oldMissing = false;   // the old plan; its own filters, so that it opens with every row and the plan keeps those chosen for it
+let oldSales = null, oldSalesError = '', oldSalesRun = 0, oldSalesFor = null, factors = null, noPeak = false;   // of "Dự báo đúng tới đâu": what the old deals sold, the plan and day it was asked for, the uplift factors in use; without the deals of November and December
 const OF = {month: '', pl: '', pic: '', type: '', status: '', q: ''}, oldSort = {key: 'row_no', dir: 1};
 const lead = () => !!window.ttIsLead && ttIsLead(), mine = () => window.ttMyPic ? ttMyPic() : '';
 const skuOf = d => skus.get(d.sku) || {}, ownSku = s => lead() || (!!mine() && !!s && s.pic === mine()), canEdit = d => !d.removed_at && ownSku(skus.get(d.sku));
@@ -78,7 +80,7 @@ const lock = on => { $('dpReload').disabled = $('dpTable').inert = on; ['dpAdd',
 async function load(){
   const me = ++run;
   lock(true); lateError = '';
-  salesFor = amzFor = ''; loadBudget(); loadOld();
+  salesFor = amzFor = ''; oldSalesFor = null; loadBudget(); loadOld();
   try {
     const [plan, s, c] = await Promise.all([readPlan(), fetchAllRows(o => sb.from('skus').select('sku,asin,product_name,main_pl,sub_pl,pic,channel,lifecycle', o).order('sku')), V2.dealCalc()]);
     if(me !== run) return true;
@@ -207,10 +209,13 @@ const OLD_FILTERS = {month: d => /^\d{4}-\d\d-/.test(d.start_date) ? d.start_dat
 const oldHit = d => Object.entries(OLD_FILTERS).every(([k, v]) => !OF[k] || v(d) === OF[k]) && (!OF.q || [d.sku, d.asin, d.name].join(' ').toLowerCase().includes(OF.q.trim().toLowerCase()))
   && matchGS({sku: d.sku, asin: d.asin, productName: d.name, mainPL: d.pl || 'Unclassified', subPL: skuOf(d).sub_pl || 'Unclassified', pic: d.pic || 'Unassigned'});
 const valuesOf = (key, d) => key === 'label' ? (l => l.length ? l.map(R.labelKind) : [NONE])(allLabels(d)) : [FILTERS.find(f => f[0] === key)[3](d)];
-const passes = d => FILTERS.every(([k]) => !F[k] || (k === 'month' && inCal()) || valuesOf(k, d).includes(F[k])) && (!F.q || [d.sku, d.asin || skuOf(d).asin, skuOf(d).product_name].join(' ').toLowerCase().includes(F.q.trim().toLowerCase()))
+const typed = d => !F.q || [d.sku, d.asin || skuOf(d).asin, skuOf(d).product_name].join(' ').toLowerCase().includes(F.q.trim().toLowerCase());
+const passes = d => FILTERS.every(([k]) => !F[k] || (k === 'month' && inCal()) || valuesOf(k, d).includes(F[k])) && typed(d)
   && (!F.mine || handle(d)) && (!F.short || short(d)) && (!F.lost || lost(d));
 // the quick search of the top bar
-const found = d => F.mine || F.short || F.lost || (s => matchGS({sku: d.sku, asin: s.asin, productName: s.product_name, mainPL: s.main_pl || 'Unclassified', subPL: s.sub_pl || 'Unclassified', pic: s.pic || 'Unassigned'}))(skuOf(d));
+const quick = d => (s => matchGS({sku: d.sku, asin: s.asin, productName: s.product_name, mainPL: s.main_pl || 'Unclassified', subPL: s.sub_pl || 'Unclassified', pic: s.pic || 'Unassigned'}))(skuOf(d)), found = d => F.mine || F.short || F.lost || quick(d);
+// the filters "Dự báo đúng tới đâu" has, for the error of the months: the others are not on screen there and count for nothing
+const FC_FILTERS = ['pl', 'pic', 'type'], inError = d => FC_FILTERS.every(k => !F[k] || valuesOf(k, d).includes(F[k])) && typed(d) && quick(d);
 function draw(){
   if(!deals) return;
   if(F.mine && !deals.some(handle)) F.mine = false;   // all handled
@@ -219,12 +224,12 @@ function draw(){
   drawFilters(); drawTodo(); drawBudget(); drawTable();
 }
 // the filters of what is on screen: the plan, or the old plan with its own choices and without the two it has no column for
-const inCal = () => view === 'cal', inOld = () => !inCal() && group === 'old', chosen = () => inOld() ? OF : F;
+const inCal = () => view === 'cal', inFc = () => view === 'forecast', inOld = () => view === 'table' && group === 'old', chosen = () => inOld() ? OF : F;
 function drawFilters(){
   const rows = inOld() ? oldPlan || [] : [...deals.map(shown), ...(inCal() ? vmOnCalendar() : lockedDeals())], F = chosen(), values = inOld() ? (k, d) => [OLD_FILTERS[k](d)] : valuesOf;
   if($('dpQ').value !== F.q) $('dpQ').value = F.q;
   FILTERS.forEach(([k, id, , , label]) => {
-    const off = inOld() ? !OLD_FILTERS[k] : inCal() && k === 'month';   // the calendar has its own month
+    const off = inOld() ? !OLD_FILTERS[k] : inFc() ? !FC_FILTERS.includes(k) : inCal() && k === 'month';   // the calendar has its own month
     $(id).closest('.fld').style.display = off ? 'none' : '';
     if(off) return;
     const list = [...new Set(rows.flatMap(d => values(k, d)))].sort((a, b) => (a === NONE) - (b === NONE) || a.localeCompare(b, 'vi'));
@@ -450,6 +455,51 @@ function showDeal(id){
     ${d.vm ? `<p>${esc(d.status)}. ${open ? 'Chỉ để xem, sửa ở trang VM deal.' : 'Chỉ leader sửa được, ở phần Bảng hoặc trang VM deal.'}</p>` : ''}`, [...(a || seen(d) ? [['Số thật từng ngày', box => { box.close(); showActual(d.id); }]] : []), ['Đóng', close, true]]);
 }
 
+// ---------------- how right the forecast was ----------------
+const fcOld = plan => FC.old(oldPlan || [], DC.TYPES, plan);
+// what the old deals sold and the factors in use, asked for only once this part is open: the page itself does not wait for them
+async function loadForecast(){
+  const day = R.today(new Date());
+  if((!oldPlan && !oldError) || (oldSalesFor && oldSalesFor.plan === oldPlan && oldSalesFor.day === day)) return;
+  oldSalesFor = {plan: oldPlan, day};
+  const me = ++oldSalesRun, list = fcOld([]).deals.filter(d => A.tracked(d, day));
+  let r, f = null;
+  try { [r, f] = await Promise.all([list.length ? sb.rpc('deal_sales', {p_deals: A.ask(list)}).abortSignal(AbortSignal.timeout(SAVE_WAIT)) : {data: null}, DC.factors()]); if(!r.error && r.data && !r.data.costs) r = {error: {code: 'PGRST202'}}; } catch(e){ r = {error: e}; }
+  if(me !== oldSalesRun) return;
+  if(r.error) console.error(r.error);
+  factors = f; oldSales = r.error || !r.data ? null : A.read(r.data, list);
+  oldSalesError = r.error ? `Chưa đọc được số bán của deal cũ hoặc hệ số đang dùng nên chưa có gợi ý: ${reason(r.error)} Bấm Tải lại để thử lại.` : '';
+  if(inFc()) drawTable();
+}
+let fcShown = {months: [], suggest: null};   // what is on screen, for the lists behind a number
+function drawForecast(){
+  const box = $('dpTable'), day = R.today(new Date()), on = document.activeElement, key = on && box.contains(on) ? ['fcmonth', 'fctype', 'fcoff', 'fcpeak'].map(k => on.dataset[k] !== undefined && `[data-${k}="${CSS.escape(on.dataset[k])}"]`).find(Boolean) : '';
+  const plan = everyDeal(), noSales = salesError ? '<div class="empty">Chưa đọc được số bán thật nên chưa so được.</div>' : '<div class="empty">Đang tải số bán thật…</div>';
+  fcShown = {months: sales ? FC.months(plan.filter(inError).map(deal => ({deal, a: actual(deal)}))) : [], suggest: null};
+  let facts = noSales;
+  if(sales && (oldSalesError || (oldError && oldPlan === null && !oldMissing))) facts = notice(oldSalesError || oldError);
+  else if(sales && (!factors || !oldSalesFor || oldSalesFor.plan !== oldPlan)) facts = '<div class="empty">Đang tính hệ số từ các deal đã xong…</div>';
+  else if(sales){
+    const old = fcOld(plan), of = d => { const a = oldSales ? A.compute(d, oldSales, day) || null : null; return {deal: d, a, r: A.result(d, a, oldSales, skuOf(d).channel, DC, V3.cm3Calc)}; };
+    const judged = [...FC.judge(plan.filter(R.runs).map(deal => ({deal, a: actual(deal), r: result(deal)})), old.deals.map(of), vmDeals.filter(d => !d.final && d.start_date)), ...old.out];
+    const c = FC.choose(judged, noPeak), s = fcShown.suggest = FC.suggest(factors, c.use, DC);
+    facts = `${oldPlan && oldPlan.length ? '' : notice('<b>Chưa có deal cũ</b>: hệ số bên dưới chỉ tính theo deal trên dashboard.')}
+      <div class="df-two"><section id="dpfType"><h5>Theo loại deal</h5>${FC.typeHtml(s)}</section><section id="dpfDiscount"><h5>Theo mức giảm giá</h5>${FC.discountHtml(s)}</section></div>
+      <div class="df-count">${FC.countsHtml(c, s)}</div>`;
+  }
+  box.innerHTML = `<h4 class="dc-h">Unit dự kiến và unit bán thật, theo tháng</h4><div class="hint">Sai số càng nhỏ, dự báo càng đúng. Tháng tính theo ngày bắt đầu deal, theo bộ lọc PIC, Main PL, Loại deal ở trên. Bấm một tháng để xem từng deal.</div>
+    ${sales ? FC.monthsHtml(fcShown.months) : noSales}
+    <div class="df-head"><div><h4 class="dc-h">Hệ số nên là bao nhiêu ${window.tipI ? tipI(FACTS) : ''}</h4><div class="hint">Hệ số = deal làm số bán tăng mấy lần. Tính trên deal đã xong của cả team, không theo bộ lọc. Bấm một dòng để xem từng deal.</div></div>
+      <button type="button" class="btn small" data-fcpeak="" aria-pressed="${noPeak}">${noPeak ? '✓ ' : ''}Bỏ deal tháng 11 và 12</button></div>
+    ${notice('<b>Chỉ đổi một bảng, đổi cả hai là tăng hai lần.</b> Trang này chỉ để xem, chưa đổi hệ số nào.')}${facts}`;
+  const back = key && box.querySelector(key); if(back) back.focus({preventScroll: true});
+}
+function showForecast(b){
+  const {months, suggest: s} = fcShown, {fcmonth, fctype, fcoff} = b.dataset, m = fcmonth !== undefined && months.find(x => x.month === fcmonth), t = fctype !== undefined && s && s.type.find(x => x.key === fctype), o = fcoff !== undefined && s && s.discount.find(x => String(x.key) === fcoff);
+  if(!(m || t || o) || document.querySelector('dialog[open]')) return;
+  dialog(m ? `Deal đã xong, tháng ${my(m.month)}` : t ? `Các deal ${t.key} đã dùng` : `Các deal giảm giá ${FC.discountText(o.key, s.discount.map(x => x.key)).toLowerCase()} đã dùng`, m ? FC.monthDeals(m) : FC.factorDeals(t || o), [['Đóng', close, true]]).classList.add('dp-wide');
+}
+
 // ---------------- budget ----------------
 async function loadBudget(){
   const me = ++budgetRun;
@@ -504,6 +554,7 @@ async function loadOld(){
   let rows, error = null;
   try { rows = await fetchAllRows(o => sb.from('deal_plan_old').select('row_no,sku,cells', o).order('row_no')); } catch(e){ error = e; console.error(e); }
   if(me !== oldRun) return;
+  oldMissing = !!error && missingSchema(error);
   oldPlan = error ? null : rows.map(r => ({...r.cells, row_no: r.row_no, sku: r.sku}));
   oldError = !error ? '' : missingSchema(error) ? 'Chưa có bảng: chạy <b>supabase_deal_plan_old.sql</b> trong SQL Editor.' : `Chưa đọc được kế hoạch cũ: ${reason(error)} Bấm Tải lại để thử lại.`;
   if(deals && inOld()) drawFilters();
@@ -527,14 +578,15 @@ const tableHtml = (cols, list, by, cell, attr = () => '') => `<div class="tablew
 const compare = (by, dir) => (a, b) => { const x = by(a), y = by(b); if(x === y) return 0; if(x === null) return 1; if(y === null) return -1; return dir * (typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'vi')); };   // blanks last
 function drawTable(){
   if(!deals) return;
-  $('dpView').innerHTML = [['table', 'Bảng'], ['cal', 'Lịch']].map(([v, label]) => `<button class="cv-btn${v === view ? ' active' : ''}" type="button" data-v="${v}" aria-pressed="${v === view}">${label}</button>`).join('');
-  $('dpGroups').style.display = inCal() ? 'none' : '';
+  $('dpView').innerHTML = [['table', 'Bảng'], ['cal', 'Lịch'], ['forecast', 'Dự báo đúng tới đâu']].map(([v, label]) => `<button class="cv-btn${v === view ? ' active' : ''}" type="button" data-v="${v}" aria-pressed="${v === view}">${label}</button>`).join('');
+  $('dpGroups').style.display = view !== 'table' ? 'none' : '';
   const vmRows = lockedDeals(), hit = [...deals.map(shown), ...vmRows].filter(d => passes(d) && found(d)), gone = hit.filter(d => d.removed_at), n = {plan: hit.length - gone.length, gone: gone.length}, oldRows = (oldPlan || []).filter(oldHit); n.old = oldPlan ? oldRows.length : '—';
   $('dpGroups').innerHTML = [['plan', 'Trong kế hoạch'], ['gone', 'Đã bỏ'], ['old', 'Kế hoạch cũ']].map(([g, label]) => `<button class="cv-btn${g === group ? ' active' : ''}" type="button" data-g="${g}" aria-pressed="${g === group}">${label} · ${n[g]}</button>`).join('');
   $('dpLate').innerHTML = (lateError ? notice(esc(lateError)) : '') + (salesError ? notice(salesError) : '') + (amzError ? notice(amzError) : '');
   $('dpThrough').innerHTML = !sales || inOld() ? '' : sales.through ? `Số bán thật tới hết ngày <b>${dmy(sales.through)}</b>, không tính hôm nay.` : 'Chưa có ngày nào có số bán.';
-  $('dpWait').innerHTML = inOld() ? '' : waitHtml();
+  $('dpWait').innerHTML = inOld() || inFc() ? '' : waitHtml();
   if(inCal()){ drawFull([]); drawCalendar(); loadSales(); loadAmazon(); return; }
+  if(inFc()){ drawFull([]); drawForecast(); loadSales(); loadAmazon(); loadForecast(); return; }
   const col = COLS.find(c => c[0] === sort.key), by = col[4] || (d => d[sort.key]);
   const cmp = compare(by, sort.dir);
   const list = hit.filter(d => !!d.removed_at === (group === 'gone')).sort((a, b) => cmp(a, b) || (a.vm || b.vm ? !!a.vm - !!b.vm || (a.id < b.id ? -1 : 1) : b.id - a.id));
@@ -793,6 +845,7 @@ function editEvent(old){
 
 // ---------------- page ----------------
 const RULES = 'Số dự kiến được tính lúc lưu và giữ nguyên khi giá, số bán hay cost đổi sau đó; sửa SKU, loại, ngày, giá deal hoặc funding thì tính lại.<br>• <b>Đáng lẽ đã bán</b> = unit dự kiến × số ngày đã chạy ÷ số ngày của deal. Bán dưới 80% số đó là <b>Đang hụt</b>.<br>• <b>Promo đã chi</b> = mọi promo của SKU trong những ngày deal chạy; chi phí VM chỉ tính ở VM Deal.<br>• <b>CM3 thật</b> (khi deal xong) = cùng cách tính với CM3 dự kiến, nhưng dùng giá bán trung bình, Ads và promo thật của SKU trong các ngày deal chạy. Âm là <b>Lỗ thật</b>.<br>• <b>Uplift thật</b> = unit bán mỗi ngày trong deal ÷ unit bán mỗi ngày của 15 ngày ngay trước deal.<br>• <b>Trên Amazon</b> = badge, coupon và giá Keepa đọc mỗi ngày một lần. Hai lần đọc liền nhau không thấy: Best Deal, PED có nhãn <b>Mất badge</b>; Coupon, VPC có nhãn <b>Mất coupon</b>. Lần không đọc được thì bỏ qua.<br>• <b>Unit</b> = số bán trung bình 15 ngày × số ngày × uplift giảm giá × uplift loại deal.<br>• <b>Chi phí</b> = unit × funding mỗi unit.<br>• Deal thiếu cost hoặc thiếu giá đang bán có nhãn, và tự có số khi SKU đủ dữ liệu.<br><b>VM Deal</b> trong bảng là các ASIN "Sẽ chạy" của những kỳ đã khóa, chỉ leader sửa hoặc bỏ được. Chi phí VM thật = funding mỗi unit × unit khách đặt của từng ngày.<br>Deal thuộc tháng của ngày bắt đầu, ngày tính theo giờ US Pacific.';
+const FACTS = 'Mỗi deal đã xong được so: thật bán gấp mấy lần, và hai bảng hệ số đang dùng cho ra gấp mấy lần.<br>• <b>Thật cho thấy</b> = hệ số đang dùng × số ở giữa của (thật ÷ dự kiến). Số ở giữa: xếp các deal từ thấp đến cao rồi lấy deal đứng giữa, nên một deal bán đột biến không kéo lệch.<br>• <b>Trong deal bán gấp</b> = số ở giữa của unit mỗi ngày trong deal ÷ unit mỗi ngày của 15 ngày trước đó. Số này gồm cả phần do giảm giá, không dùng làm hệ số.<br>• Mỗi bảng được tính như thể bảng kia đã đúng. Vì vậy chỉ đổi một bảng.<br>• Dòng có dưới 5 deal thì chưa đưa ra hệ số.';
 const BUDGET = 'Ngân sách của cả Main PL trong một tháng, không tính hàng SPT. Bộ lọc của bảng deal không đổi phần này.<br>• <b>Promo dự kiến</b> = promo đã chi + chi phí các deal trong những ngày còn lại (chi phí mỗi deal chia đều theo ngày).<br>• <b>Ads dự kiến</b> = Ads đã chi + Ads trung bình 15 ngày gần nhất × số ngày còn lại.<br>• So với target thường của tháng, không dùng stretch. Bằng đúng target là không vượt.<br>• Không tính SKU đang ẩn, deal đã bỏ, Cancelled, Rejected, và deal bị trả về chưa đến ngày chạy.<br>Vượt ngân sách chỉ là cảnh báo, vẫn lưu deal được.';
 function build(page){
   page.innerHTML = `<div id="dpTodo" role="status"></div>
@@ -834,6 +887,8 @@ function build(page){
     if(sy) sayOn(+sy.dataset.say);
     if(st) settle(+st.dataset.settle);
     if(ac) showActual(ac.dataset.actual);
+    const fo = e.target.closest('[data-fcmonth], [data-fctype], [data-fcoff]'); if(fo) showForecast(fo);
+    if(e.target.closest('[data-fcpeak]')){ noPeak = !noPeak; drawTable(); }
   };
 }
 // again = the page is open already and only the quick search of the top bar changed

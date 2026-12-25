@@ -768,6 +768,13 @@ nav.tabs .dme-menu a[aria-current]{background:rgba(255,112,0,.1);font-weight:700
 .dc-plot{position:relative;display:block;height:20px}.dc-plot span{position:absolute;left:0;border-radius:0 4px 4px 0}.dc-plot .plan{top:0;bottom:0}.dc-plot .sold{top:5px;bottom:5px}.dc-plot i{position:absolute;right:2px;top:2px;font-style:normal;font-size:12px;line-height:16px;color:#fff}
 .dc-plot .plan,.dc-key.plan{background:var(--muted);opacity:.45}.dc-plot .sold,.dc-key.sold{background:#3B78BF}.dc-plot .sold.bad,.dc-key.bad{background:var(--red)}.dc-key.plan,.dc-key.sold,.dc-key.bad{border:0;border-radius:3px;height:12px}
 @media (max-width:760px){.dc-cal{--dc-left:116px}.dc-name{padding:5px 6px}.dc-name small{padding-left:0}.dc-sku .dc-name{padding-left:12px}.dc-line{grid-template-columns:minmax(0,1fr)}.dc-line small{grid-column:1}}
+/* Kế hoạch deal, Dự báo đúng tới đâu (deal-forecast.js) */
+.df-wrap td small{color:var(--muted)}.df-big{font-size:15px;color:var(--ink)}.df-few,.df-way{color:var(--muted);font-size:12px}
+.df-open{border:0;background:none;padding:0;font:inherit;font-weight:700;color:var(--navy);text-decoration:underline;text-underline-offset:3px;cursor:pointer;text-align:left}.df-open:hover{color:var(--orange-dark)}.df-open:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
+.df-head{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:space-between;align-items:flex-end;margin:22px 0 8px}.df-head .hint,.df-head .dc-h{margin:0}.df-head [aria-pressed="true"]{background:var(--navy);border-color:var(--navy);color:#fff}
+.df-two{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;margin-top:10px}.df-two h5{margin:0 0 6px;font-size:13px;color:var(--navy)}
+.df-count{margin-top:12px;font-size:12.5px;color:var(--ink)}.df-count p{margin:0}.df-count ul{margin:4px 0 0;padding-left:18px;line-height:1.6}
+@media (max-width:900px){.df-two{grid-template-columns:minmax(0,1fr)}}
 /* the two charts of deal-charts.js */
 .ch-sum{margin:0 0 8px;font-size:13px;color:var(--ink)}.ch-out{margin-top:10px;font-size:12px;color:var(--ink)}.ch-out p{margin:6px 0 0}.ch-out ul{margin:4px 0 0;padding-left:18px}.ch-out summary{cursor:pointer;font-weight:700}
 .ch-cm3{margin-bottom:8px}.ch-axis,.ch-deal{display:grid;grid-template-columns:230px minmax(0,1fr);width:100%;align-items:center}.ch-axis{height:20px}
@@ -1403,6 +1410,15 @@ button.ch-step{cursor:pointer}button.ch-step:hover,.ch-step[aria-pressed="true"]
 :root[data-theme="dark"] .dc-plot .sold,:root[data-theme="dark"] .dc-key.sold{background:#3B78BF}
 :root[data-theme="dark"] .dc-plot .sold.bad,:root[data-theme="dark"] .dc-key.bad{background:var(--red)}
 :root[data-theme="dark"] .dc-key.plan,:root[data-theme="dark"] .dc-key.sold,:root[data-theme="dark"] .dc-key.bad{border:0;border-radius:3px}
+:root[data-theme="dark"] .df-wrap td small{color:var(--muted)}
+:root[data-theme="dark"] .df-big{color:var(--ink)}
+:root[data-theme="dark"] .df-few,:root[data-theme="dark"] .df-way{color:var(--muted)}
+:root[data-theme="dark"] .df-open{border:0;background:none;color:#C9DCF5}
+:root[data-theme="dark"] .df-open:hover{color:var(--orange-dark)}
+:root[data-theme="dark"] .df-open:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
+:root[data-theme="dark"] .df-head [aria-pressed="true"]{background:var(--navy);border-color:var(--navy);color:#fff}
+:root[data-theme="dark"] .df-two h5{color:#C9DCF5}
+:root[data-theme="dark"] .df-count{color:var(--ink)}
 :root[data-theme="dark"] .ch-sum{color:var(--ink)}
 :root[data-theme="dark"] .ch-out{color:var(--ink)}
 :root[data-theme="dark"] .ch-deal{border:0;border-top:1px solid var(--line);background:none;color:var(--ink)}
