@@ -448,7 +448,7 @@ A leader or manager opens one list per month (this month or a later one, US Paci
 - **Two people at once**: every save sends the `version` of the ASIN; a new round, date or decision since then is refused and the page asks to look again.
 - **SQL order**: `supabase_deal_plan.sql`, `supabase_vm_list.sql`, `supabase_vm_quote.sql`, `supabase_vm_final.sql`. The database checks rights, status, dates, overlap and reason; it stores the numbers the page sends.
 - **ASIN qua từng bước** (above the table, once the list is closed; `DealCharts.steps`): how many ASINs were asked for, have a price of the VM, were accepted by the PIC and will run, each with its share of all that were asked for. Between two steps stand the ASINs that did not get to the next one, by status; those and the ones that did add up to the step before. "PIC đồng ý" is the status, which the lock keeps; "Sẽ chạy" is `final` = 'run' and shows apart what the PIC did not accept: Manual PO, or an ASIN the leader let run after all. Before the first quote the later steps say "Chưa có báo giá", before the lock the last one "Chưa khóa kỳ".
-  - The chart follows the filters PIC and Main PL only. A step or a group that is pressed fills the table with exactly its ASINs (part "Từ biểu đồ"); the other filters are blank meanwhile and come back with "Bỏ chọn". Another filter or another part of the table ends it too.
+  - The chart follows the filters PIC and Main PL only. A step or a group that is pressed fills the table with exactly its ASINs (part "Từ biểu đồ"); the other filters are blank meanwhile and come back with "Bỏ chọn". Another filter, another part of the table or another month ends it too, and they come back as well.
 
 ### Khóa kỳ và danh sách cuối (leader, manager)
 

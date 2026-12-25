@@ -291,10 +291,14 @@ function pickStep(key){
   step = key; group = 'step'; picked.clear(); drawTodo(); drawFilters(); drawTable();
   const row = [...$('vmTable').querySelectorAll('tbody tr')].slice(0, 4).pop(); if(row) row.scrollIntoView({block: 'nearest', behavior: 'smooth'});
 }
-// back to the part and the filters of before
+// Back to the part and the filters of before, without drawing. Every way out of a step goes through here
+function restore(){
+  if(group !== 'step') return;
+  group = before.group; OTHER.forEach(([, k]) => { F[k] = before[k]; }); $('vmQ').value = F.q;
+}
 function leaveStep(){
   if(group !== 'step') return;
-  group = before.group; F.todo = before.todo; OTHER.forEach(([, k]) => { F[k] = before[k]; }); $('vmQ').value = F.q; picked.clear(); drawTodo(); drawFilters(); drawTable();
+  restore(); F.todo = before.todo; picked.clear(); drawTodo(); drawFilters(); drawTable();
 }
 const text = v => v || '-';   // '-' = blank, in a filter
 // a closed line is found under the PIC of the closing and under the one its SKU has now
@@ -383,7 +387,7 @@ const dlgSay = (d, msg, calm) => { const m = d.querySelector('.dpw-msg'); m.clas
 const offerPage = {month: () => month, today, lead, nums: () => nums, skus: () => catalog, ready: () => numsReady, busy: () => busy, can: r => can(r), eventName: r => eventName(r), say, dialog, dlgSay, ask: (...a) => ask(...a), dates: r => openDates(deals.filter(x => x.asin === r.asin)), saved: text => { drawTable(); toast(text); },
   // and what the lock (vm-lock.js) and a change after it (vm-locked.js) need
   events: () => detail.events,
-  rows: () => deals, vc: () => detail ? detail.vc : [], list: () => listOf(month), fresh, locked: () => { group = 'run'; draw(); toast(`Đã khóa kỳ ${my(month)}`); $('vmTop').scrollIntoView({block: 'center', behavior: 'smooth'}); }};
+  rows: () => deals, vc: () => detail ? detail.vc : [], list: () => listOf(month), fresh, locked: () => { restore(); group = 'run'; draw(); toast(`Đã khóa kỳ ${my(month)}`); $('vmTop').scrollIntoView({block: 'center', behavior: 'smooth'}); }};
 // the quotes, decisions, SKUs, late costs and Vendor Central deals as they are now, before the month is locked. → false = the page says why not
 async function fresh(){
   say('');
@@ -568,7 +572,7 @@ async function openQuote(file){
     + (q.unread.length ? notice(`<span>Cột không có trong file mẫu nên không đọc: <b>${names(q.unread)}</b></span>`) : '');
   if(q.errors.length || !q.lines.length) return dialog(q.errors.length ? 'File báo giá có lỗi' : 'File không có ASIN nào của team', body, [['Đóng', close]]);
   ask(`Báo giá VM vòng ${no}`, body, `Xác nhận vòng ${no}`, 'save_vm_quote', {p_month: m, p_close_no: l.close_no, p_round: l.round_no, p_file: file.name.slice(-255), p_lines: q.lines},
-    () => { group = 'quoted'; draw(); toast(`Đã lưu báo giá vòng ${no}`); });
+    () => { restore(); group = 'quoted'; draw(); toast(`Đã lưu báo giá vòng ${no}`); });
 }
 const reopen = () => ask(`Mở lại danh sách tháng ${my(month)}?`, '<p>Danh sách trở về trạng thái đang mở, PIC thêm và bớt được. ASIN đã thêm, đã bớt, ngày chạy, event và trạng thái xong giữ nguyên.</p><p>Bản đã chốt vẫn xem được trong Lịch sử. File đã tải trước đó có thể không còn đúng.</p>',
   'Mở lại', 'reopen_vm_list', {p_month: month}, `Đã mở lại danh sách tháng ${my(month)}`);
@@ -623,15 +627,17 @@ function build(page){
     <div class="card" id="vmBody" hidden><div class="sk-head"><div><h3>ASIN hỏi VM ${window.tipI ? tipI(RULES) : ''}</h3><div class="hint" id="vmHint"></div></div><div class="cv-toggle" id="vmGroups" role="group" aria-label="Phần của danh sách"></div></div>
       <div id="vmWarn"></div><div id="vmBar"></div><div id="vmTable"></div></div>
     <div class="card" id="vmProg" hidden><div class="sk-head"><h3>Tiến độ từng PIC</h3></div><div id="vmPics"></div></div>`;
-  const show = (m, part = '') => { month = m; before = null; detail = null; group = part; F.todo = false; picked.clear(); say(''); draw(); refreshList(); };
+  const show = (m, part = '') => { restore(); month = m; detail = null; group = part; F.todo = false; picked.clear(); say(''); draw(); refreshList(); };
   $('vmMonth').onchange = e => show(e.target.value);
-  $('vmLeft').onclick = e => { const b = e.target.closest('[data-left]'); if(!b || busy) return; ['pic', 'pl', 'lc', 'why', 'st', 'holder', 'q'].forEach(k => { F[k] = ''; }); $('vmQ').value = ''; show(b.dataset.left, b.dataset.part || 'late'); };
+  $('vmLeft').onclick = e => { const b = e.target.closest('[data-left]'); if(!b || busy) return; restore(); ['pic', 'pl', 'lc', 'why', 'st', 'holder', 'q'].forEach(k => { F[k] = ''; }); $('vmQ').value = ''; show(b.dataset.left, b.dataset.part || 'late'); };
   // a filter that is touched ends "đang chờ bạn"
-  const again = other => { if(other && group === 'step') group = before.group; F.todo = false; if(rows.length || deals.length){ drawTodo(); drawFilters(); drawTable(); } };
-  [['vmPic', 'pic'], ['vmPl', 'pl'], ['vmLc', 'lc'], ['vmWhy', 'why'], ['vmSt', 'st'], ['vmHolder', 'holder']].forEach(([id, k]) => { $(id).onchange = e => { F[k] = e.target.value; again(k !== 'pic' && k !== 'pl'); }; });
-  $('vmQ').oninput = e => { F.q = e.target.value; again(true); };
+  // PIC and Main PL keep the step of the chart, another filter ends it. Status and holder are not those of the part "Đã chốt": on to the ASINs
+  const touch = (k, v) => { if(group === 'step'){ if(k === 'pic' || k === 'pl') before.todo = false; else { restore(); if((k === 'st' || k === 'holder') && v && group === 'list') group = ''; } } F[k] = v; };
+  const again = () => { F.todo = false; if(rows.length || deals.length){ drawTodo(); drawFilters(); drawTable(); } };
+  [['vmPic', 'pic'], ['vmPl', 'pl'], ['vmLc', 'lc'], ['vmWhy', 'why'], ['vmSt', 'st'], ['vmHolder', 'holder']].forEach(([id, k]) => { $(id).onchange = e => { touch(k, e.target.value); again(); }; });
+  $('vmQ').oninput = e => { const v = e.target.value; touch('q', v); if(e.target.value !== v) e.target.value = v; again(); };
   $('vmChart').onclick = e => { const b = e.target.closest('[data-part]'); if(b && !busy) pickStep(b.dataset.part); };
-  $('vmTodo').onclick = e => { if(!e.target.closest('[data-todo]')) return; F.todo = !F.todo; picked.clear(); if(F.todo){ group = 'quoted'; } drawTodo(); drawTable(); if(F.todo) $('vmBody').scrollIntoView({block: 'start', behavior: 'smooth'}); };
+  $('vmTodo').onclick = e => { if(!e.target.closest('[data-todo]')) return; restore(); F.todo = !F.todo; picked.clear(); if(F.todo){ group = 'quoted'; } drawTodo(); drawTable(); if(F.todo) $('vmBody').scrollIntoView({block: 'start', behavior: 'smooth'}); };
   $('vmReload').onclick = () => { if(!busy) load(); };
   $('vmState').onclick = e => { if(e.target.closest('#vmOpen')) openList(); };
   $('vmTop').onclick = $('vmProg').onclick = e => { const b = e.target.closest('[data-act],[data-done]'); if(!b) return;
@@ -661,7 +667,7 @@ const RULES = 'MOC = tồn bán được (Y4A + AMZ) ÷ AMS 3M, cùng cách tín
 // again = the page is open already and only the quick search of the top bar changed
 function render(again){
   if(!$('vmBody')) build($('view-vm'));
-  if(again){ if(rows.length || deals.length){ if(group === 'step') group = before.group; F.todo = false; drawTodo(); drawTable(); } }
+  if(again){ if(rows.length || deals.length){ restore(); F.todo = false; drawTodo(); drawFilters(); drawTable(); } }
   else if(!busy) load();
 }
 window.VMD = {render};
