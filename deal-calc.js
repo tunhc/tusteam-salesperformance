@@ -1,0 +1,150 @@
+// Deal calculator: CM3, units and funding of one SKU at one deal price. No screen.
+// Any dashboard page:  const DC = await V2.dealCalc();
+//   const r = await DC.quote({sku, price, funding, type, start: 'yyyy-mm-dd', end: 'yyyy-mm-dd'});   // funding in $ per unit
+// Wrong input: {ok: false, errors: ['Giá deal: …']} and no number. Else {ok: true, missing: ['thiếu cost: FOB'], …numbers},
+// a number that cannot be worked out being null. A failed read rejects the promise: it is never "missing" and never 0.
+//
+// The CM3 formula is V3.cm3Calc (v3.js) and the selling price is V2.priceNow (v2.js); neither is repeated here.
+// Several prices for one SKU: facts = await DC.load(sku) once, then DC.compute(facts, input, V3.cm3Calc) per price (null facts = unknown SKU, which compute refuses).
+// check, missingCost and compute are pure; load reads Supabase. Tests: node --test tests/deal-calc.test.mjs
+globalThis.DealCalc = (function(){
+'use strict';
+
+const LANES = ['DI', 'DS', 'SPT'], REV = {DI: 'rev_di', DS: 'rev_ds', SPT: 'rev_spt'};
+const TYPE_UPLIFT = new Map([['Price Discount', 1], ['Coupon', 1.15], ['VPC', 1.15], ['VM Deal', 1.2], ['PED', 1.2], ['Best Deal', 1.25], ['Lightning Deal', 1.5]]);
+const DISCOUNT_UPLIFT = [[.4, 2.5], [.3, 1.5], [.2, 1.3], [.1, 1.1]];   // from this discount on; below 10%: 1.05
+const ADS_DEFAULT = .07;   // no GMV in 90 days: the same 7% as the Market calculator
+const EPS = 1e-9;          // 1 − 27/30 is 0.0999…, and must count as 10%
+
+const isNum = v => typeof v === 'number' && Number.isFinite(v);
+// a cost as a number; blank = NaN, so that it is never taken for 0
+const costOf = v => v == null || String(v).trim() === '' ? NaN : +v;
+
+// ---------------- dates (day numbers in UTC: no time zone or DST can move a day) ----------------
+const isoOf = n => new Date(n * 864e5).toISOString().slice(0, 10);
+const dayNo = iso => { const [y, m, d] = iso.split('-').map(Number); return Date.UTC(y, m - 1, d) / 864e5; };
+const isDate = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && isoOf(dayNo(v)) === v;
+const usToday = now => new Intl.DateTimeFormat('en-CA', {timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit'}).format(now);
+
+// ---------------- rules ----------------
+// what is wrong with the input, one line per field; [] = fine
+function check(input){
+  const {sku, price, funding, type, start, end} = input || {}, errors = [];
+  if(typeof sku !== 'string' || !sku.trim()) errors.push('SKU: chưa có');
+  const priceOk = isNum(price) && price > 0;
+  if(!priceOk) errors.push('Giá deal: phải là số lớn hơn 0');
+  if(!isNum(funding) || funding < 0) errors.push('Funding: phải là số $ mỗi unit, từ 0 trở lên');
+  else if(priceOk && funding > price) errors.push('Funding: không được cao hơn giá deal');
+  if(!TYPE_UPLIFT.has(type)) errors.push('Loại deal: phải là một trong ' + [...TYPE_UPLIFT.keys()].join(', '));
+  if(!isDate(start)) errors.push('Ngày bắt đầu: không phải ngày hợp lệ');
+  if(!isDate(end)) errors.push('Ngày kết thúc: không phải ngày hợp lệ');
+  else if(isDate(start) && end < start) errors.push('Ngày kết thúc: trước ngày bắt đầu');
+  return errors;
+}
+
+// the lane of the cost row, as in the Market calculator; null when the row has none, or when the SKU's channel is filled with
+// something else (FBA…; ingest.py writes a blank one as N/A): the row may still say DI from an older load, or from before the channel was edited
+function laneOf(cost, channel){
+  const c = String(channel || '').trim().toUpperCase(), lane = cost && cost.lane;
+  return LANES.includes(lane) && (!c || c === 'N/A' || LANES.some(l => c.startsWith(l))) ? lane : null;
+}
+// names of the cost inputs a SKU has no value for; cost = its cm3_inputs row, or null; channel = skus.channel.
+// 0 is no value, except for duty. Without a known lane nobody can say which sell-in is needed: it is named only when there is none at all.
+function missingCost(cost, channel){
+  const k = cost || {}, has = f => costOf(k[f]) > 0, lane = laneOf(cost, channel), known = lane != null, out = [];
+  if(!known) out.push('lane');
+  if(!has('fob')) out.push('FOB');
+  if(!(costOf(k.duty) >= 0)) out.push('thuế');
+  if(!has('weight_lb')) out.push('cân nặng');
+  if(!has('cbm')) out.push('CBM');
+  if(known ? !has(REV[lane]) : !LANES.some(l => has(REV[l]))) out.push(known ? 'sell-in ' + lane : 'sell-in');
+  if(!has('asp_canon')) out.push('RRP');
+  return out;
+}
+
+function discountUplift(price, priceNow){
+  const off = 1 - price / priceNow;
+  if(off <= EPS) return 1;
+  const step = DISCOUNT_UPLIFT.find(([from]) => off >= from - EPS);
+  return step ? step[1] : 1.05;
+}
+
+// highest funding per unit, in whole cents and at most the deal price, that keeps CM3 from going negative.
+// CM3 only falls as funding rises, so the cents can be halved
+function maxFunding(price, cm3At){
+  const ok = cents => cm3At(cents / 100) >= -EPS;
+  if(!ok(0)) return 0;
+  let lo = 0, hi = Math.floor(price * 100 + 1e-6);
+  while(lo < hi){ const mid = Math.ceil((lo + hi) / 2); if(ok(mid)) lo = mid; else hi = mid - 1; }
+  return lo / 100;
+}
+
+// facts = what load() returns, null = no such SKU; cm3Calc = V3.cm3Calc
+function compute(facts, input, cm3Calc){
+  const errors = check(input);
+  if(!errors.length && !facts) errors.push('SKU: ' + input.sku.trim() + ' không có trên dashboard');
+  if(errors.length) return {ok: false, errors};
+  const {price, funding, type, start, end} = input, {cost, channel, adsRate, unitsPerDay, unitsFrom, unitsTo, priceNow, priceSource} = facts;
+  const missing = [], noCost = missingCost(cost, channel), lane = laneOf(cost, channel), hasPrice = priceNow > 0;
+  const out = {ok: true, missing, lane, adsRate,
+    normalPrice: null, cm3Normal: null, cm3NormalPct: null, cm3Deal: null, cm3DealPct: null, maxFunding: null,
+    funding, fundingPct: funding / price, priceNow: hasPrice ? priceNow : null, priceSource: hasPrice ? priceSource : null,
+    days: dayNo(end) - dayNo(start) + 1, unitsPerDay, unitsFrom, unitsTo, upliftDiscount: null, upliftType: TYPE_UPLIFT.get(type),
+    units: null, gmv: null, totalFunding: null};
+  if(noCost.length) missing.push('thiếu cost: ' + noCost.join(', '));
+  else {
+    const k = {...cost};
+    ['fob', 'duty', 'weight_lb', 'cbm', 'asp_canon', REV[lane]].forEach(f => { k[f] = +k[f]; });
+    // sell-in per unit stays as it is: a deal lowers the selling price, not the price Amazon buys at
+    const cm3 = (p, fund) => cm3Calc(k, lane, p, k[REV[lane]], adsRate, fund / p).cm3;
+    out.normalPrice = k.asp_canon; out.cm3Normal = cm3(k.asp_canon, 0); out.cm3NormalPct = out.cm3Normal / k.asp_canon;
+    out.cm3Deal = cm3(price, funding); out.cm3DealPct = out.cm3Deal / price;
+    if(lane !== 'SPT') out.maxFunding = maxFunding(price, f => cm3(price, f));   // SPT: funding is not in its CM3
+  }
+  if(!hasPrice) missing.push('thiếu giá đang bán');
+  else {
+    out.upliftDiscount = discountUplift(price, priceNow);
+    out.units = Math.round(unitsPerDay * out.days * out.upliftDiscount * out.upliftType + 1e-6);
+    out.gmv = out.units * price; out.totalFunding = out.units * funding;
+  }
+  return out;
+}
+
+// ---------------- data ----------------
+// What the numbers of a SKU rest on, at the moment `now`; null when the dashboard has no such SKU. Throws when a read fails.
+async function load(sku, now = new Date()){
+  sku = String(sku).trim();
+  const h = V2.h, rows = r => { if(r.error) throw r.error; return r.data || []; };
+  const [skus, cost, bounds, soldDays] = await Promise.all([
+    h.selectAll('skus', q => q.eq('sku', sku), 'sku,asin,channel'),
+    sb.rpc('cm3_inputs', {p_sku: sku}).then(rows),
+    // not V2.maxDateP(): it answers null when its read fails, and keeps that for 10 minutes
+    sb.rpc('sales_date_bounds').then(rows),
+    // the team's latest day with sales before today in US Pacific: today is still running
+    sb.from('sales_daily').select('date').lt('date', usToday(now)).gt('units', 0).order('date', {ascending: false}).limit(1).then(rows),
+  ]);
+  if(!skus.length) return null;
+  const maxDate = bounds[0] && bounds[0].max_date;
+  if(!maxDate || !soldDays.length) throw new Error('Dashboard chưa có ngày bán nào.');   // empty sales_daily; a failed read has thrown above
+  const last = dayNo(String(soldDays[0].date).slice(0, 10)), to = Math.max(dayNo(String(maxDate).slice(0, 10)), last), {asin, channel} = skus[0];
+  const [daily, byAsin, bySku] = await Promise.all([
+    h.rpcAll('sales_trend', {p_from: isoOf(to - 89), p_to: isoOf(to), p_grain: 'day', p_skus: [sku]}),
+    asin ? h.selectAll('keepa_prices', q => q.eq('asin', asin), 'asin,sku,buybox_current') : [],
+    h.selectAll('keepa_prices', q => q.eq('sku', sku), 'asin,sku,buybox_current'),
+  ]);
+  const total = (field, from, upTo) => daily.reduce((t, r) => { const d = dayNo(String(r.period).slice(0, 10)); return d >= from && d <= upTo ? t + (+r[field] || 0) : t; }, 0);
+  const gmv90 = total('gmv', to - 89, to), units7 = total('units', to - 6, to);
+  const p = V2.priceNow({sku, asin, sig: {units7, asp7: total('gmv', to - 6, to) / units7}}, V2.priceMaps([...byAsin, ...bySku]));
+  return {sku, channel, cost: cost[0] || null, adsRate: gmv90 > 0 ? total('ads', to - 89, to) / gmv90 : ADS_DEFAULT,
+    unitsPerDay: Math.max(0, total('units', last - 14, last) / 15),   // returns can outweigh sales
+    unitsFrom: isoOf(last - 14), unitsTo: isoOf(last), priceNow: p.cur, priceSource: p.cur > 0 ? p.curSrc : null};
+}
+
+async function quote(input){
+  const errors = check(input);
+  if(errors.length) return {ok: false, errors};
+  return compute(await load(input.sku), input, V3.cm3Calc);
+}
+
+return {TYPES: [...TYPE_UPLIFT.keys()], check, missingCost, compute, load, quote};
+})();

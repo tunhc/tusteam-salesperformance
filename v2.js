@@ -487,8 +487,7 @@ async function lsLoad(month){
   const group = a => { const m = new Map(); a.forEach(x => { if(!m.has(x.sku)) m.set(x.sku, []); m.get(x.sku).push(x); }); return m; };
   // current price vs the fixed reference price (Optimal Pricing col U), Buy Box from Keepa (col Z)
   const ref = new Map(prices.map(p => [p.sku, p]));
-  const kByAsin = new Map(keepa.map(k => [k.asin, k])), kBySku = new Map(); keepa.forEach(k => { if(k.sku && k.buybox_current != null && !kBySku.has(k.sku)) kBySku.set(k.sku, k); });
-  V2.state.priceCheck = {ref, kByAsin, kBySku, loaded: true, keepaAt: keepa.reduce((m, k) => k.keepa_updated_at > m ? k.keepa_updated_at : m, '')};
+  V2.state.priceCheck = {ref, ...priceMaps(keepa), loaded: true, keepaAt: keepa.reduce((m, k) => k.keepa_updated_at > m ? k.keepa_updated_at : m, '')};
   return {opts, base, month, mEnd, asOf, bStock, bInc: group(bInc), tw: group(tw.map(x => ({...x, week_start: String(x.week_start).slice(0, 10), period_start: String(x.period_start || x.week_start).slice(0, 10), period_end: String(x.period_end || addDaysIso(String(x.week_start).slice(0, 10), 6)).slice(0, 10)}))),
     sold: by(soldSince, x => +x.units || 0),
     slipOut: by(lines.filter(l => l.eta_salable_original && l.eta_salable_original <= mEnd && l.eta_salable_date > mEnd), x => +x.qty || 0),
@@ -652,14 +651,22 @@ function notesMentions(){
   if(R && R.size) Object.keys(wk).forEach(k => wk[k].forEach((w, s) => { const x = R.get(k + '|' + s); if(x && String(x.seen_week).slice(0, 10) >= w) out[k].delete(s); }));
   return out;
 }
+// keepa_prices rows → the two maps priceNow reads
+function priceMaps(keepa){
+  const kByAsin = new Map(keepa.map(k => [k.asin, k])), kBySku = new Map(); keepa.forEach(k => { if(k.sku && k.buybox_current != null && !kBySku.has(k.sku)) kBySku.set(k.sku, k); });
+  return {kByAsin, kBySku};
+}
 // Buy Box now (Keepa col Z) vs reference RRP (Optimal Pricing col U); fallback: ASP 7 days / RRP of the target file
-function priceNow(r){
-  const P = V2.state.priceCheck || {}, ref = P.ref && P.ref.get(r.sku);
+// P: the maps to look the prices up in; default = those Tracking Target has loaded
+function priceNow(r, P){
+  P = P || V2.state.priceCheck || {};
+  const ref = P.ref && P.ref.get(r.sku);
   const k = (P.kByAsin && r.asin && P.kByAsin.get(r.asin)) || (P.kBySku && P.kBySku.get(r.sku));
   const refPrice = ref && ref.rrp_ref > 0 ? +ref.rrp_ref : (r.rrp > 0 ? r.rrp : null);
   const cur = k && k.buybox_current > 0 ? +k.buybox_current : (r.sig && r.sig.units7 >= 3 && isNum(r.sig.asp7) ? r.sig.asp7 : null);
   return {cur, ref: refPrice, curSrc: k && k.buybox_current > 0 ? 'Buy Box (Keepa)' : 'ASP 7 ngày', refSrc: ref && ref.rrp_ref > 0 ? 'RRP tham chiếu (Optimal Pricing)' : 'RRP target file'};
 }
+V2.priceNow = priceNow; V2.priceMaps = priceMaps;
 function issueDefs(){
   const nm = notesMentions();
   return [
@@ -2751,6 +2758,13 @@ function loadSkuList(){
   SKUPload = Promise.all([addScript('target-file.js'), addScript('file-steps.js')]).then(() => addScript('sku-file.js')).then(() => addScript('sku-list.js')).then(() => { if(isSkuTab(V2.activeTab)) SKUP.render(); })
     .catch(e => { console.error(e); SKUPload = null; if(v) v.innerHTML = '<div class="notice">Không tải được trang này. Tải lại trang để thử lại.</div>'; });
 }
+// Deal calculator: a promise of DealCalc (deal-calc.js), fetched on the first call; after a failure the next call tries again
+let DEALload = null;
+V2.dealCalc = function(){
+  if(!DEALload) DEALload = addScript('deal-calc.js').then(() => { if(!window.DealCalc) throw new Error('deal-calc.js'); return window.DealCalc; })
+    .catch(e => { console.error(e); DEALload = null; throw new Error('Không tải được bộ tính giá deal (deal-calc.js).'); });
+  return DEALload;
+};
 // After a save on Update target, Chỉnh PIC or Chỉnh SKU: the rows this page loaded are from before it, so the next tab opens as a new page
 // instead of switching inside this one (DashNav in dashboard.js). On Back / Forward the address has already changed.
 V2.staleData = function(){
