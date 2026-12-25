@@ -8,7 +8,7 @@
 const {esc, toast} = V2.h;
 const $ = id => document.getElementById(id);
 const VIEWS = {
-  pl: {tab: 'PIC theo Product Line', find: 'Tìm Product Line', ph: 'Tên PL, SKU hoặc ASIN', sort: 'pl', cols: [['pl', 'Main PL'], ['n', 'Số SKU'], ['pic', 'PIC']],
+  pl: {tab: 'PIC theo Product Line', find: 'Tìm Product Line', ph: 'Tên PL, SKU hoặc ASIN', sort: 'pl', cols: [['pl', 'Main PL'], ['n', 'Số SKU'], ['', 'Lifecycle'], ['pic', 'PIC']],
     hint: 'Chọn PIC mới cho một Product Line thì mọi SKU trong line chuyển theo, kể cả SKU đang ẩn.'},
   sku: {tab: 'Lifecycle theo SKU', find: 'Tìm SKU', ph: 'SKU, ASIN hoặc tên', sort: 'sku', cols: [['sku', 'SKU'], ['name', 'Sản phẩm'], ['main_pl', 'Main PL'], ['pic', 'PIC'], ['lifecycle', 'Lifecycle']],
     hint: 'Chọn lifecycle mới ngay trong bảng, sửa nhiều SKU rồi lưu một lần.'}};
@@ -28,6 +28,8 @@ const notice = html => `<div class="notice" role="alert"><span>${html}</span></d
 const reason = e => esc(String((e && e.message) || e).replace(/\.?$/, '.'));
 
 // ---------------- data ----------------
+// [value, how many], the most first
+const countBy = (list, f) => { const n = new Map(); list.forEach(x => n.set(f(x), (n.get(f(x)) || 0) + 1)); return [...n].sort((a, b) => b[1] - a[1]); };
 // The list as the database holds it now (never the rows cached at page load). An edit already stored is dropped.
 async function load(){
   const r = ++run;
@@ -36,7 +38,7 @@ async function load(){
   if(r !== run) return;
   data = d; bySku = new Map(d.skus.map(s => [s.sku, s])); lines = new Map();
   d.skus.forEach(s => { const pl = plOf(s); if(!lines.has(pl)) lines.set(pl, {pl, rows: [], pics: new Map()}); const l = lines.get(pl); l.rows.push(s); l.pics.set(s.pic, (l.pics.get(s.pic) || 0) + 1); });
-  lines.forEach(l => { l.n = l.rows.length; l.hidden = l.rows.filter(s => hides(s, s.lifecycle)).length; l.pic = l.pics.size === 1 ? l.rows[0].pic : null; });   // pic null = more than one
+  lines.forEach(l => { l.n = l.rows.length; l.life = countBy(l.rows, s => s.lifecycle || ''); l.pic = l.pics.size === 1 ? l.rows[0].pic : null; });   // pic null = more than one
   edits.pl.forEach((v, pl) => { if(!lines.has(pl) || lines.get(pl).pic === v || !lead()) edits.pl.delete(pl); });
   edits.sku.forEach((v, sku) => { const s = bySku.get(sku); if(!s || s.lifecycle === v || !canLife(s)) edits.sku.delete(sku); });
 }
@@ -53,34 +55,39 @@ function skuRows(skipLifecycle){
   const q = fold(F.q.trim());
   return data.skus.filter(r => (!F.pic || r.pic === F.pic) && (skipLifecycle || !F.lc || (r.lifecycle || '-') === F.lc) && (!q || hit(q, r)));
 }
-function plRows(){
+function plRows(skipPic){
   const q = fold(F.q.trim());
-  return [...lines.values()].filter(l => (!F.pic || l.pics.has(F.pic)) && (!q || fold(l.pl).includes(q) || l.rows.some(r => hit(q, r))));
+  return [...lines.values()].filter(l => (skipPic || !F.pic || l.pics.has(F.pic)) && (!q || fold(l.pl).includes(q) || l.rows.some(r => hit(q, r))));
 }
 // v = edits.pl | edits.sku, k = its key, was = the stored value (as text for "trước")
 function picker(kind, k, was, wasText, list, label){
   const m = edits[kind], on = m.has(k), now = on ? m.get(k) : was;
-  return `<select class="sk-sel${on ? ' on' : ''}" data-k="${esc(k)}" aria-label="${esc(label)}">${now ? '' : `<option value="" selected disabled>${kind === 'pl' && lines.get(k).pics.size > 1 ? 'Nhiều PIC' : 'Chọn…'}</option>`}${list.map(v =>
-    `<option${v === now ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>${on || (kind === 'pl' && was === null) ? `<span class="sk-was">${on ? 'trước: ' : ''}${wasText}${on ? ` <button type="button" data-undo="${esc(k)}" aria-label="Hoàn tác ${esc(label)}">Hoàn tác</button>` : ''}</span>` : ''}`;
+  return `<div class="sk-cell"><select class="sk-sel${on ? ' on' : ''}" data-k="${esc(k)}" aria-label="${esc(label)}">${now ? '' : `<option value="" selected disabled>${kind === 'pl' && lines.get(k).pics.size > 1 ? 'Nhiều PIC' : 'Chọn…'}</option>`}${list.map(v =>
+    `<option${v === now ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>${on || (kind === 'pl' && was === null) ? `<span class="sk-was">${on ? 'trước: ' : ''}${wasText}${on ? ` <button type="button" data-undo="${esc(k)}" aria-label="Hoàn tác ${esc(label)}">Hoàn tác</button>` : ''}</span>` : ''}</div>`;
 }
-const plHtml = l => `<tr data-row="${esc(l.pl)}"><td><b>${shown(l.pl)}</b></td><td class="num">${l.n}${l.hidden ? ` <span class="v2-note">(${l.hidden} ẩn)</span>` : ''}</td><td>${picker('pl', l.pl, l.pic, picsText(l), data.pics, 'PIC của ' + (l.pl || 'SKU chưa có PL'))}</td></tr>`;
+const plHtml = l => `<tr data-row="${esc(l.pl)}"><td><b>${shown(l.pl)}</b></td><td class="num">${l.n}</td><td class="sk-life">${l.life.map(([v, n]) => `<span class="badge gray">${v ? esc(v) : 'Chưa có'} · ${n}</span>`).join(' ')}</td><td>${picker('pl', l.pl, l.pic, picsText(l), data.pics, 'PIC của ' + (l.pl || 'SKU chưa có PL'))}</td></tr>`;
 const skuHtml = r => { const to = edits.pl.get(plOf(r));
   return `<tr data-row="${esc(r.sku)}"><td><b>${esc(r.sku)}</b>${hides(r, r.lifecycle) ? ' <span class="badge gray">Đang ẩn</span>' : ''}</td>
   <td class="sk-name" title="${esc(r.name)}">${esc(r.name)}${r.asin ? `<small>${esc(r.asin)}</small>` : ''}</td><td>${esc(r.main_pl)}</td><td>${shown(r.pic)}${to && to !== r.pic ? `<span class="sk-was">sẽ là ${esc(to)}</span>` : ''}</td>
   <td>${canLife(r) ? picker('sku', r.sku, r.lifecycle, shown(r.lifecycle), data.lifecycles, 'Lifecycle của ' + r.sku) : shown(r.lifecycle)}</td></tr>`; };
+const allPics = () => [...new Set(data.skus.map(r => r.pic).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi'));
+const chip = (kind, now, v, label, c) => `<button class="cv-btn${now === v ? ' active' : ''}" type="button" data-${kind}="${esc(v)}" aria-pressed="${now === v}">${esc(label)} · ${c}</button>`;
 const rowHtml = k => view === 'pl' ? plHtml(lines.get(k)) : skuHtml(bySku.get(k));
 function drawTable(){
   const V = VIEWS[view], id = view === 'pl' ? 'pl' : 'sku';
-  $('skLcBox').hidden = view === 'pl';
+  $('skLcBox').hidden = $('skPicBox').hidden = view === 'pl'; $('skPicsBox').hidden = view !== 'pl';
+  if(view === 'pl'){
+    const all = plRows(true), n = new Map(allPics().map(p => [p, 0])); all.forEach(l => l.pics.forEach((_, p) => { if(p) n.set(p, n.get(p) + 1); }));
+    $('skPics').innerHTML = chip('pic', F.pic, '', 'Tất cả', all.length) + [...n].map(([p, c]) => chip('pic', F.pic, p, p, c)).join('');
+  }
   if(view === 'sku'){
     const all = skuRows(true), n = {}; all.forEach(r => { const v = r.lifecycle || '-'; n[v] = (n[v] || 0) + 1; });
     if(F.lc && !n[F.lc]) n[F.lc] = 0;   // the chosen one stays clickable
-    const chip = (v, label, c) => `<button class="cv-btn${F.lc === v ? ' active' : ''}" type="button" data-lc="${esc(v)}" aria-pressed="${F.lc === v}">${esc(label)} · ${c}</button>`;
-    $('skLc').innerHTML = chip('', 'Tất cả', all.length) + Object.keys(n).sort((a, b) => n[b] - n[a]).map(v => chip(v, v === '-' ? 'Chưa có' : v, n[v])).join('');
+    $('skLc').innerHTML = chip('lc', F.lc, '', 'Tất cả', all.length) + Object.keys(n).sort((a, b) => n[b] - n[a]).map(v => chip('lc', F.lc, v, v === '-' ? 'Chưa có' : v, n[v])).join('');
   }
   const cmp = (a, b) => sort.key === 'n' ? a.n - b.n : String(a[sort.key] || '').localeCompare(String(b[sort.key] || ''), 'vi');
   const rows = (view === 'pl' ? plRows() : skuRows(false)).sort((a, b) => sort.dir * cmp(a, b) || (a[id] < b[id] ? -1 : 1));
-  $('skTable').innerHTML = rows.length ? `<div class="tablewrap sk-wrap${view === 'pl' ? ' pl' : ''}"><table><thead><tr>${V.cols.map(([k, l]) =>
+  $('skTable').innerHTML = rows.length ? `<div class="tablewrap sk-wrap${view === 'pl' ? ' pl' : ''}"><table><thead><tr>${V.cols.map(([k, l]) => !k ? `<th>${l}</th>` :
     `<th${k === 'n' ? ' class="num"' : ''} aria-sort="${sort.key === k ? sort.dir > 0 ? 'ascending' : 'descending' : 'none'}"><button type="button" class="sk-sort" data-sort="${k}">${l}${sort.key === k ? sort.dir > 0 ? ' ▲' : ' ▼' : ''}</button></th>`).join('')}</tr></thead><tbody>${rows.map(r => rowHtml(r[id])).join('')}</tbody></table></div>`
     : `<div class="empty">Không có ${view === 'pl' ? 'Product Line' : 'SKU'} nào khớp bộ lọc.</div>`;
   drawBar();
@@ -93,7 +100,7 @@ function drawRow(k){
   drawBar();
 }
 const countText = () => [edits.pl.size && `${edits.pl.size} Product Line đổi PIC`, edits.sku.size && `${edits.sku.size} SKU đổi lifecycle`].filter(Boolean).join(', ');
-function drawBar(){ $('skBar').hidden = !nEdits(); $('skCount').textContent = nEdits() ? countText() + ', chưa lưu' : ''; }
+function drawBar(){ const n = nEdits(); $('skBar').classList.toggle('on', !!n); $('skClear').disabled = $('skReview').disabled = !n; $('skCount').textContent = n ? countText() + ', chưa lưu' : ''; }
 // everything that depends on which table is shown
 function setView(v){
   view = v; F.q = ''; F.lc = ''; sort.key = VIEWS[v].sort; sort.dir = 1;
@@ -170,18 +177,19 @@ async function render(){
         `<button class="cv-btn" type="button" data-view="${k}">${v.tab}</button>`).join('')}</div></div>` : ''}
       <div class="filterbar">
         <div class="fld"><label for="skQ" id="skQL"></label><input type="text" id="skQ" autocomplete="off"></div>
-        <div class="fld"><label for="skPic">PIC</label><select id="skPic"></select></div>
+        <div class="fld" id="skPicBox"><label for="skPic">PIC</label><select id="skPic"></select></div>
+        <div class="fld sk-lc" id="skPicsBox"><label id="skPicsL">PIC</label><div class="cv-toggle" id="skPics" role="group" aria-labelledby="skPicsL"></div></div>
         <div class="fld sk-lc" id="skLcBox"><label id="skLcL">Lifecycle</label><div class="cv-toggle" id="skLc" role="group" aria-labelledby="skLcL"></div></div>
       </div>
-      <div class="card"><h3 id="skH"></h3>
-        <div class="hint" id="skHint"></div>
+      <div class="card"><div class="sk-head"><div><h3 id="skH"></h3><div class="hint" id="skHint"></div></div>
+          <div class="sk-bar" id="skBar"><b id="skCount" role="status"></b><button class="btn" type="button" id="skClear" disabled>Bỏ hết</button><button class="btn primary" type="button" id="skReview" disabled>Xem lại và lưu</button></div></div>
         <div class="v2-note sk-msg" id="skMsg" role="status"></div>
-        <div id="skTable"><div class="empty">Đang tải danh sách SKU…</div></div></div>
-      <div class="sk-bar" id="skBar" hidden><b id="skCount" role="status"></b><button class="btn" type="button" id="skClear">Bỏ hết</button><button class="btn primary" type="button" id="skReview">Xem lại và lưu</button></div>`;
+        <div id="skTable"><div class="empty">Đang tải danh sách SKU…</div></div></div>`;
     setView(lead() ? 'pl' : 'sku');
     if($('skView')) $('skView').onclick = e => { const b = e.target.closest('[data-view]'); if(b && data && b.dataset.view !== view){ setView(b.dataset.view); drawTable(); } };
     $('skQ').oninput = e => { F.q = e.target.value; if(data) drawTable(); };
     $('skPic').onchange = e => { F.pic = e.target.value; drawTable(); };
+    $('skPics').onclick = e => { const b = e.target.closest('[data-pic]'); if(!b) return; F.pic = $('skPic').value = b.dataset.pic; drawTable(); const on = $('skPics').querySelector('.active'); if(on) on.focus(); };
     $('skLc').onclick = e => { const b = e.target.closest('[data-lc]'); if(!b) return; F.lc = b.dataset.lc; drawTable(); const on = $('skLc').querySelector('.active'); if(on) on.focus(); };
     $('skTable').onchange = e => { const k = e.target.dataset.k; if(k === undefined) return;
       const was = view === 'pl' ? lines.get(k).pic : bySku.get(k).lifecycle;
@@ -200,7 +208,7 @@ async function render(){
   await refresh();
   if(!data) return;
   if(F.pic === null) F.pic = !lead() && data.skus.some(r => r.pic === mine()) ? mine() : '';   // a PIC opens the tab on their own SKUs
-  $('skPic').innerHTML = '<option value="">Tất cả</option>' + [...new Set(data.skus.map(r => r.pic).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi')).map(p => `<option${p === F.pic ? ' selected' : ''}>${esc(p)}</option>`).join('');
+  $('skPic').innerHTML = '<option value="">Tất cả</option>' + allPics().map(p => `<option${p === F.pic ? ' selected' : ''}>${esc(p)}</option>`).join('');
   drawTable();
 }
 
