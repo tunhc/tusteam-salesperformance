@@ -19,6 +19,7 @@ const isDash = href => Object.values(DASH_PAGE).includes(href);
 const I = {
   home:'<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
   sales:'<path d="M4 19V5"/><path d="M4 19h16"/><path d="m7 15 4-4 3 3 5-6"/>',
+  deal:'<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3"/>',
   market:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
   team:'<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17.5" cy="9" r="2.5"/><path d="M16 14.2c2.9.2 5 2.5 5 5.8"/>',
   book:'<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/><path d="M8 7h7"/>',
@@ -94,12 +95,16 @@ const DASH_TABS = [
   {tab:'perf', label:'Product Performance', d:'GMV, vì sao tăng giảm, CM3, SKU cần xử lý', icon:'layers'},
   {tab:'wr', label:'Weekly Review', d:'PIC cập nhật thị trường hằng tuần', icon:'edit'},
   {tab:'ads', label:'Ads Performance', d:'Chi tiêu, ACOS, khuyến nghị', icon:'ads'},
+];
+const DEAL_TABS = [
   {tab:'vm', label:'VM deal', d:'Danh sách ASIN hỏi VM mỗi tháng', icon:'table'},
   {tab:'plan', label:'Kế hoạch deal', d:'Deal Vendor Central của cả team, CM3 và chi phí dự kiến', icon:'table'},
 ];
+const dashKids = tabs => tabs.map(t => ({id:'dash-' + t.tab, label:t.label, href:DASH_PAGE[t.tab]}));
 const NAV = [
   {id:'home', label:'Trang chủ', icon:'home', href:'index.html'},
-  {id:'sales', label:'Sales Performance', icon:'sales', kids:DASH_TABS.map(t => ({id:'dash-' + t.tab, label:t.label, href:DASH_PAGE[t.tab]}))},
+  {id:'sales', label:'Sales Performance', icon:'sales', kids:dashKids(DASH_TABS)},
+  {id:'deal', label:'Deal', icon:'deal', kids:dashKids(DEAL_TABS)},
   {id:'market', label:'Market', icon:'market', kids:[{id:'mk-daily', label:'Daily · PIC view', href:DASH_PAGE.mk + '?view=daily'}, {id:'mk-mgr', label:'Managerial view', href:DASH_PAGE.mk + '?view=managerial'}]},
   {id:'team', label:'Team', icon:'team', kids:[{id:'org', label:'Org Chart', href:'org.html'}, {id:'people', label:'Portfolio nhân sự', href:'people.html'}]},
   {id:'kb', label:'Knowledge Hub', icon:'book', kids:[{id:'handbooks', label:'Handbooks', href:'handbooks.html'}, {id:'qa', label:'Q&A', href:'qa.html'}, {id:'glossary', label:'Từ điển', href:'glossary.html'}]},
@@ -144,7 +149,7 @@ function renderRail(){
   NAV.forEach((n, idx) => {
     if (idx === 1) h += `<div class="gl">Workspaces</div>`;
     if (!n.kids){ h += `<a class="nav ${cur.id === n.id ? 'on' : ''}" href="${n.href}">${svg(n.icon)}<span>${n.label}</span>${isDash(n.href) ? '<em class="ext">Dashboard</em>' : ''}</a>`; return; }
-    const open = (cur.parent && cur.parent.id === n.id) || n.id === 'sales';
+    const open = (cur.parent && cur.parent.id === n.id) || n.id === 'sales' || n.id === 'deal';
     h += `<div class="grp ${open ? 'open' : ''}"><button class="nav ${cur.parent && cur.parent.id === n.id ? 'on' : ''}" type="button" data-grp>${svg(n.icon)}<span>${n.label}</span><svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg></button><div class="sub">${n.kids.map(k => `<a class="nav ${cur.id === k.id ? 'on' : ''}" href="${k.href}"><span>${k.label}</span></a>`).join('')}</div></div>`;
   });
   h += `<div class="rail-foot"><span class="dot"></span>Đã đăng nhập<br><span id="railUser"></span></div>`;
@@ -641,7 +646,7 @@ PAGES.qa.after = () => {
 /* ---------- Command palette ---------- */
 const CMD = [
   {g:'Trang', t:'Trang chủ', s:'Portal', href:'index.html'},
-  ...DASH_TABS.map(t => ({g:'Dashboard', t:t.label, s:t.d, href:DASH_PAGE[t.tab]})),
+  ...DASH_TABS.concat(DEAL_TABS).map(t => ({g:'Dashboard', t:t.label, s:t.d, href:DASH_PAGE[t.tab]})),
   {g:'Dashboard', t:'Market', s:'Thị trường & đối thủ', href:DASH_PAGE.mk},
   ...FLAT.filter(f => !isDash(f.href) && f.id !== 'home').map(f => ({g:'Trang', t:f.label, s:f.parent ? f.parent.label : '', href:f.href})),
   ...PEOPLE.map(p => ({g:'Người', t:p.name, s:p.role, person:p.id})),

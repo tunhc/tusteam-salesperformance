@@ -958,9 +958,6 @@ button.ch-step{cursor:pointer}button.ch-step:hover,.ch-step[aria-pressed="true"]
 .deal-ui header .hd-l{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}
 .deal-ui header h1{margin:0;font-size:19px}
 .deal-ui header .pill{font-size:12px;padding:3px 10px;font-weight:600}
-.deal-ui .hdr-mustgain:not([hidden]){display:flex;flex-wrap:wrap;gap:0 10px;align-items:baseline}
-.deal-ui .hdr-mustgain .hmg-lbl{font-size:12px;letter-spacing:0;font-weight:600}
-.deal-ui .hdr-mustgain .hmg-val{font-size:19px}
 .deal-ui main{padding-top:14px;padding-bottom:96px}
 .deal-ui .card{margin-bottom:14px}
 .deal-ui .card h3{font-size:15px}

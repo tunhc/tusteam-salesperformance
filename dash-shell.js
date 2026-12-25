@@ -13,12 +13,12 @@ try { var ttTheme = localStorage.getItem('tt-theme'); if(ttTheme) document.docum
   var tab = window.DASH_TAB, P = window.DASH_PAGES, T = window.DASH_TITLES;
   // tip.js is document.write()-loaded and only runs after this file: use its tipI when present, else the same markup.
   var tipI = function(h){ return window.tipI ? window.tipI(h) : '<span class="tipi" tabindex="0" role="button" aria-label="Giải thích">i<span class="tipi-b">' + h + '</span></span>'; };
-  var I = {"home": "<path d=\"M3 11 12 4l9 7\"/><path d=\"M5 10v10h14V10\"/><path d=\"M10 20v-6h4v6\"/>", "sales": "<path d=\"M4 19V5\"/><path d=\"M4 19h16\"/><path d=\"m7 15 4-4 3 3 5-6\"/>", "market": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18\"/>", "team": "<circle cx=\"9\" cy=\"8\" r=\"3.2\"/><path d=\"M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6\"/><circle cx=\"17.5\" cy=\"9\" r=\"2.5\"/><path d=\"M16 14.2c2.9.2 5 2.5 5 5.8\"/>", "book": "<path d=\"M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z\"/><path d=\"M4 19V5\"/><path d=\"M8 7h7\"/>"};
+  var I = {"home": "<path d=\"M3 11 12 4l9 7\"/><path d=\"M5 10v10h14V10\"/><path d=\"M10 20v-6h4v6\"/>", "sales": "<path d=\"M4 19V5\"/><path d=\"M4 19h16\"/><path d=\"m7 15 4-4 3 3 5-6\"/>", "deal": "<path d=\"M3 12V4h8l10 10-8 8z\"/><circle cx=\"7.5\" cy=\"8.5\" r=\"1.3\"/>", "market": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18\"/>", "team": "<circle cx=\"9\" cy=\"8\" r=\"3.2\"/><path d=\"M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6\"/><circle cx=\"17.5\" cy=\"9\" r=\"2.5\"/><path d=\"M16 14.2c2.9.2 5 2.5 5 5.8\"/>", "book": "<path d=\"M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z\"/><path d=\"M4 19V5\"/><path d=\"M8 7h7\"/>"};
   var svg = function(k){ return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + I[k] + '</svg>'; };
   var chev = '<svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg>';
   var link = function(href, label, on, icon){ return '<a class="nav' + (on ? ' on' : '') + '" href="' + href + '">' + (icon ? svg(icon) : '') + '<span>' + label + '</span></a>'; };
   var group = function(icon, label, kids, open, on){ return '<div class="grp' + (open ? ' open' : '') + '"><button class="nav' + (on ? ' on' : '') + '" type="button" data-grp>' + svg(icon) + '<span>' + label + '</span>' + chev + '</button><div class="sub">' + kids + '</div></div>'; };
-  var salesTabs = ['sales', 'btr', 'inv', 'perf', 'wr', 'ads', 'vm', 'plan'];
+  var salesTabs = ['sales', 'btr', 'inv', 'perf', 'wr', 'ads'], dealTabs = ['vm', 'plan'];   // numbers to read; deals to work on
   // Market has two views on the same page: ?view=daily | managerial, else the last one used (market.js state)
   var MKV = {daily: 'Daily · PIC view', managerial: 'Managerial view'};
   var mkView = function(){ var q = new URLSearchParams(location.search).get('view'); if(MKV[q]) return q;
@@ -28,6 +28,7 @@ try { var ttTheme = localStorage.getItem('tt-theme'); if(ttTheme) document.docum
     + link('index.html', 'Trang chủ', false, 'home')
     + '<div class="gl">Workspaces</div>'
     + group('sales', 'Sales Performance', salesTabs.map(function(t){ return link(P[t], T[t], t === tab); }).join(''), true, salesTabs.indexOf(tab) >= 0)
+    + group('deal', 'Deal', dealTabs.map(function(t){ return link(P[t], T[t], t === tab); }).join(''), true, dealTabs.indexOf(tab) >= 0)
     + group('market', T.mk, mkLink('daily') + mkLink('managerial'), tab === 'mk', tab === 'mk')
     + group('team', 'Team', link('org.html', 'Org Chart') + link('people.html', 'Portfolio nhân sự'), false, false)
     + group('book', 'Knowledge Hub', link('handbooks.html', 'Handbooks') + link('glossary.html', 'Q&amp;A · Từ điển'), false, false);
@@ -37,12 +38,12 @@ try { var ttTheme = localStorage.getItem('tt-theme'); if(ttTheme) document.docum
   // shows tab t: title, view, menu highlight (also used when switching tabs inside the page, below)
   function mark(t){
     document.getElementById('dTitle').textContent = T[t];
-    document.getElementById('dCrumb').innerHTML = t === 'mk' ? T.mk + ' <i>/</i> <b>' + MKV[mkView()] + '</b>' : (salesTabs.indexOf(t) >= 0 ? 'Sales Performance <i>/</i> ' : '') + '<b>' + T[t] + '</b>';
+    document.getElementById('dCrumb').innerHTML = t === 'mk' ? T.mk + ' <i>/</i> <b>' + MKV[mkView()] + '</b>' : (salesTabs.indexOf(t) >= 0 ? 'Sales Performance <i>/</i> ' : dealTabs.indexOf(t) >= 0 ? 'Deal <i>/</i> ' : '') + '<b>' + T[t] + '</b>';
     document.title = 'Yes4All · ' + T[t];
     document.querySelectorAll('main > .view').forEach(function(v){ v.classList.toggle('active', v.id === 'view-' + (t === 'pic' ? 'sku' : t)); });
     document.querySelectorAll('#dRail a.nav').forEach(function(a){ a.classList.toggle('on', a.dataset.mkv ? t === 'mk' && a.dataset.mkv === mkView() : a.getAttribute('href') === P[t]); });
     document.querySelectorAll('#dRail .grp').forEach(function(g){ g.querySelector('[data-grp]').classList.toggle('on', !!g.querySelector('a.nav.on')); });
-    document.querySelector('.hdr-mustgain').hidden = t === 'up' || t === 'pic' || t === 'sku';   // a sales number: not on the pages that set up targets and SKUs
+    document.querySelector('.hdr-mustgain').hidden = ['up', 'pic', 'sku'].concat(dealTabs).indexOf(t) >= 0;   // a sales number: not on the pages that set up targets and SKUs, nor on those of the deals
     document.body.classList.toggle('deal-ui', ['vm', 'plan', 'sku', 'pic'].indexOf(t) >= 0);   // the look of the deal pages and their dialogs (dashboard.css)
     markSetupLinks(t);
     app.classList.remove('open');
