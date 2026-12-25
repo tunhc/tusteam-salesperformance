@@ -2171,7 +2171,7 @@ V2.openTrend = function(sku){
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-trend]'); if(b) V2.openTrend(b.dataset.trend); });
 
 // ---- Hover card of an ASIN ([data-pid]): picture, title, price now, rating, sold in a month. Market, VM deal and Kế hoạch deal.
-//      of(asin, element) → a row of keepa_products, plus y4a (our own brand), badge (deal on Amazon) and deal (html: our deal); what is missing is left out.
+//      of(asin, element) → a row of keepa_products, plus y4a (our own brand), badge (deal on Amazon) with kind (its colour, .k-*) and deal (html: our deal); what is missing is left out.
 //      The title tooltip under it is held back while the card shows, so the two do not stack ----
 let pidBox = null;
 V2.hoverCard = function(view, of){
@@ -2185,7 +2185,7 @@ V2.hoverCard = function(view, of){
       isNum(k.monthly_sold) && k.monthly_sold > 0 ? `${fN(k.monthly_sold)}+ <span>/ tháng</span>` : ''].filter(Boolean);
     const tip = a.closest('[title]'); if(tip){ tip.dataset.ttl = tip.title; tip.removeAttribute('title'); }
     if(!pidBox){ pidBox = document.createElement('div'); pidBox.className = 'mk-pid'; pidBox.setAttribute('role', 'tooltip'); document.body.appendChild(pidBox); }
-    pidBox.innerHTML = `${img ? `<img src="${img}" alt="" referrerpolicy="no-referrer">` : '<div class="nb">Chưa có ảnh</div>'}<div class="bd"><div class="br${k.y4a ? ' y' : ''}">${esc(k.brand || '—')} · ${esc(asin)}</div><div class="tt">${esc(k.title || 'Chưa có tiêu đề')}</div>${k.badge ? `<div class="amzb"><span class="mk-amzb">${esc(k.badge)}</span></div>` : ''}
+    pidBox.innerHTML = `${img ? `<img src="${img}" alt="" referrerpolicy="no-referrer">` : '<div class="nb">Chưa có ảnh</div>'}<div class="bd"><div class="br${k.y4a ? ' y' : ''}">${esc(k.brand || '—')} · ${esc(asin)}</div><div class="tt">${esc(k.title || 'Chưa có tiêu đề')}</div>${k.badge ? `<div class="amzb"><span class="mk-amzb ${k.kind || ''}">${esc(k.badge)}</span></div>` : ''}
       ${meta.length ? `<div class="mt">${meta.map(x => `<b>${x}</b>`).join('')}</div>` : ''}${k.deal ? `<div class="own">${k.deal}</div>` : ''}</div>`;
     pidBox.classList.add('show');
   };

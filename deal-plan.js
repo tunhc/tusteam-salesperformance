@@ -521,7 +521,7 @@ function drawCalendar(){
   const key = on && box.contains(on) ? ['deal', 'open', 'step', 'now', 'cm3', 'cm3all'].map(k => on.dataset[k] !== undefined && `[data-${k}="${CSS.escape(on.dataset[k])}"]`).find(Boolean) : '';
   const list = onCalendar(), rows = C.rows(list, calMonth, day), sum = C.compare(list, calMonth);
   const wait = [!sales && !salesError && everyDeal().some(d => A.tracked(d, day)) && 'số bán thật', !vmBudget && 'VM deal'].filter(Boolean);
-  box.innerHTML = `<div class="dc-bar-top"><div class="dc-nav" role="group" aria-label="Chọn tháng"><button type="button" class="btn small" data-step="-1" aria-label="Tháng trước">‹ Tháng trước</button><b role="status">Tháng ${my(calMonth)}</b><button type="button" class="btn small" data-step="1" aria-label="Tháng sau">Tháng sau ›</button>${calMonth === day.slice(0, 7) ? '' : '<button type="button" class="btn small" data-now="">Tháng này</button>'}</div><small>${wait.length ? `Đang tải ${wait.join(' và ')}…` : 'Bấm tên PL để xem từng SKU, bấm một thanh để xem deal.'}</small></div>
+  box.innerHTML = `<div class="dc-bar-top"><div class="dc-nav" role="group" aria-label="Chọn tháng"><button type="button" class="btn small" data-step="-1" aria-label="Tháng trước">‹ Tháng trước</button><b role="status">Tháng ${my(calMonth)}</b><button type="button" class="btn small" data-step="1" aria-label="Tháng sau">Tháng sau ›</button>${calMonth === day.slice(0, 7) ? '' : '<button type="button" class="btn small" data-now="">Tháng này</button>'}</div><small>${wait.length ? `Đang tải ${wait.join(' và ')}…` : 'Bấm tên PL để tách mỗi SKU một hàng, bấm một deal để xem chi tiết.'}</small></div>
     ${vmError ? notice('Chưa đọc được VM deal của kỳ chưa khóa nên lịch <b>còn thiếu các deal đó</b>. Bấm Tải lại để thử lại.') : vmBudget && !vmEvents && F.event ? notice('Chưa đọc được event của VM deal nên bộ lọc Event có thể thiếu VM deal. Bấm Tải lại để thử lại.') : ''}
     ${rows.length ? C.legendHtml() + C.calendarHtml(rows, calMonth, day, opened, sku => pic({sku}, 'sm')) : '<div class="empty">Không có deal nào trong tháng này</div>'}
     ${rows.length ? `<h4 class="dc-h">Bán thật so với đáng lẽ, theo Main PL</h4><div class="hint">PL hụt nhiều nhất nằm trên cùng. Tính deal Vendor Central và VM deal đã khóa có chạy trong tháng; deal qua hai tháng tính cả deal.</div>${sum.length ? C.chartHtml(sum) : `<div class="empty">${salesError ? 'Chưa đọc được số bán thật.' : wait.length ? 'Đang tải số bán thật…' : 'Chưa có deal nào có số bán trong tháng này.'}</div>`}
@@ -535,8 +535,9 @@ function drawCalendar(){
 function productOf(asin, el){
   const k = products.get(asin) || {}, at = el.closest('[data-deal], [data-cm3]'), x = at && onCalendar().find(e => String(e.deal.id) === (at.dataset.deal || at.dataset.cm3));
   const d = x ? x.deal : [...skus.values()].find(s => s.asin === asin) || {}, s = x && C.status(x, R.today(new Date())), z = x && ['run', 'short'].includes(s) ? amazon(d) : null;
-  return {...k, brand: k.brand || 'Yes4All', title: k.title || skuOf(d).product_name, y4a: true, badge: z && z.last ? z.last.badge : '',
-    deal: x ? `${C.chip(d.sku, d)}<div>${(d.price ?? null) !== null ? `${d.price_now > d.price ? money(d.price_now) + ' → ' : ''}<b>${money(d.price)}</b> · ` : ''}${span(d)}</div><div class="${s}">${C.STATUS[s].join(' ')}</div>` : ''};
+  const sku = d.sku || '';
+  return {...k, brand: sku || k.brand || 'Yes4All', title: k.title || (skus.get(sku) || {}).product_name, y4a: true, badge: x ? (z && z.last && z.last.badge) || d.type : '', kind: x ? C.kind(d.type) : '',
+    deal: x ? `${esc(C.called({...d, price_now: null}))}${C.depth(d) ? ` <b>${C.depth(d)}</b>` : ''}${(d.price ?? null) !== null ? ` · ${d.price_now > d.price ? money(d.price_now) + ' → ' : ''}<b>${money(d.price)}</b>` : ''} · ${span(d)}<div class="${s}">${C.STATUS[s].join(' ')}</div>` : ''};
 }
 function showDeal(id){
   const d = onCalendar().map(x => x.deal).find(x => String(x.id) === id);

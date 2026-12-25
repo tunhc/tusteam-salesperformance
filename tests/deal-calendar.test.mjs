@@ -31,7 +31,7 @@ test('E07-REQ-29: deals that meet are on different lines, also where only their 
   assert.deepEqual(lane(deal('A1', d(20), d(20)), deal('A1', d(21), d(28))), [0, 1]);   // one day: the words stand on the next days
   // whatever the days: no two bars of a line share a day, and none leaves the month
   const many = Array.from({length: 60}, (_, i) => { const from = 1 + i * 7 % 31; return deal('A' + i % 3, d(from), d(Math.min(31, from + i * 5 % 9)), {type: i % 2 ? 'Lightning Deal' : 'PED'}); });
-  bars(many).forEach(p => [p, ...p.skus].forEach(({items}) => items.forEach((x, k) => { assert.ok(x.a >= 1 && x.b <= 31 && x.a <= x.from && x.b >= x.to); items.slice(k + 1).forEach(y => assert.ok(x.lane !== y.lane || x.b < y.a || y.b < x.a)); })));
+  bars(many).forEach(p => [p, ...p.skus].forEach(({items}) => items.forEach((x, k) => { assert.ok(x.a >= 1 && x.b <= 31 + C.OUT && x.a <= x.from && x.b >= x.to); items.slice(k + 1).forEach(y => assert.ok(x.lane !== y.lane || x.b < y.a || y.b < x.a)); })));
 });
 test('E07-REQ-30: a deal over two months is in both and says so', () => {
   const x = deal('A1', '2026-12-27', '2027-01-05'), at = m => { const i = bars([x], m)[0].items[0]; return [i.from, i.to, i.before, i.after]; };
@@ -85,19 +85,20 @@ test('text of the plan is no html', () => {
   const html = C.calendarHtml(r, M, TODAY, new Set()) + C.calendarHtml(r, M, TODAY, new Set(['<img src=x>'])) + C.chartHtml(C.compare([e], M));
   assert.doesNotMatch(html, /<img|"><b>"/);
 });
-test('a bar says SKU and type in the colour of the Deals alert, with its picture and the ASIN for the card on hover', () => {
+test('a bar is the chip of the Deals alert: picture, SKU, short name and depth, the colour of the type, the ASIN for the card on hover', () => {
   const pic = sku => `<i data-pic="${sku}"></i>`, html = (list, open = new Set()) => C.calendarHtml(C.rows(list, M, TODAY), M, TODAY, open, pic);
-  const [x] = entries([deal('A1', d(1), d(20), {type: 'VPC'})]);
-  assert.match(html([{...x, asin: 'B0TEST0001'}]), /data-pid="B0TEST0001".*<i data-pic="A1"><\/i><span class="mk-dk dc-c k-cpn">A1<em>VPC<\/em><\/span>/s); assert.doesNotMatch(html([x]), /data-pid/);   // no ASIN, no card
+  const [x] = entries([deal('A1', d(1), d(20), {type: 'Best Deal', price: 32, price_now: 40})]);
+  assert.match(html([{...x, asin: 'B0TEST0001'}]), /class="dc-bar k-bd [^>]*data-pid="B0TEST0001".*<i data-pic="A1"><\/i><b>A1<\/b><em>BD −20%<\/em>/s); assert.doesNotMatch(html([x]), /data-pid/);   // no ASIN, no card
   globalThis.DealRules.TYPES.forEach(t => assert.ok(C.KIND[t], t)); assert.equal(C.kind('VM Deal'), 'k-amz');
-  assert.match(C.chip('A1', {type: 'Best Deal', price: 32, price_now: 40}), /k-bd">A1<em>Best Deal −20%<\/em>/); [[40, 40], [45, 40], [null, 40], [32, null]].forEach(([price, price_now]) => assert.match(C.chip('A1', {type: 'PED', price, price_now}), /<em>PED<\/em>/));   // as deep as it was saved
-  // a trouble is written out next to them
-  const [late] = entries([deal('A1', d(1), d(5))], [['A1', d(2), 10]]); assert.match(html([late]), /<small class="late">xong, bán hụt<\/small>/);
+  assert.deepEqual([['Coupon', 32, 40], ['Lightning Deal', 30, 40], ['PED', 40, 40], ['PED', 45, 40], ['VPC', null, 40], ['VM Deal', 32, null]].map(([type, price, price_now]) => C.called({type, price, price_now})), ['Cpn 20%', 'Lightning −25%', 'PED', 'PED', 'VPC', 'VM']);
+  // a trouble is written out next to them, a deal that is over has a tick
+  const [late, done] = entries([deal('A1', d(1), d(5)), deal('A2', d(1), d(5))], [['A1', d(2), 10], ['A2', d(2), 90]]); assert.match(html([late]), /<small>▼ bán hụt<\/small>/); assert.match(html([done]), /<small>✓<\/small>/);
 });
-test('a long SKU in the middle of the month: the words begin where the bar begins, only at the end of the month they move left', () => {
-  [d(4), d(16), d(26)].forEach(from => { const i = bars([deal('A1-LONG-SKU-NAME-1', from, from, {type: 'Lightning Deal'})])[0].items[0]; assert.ok(i.a >= 1 && i.b <= 31, from); assert.equal(i.a === i.from, from !== d(26)); });
+test('the words always begin where the bar begins; after the end of the month there is room for them, and a deal that goes on runs through it', () => {
+  [d(4), d(16), d(26), d(31)].forEach(from => { const i = bars([deal('A1-LONG-SKU-NAME-1', from, from, {type: 'Lightning Deal'})])[0].items[0]; assert.ok(i.a === i.from && i.b > i.to && i.b <= 31 + C.OUT, from); });
+  assert.equal(bars([deal('A1', d(5), '2027-01-05')])[0].items[0].b, 31 + C.OUT);
 });
-test('pictures: on every bar, and on the PL while it is closed, on its SKUs once it is open', () => {
+test('pictures: one on every bar, whether the PL is open or not', () => {
   const r = bars([deal('A1', d(1), d(3)), deal('A2', d(5), d(6))]), n = open => (C.calendarHtml(r, M, TODAY, open, sku => `<i data-pic="${sku}"></i>`).match(/data-pic=/g) || []).length;
-  assert.equal(n(new Set()), 4); assert.equal(n(new Set(r.map(p => p.pl))), 4);
+  assert.equal(n(new Set()), 2); assert.equal(n(new Set(r.map(p => p.pl))), 2);
 });
