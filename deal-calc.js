@@ -8,7 +8,8 @@
 //
 // The CM3 formula is V3.cm3Calc (v3.js) and the selling price is V2.priceNow (v2.js); neither is repeated here.
 // Several prices for one SKU: facts = await DC.load(sku) once, then DC.compute(facts, input, V3.cm3Calc) per price (null facts = unknown SKU, which compute refuses).
-// check, missingCost and compute are pure; load reads Supabase. Tests: node --test tests/deal-calc.test.mjs
+// cm3At is the CM3 at any price, Ads and promo rate, for what a deal really brought (deal-actual.js).
+// check, missingCost, cm3At and compute are pure; load reads Supabase. Tests: node --test tests/deal-calc.test.mjs
 globalThis.DealCalc = (function(){
 'use strict';
 
@@ -84,6 +85,14 @@ function maxFunding(price, cm3At){
   return lo / 100;
 }
 
+// The CM3 per unit of a SKU that lacks no cost: (selling price, Ads and promo as parts of it) → $. Expected and real CM3 both come from here
+function cm3At(cost, channel, cm3Calc){
+  const lane = laneOf(cost, channel), k = {...cost};
+  ['fob', 'duty', 'weight_lb', 'cbm', 'asp_canon', REV[lane]].forEach(f => { k[f] = +k[f]; });
+  // sell-in per unit stays as it is: a deal lowers the selling price, not the price Amazon buys at
+  return (price, adsRate, promoRate) => cm3Calc(k, lane, price, k[REV[lane]], adsRate, promoRate).cm3;
+}
+
 // facts = what load() returns, null = no such SKU; cm3Calc = V3.cm3Calc
 function compute(facts, input, cm3Calc){
   const errors = check(input);
@@ -98,11 +107,8 @@ function compute(facts, input, cm3Calc){
     units: null, gmv: null, totalFunding: null};
   if(noCost.length) missing.push('thiếu cost: ' + noCost.join(', '));
   else {
-    const k = {...cost};
-    ['fob', 'duty', 'weight_lb', 'cbm', 'asp_canon', REV[lane]].forEach(f => { k[f] = +k[f]; });
-    // sell-in per unit stays as it is: a deal lowers the selling price, not the price Amazon buys at
-    const cm3 = (p, fund) => cm3Calc(k, lane, p, k[REV[lane]], adsRate, fund / p).cm3;
-    out.normalPrice = k.asp_canon; out.cm3Normal = cm3(k.asp_canon, 0); out.cm3NormalPct = out.cm3Normal / k.asp_canon;
+    const at = cm3At(cost, channel, cm3Calc), cm3 = (p, fund) => at(p, adsRate, fund / p), rrp = +cost.asp_canon;
+    out.normalPrice = rrp; out.cm3Normal = cm3(rrp, 0); out.cm3NormalPct = out.cm3Normal / rrp;
     out.cm3Deal = cm3(price, funding); out.cm3DealPct = out.cm3Deal / price;
     if(lane !== 'SPT') out.maxFunding = maxFunding(price, f => cm3(price, f));   // SPT: funding is not in its CM3
   }
@@ -164,5 +170,5 @@ async function quote(input){
   return compute(await load(input.sku), input, V3.cm3Calc);
 }
 
-return {TYPES: [...TYPE_UPLIFT.keys()], LANES, REV, PAGE, check, laneOf, missingCost, compute, load, quote};
+return {TYPES: [...TYPE_UPLIFT.keys()], LANES, REV, PAGE, check, laneOf, missingCost, cm3At, compute, load, quote};
 })();
