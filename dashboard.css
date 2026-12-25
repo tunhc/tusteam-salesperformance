@@ -703,6 +703,13 @@ nav.tabs .dme-menu a[aria-current]{background:rgba(255,112,0,.1);font-weight:700
 .fs-tips{margin:0;padding-left:18px;color:var(--muted);font-size:12px;line-height:1.6}
 @media (max-width:620px){.fs{grid-template-columns:1fr}.fs-next{height:30px}.fs-next svg{transform:rotate(90deg)}}
 .sk-dlg .notice{margin:0}.sk-dlg .tablewrap{max-height:320px}
+/* VM deal (vm-deal.js) */
+.vm-pick{display:inline-flex;align-items:center;gap:8px;cursor:pointer}
+.vm-pick input,#vmAll{width:16px;height:16px;margin:0;accent-color:var(--orange);cursor:pointer;vertical-align:middle}
+#vmGroups{align-items:center}.vm-bar{min-height:34px;margin-bottom:8px}.vm-bar .hint{margin:0}.vm-bar:empty{display:none}
+.vm-top{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:10px 16px;font-size:13px}.vm-top .badge{margin-left:6px}.vm-top .sk-was{display:inline;margin-left:6px}
+#vmPics td{white-space:normal}#vmWhy{max-width:190px}
+:is(#vmTop,#vmProg,#vmBody)[inert]{opacity:.6}
 /* phone: the search takes its own row, the account button stays on the first row at the right */
 @media (max-width:760px){nav.tabs .dacct{order:1;margin-left:auto}nav.tabs .gsearch{order:2}#gSearchChip{order:3}}
 
