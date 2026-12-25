@@ -8,7 +8,7 @@ import { UPLIFT } from './uplift-start.mjs';
 
 const source = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8'), run = code => (0, eval)(code);
 globalThis.window = globalThis;
-['deal-calc.js', 'deal-rules.js', 'vm-list.js', 'vm-decide.js', 'deal-factors.js'].forEach(f => run(source(f)));
+['deal-calc.js', 'deal-rules.js', 'vm-list.js', 'vm-decide.js', 'deal-actual.js', 'deal-forecast.js', 'deal-factors.js'].forEach(f => run(source(f)));
 const v3 = source('v3.js'), from = v3.indexOf('const R_LB'), end = v3.indexOf('\n}', v3.indexOf('function cm3Calc')) + 2, cm3Calc = run(`(() => { ${v3.slice(from, end)} return cm3Calc; })()`);
 const {DealCalc: DC, DealRules: R, VmDecide: WD, DealFactors: DF} = globalThis;
 
@@ -61,6 +61,7 @@ test('E08-REQ-18: factors() takes the newest set, and throws rather than guess',
   let reply; const asked = [];
   globalThis.sb = {from: t => { const q = {select: c => { asked.push(t, c); return q; }, order: (c, o) => { asked.push(c, o.ascending); return q; }, limit: async () => { if(reply instanceof Error) throw reply; return reply; }}; return q; }};
   reply = {data: [NEW], error: null}; assert.deepEqual(await DC.factors(), NEW); assert.deepEqual(asked, ['uplift_factor_sets', 'id,type,discount', 'id', false]);
+  reply = {data: [{...NEW, type: Object.fromEntries(Object.entries(NEW.type).reverse())}], error: null}; assert.deepEqual(Object.keys((await DC.factors()).type), DC.TYPES, 'the database has its own order');
   const {VPC, ...lacks} = UPLIFT.type;
   for(const bad of [{data: null, error: {code: '42P01', message: 'x'}}, new Error('offline'), {data: [], error: null}, {data: [{...UPLIFT, type: lacks}], error: null}, {data: [{...UPLIFT, discount: {...UPLIFT.discount, 20: '1.3'}}], error: null}, {data: [{id: 1, type: null, discount: null}], error: null}]){
     reply = bad; await assert.rejects(DC.factors(), e => e.message === 'Chưa tải được hệ số uplift' && !!e.cause); }
@@ -74,8 +75,27 @@ test('E08-REQ-10, 16: one table as typed: every line goes along, errors by line,
   assert.deepEqual([r.errors, r.changes, r.warnings], [[], [['Lightning Deal', 1.5, 1.4]], []]); assert.deepEqual(r.factors, {...UPLIFT.type, 'Lightning Deal': 1.4});
   assert.deepEqual(DF.review('type', UPLIFT.type, {...UPLIFT.type}).changes, []);
   assert.deepEqual(DF.review('type', UPLIFT.type, {...typed, VPC: '9'}).errors, [{key: 'VPC', text: 'VPC: phải từ 0.5 đến 5'}]);
-  const low = DF.review('discount', UPLIFT.discount, {...UPLIFT.discount, 30: '1.2'}); assert.deepEqual(low.errors, []); assert.equal(low.warnings.length, 1); assert.match(low.warnings[0], /Từ 30%.*×1\.2.*Từ 20%.*×1\.3/);
+  const low = DF.review('discount', UPLIFT.discount, {...UPLIFT.discount, 30: '1.2'}); assert.deepEqual(low.errors, []); assert.equal(low.warnings.length, 1); assert.match(low.warnings[0], /30% đến dưới 40%.*×1\.20.*20% đến dưới 30%.*×1\.30/);
   assert.deepEqual(DF.review('discount', UPLIFT.discount, {...UPLIFT.discount, 20: '1.5'}).warnings, [], 'the same is fine');
+});
+// deals behind the suggestions, as DealForecast.choose().use gives them: 10 units a day before, 10 days
+const past = (type, off, uplift, start = '2026-10-01', over = {}) => ({deal: {id: type + start + uplift, sku: 'AAA1', type, start_date: start, end_date: start.slice(0, 8) + '20'}, off, uplift, before: 10, days: 10, ...over});
+test('E08-REQ-11: the error of the finished deals with the factors in use and with the new ones, and one of them before and after', () => {
+  const to = v => ({...UPLIFT, type: {...UPLIFT.type, 'Best Deal': v}}), use = [past('Best Deal', .15, 1.21), past('Best Deal', .15, 1.1, '2026-12-05'), past('Coupon', .15, 1.265, '2026-12-08'), past('Best Deal', null, 9)];
+  const good = DF.preview(UPLIFT, to(1.1), use, DC);   // in use 138, 138, 127 (rounded); real 121, 110, 126 or 127
+  assert.deepEqual([good.n, good.moved, good.before.expected, good.after.expected, good.worse], [3, 2, 403, 369, false]); assert.ok(good.after.error < good.before.error);
+  assert.deepEqual([good.example.deal.start_date, good.example.was, good.example.now, good.example.real], ['2026-12-05', 138, 121, 110], 'the latest deal the change is about');
+  assert.equal(DF.preview(UPLIFT, to(2), use, DC).worse, true);
+  const none = DF.preview(UPLIFT, {...UPLIFT, type: {...UPLIFT.type, PED: 3}}, use, DC); assert.deepEqual([none.moved, none.worse, none.example], [0, false, null]);
+  const off = DF.preview(UPLIFT, {...UPLIFT, discount: {...UPLIFT.discount, 10: 1.5}}, [...use, past('Best Deal', 0, 1.25)], DC); assert.deepEqual([off.n, off.moved], [4, 3], 'a deal without a discount keeps × 1');
+  assert.deepEqual(DF.preview(UPLIFT, to(2), [], DC).n, 0);
+  assert.deepEqual(DF.sample(UPLIFT, to(1.1), DC), {type: 'Best Deal', off: 15, was: 138, now: 121}); assert.deepEqual(DF.sample(UPLIFT, {...UPLIFT, discount: {...UPLIFT.discount, 30: 2}}, DC), {type: 'Best Deal', off: 35, was: 188, now: 250});
+});
+test('E08-REQ-12, 13: the suggested factors where there are enough deals, the others as they are; the other table is worked out again with the new ones', () => {
+  const FC = globalThis.DealForecast, use = [1, 2, 3, 4, 5].map(i => past('Best Deal', .15, 1.1, `2026-10-0${i}`)), s = FC.suggest(UPLIFT, use, DC), f = DF.filled('type', UPLIFT.type, s.type);
+  assert.deepEqual(f, {...Object.fromEntries(Object.entries(UPLIFT.type).map(([k, v]) => [k, String(v)])), 'Best Deal': '1'}); assert.equal(DF.filled('discount', UPLIFT.discount, s.discount)[10], '0.9');
+  const r = DF.review('type', UPLIFT.type, f), again = FC.suggest({...UPLIFT, type: r.factors}, use, DC); assert.deepEqual(r.changes, [['Best Deal', 1.25, 1]]);
+  assert.equal(DF.filled('discount', UPLIFT.discount, again.discount)[10], '1.1', 'the difference is gone, it is not put right twice');
 });
 test('E08-REQ-15: the history: what each change replaced, newest first; an old set used again can change both tables', () => {
   const start = {...UPLIFT, changed: 'start'}, a = {...start, id: 2, changed: 'type', type: {...start.type, VPC: 2}}, b = {...a, id: 3, changed: 'discount', discount: {...a.discount, 40: 3}}, c = {...start, id: 4, changed: 'restore', restored_id: 1};
@@ -83,5 +103,5 @@ test('E08-REQ-15: the history: what each change replaced, newest first; an old s
   assert.equal(DF.same(c, start), true); assert.equal(DF.same(c, b), false);
 });
 test('the lines of the page are those of the calculator', () => {
-  assert.deepEqual([...DF.ORDER.type].sort(), [...DC.TYPES].sort()); assert.deepEqual(DF.ORDER.discount, DC.DISCOUNTS);
+  assert.deepEqual(DF.ORDER.type, DC.TYPES); assert.deepEqual(DF.ORDER.discount, DC.DISCOUNTS);
 });

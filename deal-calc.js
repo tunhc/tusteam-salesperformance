@@ -71,10 +71,14 @@ function missingCost(cost, channel){
   return out;
 }
 
-// off = the part taken off the selling price (.15 = 15%), discount = that table of the factors. At or above the selling price: 1
-function discountUplift(off, discount){
-  if(off <= EPS) return 1;
-  return discount[DISCOUNTS.findLast(from => off >= from / 100 - EPS)];
+// the step of a discount (0.15 = 15% off) in a table of the factors: its key, null = no discount
+function discountStep(off, table){
+  return off <= EPS ? null : Object.keys(table).map(Number).filter(from => off >= from / 100 - EPS).reduce((a, b) => Math.max(a, b));
+}
+// at or above the selling price: 1
+function discountUplift(off, table){
+  const step = discountStep(off, table);
+  return step === null ? 1 : table[step];
 }
 
 // highest funding per unit, in whole cents and at most the deal price, that keeps CM3 from going negative.
@@ -130,14 +134,17 @@ function compute(facts, input, cm3Calc){
 // ---------------- data ----------------
 // The factors in use, read each time: {id, type: {'Best Deal': 1.25, …}, discount: {'0': 1.05, '10': 1.1, …}}. Never a number of the code in their place: throws when they
 // cannot be read, are not there yet or lack one. `cause` = what the database said
+// a row of uplift_factor_sets → {id, type, discount} with the lines in the order of the page (the database has its own), or null when a factor is missing
+function factorsOf(row){
+  const part = (table, keys) => Object.fromEntries(keys.map(k => [k, (table || {})[k]])), out = row && {id: row.id, type: part(row.type, TYPES), discount: part(row.discount, DISCOUNTS)};
+  return out && [...Object.values(out.type), ...Object.values(out.discount)].every(v => isNum(v) && v > 0) ? out : null;
+}
 async function factors(){
   const fail = cause => { throw new Error(NO_FACTORS, {cause}); };
   let r;
   try { r = await sb.from('uplift_factor_sets').select('id,type,discount').order('id', {ascending: false}).limit(1); } catch(e){ fail(e); }
   if(r.error) fail(r.error);
-  const row = (r.data || [])[0], full = (table, keys) => !!table && keys.every(k => isNum(table[k]) && table[k] > 0);
-  if(!row || !full(row.type, TYPES) || !full(row.discount, DISCOUNTS)) fail(new Error('uplift_factor_sets: no complete set'));
-  return row;
+  return factorsOf((r.data || [])[0]) || fail(new Error('uplift_factor_sets: no complete set'));
 }
 // the Keepa rows V2.priceMaps needs for one SKU: the export by ASIN and by SKU, then the API rows of every ASIN found
 async function keepaMaps(sku, asin){
@@ -190,5 +197,5 @@ async function quote(input){
   return compute(await load(input.sku), input, V3.cm3Calc);
 }
 
-return {TYPES, DISCOUNTS, NO_FACTORS, LANES, REV, PAGE, check, laneOf, missingCost, cm3At, discountUplift, compute, factors, facts, load, quote};
+return {TYPES, DISCOUNTS, NO_FACTORS, LANES, REV, PAGE, check, laneOf, missingCost, cm3At, discountStep, discountUplift, compute, factorsOf, factors, facts, load, quote};
 })();
