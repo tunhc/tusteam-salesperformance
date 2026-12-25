@@ -42,29 +42,32 @@ function months(entries){
 // the type on the dashboard for one of the old file ("VM Deal (Vendor Manager)", "VPC - Vendor Powered Coupon"), null = none
 const typeOf = (name, types) => types.find(t => String(name || '').trim().toLowerCase().startsWith(t.toLowerCase())) || null;
 const same = d => [d.sku, d.type, d.start_date, d.end_date].join('|');
-// rows of deal_plan_old ({row_no, sku, ...cells}) → {deals: in the shape of a deal of the plan, each once; out: [{deal, why}] that cannot be used, whatever they sold}. plan: the deals of the dashboard
+// rows of deal_plan_old ({row_no, sku, ...cells}) → {deals: in the shape of a deal of the plan, each once; out: [{deal, why}] that cannot be used, whatever they sold;
+//   more: those of out that only lack a type: they may have run, so they can be the "other deal" of the SKU}. plan: the deals of the dashboard
 function old(rows, types, plan){
-  const have = new Set(plan.filter(R.runs).map(same)), first = new Map(), deals = [], out = [];
+  const have = new Set(plan.filter(R.runs).map(same)), first = new Map(), deals = [], out = [], more = [], off = c => /reject|cancel/i.test(c.status || ''), days = d => [d.sku, d.start_date, d.end_date].join('|');
   rows.forEach(c => {
     const price = isNum(c.price) && c.price > 0 ? c.price : null, now = isNum(c.price_now) && c.price_now > 0 ? c.price_now : null;
     const deal = {id: 'old ' + c.row_no, old: true, sku: c.sku, type: typeOf(c.type, types), start_date: c.start_date, end_date: c.end_date, price, price_now: price && now, units: null, cost: null, status: 'Completed', removed_at: null};
-    const why = !isDay(c.start_date) || !isDay(c.end_date) || c.end_date < c.start_date ? WHY.dates : !deal.type ? WHY.type : /reject|cancel/i.test(c.status || '') ? WHY.off : have.has(same(deal)) || first.has(same(deal)) ? WHY.twice : '';
+    const why = !isDay(c.start_date) || !isDay(c.end_date) || c.end_date < c.start_date ? WHY.dates : !deal.type ? WHY.type : off(c) ? WHY.off : have.has(same(deal)) || first.has(same(deal)) ? WHY.twice : '';
     if(!why){ first.set(same(deal), deal); deals.push(deal); return; }
     const twin = why === WHY.twice && first.get(same(deal));
     if(twin && offOf(twin) === null) Object.assign(twin, {price: deal.price, price_now: deal.price_now});   // the same deal, and only this row has both prices
-    out.push({deal, why});
+    out.push({deal, why}); if(why === WHY.type && !off(c)) more.push(deal);
   });
-  return {deals, out};
+  const typed = new Set(deals.map(days));
+  return {deals, out, more: more.filter(d => !typed.has(days(d)))};   // the same days as a deal that has its type: that deal, written twice
 }
 
 // ---------------- which deals can say something about a factor ----------------
 const offOf = d => d.price_now > 0 && d.price > 0 ? 1 - d.price / d.price_now : null;
-// plan, before: [{deal, a: compute(), r: result()}] of the dashboard and of old().deals, others: more deals of these SKUs (accepted VM deals of a month that is not locked)
+// plan, before, more: [{deal, a: compute(), r: result()}] of the dashboard, of old().deals and of old().more, others: more deals of these SKUs (accepted VM deals of a month that is not locked)
 // → [{deal, off: part off the price or null, uplift, why: '' = can be used, wait: not finished yet}]
-function judge(plan, before, others){
+function judge(plan, before, others, more = []){
   // an old deal without promo on its days did not run, so it is no "other deal" either
   const gone = ({a, r}) => !r ? '' : !r.during.days ? WHY.noDays : a.promo > 0 ? '' : r.during.perDay || r.before.perDay ? WHY.notRun : WHY.noSales;
-  const kept = before.map(x => ({...x, gone: gone(x)})), all = [...plan.map(x => x.deal), ...others, ...kept.filter(x => !x.gone).map(x => x.deal)];
+  const kept = before.map(x => ({...x, gone: gone(x)})), twice = o => before.some(({deal: d}) => d.type === 'VM Deal' && d.sku === o.sku && d.start_date === o.start_date && d.end_date === o.end_date);   // an accepted VM deal that is in the old plan too: one deal
+  const all = [...plan.map(x => x.deal), ...others.filter(o => !twice(o)), ...[...kept, ...more].filter(x => !gone(x)).map(x => x.deal)];
   return [...plan.filter(x => x.a), ...kept].map(({deal, r, gone}) => ({deal, off: offOf(deal), uplift: r && r.uplift, wait: !r,
     why: !r ? '' : gone || (!r.during.days || !r.before.days ? WHY.noDays : R.overlaps(all, deal, deal.id).length ? WHY.same : A.prior(deal, all).length ? WHY.prior : r.before.perDay < 1 ? WHY.low : '')}));
 }

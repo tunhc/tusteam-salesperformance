@@ -119,8 +119,21 @@ test('E08-REQ-20: an old deal that did not run is no "other deal"; a Cancelled o
   assert.deepEqual(F.choose(judge([], deals), false).use.map(x => x.deal.id), ['old 1']);
   assert.equal(F.old([row(1)], DC.TYPES, [make({sku: 'OLD1', status: 'Cancelled'})]).deals.length, 1);
 });
+test('E08-REQ-05: an old deal without a type is still the "other deal" of its SKU when it ran, and not when it did not', () => {
+  const rows = [row(1, {type: undefined, start_date: '2026-09-01', end_date: '2026-09-05'}), row(2, {sku: 'OLD1'}), row(3, {type: undefined}), row(4, {sku: 'OLD3'}), row(5, {type: undefined, status: 'Cancelled'})];
+  [[5, 'trước đó có deal khác'], [0, '']].forEach(([promo, why]) => {
+    const {deals, more, out: left} = F.old(rows, DC.TYPES, []); withSales(more[0], {promo}); deals.forEach(d => withSales(d));
+    assert.deepEqual([more.map(d => d.id), left.length], [['old 1'], 3]);   // row 3 is row 4 without its type, row 5 did not run
+    const sales = salesOf([...deals, ...more]), j = F.judge([], facts(deals, sales), [], facts(more, sales));
+    assert.deepEqual(j.map(x => [x.deal.id, x.why]), [['old 2', why], ['old 4', '']]);
+  });
+});
+test('E08-REQ-20: an old VM deal that is also an accepted one of a month nobody locked counts once', () => {
+  const {deals} = F.old([row(1, {type: 'VM Deal (Vendor Manager)'})], DC.TYPES, []), at = {sku: 'OLD1', start_date: '2026-09-10', end_date: '2026-09-14'}; withSales(deals[0]);
+  assert.deepEqual([judge([], deals, [at])[0].why, judge([], deals, [{...at, end_date: '2026-09-13'}])[0].why], ['', 'trùng ngày với deal khác']);
+});
 test('E08-REQ-20: no old plan', () => {
-  assert.deepEqual(F.old([], DC.TYPES, []), {deals: [], out: []});
+  assert.deepEqual(F.old([], DC.TYPES, []), {deals: [], out: [], more: []});
   assert.equal(suggest(seven.map(times => make({times}))).type('Best Deal').suggested, 1.1);
 });
 test('E08-REQ-22: without November and December four of six are left', () => {

@@ -462,7 +462,8 @@ async function loadForecast(){
   const day = R.today(new Date());
   if((!oldPlan && !oldError) || (oldSalesFor && oldSalesFor.plan === oldPlan && oldSalesFor.day === day)) return;
   oldSalesFor = {plan: oldPlan, day};
-  const me = ++oldSalesRun, list = fcOld([]).deals.filter(d => A.tracked(d, day));
+  const me = ++oldSalesRun, o = fcOld([]), list = [...o.deals, ...o.more].filter(d => A.tracked(d, day));
+  factors = oldSales = null; oldSalesError = '';   // nothing of an earlier read is shown for this one
   let r, f = null;
   try { [r, f] = await Promise.all([list.length ? sb.rpc('deal_sales', {p_deals: A.ask(list)}).abortSignal(AbortSignal.timeout(SAVE_WAIT)) : {data: null}, DC.factors()]); if(!r.error && r.data && !r.data.costs) r = {error: {code: 'PGRST202'}}; } catch(e){ r = {error: e}; }
   if(me !== oldSalesRun) return;
@@ -481,7 +482,7 @@ function drawForecast(){
   else if(sales && (!factors || !oldSalesFor || oldSalesFor.plan !== oldPlan)) facts = '<div class="empty">Đang tính hệ số từ các deal đã xong…</div>';
   else if(sales){
     const old = fcOld(plan), of = d => { const a = oldSales ? A.compute(d, oldSales, day) || null : null; return {deal: d, a, r: A.result(d, a, oldSales, skuOf(d).channel, DC, V3.cm3Calc)}; };
-    const judged = [...FC.judge(plan.filter(R.runs).map(deal => ({deal, a: actual(deal), r: result(deal)})), old.deals.map(of), vmDeals.filter(d => !d.final && d.start_date)), ...old.out];
+    const judged = [...FC.judge(plan.filter(R.runs).map(deal => ({deal, a: actual(deal), r: result(deal)})), old.deals.map(of), vmDeals.filter(d => !d.final && d.start_date), old.more.map(of)), ...old.out];
     const c = FC.choose(judged, noPeak), s = fcShown.suggest = FC.suggest(factors, c.use, DC);
     facts = `${oldPlan && oldPlan.length ? '' : notice('<b>Chưa có deal cũ</b>: hệ số bên dưới chỉ tính theo deal trên dashboard.')}
       <div class="df-two"><section id="dpfType"><h5>Theo loại deal</h5>${FC.typeHtml(s)}</section><section id="dpfDiscount"><h5>Theo mức giảm giá</h5>${FC.discountHtml(s)}</section></div>
