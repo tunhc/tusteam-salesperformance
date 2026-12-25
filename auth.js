@@ -211,7 +211,9 @@
         try{ sessionStorage.setItem(PH_KEY, JSON.stringify({exp: Date.now() + PH_TTL, u: TT_AUTH.user.id, m})); }catch(_){}
       }
       fillPhotos(document);
-      new MutationObserver(ms => ms.forEach(r => r.addedNodes.forEach(n => { if(n.nodeType === 1) fillPhotos(n.matches && n.matches('img[data-ph]') ? n.parentNode : n); })))
+      // one cheap pass at most every 120 ms, so pages that re-render big tables / charts pay next to nothing
+      let t = 0;
+      new MutationObserver(() => { if(!t) t = setTimeout(() => { t = 0; fillPhotos(document); }, 120); })
         .observe(document.body, {childList: true, subtree: true});
     }catch(_){}
   }
