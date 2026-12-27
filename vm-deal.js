@@ -743,8 +743,8 @@ function build(page){
     <div id="vmState" role="status"></div>
     <div id="vmProgTop"></div>
     <div class="card vm-top vm-todo" id="vmTodo" role="status" hidden></div>
-    <div class="card" id="vmQuote" hidden><div class="sk-head"><h3>Báo giá của VM</h3></div>${FileSteps.html('vq', {down: 'Tải file mẫu', button: 'Tải Excel', downNote: 'Chỉ cần khi VM không gửi file: có sẵn ASIN, điền Deal price và Funding là đủ. Từ vòng 2 chỉ có ASIN PIC trả giá và ASIN chờ giá VM.',
-      up: 'Kéo file VM gửi vào đây', upNote: 'Để nguyên file của VM, hoặc file mẫu đã điền. Funding là $ mỗi unit. Có Manual PO thì thêm cột "Manual PO", ghi "có". Xem trước rồi mới lưu.'})}</div>
+    <div class="card" id="vmQuote" hidden><div class="sk-head"><h3>Báo giá của VM</h3></div>${FileSteps.html('vq', {down: 'Tải file mẫu', button: 'Tải Excel', downNote: 'Chỉ cần khi VM không gửi file: có sẵn ASIN, điền Deal price và Funding là đủ. ASIN nào có Manual PO thì ghi "có" ở cột cuối. Từ vòng 2 chỉ có ASIN PIC trả giá và ASIN chờ giá VM.',
+      up: 'Kéo file VM gửi vào đây', upNote: 'Để nguyên file của VM, hoặc file mẫu đã điền. Funding là $ mỗi unit. File của VM không có cột Manual PO: ASIN nào có thì thêm cột "Manual PO" và ghi "có". Xem trước rồi mới lưu.'})}</div>
     <div class="card dp-main" id="vmBody" hidden><div class="dp-main-h"><h3><span id="vmTitle">ASIN hỏi VM</span> ${window.tipI ? tipI(RULES) : ''}</h3><div class="cv-toggle" id="vmGroups" role="group" aria-label="Phần của danh sách"></div></div>
       <div class="filterbar"><div class="fld dp-find"><label for="vmQ">Tìm SKU</label><input type="text" id="vmQ" placeholder="SKU, ASIN hoặc tên" autocomplete="off"></div>${fld('vmSt', 'Trạng thái')}${fld('vmPic', 'PIC')}${fld('vmPl', 'Main PL')}${fld('vmHolder', 'Đang chờ ai')}${fld('vmLc', 'Lifecycle')}${fld('vmWhy', 'Lý do')}
         <div class="dp-fbtn"><button class="btn small" id="vmClear" type="button" hidden>Xóa lọc</button></div></div>

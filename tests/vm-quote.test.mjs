@@ -16,7 +16,7 @@ const url = readFileSync(new URL('../dash-shell.js', import.meta.url), 'utf8').m
 if(!existsSync(cached)){ const res = await fetch(url); assert.ok(res.ok, `SheetJS: HTTP ${res.status}`); writeFileSync(cached + process.pid, Buffer.from(await res.arrayBuffer())); renameSync(cached + process.pid, cached); }
 const XLSX = createRequire(import.meta.url)(cached);
 
-const HEAD = ['ASIN', 'Deal price', 'Funding', 'VRP missing', 'Lowest price', 'Note', 'Product name', 'Manual PO (có / không)', 'Số lượng Manual PO', 'VRP $', 'List price', 'Was price'];
+const HEAD = ['ASIN', 'Deal price', 'Funding', 'VRP missing', 'Lowest price', 'Note', 'Product name', 'Manual PO (ghi "có" nếu có)', 'Số lượng Manual PO', 'VRP $', 'List price', 'Was price'];
 const asin = i => 'B0TEST' + String(i).padStart(4, '0');
 const sku = (i, over = {}) => ({sku: 'T' + String(i).padStart(3, '0'), asin: asin(i), product_name: 'Example ' + i, main_pl: 'Line 1', pic: 'Pic A', lifecycle: 'Normal', channel: 'DI', ...over});
 const SKUS = [...Array.from({length: 12}, (_, i) => sku(i + 1)), sku(20, {channel: 'AVC SPT'}), sku(21, {lifecycle: 'Inactived'})];
@@ -35,7 +35,7 @@ test('REQ-01: the template has the columns of the VM without Star Rating, and ei
   const lines = [...FIVE, line(6, {asin: asin(1), tot: 900, name: 'More stock'})];   // two SKUs, one ASIN: one row
   const skus = SKUS.map(s => s.sku === 'T006' ? {...s, asin: asin(1), product_name: 'More stock'} : s);
   const wb = VQ.template(XLSX, term(lines, [], skus)), sheet = XLSX.read(XLSX.write(wb, {type: 'array'}), {type: 'array'}), ws = sheet.Sheets[sheet.SheetNames[0]], rows = XLSX.utils.sheet_to_json(ws, {header: 1, defval: null});
-  assert.deepEqual(rows[0], ['ASIN', 'Deal price', 'Funding', 'VRP missing', 'Lowest price', 'Note']); assert.equal(rows.length, 6);
+  assert.deepEqual(rows[0], ['ASIN', 'Deal price', 'Funding', 'VRP missing', 'Lowest price', 'Note', 'Manual PO (ghi "có" nếu có)']); assert.equal(rows.length, 6);
   assert.deepEqual(rows.slice(1).map(r => r[0]).sort(), [1, 2, 3, 4, 5].map(asin));
   rows.slice(1).forEach(r => r.slice(1).forEach(v => assert.equal(v, null)));
   // unfilled it is a file without prices, not a wrong one
@@ -43,12 +43,13 @@ test('REQ-01: the template has the columns of the VM without Star Rating, and ei
   assert.deepEqual([empty.errors, empty.lines.length, empty.noPrice.length], [[], 5, 5]);
 
   const acc = '_($* #,##0.00_);_($* \\(#,##0.00\\);_($* "-"??_);_(@_)';
-  const paste = Array.from({length: 8}, (_, i) => [asin(i + 1), 20 + i, i ? 1.5 + i : 0, i === 7 ? null : 'VRP Exists', 19.99, 'Note ' + i, 4.5]); paste[7][1] = paste[7][2] = null; paste[7][3] = 'VRP Missing';
+  const paste = Array.from({length: 8}, (_, i) => [asin(i + 1), 20 + i, i ? 1.5 + i : 0, i === 7 ? null : 'VRP Exists', 19.99, 'Note ' + i, i === 1 ? 'có' : i === 2 ? '.' : null]); paste[7][1] = paste[7][2] = null; paste[7][3] = 'VRP Missing';
   XLSX.utils.sheet_add_aoa(ws, paste, {origin: 'A2'}); for(let r = 2; r <= 9; r++) if(ws['C' + r]) ws['C' + r].z = acc;
   const got = review(new Uint8Array(XLSX.write(sheet, {type: 'array', bookType: 'xlsx'})));
   assert.deepEqual(got.errors, []); assert.equal(got.lines.length, 8);
   assert.deepEqual(got.lines[0], {asin: asin(1), price: 20, funding: 0, lowest_price: 19.99, vrp: null, list_price: null, was_price: null, manual_po: null, vrp_missing: false, manual_qty: null, note: 'Note 0'});
-  assert.deepEqual([got.lines[7].price, got.lines[7].funding, got.lines[7].vrp_missing], [null, null, true]); assert.deepEqual(got.noPrice, [asin(8)]);
+  assert.deepEqual([got.lines[7].price, got.lines[7].funding, got.lines[7].vrp_missing], [null, null, true]); assert.deepEqual(got.noPrice, [asin(8)]); assert.deepEqual(got.lines.map(l => l.manual_po), [null, true, true, null, null, null, null, null]);
+  assert.equal(review(xlsx([['ASIN', 'Deal price', 'Funding', 'Manual PO (có / không)'], [asin(1), 20, 2, 'có']])).lines[0].manual_po, true, 'an older template');
 });
 test('REQ-02, 07, 08: twelve ASINs: nine taken, one of them added by the VM, three left out with their reason', () => {
   const listed = [1, 2, 3, 4, 5, 6, 7, 21].map(i => line(i)), rows = [1, 2, 3, 4, 5, 6, 7, 21, 9].map(i => good(i));
@@ -130,7 +131,7 @@ test('E05-REQ-43: the template of a later round: two countered, one waiting, and
   const rows = term(FIVE, [deal(1, 'counter'), deal(2, 'counter'), deal(3, 'waiting'), ...[4, 5, 6, 7].map(i => deal(i, 'accepted')), deal(8, 'returned'), deal(9, 'declined'), deal(10, 'pending')]);
   assert.equal(VQ.toQuote(rows, 0).length, 10, 'the first round: all of them');
   const wb = VQ.template(XLSX, VQ.toQuote(rows, 1)), ws = wb.Sheets[wb.SheetNames[0]], grid = XLSX.utils.sheet_to_json(ws, {header: 1, defval: null});
-  assert.deepEqual(grid[0], HEAD.slice(0, 6)); assert.deepEqual(grid.slice(1).map(r => r[0]), [1, 2, 3].map(asin));
+  assert.deepEqual(grid[0], [...HEAD.slice(0, 6), HEAD[7]]); assert.deepEqual(grid.slice(1).map(r => r[0]), [1, 2, 3].map(asin));
   XLSX.utils.sheet_add_aoa(ws, [[asin(1), 25, 4], [asin(2), 25, 4], [asin(3), 25, 4], [asin(4), 24, 3]], {origin: 'A2'});
   const r = VQ.review(new Uint8Array(XLSX.write(wb, {type: 'array', bookType: 'xlsx'})), SKUS, rows, new Set(FIVE.map(l => l.asin)), XLSX);
   assert.deepEqual([r.errors, r.lines.map(l => l.asin), r.excluded], [[], [1, 2, 3, 4].map(asin), []]);

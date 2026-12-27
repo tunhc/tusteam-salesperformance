@@ -5,13 +5,13 @@ globalThis.VmQuote = (function(){
 'use strict';
 const TF = globalThis.TargetFile, VL = globalThis.VmList;
 
-// The first six are those of the VM's own file, in its order, and all the template has; its Star Rating is not read. The others are read when somebody adds them
+// The first six are those of the VM's own file, in its order; its Star Rating is not read. The template has them and Manual PO. The others are read when somebody adds them
 const COLS = [['asin', 'ASIN'], ['price', 'Deal price'], ['funding', 'Funding'], ['vrp_missing', 'VRP missing'], ['lowest_price', 'Lowest price'], ['note', 'Note'],
-  ['name', 'Product name'], ['manual_po', 'Manual PO (có / không)'], ['manual_qty', 'Số lượng Manual PO'], ['vrp', 'VRP $'], ['list_price', 'List price'], ['was_price', 'Was price']];
-const TEMPLATE = COLS.slice(0, 6), IGNORED = ['star rating'];
+  ['name', 'Product name'], ['manual_po', 'Manual PO (ghi "có" nếu có)'], ['manual_qty', 'Số lượng Manual PO'], ['vrp', 'VRP $'], ['list_price', 'List price'], ['was_price', 'Was price']];
+const TEMPLATE = COLS.filter(([f], i) => i < 6 || f === 'manual_po'), IGNORED = ['star rating'];
 const LABEL = Object.fromEntries(COLS), NEEDED = ['asin', 'price', 'funding'];
 const MONEY = ['price', 'funding', 'lowest_price', 'vrp', 'list_price', 'was_price'];   // $ per unit
-const YES_NO = {manual_po: [['có', true], ['không', false]], vrp_missing: [['VRP Missing', true], ['VRP Exists', false]]};
+const YES_NO = {manual_po: [['có', true], ['không', false], ['.', true]], vrp_missing: [['VRP Missing', true], ['VRP Exists', false]]};
 const MAX = 1e8, EPS = 1e-6;   // 2.675 is 2.67499… and must round up
 const SPT = /spt/i;
 
@@ -138,7 +138,7 @@ function review(bytes, skus, rows, listed, XLSX){
     if(has('price') !== has('funding')) fail(has('price') ? 'funding' : 'price', has('price') ? 'Có giá mà thiếu funding. Không có funding thì điền 0' : 'Có funding mà thiếu giá');
     for(const f in YES_NO){
       const c = cell(f), hit = c === undefined ? null : typeof c === 'object' ? undefined : YES_NO[f].find(([t]) => key(t) === key(c));
-      if(hit === undefined) fail(f, `Chỉ nhận "${YES_NO[f][0][0]}", "${YES_NO[f][1][0]}" hoặc để trống`);
+      if(hit === undefined) fail(f, f === 'manual_po' ? 'Ghi "có" nếu có Manual PO, không có thì để trống' : `Chỉ nhận "${YES_NO[f][0][0]}", "${YES_NO[f][1][0]}" hoặc để trống`);
       line[f] = hit ? hit[1] : null;
     }
     const q = has('manual_qty') ? number(cell('manual_qty')) : {v: null};
