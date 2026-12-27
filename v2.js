@@ -2859,7 +2859,7 @@ let DPLload = null;
 function loadDealPlan(){
   if(DPLload) return;
   const v = document.getElementById('view-plan'); if(v) v.innerHTML = '<div class="v2-note" style="padding:14px 4px">Đang tải trang Kế hoạch deal…</div>';
-  DPLload = Promise.all(['deal-rules.js', 'deal-actual.js', 'deal-amazon.js', 'deal-calendar.js', 'deal-charts.js', 'event-pick.js', 'vm-list.js'].map(addScript)).then(() => Promise.all(['vm-budget.js', 'vm-quote.js', 'vm-decide.js'].map(addScript))).then(() => addScript('vm-offer.js')).then(() => addScript('vm-locked.js')).then(() => addScript('deal-plan.js')).then(() => { if(V2.activeTab === 'plan') DPL.render(); })
+  DPLload = Promise.all(['deal-rules.js', 'deal-actual.js', 'deal-amazon.js', 'deal-calendar.js', 'deal-charts.js', 'event-pick.js', 'vm-list.js', 'filter-pick.js'].map(addScript)).then(() => Promise.all(['vm-budget.js', 'vm-quote.js', 'vm-decide.js'].map(addScript))).then(() => addScript('vm-offer.js')).then(() => addScript('vm-locked.js')).then(() => addScript('deal-plan.js')).then(() => { if(V2.activeTab === 'plan') DPL.render(); })
     .catch(e => { console.error(e); DPLload = null; if(v) v.innerHTML = '<div class="notice">Không tải được trang Kế hoạch deal. Tải lại trang để thử lại.</div>'; });
 }
 // Deal calculator: a promise of DealCalc (deal-calc.js), fetched on the first call; after a failure the next call tries again

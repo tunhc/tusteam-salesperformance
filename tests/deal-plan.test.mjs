@@ -222,6 +222,9 @@ test('the budget of a PIC and of a Main PL', () => {
   assert.deepEqual([promo('', ''), promo('L1', ''), promo('', 'A'), promo('L1', 'B'), promo('-', ''), promo('', '-'), promo('L2', '')], [55, 50, 20, 30, 5, 5, 0]);
   const a = R.scope(sums, '', 'A'); assert.equal(a.byPic, true); assert.deepEqual([a.has({main_pl: ' L1 ', pic: 'A'}), a.has({main_pl: 'L1', pic: 'B'}), a.has({})], [true, false, false]);
   assert.deepEqual([R.scope(sums, '-', '').has({}), R.scope(sums, '', '-').has({pic: null}), R.scope(sums, '', '').has({pic: 'B'})], [true, true, true]);
+  assert.deepEqual([promo([], ['A', 'B']), promo(['L1', '-'], []), promo(['L1'], ['A', '-']), promo(['L2'], ['A'])], [50, 55, 20, 0]);
+  const two = R.scope(sums, [], ['A', 'B']); assert.deepEqual([two.sums.pls.length, two.sums.pls[0].promo_target, two.has({main_pl: 'L1', pic: 'B'}), two.has({main_pl: 'L1'})], [1, 200, true, false]);   // a PL of both is one line
+  assert.equal(sums.parts[0].promo_spent, 20);   // the answer itself is not touched
   const {parts, ...before} = sums, old = R.scope(before, '', 'A');   // a database without the parts: the numbers of every PIC, and it says so
   assert.equal(old.byPic, false); assert.equal(promo('', 'A', before), 55); assert.equal(old.has({main_pl: 'L1', pic: 'B'}), true);
 });

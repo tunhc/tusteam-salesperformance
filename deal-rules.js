@@ -140,12 +140,13 @@ function budget(sums, deals, skuOf, today){
   list.sort((a, b) => LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level) || a.pl.localeCompare(b.pl, 'vi'));
   return {from: daysLeft ? from : null, to, daysLeft, pls: list};
 }
-// the part of the sums of a Main PL and a PIC ('' = all of them, '-' = the SKUs without one), and does this SKU belong to it. bySku = false: the sums do not say who has what
+// the part of the sums of some Main PLs and PICs (a list each, or one name; empty = all of them, '-' = the SKUs without one), and does this SKU belong to it. bySku = false: the sums do not say who has what
 // (deal_budget() of before the parts), so they stay those of every PIC
 function scope(sums, pl, pic){
-  const name = v => v === '-' ? '' : v.trim(), byPic = !!pic && !!sums.parts, own = p => !pl || p.pl === name(pl);
-  return {sums: {...sums, pls: (byPic ? sums.parts.filter(p => p.pic === name(pic)) : sums.pls).filter(own)}, byPic: !pic || byPic,
-    has: sku => own({pl: (sku.main_pl || '').trim()}) && (!byPic || (sku.pic || '').trim() === name(pic))};
+  const names = v => [].concat(v || []).map(x => x === '-' ? '' : x.trim()), pls = names(pl), pics = names(pic), byPic = pics.length > 0 && !!sums.parts, own = p => !pls.length || pls.includes(p.pl);
+  const sum = new Map();   // a PL that several of the PICs share is one line
+  (byPic ? sums.parts.filter(p => pics.includes(p.pic)) : sums.pls).filter(own).forEach(p => { const t = sum.get(p.pl); if(!t) return void sum.set(p.pl, {...p}); Object.keys(p).forEach(k => { if(typeof p[k] === 'number') t[k] += p[k]; }); });
+  return {sums: {...sums, pls: [...sum.values()]}, byPic: !pics.length || byPic, has: sku => own({pl: (sku.main_pl || '').trim()}) && (!byPic || pics.includes((sku.pic || '').trim()))};
 }
 // what the month of sums already spent on promo, all PLs together: share = part of the target, null = no target
 function promoUsed(sums){
