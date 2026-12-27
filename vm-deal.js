@@ -142,7 +142,7 @@ const lead = () => !!window.ttIsLead && ttIsLead(), mine = () => window.ttMyPic 
 const solo = () => !!mine() && !lead();   // a PIC: the page has their own ASINs only, so there is no filter PIC
 const can = r => !isLocked() && (lead() || (!!mine() && (owners.get(r.sku) || r.pic) === mine()));   // the database checks it again. Nobody once the month is locked
 // A PIC while the VM has not quoted yet: nothing to do, so the ASINs are only to be read. The dates are chosen when the price is in
-const waiting = () => isClosed() && !isLocked() && !!detail && !detail.round && solo(), may = r => can(r) && !waiting();
+const unquoted = () => isClosed() && !isLocked() && !!detail && !detail.round, waiting = () => unquoted() && solo(), may = r => can(r) && !waiting();
 const eventName = r => (detail.events.find(e => e.id === r.event) || {}).name || r.eventName || '';
 const listed = () => rows.filter(r => r.group === 'list');
 const notice = html => `<div class="notice">${html}</div>`;
@@ -335,10 +335,10 @@ function drawProgress(){
     : quoted && deals.length ? `<b>${deals.length} ASIN</b> · ${count(deals, r => r.price !== null)} có giá VM · ${count(deals, r => r.status === 'counter')} PIC trả giá · ${count(deals, r => r.status === 'waiting')} chờ giá VM · ${count(deals, r => r.extra)} VM tự thêm`
     : own && waiting() ? `<b>Phần của bạn: ${own.skus.length} ASIN</b>${own.done ? ` <small class="sk-was">Bạn đã báo xong danh sách ${at(own.mark.done_at)}</small>` : ''}`
     : own ? `<b>Phần của bạn: ${own.skus.length} ASIN</b> · ${own.nodate} chưa có ngày ${state(own)} <small class="sk-was">${note(own)}</small>`
-    : `<b>${sum(p => p.skus.length)} ASIN</b> · ${sum(p => p.nodate)} chưa có ngày · ${list.filter(p => p.done).length}/${list.length} PIC đã xong` + (closed || !lead() ? closed && lead() ? ' <small class="sk-was">Có báo giá của VM rồi mới khóa kỳ được.</small>' : '' : ' <small class="sk-was">Chốt xong thì tải được file gửi VM và đưa báo giá lên.</small>');
+    : `<b>${sum(p => p.skus.length)} ASIN</b> · ${sum(p => p.nodate)} chưa có ngày${unquoted() ? '' : ` · ${list.filter(p => p.done).length}/${list.length} PIC đã xong`}` + (closed || !lead() ? closed && lead() ? ' <small class="sk-was">Có báo giá của VM rồi mới khóa kỳ được.</small>' : '' : ' <small class="sk-was">Chốt xong thì tải được file gửi VM và đưa báo giá lên.</small>');
   $('vmActs').innerHTML = (own && !own.done && !closed ? b(`data-done="${esc(me)}"`, 'Xong', 1) : '') + (!lead() ? '' : locked ? count(deals, r => r.final === 'run') ? b('data-act="final"', 'Tải danh sách cuối', !file || off) : '' : closed ? b('data-act="file"', 'Tải file gửi VM', !quoted) + (quoted ? asking.length ? b('data-act="asks"', `Tải file trả giá (${asking.length} ASIN)`, 1) : '' : b('data-act="reopen"', 'Mở lại')) + (quoted ? b('data-act="lock"', 'Khóa kỳ', !asking.length) : '') : b('data-act="close"', 'Chốt danh sách', 1)) + b('data-act="history"', 'Lịch sử');
   // first of all for the leader and the manager, last for viewers and guests; a PIC has their own part in the line on top
-  const slot = $(lead() ? 'vmProgTop' : 'vmProgEnd'); if(!slot.contains($('vmProg'))) slot.append($('vmProg')); $('vmProg').hidden = solo();
+  const slot = $(lead() ? 'vmProgTop' : 'vmProgEnd'); if(!slot.contains($('vmProg'))) slot.append($('vmProg')); $('vmProg').hidden = solo() || unquoted();   // nor while everybody waits for the VM: no PIC has anything to do
   const people = list.filter(p => p.pic !== VL.NOBODY), left = quoted ? people.filter(p => deals.some(r => WD.waits(r, p.pic, false))).length : 0;
   $('vmProgSum').innerHTML = !people.length ? '' : (locked ? '' : quoted ? left ? `<b>${left}/${people.length} PIC</b> còn ASIN chờ quyết định. ` : 'Mọi PIC đã quyết định xong. ' : `<b>${people.filter(p => p.done).length}/${people.length} PIC</b> đã xong. `) + 'Bấm một PIC để chỉ xem ASIN của người đó.';
   $('vmPics').innerHTML = !list.length ? '<div class="empty">Chưa có ASIN nào trong danh sách.</div>' : list.map(p => picTile(p, {quoted, locked, closed, state, note})).join('');

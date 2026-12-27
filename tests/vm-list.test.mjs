@@ -318,7 +318,7 @@ test('4.2 the page: who gets which buttons, before and after the closing', async
     const p = await as('Pic B', shut), todo = p.$('vmTodo'); assert.doesNotMatch(p.acts, /data-act="(file|reopen)"/);
     // before the VM's first quote a PIC has nothing to do: a card says so and the table is only to be read
     assert.equal(todo.hidden, false); assert.match(todo.innerHTML, /Đang chờ VM báo giá, bạn chưa cần làm gì/); assert.match(todo.innerHTML, /ASIN của bạn hiện ngay ở đây/); assert.equal(p.$('vmTitle').textContent, 'Danh sách chờ funding VM'); assert.equal(p.$('vmGroups').innerHTML, ''); assert.doesNotMatch(todo.innerHTML, /<button/);
-    assert.equal(count(p.table, /data-row=/g) > 0, true); assert.doesNotMatch(p.table, /data-dates=|data-pick=/); assert.match(p.table, /Chưa chọn/); assert.equal(c.$('vmTodo').hidden, true, 'the leader has the file to send');
+    assert.equal(count(p.table, /data-row=/g) > 0, true); assert.doesNotMatch(p.table, /data-dates=|data-pick=/); assert.match(p.table, /Chưa chọn/); assert.equal(c.$('vmTodo').hidden, true, 'the leader has the file to send'); assert.equal(c.$('vmProg').hidden, true, 'no PIC has anything to do'); assert.doesNotMatch(c.$('vmSum').innerHTML, /PIC đã xong/);
   } finally { fail = null; }
 });
 test('the page: a PIC gets their own ASINs only, whatever month and filter; everybody else chooses the PIC', async () => {
@@ -336,6 +336,7 @@ test('a quoted month: under the status of each ASIN who it waits for, and the fi
     vm_deal_asins: [of('SK01', 'pending'), of('SK02', 'declined'), of('SK03', 'waiting')], vm_quote_lines: [], vm_list_changes: [], deal_plan: []};
   const at = async (role, edit = () => {}) => { db = {...sample(), ...month}; db.skus.forEach(k => { if(['SK01', 'SK02', 'SK03'].includes(k.sku)) k.pic = 'Pic A'; }); edit(); return open(role); };
   const $ = await at('lead'), t = $('vmTable').innerHTML; assert.match(t, /data-row="SK01"[^]*?Chờ PIC quyết định[^]*?Đang chờ Pic A/); assert.equal(t.match(/Đang chờ /g).length, 1, 'a declined ASIN waits for nobody');
+  assert.equal($('vmProg').hidden, false, 'with the prices the progress is back');
   const f = $('vmHolder').innerHTML; for(const v of ['Pic A', 'VM', 'Không chờ ai']) assert.ok(f.includes(`>${v}<`), v);
   $('vmHolder').onchange({target: {value: '-'}}); assert.deepEqual([...$('vmTable').innerHTML.matchAll(/data-row="([^"]+)"/g)].map(m => m[1]), ['SK02']);
   $('vmHolder').onchange({target: {value: 'VM'}}); assert.match($('vmTable').innerHTML, /data-row="SK03"/);
