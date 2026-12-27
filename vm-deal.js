@@ -139,9 +139,10 @@ let step = '', before = null;   // group 'step': the step or group of the chart 
 const today = () => VL.today(new Date()), thisMonth = () => today().slice(0, 8) + '01';
 const listOf = m => (lists || []).find(l => l.month === m), isClosed = () => !!month && (listOf(month) || {}).status === 'closed', isLocked = () => !!month && !!(listOf(month) || {}).locked_at;
 const lead = () => !!window.ttIsLead && ttIsLead(), mine = () => window.ttMyPic ? ttMyPic() : '';
+const solo = () => !!mine() && !lead();   // a PIC: the page has their own ASINs only, so there is no filter PIC
 const can = r => !isLocked() && (lead() || (!!mine() && (owners.get(r.sku) || r.pic) === mine()));   // the database checks it again. Nobody once the month is locked
 // A PIC while the VM has not quoted yet: nothing to do, so the ASINs are only to be read. The dates are chosen when the price is in
-const waiting = () => isClosed() && !isLocked() && !!detail && !detail.round && !!mine() && !lead(), may = r => can(r) && !waiting();
+const waiting = () => isClosed() && !isLocked() && !!detail && !detail.round && solo(), may = r => can(r) && !waiting();
 const eventName = r => (detail.events.find(e => e.id === r.event) || {}).name || r.eventName || '';
 const listed = () => rows.filter(r => r.group === 'list');
 const notice = html => `<div class="notice">${html}</div>`;
@@ -337,7 +338,7 @@ function drawProgress(){
     : `<b>${sum(p => p.skus.length)} ASIN</b> · ${sum(p => p.nodate)} chưa có ngày · ${list.filter(p => p.done).length}/${list.length} PIC đã xong` + (closed || !lead() ? closed && lead() ? ' <small class="sk-was">Có báo giá của VM rồi mới khóa kỳ được.</small>' : '' : ' <small class="sk-was">Chốt xong thì tải được file gửi VM và đưa báo giá lên.</small>');
   $('vmActs').innerHTML = (own && !own.done && !closed ? b(`data-done="${esc(me)}"`, 'Xong', 1) : '') + (!lead() ? '' : locked ? count(deals, r => r.final === 'run') ? b('data-act="final"', 'Tải danh sách cuối', !file || off) : '' : closed ? b('data-act="file"', 'Tải file gửi VM', !quoted) + (quoted ? asking.length ? b('data-act="asks"', `Tải file trả giá (${asking.length} ASIN)`, 1) : '' : b('data-act="reopen"', 'Mở lại')) + (quoted ? b('data-act="lock"', 'Khóa kỳ', !asking.length) : '') : b('data-act="close"', 'Chốt danh sách', 1)) + b('data-act="history"', 'Lịch sử');
   // first of all for the leader and the manager, last for viewers and guests; a PIC has their own part in the line on top
-  const slot = $(lead() ? 'vmProgTop' : 'vmProgEnd'); if(!slot.contains($('vmProg'))) slot.append($('vmProg')); $('vmProg').hidden = !!mine() && !lead();
+  const slot = $(lead() ? 'vmProgTop' : 'vmProgEnd'); if(!slot.contains($('vmProg'))) slot.append($('vmProg')); $('vmProg').hidden = solo();
   const people = list.filter(p => p.pic !== VL.NOBODY), left = quoted ? people.filter(p => deals.some(r => WD.waits(r, p.pic, false))).length : 0;
   $('vmProgSum').innerHTML = !people.length ? '' : (locked ? '' : quoted ? left ? `<b>${left}/${people.length} PIC</b> còn ASIN chờ quyết định. ` : 'Mọi PIC đã quyết định xong. ' : `<b>${people.filter(p => p.done).length}/${people.length} PIC</b> đã xong. `) + 'Bấm một PIC để chỉ xem ASIN của người đó.';
   $('vmPics').innerHTML = !list.length ? '<div class="empty">Chưa có ASIN nào trong danh sách.</div>' : list.map(p => picTile(p, {quoted, locked, closed, state, note})).join('');
@@ -368,7 +369,7 @@ function drawChart(){
   const on = isClosed() && deals.length > 0, box = $('vmChart'), had = document.activeElement, key = had && box.contains(had) && had.dataset.part;
   box.hidden = !on;
   if(!on) return;
-  const list = CH.steps(deals.filter(inChart), {quoted: !!detail.round, locked: isLocked()}), who = [F.pic && picName(F.pic), F.pl && (F.pl === '-' ? 'Chưa có Main PL' : F.pl)].filter(Boolean).join(', ');
+  const list = CH.steps(deals.filter(inChart), {quoted: !!detail.round, locked: isLocked()}), who = [F.pic && (solo() ? 'bạn' : picName(F.pic)), F.pl && (F.pl === '-' ? 'Chưa có Main PL' : F.pl)].filter(Boolean).join(', ');
   $('vmSteps').innerHTML = `<div class="hint">${who ? `Chỉ gồm ASIN của <b>${esc(who)}</b>` : 'Mọi PIC và Main PL'}. Bấm một bước hay một nhóm để xem đúng các ASIN đó ở bảng.</div>${CH.worst(list) ? `<p class="ch-sum"><b>${CH.worst(list)}</b></p>` : ''}${CH.stepsHtml(list, group === 'step' ? step : '')}`;
   const back = key && box.querySelector(`[data-part="${key}"]`); if(back) back.focus({preventScroll: true});
 }
@@ -399,7 +400,8 @@ function drawFilters(){
   const fill = (id, key, list, label) => { if(F[key] && !list.includes(F[key])) F[key] = '';
     $(id).innerHTML = '<option value="">Tất cả</option>' + list.map(v => `<option value="${esc(v)}"${v === F[key] ? ' selected' : ''}>${esc(label ? label(v) : v === '-' ? 'Chưa có' : v)}</option>`).join(''); };
   if(F.own && !F.pic && values('pic').includes(mine())) F.pic = mine();   // the month before had no ASIN of this PIC
-  fill('vmPic', 'pic', values('pic'), picName);
+  if(solo()) F.pic = mine(); else fill('vmPic', 'pic', values('pic'), picName);
+  if($('vmPic').parentElement) $('vmPic').parentElement.hidden = solo();
   fill('vmPl', 'pl', values('pl', [...rows, ...deals].filter(r => !F.pic || r.pic === F.pic)));
   fill('vmLc', 'lc', values('lifecycle'));
   fill('vmSt', 'st', Object.keys(VQ.LABELS).filter(k => deals.some(r => r.state === k)), k => VQ.LABELS[k][0]);
@@ -408,9 +410,10 @@ function drawFilters(){
   fill('vmWhy', 'why', Object.keys(VL.REASON).filter(k => rows.some(r => r.reasons.includes(k))), k => VL.REASON[k]);
 }
 // how many of the folded filters are on, and the button that clears them all
+const filtered = () => ['pic', 'pl', 'lc', 'why', 'st', 'holder', 'q'].some(k => F[k] && !(k === 'pic' && solo()));
 function drawMore(){
   const n = ['holder', 'lc', 'why'].filter(k => F[k]).length;
-  $('vmMoreBtn').innerHTML = `Bộ lọc khác${n ? ` <b class="dp-count">${n}</b>` : ''}`; $('vmClear').hidden = !['pic', 'pl', 'lc', 'why', 'st', 'holder', 'q'].some(k => F[k]);
+  $('vmMoreBtn').innerHTML = `Bộ lọc khác${n ? ` <b class="dp-count">${n}</b>` : ''}`; $('vmClear').hidden = !filtered();
 }
 // the button of a row: what this person can do with it, or why nobody can
 function action(r){
@@ -449,7 +452,7 @@ function drawTable(){
   [...picked].forEach(k => { if(!kept.some(r => r.sku === k)) picked.delete(k); });   // only what is on screen can be chosen
   const head = ([k, label, num]) => !k ? '<th></th>' : `<th${num ? ' class="num"' : ''} aria-sort="${sort.key === k ? sort.dir > 0 ? 'ascending' : 'descending' : 'none'}">${k === 'sku' && kept.length ? '<input type="checkbox" id="vmAll" aria-label="Chọn tất cả"> ' : ''}<button type="button" class="sk-sort" data-sort="${k}">${label}${sort.key === k ? sort.dir > 0 ? ' ▲' : ' ▼' : ''}</button></th>`;
   $('vmTable').innerHTML = shown.length ? shortHtml(shown, columns, head)
-    : `<div class="empty">Không có SKU nào${all.some(r => inPart(r, group)) ? ' khớp bộ lọc' : ' ở phần này'}.</div>`;
+    : `<div class="empty">${solo() && !filtered() && !F.todo ? 'Bạn không có ASIN nào ở phần này' : `Không có SKU nào${all.some(r => inPart(r, group)) ? ' khớp bộ lọc' : ' ở phần này'}`}.</div>`;
   $('vmTable').dataset.of = of;
   $('vmHint').textContent = ofDeals ? HINT[group] + (group === 'quoted' && lead() ? ' Deal đã đồng ý mà chưa ổn: mở ra, ghi lý do rồi bấm Trả về PIC.' : '') : closed ? isLocked() ? HINT.locked : detail.round ? HINT.closed : waiting() ? HINT.quiet : HINT.asked : group === 'list' && kept.length ? '' : HINT[group];   // the bar below has the hint then
   const now = $('vmTable').querySelector('.tablewrap');

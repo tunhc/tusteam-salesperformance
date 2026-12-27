@@ -305,7 +305,7 @@ test('4.2 the page: who gets which buttons, before and after the closing', async
   assert.ok(n > 3); assert.equal(count(rows.lead.table, /data-row=/g), n);
   assert.equal(count(rows.lead.table, /data-op="remove"/g), n); assert.equal(count(rows.lead.table, /data-pick=/g), n); assert.equal(count(rows.lead.table, /data-dates=/g), n);
   assert.equal(count(rows.view.table + rows.view.pics, /<button class="btn/g), 0); assert.equal(count(rows.view.acts, /<button/g), 1, 'the history'); assert.equal(count(rows.view.table, /type="checkbox"/g), 0);
-  assert.equal(rows.pic.$('vmPic').innerHTML.match(/value="([^"]*)" selected/)[1], 'Pic A'); assert.equal(count(rows.pic.table, /data-op="remove"/g), count(rows.pic.table, /data-row=/g));
+  assert.equal(count(rows.pic.table, /data-op="remove"/g), count(rows.pic.table, /data-row=/g));
   assert.match(rows.lead.acts, /data-act="close"/); assert.doesNotMatch(rows.lead.acts, /data-act="(file|reopen)"/); for(const k of ['pic', 'view']) assert.doesNotMatch(rows[k].acts, /data-act="(close|file|reopen)"/);
   assert.equal(count(rows.pic.pics, /data-done=/g), 0); assert.match(rows.pic.acts, /data-done="Pic A">Xong</); assert.doesNotMatch(rows.lead.acts + rows.view.acts, /data-done=/); assert.equal(count(rows.lead.pics, /data-done=/g), 0, 'nobody reports for a PIC'); assert.equal(count(rows.lead.pics, /data-who=/g), 2); assert.deepEqual(['lead', 'pic', 'view'].map(k => rows[k].$('vmProg').hidden), [false, true, false], 'the progress of the others is not for a PIC');
   // closed: from the stored lines, also when the numbers of today cannot be read
@@ -321,13 +321,14 @@ test('4.2 the page: who gets which buttons, before and after the closing', async
     assert.equal(count(p.table, /data-row=/g) > 0, true); assert.doesNotMatch(p.table, /data-dates=|data-pick=/); assert.match(p.table, /Chưa chọn/); assert.equal(c.$('vmTodo').hidden, true, 'the leader has the file to send');
   } finally { fail = null; }
 });
-test('the page: a month without an ASIN of the PIC does not cost them their own filter; one they clear stays cleared', async () => {
+test('the page: a PIC gets their own ASINs only, whatever month and filter; everybody else chooses the PIC', async () => {
   const past = {...CLOSED, month: '2026-12-01'}; db = {...sample(), vm_lists: [...sample().vm_lists, past], vm_list_lines: [line('SK01', {month: '2026-12-01', pic: 'Pic B'})]}; db.skus.find(s => s.sku === 'SK01').pic = 'Pic B';
-  const $ = await open('Pic A'), chosen = () => ($('vmPic').innerHTML.match(/value="([^"]*)" selected/) || [])[1] || '';
+  const $ = await open('Pic A'), pics = () => [...new Set([...$('vmTable').innerHTML.matchAll(/data-l="PIC">([^<]*)/g)].map(m => m[1]))];
   const to = async m => { $('vmMonth').onchange({target: {value: m}}); for(let i = 0; i < 500 && ($('vmReload').disabled || !i); i++) await new Promise(r => setImmediate(r)); };
-  assert.equal(chosen(), 'Pic A'); await to('2026-12-01'); assert.equal(chosen(), '', 'none of theirs there'); assert.match($('vmTable').innerHTML, /data-row="SK01"/);
-  await to('2027-01-01'); assert.equal(chosen(), 'Pic A', 'back');
-  $('vmPic').onchange({target: {value: ''}}); await to('2026-12-01'); await to('2027-01-01'); assert.equal(chosen(), '', 'their own choice');
+  assert.deepEqual(pics(), ['Pic A']); assert.equal($('vmClear').hidden, true, 'their own ASINs are no filter'); await to('2026-12-01'); assert.match($('vmTable').innerHTML, /Bạn không có ASIN nào ở phần này/);
+  await to('2027-01-01'); assert.deepEqual(pics(), ['Pic A'], 'back');
+  $('vmQ').focus = () => {}; $('vmQ').value = 'zzz'; $('vmQ').oninput({target: {value: 'zzz'}}); assert.match($('vmTable').innerHTML, /khớp bộ lọc/); $('vmClear').onclick(); assert.deepEqual(pics(), ['Pic A'], 'clearing the filters does not bring the ASINs of the others');
+  const all = await open('lead'); assert.match(all('vmPic').innerHTML, /value="Pic A"[^]*value="Pic B"/);
 });
 test('every row has the button for how the SKU sells, also for somebody who can change nothing', async () => {
   db = sample(); const table = (await open(''))('vmTable').innerHTML, n = r => (table.match(r) || []).length; assert.ok(n(/data-row=/g) > 3); assert.equal(n(/data-trend=/g), n(/data-row=/g));
