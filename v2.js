@@ -2184,7 +2184,8 @@ V2.hoverCard = function(view, of){
     const meta = [isNum(price) ? `${f$2(price)}${isNum(k.buybox) ? '' : ' <span>New</span>'}` : '', isNum(k.rating) ? `★ ${(+k.rating).toFixed(1)} <span>(${fN(k.reviews || 0)})</span>` : '',
       isNum(k.monthly_sold) && k.monthly_sold > 0 ? `${fN(k.monthly_sold)}+ <span>/ tháng</span>` : ''].filter(Boolean);
     const tip = a.closest('[title]'); if(tip){ tip.dataset.ttl = tip.title; tip.removeAttribute('title'); }
-    if(!pidBox){ pidBox = document.createElement('div'); pidBox.className = 'mk-pid'; pidBox.setAttribute('role', 'tooltip'); document.body.appendChild(pidBox); }
+    if(!pidBox){ pidBox = document.createElement('div'); pidBox.className = 'mk-pid'; pidBox.setAttribute('role', 'tooltip'); addEventListener('scroll', hide, {passive: true, capture: true}); }
+    const host = a.closest('dialog') || document.body; if(pidBox.parentNode !== host) host.appendChild(pidBox);   // an open dialog lies above everything outside it
     pidBox.innerHTML = `${img ? `<img src="${img}" alt="" referrerpolicy="no-referrer">` : '<div class="nb">Chưa có ảnh</div>'}<div class="bd"><div class="br${k.y4a ? ' y' : ''}">${esc(k.brand || '—')} · ${esc(asin)}</div><div class="tt">${esc(k.title || 'Chưa có tiêu đề')}</div>${k.badge ? `<div class="amzb"><span class="mk-amzb ${k.kind || ''}">${esc(k.badge)}</span></div>` : ''}
       ${meta.length ? `<div class="mt">${meta.map(x => `<b>${x}</b>`).join('')}</div>` : ''}${k.deal ? `<div class="own">${k.deal}</div>` : ''}</div>`;
     pidBox.classList.add('show');
@@ -2195,7 +2196,7 @@ V2.hoverCard = function(view, of){
   view.addEventListener('mousemove', e => { if(!pidBox || !pidBox.classList.contains('show')) return; if(at(e)) place(e.clientX, e.clientY, e.clientY); else hide(); });   // else: the table was drawn again under the pointer
   view.addEventListener('focusin', e => { const a = at(e); if(a && a === e.target && a.matches(':focus-visible')){ show(a); const r = a.getBoundingClientRect(); place(r.left, r.bottom - 8, r.top); } });
   view.addEventListener('focusout', e => { const a = at(e); if(a && a === e.target) back(a); });
-  view.addEventListener('click', hide, true); addEventListener('scroll', hide, {passive: true, capture: true});
+  view.addEventListener('click', hide, true);
 };
 
 // =====================================================================

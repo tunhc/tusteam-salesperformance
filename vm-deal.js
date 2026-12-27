@@ -29,12 +29,13 @@ const cover = v => v === null ? '—' : v.toFixed(2);
 const sortCover = (r, k) => r[k] === null ? (r.tot > 0 ? Infinity : -1) : r[k];   // stock without sales lasts for ever
 const picName = p => p === VL.NOBODY ? 'Chưa có PIC' : p;
 // The ASIN opens its page on Amazon; the pointer on it, on the SKU or on the name shows the card of the product (V2.hoverCard), as in Market
-const asinCell = r => r.asin ? `<a class="vm-asin" data-pid="${esc(r.asin)}" href="https://www.amazon.com/dp/${encodeURIComponent(r.asin)}" target="_blank" rel="noopener noreferrer">${esc(r.asin)}</a>` : '—';
+const asinLink = a => `<a class="vm-asin" data-pid="${esc(a)}" href="https://www.amazon.com/dp/${encodeURIComponent(a)}" target="_blank" rel="noopener noreferrer">${esc(a)}</a>`;
+const asinCell = r => r.asin ? asinLink(r.asin) : '—';
 const pid = r => r.asin ? ` data-pid="${esc(r.asin)}"` : '';
 // ASIN → its row of keepa_products, null = asked and not there (yet). Read after the table is drawn; the page does without
 const products = new Map();
-async function loadProducts(){
-  const asins = [...new Set(shown.map(r => r.asin))].filter(a => a && !products.has(a));
+async function loadProducts(of = shown.map(r => r.asin)){
+  const asins = [...new Set(of)].filter(a => a && !products.has(a));
   asins.forEach(a => products.set(a, null));
   for(let i = 0; i < asins.length; i += 200) V2.h.selectAll('keepa_products', q => q.in('asin', asins.slice(i, i + 200)), 'asin,image,title,brand,buybox,new,rating,reviews,monthly_sold')
     .then(list => { list.forEach(k => products.set(k.asin, k)); fillPics(); }, e => { console.warn('keepa_products', e); asins.slice(i, i + 200).forEach(a => products.delete(a)); });
@@ -508,6 +509,7 @@ function ask(title, body, label, name, args, done, fail){
   }, true]]);
   const ok = d.querySelector('.pri'); ok.disabled = true; setTimeout(() => { if(!busy) ok.disabled = false; }, 600);
   d.querySelector('.dpw-act button').focus();
+  return d;
 }
 // The dates and the event of one or several ASINs. What the reader leaves as it was is not sent, so ASINs with different dates or events keep them
 function openDates(all){
@@ -675,9 +677,9 @@ async function openQuote(file){
   } catch(e){ console.error(e); problem = 'Chưa đọc được file: ' + ((e && e.message) || e); }
   busy = false; draw();
   if(problem) return say(problem);
-  const l = listOf(m), no = l.round_no + 1, names = a => a.map(esc).join(', '), some = a => a.length > 5 ? `<details><summary>Xem ${a.length} ASIN</summary>${names(a)}</details>` : `<br><b>${names(a)}</b>`;
+  const l = listOf(m), no = l.round_no + 1, links = a => a.map(asinLink).join(', '), some = a => a.length > 5 ? `<details><summary>Xem ${a.length} ASIN</summary>${links(a)}</details>` : `<br>${links(a)}`;
   const li = (a, label) => a.length ? `<li><b>${a.length}</b> ${label}${some(a)}</li>` : '', priced = q.lines.length - q.noPrice.length, skipped = why => q.excluded.filter(e => e.reason === why).map(e => e.asin);
-  const table = (heads, body) => `<div class="tablewrap"><table><thead><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${body.map(r => `<tr>${r.map(v => `<td class="sk-why">${esc(v ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  const table = (heads, body) => `<div class="tablewrap"><table><thead><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${body.map(r => `<tr>${r.map((v, i) => `<td class="sk-why">${v && heads[i] === 'ASIN' ? asinLink(v) : esc(v ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   const body = `<p>File <b>${esc(file.name)}</b> cho tháng ${my(m)}. ${q.errors.length ? 'Chưa lưu gì.' : 'Trang chưa lưu gì, bạn xem lại rồi xác nhận.'}</p>`
     + (q.errors.length ? notice(`<span>Có <b>${q.errors.length} ô</b> cần sửa. Sửa trong file rồi chọn lại file.</span>`) + table(['Dòng', 'ASIN', 'Cột', 'Cần sửa gì'], q.errors.map(e => [e.row, e.asin, e.col, e.reason])) : '')
     + `<ul class="fs-tips">${priced ? `<li><b>${priced}</b> ASIN đã có giá của VM.</li>` : ''}${li(q.noPrice, 'ASIN VM chưa báo giá trong file này.')}
@@ -686,10 +688,14 @@ async function openQuote(file){
       ${li(skipped('Không có trên dashboard'), 'ASIN trang bỏ qua vì không có trên dashboard.')}${li(skipped('Chỉ thuộc SKU kênh SPT'), 'ASIN trang bỏ qua vì chỉ bán ở kênh SPT.')}</ul>`
     + (q.high.length ? notice(`<span>VM ghi funding cao hơn cả giá deal, có thể là ghi nhầm. Bạn nên hỏi lại VM. Nếu xác nhận, trang lưu đúng số trong file.${some(q.high)}</span>`) : '')
     + (q.qtyOnly.length ? notice(`<span>Các ASIN này có số lượng Manual PO nhưng cột "Manual PO" chưa ghi "có", nên trang chưa coi là có Manual PO.${some(q.qtyOnly)}</span>`) : '')
-    + (q.unread.length ? notice(`<span>Trang không dùng tới các cột này trong file: <b>${names(q.unread)}</b></span>`) : '');
-  if(q.errors.length || !q.lines.length) return dialog(q.errors.length ? 'File báo giá có lỗi' : 'File không có ASIN nào của team', body, [['Đóng', close]]);
-  ask(`Báo giá VM vòng ${no}`, body, `Xác nhận vòng ${no}`, 'save_vm_quote', {p_month: m, p_close_no: l.close_no, p_round: l.round_no, p_file: file.name.slice(-255), p_lines: q.lines},
+    + (q.unread.length ? notice(`<span>Trang không dùng tới các cột này trong file: <b>${q.unread.map(esc).join(', ')}</b></span>`) : '');
+  // the picture and the price of every ASIN that is named, on the pointer. One that is not on the dashboard may not be ours
+  const ours = new Map([...(catalog || new Map()).values()].map(s => [VQ.asinOf(s.asin), s])), card = d => { V2.hoverCard(d, a => { const k = products.get(a) || {}, s = ours.get(a); return {...k, brand: k.brand || (s ? 'Yes4All' : ''), title: k.title || (s ? s.product_name : 'Không có trên dashboard'), y4a: !!s}; }); };
+  loadProducts([...q.noPrice, ...q.extra, ...q.absent, ...q.high, ...q.qtyOnly, ...q.excluded.map(e => e.asin), ...q.errors.map(e => e.asin)]);
+  if(q.errors.length || !q.lines.length){ const d = dialog(q.errors.length ? 'File báo giá có lỗi' : 'File không có ASIN nào của team', body, [['Đóng', close]]); card(d); d.querySelector('.dpw-act button').focus(); return; }
+  const d = ask(`Báo giá VM vòng ${no}`, body, `Xác nhận vòng ${no}`, 'save_vm_quote', {p_month: m, p_close_no: l.close_no, p_round: l.round_no, p_file: file.name.slice(-255), p_lines: q.lines},
     () => { restore(); group = 'quoted'; draw(); toast(`Đã lưu báo giá vòng ${no}`); });
+  card(d);
 }
 const reopen = () => ask(`Mở lại danh sách tháng ${my(month)}?`, '<p>Danh sách trở về trạng thái đang mở, PIC thêm và bỏ ASIN được. ASIN đã thêm, đã bỏ, ngày chạy, event và trạng thái xong giữ nguyên.</p><p>Bản đã chốt vẫn xem được trong Lịch sử. File đã tải trước đó có thể không còn đúng.</p>',
   'Mở lại', 'reopen_vm_list', {p_month: month}, `Đã mở lại danh sách tháng ${my(month)}`);
