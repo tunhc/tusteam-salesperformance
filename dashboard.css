@@ -1115,7 +1115,7 @@ button.dp-tile{cursor:pointer;transition:border-color .15s,box-shadow .15s}butto
 #vmFlow li>span:last-child{display:grid;gap:1px;min-width:0}#vmFlow b{font-size:13.5px;font-weight:700}#vmFlow small{font-size:12px;overflow-wrap:anywhere}
 .vm-dot{flex:none;display:grid;place-items:center;width:28px;height:28px;border:2px solid var(--line);border-radius:50%;background:var(--card);color:var(--muted);font-weight:800;font-size:13px}
 #vmFlow .done b{color:var(--ink)}#vmFlow .done .vm-dot{border-color:var(--green-bg);background:var(--green-bg);color:var(--green-ink)}
-#vmFlow .now b{color:var(--navy)}#vmFlow .now small{color:var(--ink)}#vmFlow .now .vm-dot{border-color:var(--orange);background:var(--orange)}
+.vm-round{display:inline-block;margin-left:4px;padding:1px 9px;border-radius:999px;background:var(--navy);color:#fff;font-size:12px;font-weight:700;white-space:nowrap}#vmFlow .now b{color:var(--navy)}#vmFlow .now small{color:var(--ink)}#vmFlow .now .vm-dot{border-color:var(--orange);background:var(--orange)}
 :root #view-vm #vmFlow .now .vm-dot{color:#002859}.deal-ui .dpw-act .sk-del{color:var(--red-ink)}
 #vmEv{order:5;flex:1 0 100%;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding-top:12px;border-top:1px solid var(--line);font-size:13px;color:var(--ink)}#vmEv[hidden]{display:none}#vmEv .hint{margin:0}#vmEv .btn{margin-left:auto}
 .ev-tag{display:inline-flex;gap:6px;align-items:center;padding:4px 12px;border-radius:20px;background:#E8F0FB;color:var(--navy);font-size:12.5px}
@@ -1856,6 +1856,7 @@ button.dp-tile{cursor:pointer;transition:border-color .15s,box-shadow .15s}butto
 :root[data-theme="dark"] .vm-dot{border:2px solid var(--line);border-radius:50%;background:var(--card);color:var(--muted)}
 :root[data-theme="dark"] #vmFlow .done b{color:var(--ink)}
 :root[data-theme="dark"] #vmFlow .done .vm-dot{border-color:var(--green-bg);background:var(--green-bg);color:var(--green-ink)}
+:root[data-theme="dark"] .vm-round{border-radius:999px;background:var(--navy);color:#fff}
 :root[data-theme="dark"] #vmFlow .now b{color:#C9DCF5}
 :root[data-theme="dark"] #vmFlow .now small{color:var(--ink)}
 :root[data-theme="dark"] #vmFlow .now .vm-dot{border-color:var(--orange);background:var(--orange)}
