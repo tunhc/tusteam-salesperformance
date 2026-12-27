@@ -744,6 +744,8 @@ async function openList(){
 }
 function build(page){
   const fld = (id, label) => `<div class="fld"><label for="${id}">${label}</label><select id="${id}"></select></div>`;
+  const QUOTE_NOTE = '<span class="vm-note">' + [['Vòng 1', 'Đưa lên nguyên file VM gửi.'], ['Vòng 2 trở đi', '<b>Chỉ cần ASIN đang trả giá.</b> ASIN không có trong file thì giữ nguyên.'], ['Bắt buộc có', 'ASIN, Deal price, Funding ($ mỗi unit).'],
+    ['Manual PO', 'Ghi "có" ở cột Manual PO. File VM không có cột này thì thêm vào.'], ['File mẫu', 'Chỉ dùng khi VM không gửi file. ASIN đã điền sẵn.']].map(([k, v]) => `<i>${k}</i><span>${v}</span>`).join('') + '</span>';
   const hint = t => window.tipI ? ' ' + tipI(t) : '';
   page.innerHTML = `<div id="vmLeft" role="status" hidden></div>
     <div class="card vm-head" id="vmHead"><div class="vm-month">${fld('vmMonth', 'Tháng')}</div><div id="vmTop" hidden><div id="vmSum"></div><div class="sk-tools" id="vmActs"></div><ol id="vmFlow" aria-label="Các bước của kỳ"></ol><div id="vmEv" hidden></div></div><button class="btn small" id="vmReload" type="button">↻ Tải lại</button></div>
@@ -751,8 +753,7 @@ function build(page){
     <div id="vmState" role="status"></div>
     <div id="vmProgTop"></div>
     <div class="card vm-top vm-todo" id="vmTodo" role="status" hidden></div>
-    <div class="card" id="vmQuote" hidden><div class="sk-head"><h3>Báo giá của VM</h3></div>${FileSteps.html('vq', {down: 'Tải file mẫu' + hint('Chỉ cần khi VM không gửi file: có sẵn ASIN, điền Deal price và Funding là đủ. ASIN nào có Manual PO thì ghi "có" ở cột cuối. Từ vòng 2 chỉ có ASIN PIC trả giá và ASIN chờ giá VM.'), button: 'Tải Excel', downNote: '',
-      up: 'Kéo file VM gửi vào đây' + hint('Để nguyên file của VM, hoặc file mẫu đã điền. Funding là $ mỗi unit. File của VM không có cột Manual PO: ASIN nào có thì thêm cột "Manual PO" và ghi "có". Xem trước rồi mới lưu.'), upNote: ''})}</div>
+    <div class="card" id="vmQuote" hidden><div class="sk-head"><h3>Báo giá của VM ${hint(QUOTE_NOTE)}</h3></div>${FileSteps.html('vq', {down: 'Tải file mẫu', button: 'Tải Excel', downNote: '', up: 'Kéo file VM gửi vào đây', upNote: ''})}</div>
     <div class="card dp-main" id="vmBody" hidden><div class="dp-main-h"><h3><span id="vmTitle">ASIN hỏi VM</span> ${hint(RULES)}</h3><div class="cv-toggle" id="vmGroups" role="group" aria-label="Phần của danh sách"></div></div>
       <div class="filterbar"><div class="fld dp-find"><label for="vmQ">Tìm SKU</label><input type="text" id="vmQ" placeholder="SKU, ASIN hoặc tên" autocomplete="off"></div>${fld('vmSt', 'Trạng thái')}${fld('vmPic', 'PIC')}${fld('vmPl', 'Main PL')}${fld('vmHolder', 'Đang chờ ai')}${fld('vmLc', 'Lifecycle')}${fld('vmWhy', 'Lý do')}
         <div class="dp-fbtn"><button class="btn small" id="vmClear" type="button" hidden>Xóa lọc</button></div></div>

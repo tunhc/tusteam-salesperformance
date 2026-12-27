@@ -13,7 +13,8 @@
     + '#tipiPop{position:fixed;z-index:9999;display:none;max-width:min(360px,calc(100vw - 24px));padding:9px 12px;background:#fff;color:var(--ink,#1b2a41);border:1px solid var(--line,#dfe6ef);border-radius:10px;box-shadow:0 8px 24px rgba(0,40,89,.16);font-size:12px;line-height:1.5;font-family:inherit;font-weight:400;text-transform:none;letter-spacing:0;white-space:normal;text-align:left;pointer-events:none}'
     + '#tipiPop b{color:var(--navy,#002859)}'
     + '[data-theme=dark] .tipi:hover,[data-theme=dark] .tipi.on{color:#dbe6f3}'
-    + '[data-theme=dark] #tipiPop,.dark #tipiPop{background:#14202f;color:#dbe6f3;border-color:#2a3a50}';
+    + '[data-theme=dark] #tipiPop,.dark #tipiPop{background:#14202f;color:#dbe6f3;border-color:#2a3a50}'
+    + '[data-theme=dark] #tipiPop b,.dark #tipiPop b{color:#fff}';
   var st = document.createElement('style'); st.textContent = css; (document.head || document.documentElement).appendChild(st);
   window.tipI = function(html){
     return '<span class="tipi" tabindex="0" role="button" aria-label="Giải thích">i<span class="tipi-b">' + html + '</span></span>';
