@@ -10,7 +10,7 @@
 //   amz_inventory_asin  04_AMZ_sellable details (Vendor Central per ASIN: sellable on-hand)
 //   incoming_eta_log    USA lines of every load → ETA history (cột Lịch sử ETA của danh sách lô)
 //   inventory_daily     one row per SKU per day (supabase_inventory_daily.sql, trigger on every load) → Lịch sử tồn kho
-// Sales: sales_daily (RPC sales_trend_by_sku, day + week grain).
+// Sales: sales_daily (RPC units_by_sku, day + week grain).
 // PIC / Main PL / SKU: follow-up (ROWS, table skus).
 //
 // Layout (top → bottom):
@@ -205,43 +205,41 @@ async function loadSales(max){
   try {
     const lastSat = dow(max) === 6 ? max : addD(sunday(max), -1);
     const from = addD(sunday(lastSat), -77 * 7);
-    // 13-week chunks fetched in parallel: one 78-week request meant ~12 pages one after another
-    const ch = []; for(let a = from; a <= lastSat; a = addD(a, 13 * 7)){ const b = addD(a, 13 * 7 - 1); ch.push([a, b < lastSat ? b : lastSat]); }
-    const rows = (await Promise.all(ch.map(([p, q]) => h.rpcAll('sales_trend_by_sku', {p_from: p, p_to: q, p_grain: 'week', p_skus: skuScope()})))).flat();
+    const rows = await unitsOf(from, lastSat, 'week', skuScope());
     const weeks = []; for(let w = from; w <= lastSat; w = addD(w, 7)) weeks.push(w);
     const idx = new Map(weeks.map((w, i) => [w, i])), by = new Map();
-    rows.forEach(r => { const i = idx.get(String(r.period).slice(0, 10)); if(i == null) return; if(!by.has(r.sku)) by.set(r.sku, Array(weeks.length).fill(0)); by.get(r.sku)[i] += +r.units || 0; });
+    rows.forEach((m, sku) => { const a = Array(weeks.length).fill(0); m.forEach((u, w) => { if(idx.has(w)) a[idx.get(w)] += u; }); by.set(sku, a); });
     return {weeks, by, maxDate: max, lastSat};
   } catch(e){ console.warn(e); return null; }
 }
 // daily units per SKU from Jan 1 of the latest sales year (or 90 days back, whichever is earlier)
-// to the latest sales date — AMS <năm> / AMS 3M / MTD. Fetched half a month per request, in parallel.
+// to the latest sales date — AMS <năm> / AMS 3M / MTD.
 async function loadDaily(max){
   try {
     const yStart = max.slice(0, 4) + '-01-01', from = [yStart, addD(max, -89)].sort()[0];
-    const by = await dailyUnits(from, max, skuScope());
-    const dataDays = daysOf([...by.values()]), m3 = INV.m3(dataDays, max);
-    const [first, first3] = await Promise.all([newcomers(by, dataDays.filter(d => d >= yStart), yStart), newcomers(by, m3.days, m3.from)]);
+    const [by, prior, prior3] = await Promise.all([unitsOf(from, max, 'day', skuScope()), yearBefore(yStart, skuScope()), yearBefore(addD(max, -89), skuScope())]);
+    const dataDays = daysOf([...by.values()]), first = newcomers(by, dataDays.filter(d => d >= yStart), prior), first3 = newcomers(by, INV.m3(dataDays, max).days, prior3);
     return {from, maxDate: max, year: max.slice(0, 4), dataDays, by, first, first3};
   } catch(e){ console.warn(e); return null; }
 }
-// units per SKU and day: Map sku → Map date → units (skus null = every SKU). A failed read rejects.
-async function dailyUnits(from, max, skus){
-  const chunks = []; let a = from;
-  while(a <= max){ const nx = a.slice(8) < '16' ? a.slice(0, 8) + '16' : addD(a.slice(0, 8) + '28', 4).slice(0, 8) + '01'; const b = addD(nx, -1) < max ? addD(nx, -1) : max; chunks.push([a, b]); a = nx; }
-  const parts = await Promise.all(chunks.map(([p, q]) => H().rpcAll('sales_trend_by_sku', {p_from: p, p_to: q, p_grain: 'day', p_skus: skus})));
+// units per SKU and day, week (its Sunday) or month (its 1st): Map sku → Map date → units (skus null = every SKU). A failed read rejects.
+// units_by_sku() (supabase_units_by_sku.sql) answers half a year of days at once, weeks and months whole; a date without a row for the SKU is not in its Map
+async function unitsOf(from, max, grain, skus){
+  const n = grain === 'day' ? 182 : 3650, parts = []; for(let a = from; a <= max; a = addD(a, n)){ const b = addD(a, n - 1); parts.push(H().rpcJson('units_by_sku', {p_from: a, p_to: b < max ? b : max, p_grain: grain, p_skus: skus})); }
   const by = new Map();
-  parts.flat().forEach(r => { const d = String(r.period).slice(0, 10); if(!by.has(r.sku)) by.set(r.sku, new Map()); const m = by.get(r.sku); m.set(d, (m.get(d) || 0) + (+r.units || 0)); });
+  (await Promise.all(parts)).forEach(({periods, units}) => Object.entries(units).forEach(([sku, list]) => {
+    if(!by.has(sku)) by.set(sku, new Map()); const m = by.get(sku);
+    list.forEach((u, i) => { if(u !== null) m.set(periods[i], (m.get(periods[i]) || 0) + (+u || 0)); }); }));
   return by;
 }
-// The SKUs that began to sell inside a period (days: its days with data, from: its first day) → Map sku → first day with units.
+// The SKUs that began to sell inside a period (days: its days with data) → Map sku → first day with units.
 // One that sold in the 12 months before the period is not new: its days of 0 at the start count
-async function newcomers(by, days, from){
+// (before: yearBefore(from), asked together with the period itself)
+const yearBefore = (from, skus) => unitsOf(addD(from, -365), addD(from, -1), 'month', skus);
+function newcomers(by, days, before){
   const first = new Map();
   if(days.length) by.forEach((m, sku) => { const d = days.find(x => m.get(x) > 0); if(d && d > days[0]) first.set(sku, d); });
-  if(!first.size) return first;
-  const rows = await H().rpcAll('sales_trend_by_sku', {p_from: addD(from, -365), p_to: addD(from, -1), p_grain: 'month', p_skus: [...first.keys()]});
-  rows.forEach(r => { if(+r.units > 0) first.delete(r.sku); });
+  before.forEach((m, sku) => { if([...m.values()].some(u => u > 0)) first.delete(sku); });
   return first;
 }
 const daysOf = series => [...new Set(series.flatMap(m => [...m.keys()]))].sort();
@@ -255,9 +253,9 @@ INV.fresh = async function(skus, shown){
   const sales = (async () => {
     const {data, error} = await sb.rpc('sales_date_bounds'); if(error) throw error;
     const max = data && data[0] && data[0].max_date; if(!max) throw new Error('chưa có dữ liệu');
-    const by = await dailyUnits(addD(max, -89), max, skus), days = daysOf(shown.map(s => by.get(s)).filter(Boolean));
+    const [by, prior] = await Promise.all([unitsOf(addD(max, -89), max, 'day', skus), yearBefore(addD(max, -89), skus)]), days = daysOf(shown.map(s => by.get(s)).filter(Boolean));
     if(!days.length) throw new Error('chưa có dữ liệu');
-    return {max, by, days, first: await newcomers(by, days, addD(max, -89))};
+    return {max, by, days, first: newcomers(by, days, prior)};
   })();
   const [inc, sell, asin, sold] = await Promise.all([
     need('hàng về', h.selectPar('incoming_detail', q => q.eq('country', c), ['id']), true),
@@ -272,10 +270,10 @@ INV.fresh = async function(skus, shown){
 // the sales of the year for INV.ams(), next to `sold`, what INV.fresh gave: only the days before its 3 months are read.
 // → {year, from, days, cal, by, first} for INV.amsIn(); as on this tab, the days with data are those of the SKUs the dashboard shows
 INV.year = async function(skus, shown, sold){
-  const {year, from, to} = INV.yearOf(sold.max), old = await dailyUnits(from, [to, addD(sold.max, -90)].sort()[0], [...new Set([...skus, ...shown])]);
+  const {year, from, to} = INV.yearOf(sold.max), [old, prior] = await Promise.all([unitsOf(from, [to, addD(sold.max, -90)].sort()[0], 'day', [...new Set([...skus, ...shown])]), yearBefore(from, skus)]);
   const days = [...daysOf(shown.map(s => old.get(s)).filter(Boolean)), ...sold.days.filter(d => d >= from && d <= to)];
   const by = new Map(skus.map(s => [s, new Map([...(old.get(s) || []), ...(sold.by.get(s) || [])])]));
-  return {year, from, days, cal: daysBetween(from, to) + 1, by, first: await newcomers(by, days, from)};
+  return {year, from, days, cal: daysBetween(from, to) + 1, by, first: newcomers(by, days, prior)};
 };
 // are the 3 months of sales in D (IV.daily) the ones INV.fresh just read?
 function sameSales(D, sold, shown){
@@ -926,7 +924,7 @@ function paintGrid(rows, lines){
 const IVB = {el: {}, st: {h: 12, sel: null, closed: new Set()}, skuLink: s => link(s), picker: true, fit: t => fitTable(t),
   scope: () => { const keep = new Set(filtered().map(r => r.sku)); return followUp().filter(k => keep.has(k.sku)); },
   flat: () => !!(IV.pl || IV.spl || IV.sku),
-  // units sold per week, the 16 last complete weeks (sales_trend_by_sku), summed over the SKUs of the line
+  // units sold per week, the 16 last complete weeks (loadSales), summed over the SKUs of the line
   history: skus => { const S = IV.sales; if(!S || !S.weeks) return null; const by = new Map(IV.rows.map(r => [r.sku, r])), n = Math.min(16, S.weeks.length);
     const y = new Array(n).fill(0); let any = false;
     skus.forEach(k => { const r = by.get(k); if(r && r.hist){ any = true; r.hist.slice(-n).forEach((v, i) => y[i] += Math.max(0, +v || 0)); } });

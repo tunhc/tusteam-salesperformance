@@ -22,18 +22,21 @@ function query(name, all){
     then: (ok, bad) => Promise.resolve(fail === name ? {data: null, error: new Error('read failed')} : {data: rows.map(r => cols ? Object.fromEntries(cols.map(c => [c, r[c]])) : r), error: null}).then(ok, bad)};
   return q;
 }
+const sunday = d => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() - x.getUTCDay()); return x.toISOString().slice(0, 10); };
 const RPC = {
   sales_date_bounds: () => [{max_date: db.sales.reduce((m, r) => r.date > m ? r.date : m, '') || null}],
-  sales_trend_by_sku: a => db.sales.filter(r => r.date >= a.p_from && r.date <= a.p_to && (!a.p_skus || a.p_skus.includes(r.sku))).map(r => ({period: r.date, sku: r.sku, units: r.units})),
+  units_by_sku: a => { const rows = db.sales.filter(r => r.date >= a.p_from && r.date <= a.p_to && (!a.p_skus || a.p_skus.includes(r.sku))), key = d => a.p_grain === 'day' ? d : a.p_grain === 'month' ? d.slice(0, 8) + '01' : sunday(d);
+    const periods = [...new Set(rows.map(r => key(r.date)))].sort(), units = {}; rows.forEach(r => { const u = units[r.sku] = units[r.sku] || periods.map(() => null), i = periods.indexOf(key(r.date)); u[i] = (u[i] || 0) + r.units; }); return {periods, units}; },
 };
-globalThis.sb = {from: t => query(t, db[t] || []), rpc: (n, args) => { calls.push(n); return query(n, RPC[n](args || {})); }};
+globalThis.sb = {from: t => query(t, db[t] || []), rpc: (n, args) => { calls.push(n); const v = RPC[n](args || {}); return Array.isArray(v) ? query(n, v) : Promise.resolve(fail === n ? {data: null, error: new Error('read failed')} : {data: v, error: null}); }};
 globalThis.localStorage = {getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k)};
 Object.assign(globalThis, {window: globalThis, addEventListener(){}, document: {baseURI: new URL("../", import.meta.url).href, getElementById: () => null, addEventListener(){}, createElement: () => ({}), head: {appendChild(){}}}});
 const dash = source('dashboard.js');
 run(cut(dash, 'const SHOW_INACTIVE_SKUS', 'function monthLabel(') + cut(dash, 'const PAGE_ASK', '// Months that have a target'));
 const rpcAll = (n, p) => fetchAllRows(o => sb.rpc(n, p));
+const rpcJson = (n, p) => sb.rpc(n, p).then(({data, error}) => { if(error) throw error; return data; });
 const selectAll = (t, build) => fetchAllRows(() => build(sb.from(t).select('*')));
-globalThis.V2 = {clearMemo(){}, hoverCard(){}, trendButton: sku => `<button data-trend="${sku}"></button>`, h: {rpcAll, selectAll, selectPar: selectAll, esc: v => String(v ?? ''), toast(){}, matchGS: r => matchGS(r), missingSchema: () => false}};
+globalThis.V2 = {clearMemo(){}, hoverCard(){}, trendButton: sku => `<button data-trend="${sku}"></button>`, h: {rpcAll, rpcJson, selectAll, selectPar: selectAll, esc: v => String(v ?? ''), toast(){}, matchGS: r => matchGS(r), missingSchema: () => false}};
 globalThis.ROWS = []; globalThis.GS = {};
 run(cut(source('v2.js'), 'let plMap', 'V2.matchGS = matchGS'));   // the real quick-search match
 run(source('inventory.js'));
@@ -257,7 +260,7 @@ test('AMS of the year of a SKU that began to sell in it: from its first day with
   inv.forEach((r, k) => { assert.equal(r.ams26, now.get(k).amsY, k); assert.equal(r.moc26, now.get(k).mocY, k); assert.equal(r.ams3, now.get(k).ams3, k); });
   assert.equal(inv.get('SK01').a26.since, '2026-11-20'); assert.equal(inv.get('SK01').a26.nMissing, 0); assert.equal(inv.get('SK04').a26.nOos, 6);
   INV._state.sales = INV._state.daily = null; calls = []; const again = await tab();   // from the browser's copy
-  assert.ok(!calls.includes('sales_trend_by_sku')); assert.equal(again.get('SK01').ams26, 60); assert.equal(again.get('SK01').ams3, 60);
+  assert.ok(!calls.includes('units_by_sku')); assert.equal(again.get('SK01').ams26, 60); assert.equal(again.get('SK01').ams3, 60);
 });
 test('stock until the deal: with the lots that arrive before its own first day; what is unknown stays unknown', () => {
   const o = nums({sell: [stock('AAA1', 200, 50)], sales: sells('AAA1', 100), inc: [lot('AAA1', 150, '2027-01-08')]}); o.skus = [sku('AAA1'), sku('BBB2')];
@@ -282,7 +285,7 @@ test('INV.fresh that ends while the Inventory tab is open or loading does not em
   assert.ok(INV._state.data === data && INV._state.sales === sales && INV._state.daily === daily, 'open: what it shows stays');
   INV._dropOlder(); assert.ok(!INV._state.data && !INV._state.sales && !INV._state.daily, 'the next opening reads again');
   const rpc = sb.rpc; let go; const gate = new Promise(r => { go = r; });   // the tab's sales are slow, the VM page's are not
-  sb.rpc = (n, a) => { const q = rpc(n, a), then = q.then; if(a && a.p_grain === 'week') q.then = (ok, bad) => gate.then(() => then(ok, bad)); return q; };
+  sb.rpc = (n, a) => { const q = rpc(n, a), then = q.then; if(a && a.p_grain === 'week') q.then = (ok, bad) => gate.then(() => then.call(q, ok, bad)); return q; };
   try { const loading = INV._load(); await page(); go(); await loading; INV._compute(); assert.ok(INV._state.sales, 'its sales arrived last'); } finally { sb.rpc = rpc; }
   assert.equal(INV._state.rows.length, 10, 'loading: it still gets its rows');
 });
@@ -332,7 +335,7 @@ test('the quick search of the top bar: Old PL, a SKU without a PL, text', async 
   } finally { globalThis.GS = {}; }
 });
 test('REQ-18: a read that fails or is empty: an error and no suggestion', async () => {
-  for(const [what, name] of [['sales_trend_by_sku', 'số bán'], ['sales_date_bounds', 'số bán'], ['inventory_sellable', 'tồn kho'], ['amz_inventory_asin', 'tồn kho'], ['incoming_detail', 'hàng về'], ['skus', 'danh sách SKU']]){
+  for(const [what, name] of [['units_by_sku', 'số bán'], ['sales_date_bounds', 'số bán'], ['inventory_sellable', 'tồn kho'], ['amz_inventory_asin', 'tồn kho'], ['incoming_detail', 'hàng về'], ['skus', 'danh sách SKU']]){
     db = sample(); fail = what;
     const $ = await open();
     assert.equal($('vmBody').hidden, true, what); assert.equal($('vmTable').innerHTML, '', what);

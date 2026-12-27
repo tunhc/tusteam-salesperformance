@@ -76,6 +76,17 @@ async function rpcAll(name, params){
   }
   return (await m.p).map(r => ({...r}));
 }
+// a sales RPC that answers with one JSON value instead of rows, kept as long as the ones above. The value is shared: read it, do not change it
+function rpcJson(name, params){
+  const key = name + ' ' + JSON.stringify(params || {});
+  let m = RPC_MEMO.get(key);
+  if(!m || Date.now() - m.at > RPC_MEMO_MS){
+    const e = m = {at: Date.now(), p: Promise.resolve(sb.rpc(name, params)).then(({data, error}) => { if(error) throw error; return data; })};
+    RPC_MEMO.set(key, e);
+    e.p.catch(() => { if(RPC_MEMO.get(key) === e) RPC_MEMO.delete(key); });
+  }
+  return m.p;
+}
 // "↻ Tải lại" buttons: read everything again
 V2.clearMemo = () => { RPC_MEMO.clear(); CORE = null; };
 // All rows of a query (cols: the columns to read, all by default). The first page also returns
@@ -2892,7 +2903,7 @@ V2.onTab = function(tab, again){
   if(window.V3 && V3.onTab) V3.onTab(tab);
   setTimeout(() => $$('#view-' + tab + ' .js-plotly-plot').forEach(p => { try { Plotly.Plots.resize(p); } catch(_){ } }), 60);
 };
-V2.h = { $, $$, esc, div, isNum, f$, f$2, fN, fP, dm, mLabel, sundayOf, addMonths, daysIn, rpcAll, selectAll, selectPar, missingSchema, draw, lay, ax, PAL, CAT5, divScale, deltaHtml, toast, skuInfo, stockOf, matchGS, derive, emptyAgg, addInto, withCm3, recsFor, pearson, ols, strength, utcMs };
+V2.h = { $, $$, esc, div, isNum, f$, f$2, fN, fP, dm, mLabel, sundayOf, addMonths, daysIn, rpcAll, rpcJson, selectAll, selectPar, missingSchema, draw, lay, ax, PAL, CAT5, divScale, deltaHtml, toast, skuInfo, stockOf, matchGS, derive, emptyAgg, addInto, withCm3, recsFor, pearson, ols, strength, utcMs };
 V2.onMonthChange = function(){ SPdirty = true; WRdirty = true; ADSdirty = true; V2.onTab(V2.activeTab); };
 V2.onAdsFilter = function(){ ADSdirty = true; if(V2.activeTab === 'ads') renderAdsV2(); };
 })();
