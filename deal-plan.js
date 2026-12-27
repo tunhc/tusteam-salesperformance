@@ -364,7 +364,7 @@ function ranHtml(d){
   const a = actual(d);
   if(!a) return waiting(d);
   const also = sharedHtml(d);
-  return `<div class="dp-real">${a.state === 'none' ? A.NO_SALES : `<div>${a.left ? `${a.ran} ngày đã chạy, còn ${a.left}` : `Đã xong, ${a.ran} ngày`}</div>`}${a.missing.length ? `<div class="dp-bad">thiếu số ngày ${dayList(a.missing)}</div>` : ''}${also ? `<small>${also}</small>` : ''}</div>`;
+  return `<div class="dp-real">${a.state === 'none' ? A.NO_SALES : `<div>${a.left ? `${a.ran} ngày, còn ${a.left}` : `${a.ran} ngày, đã xong`}</div>`}${a.missing.length ? `<div class="dp-bad">thiếu số ngày ${dayList(a.missing)}</div>` : ''}${also ? `<small>${also}</small>` : ''}</div>`;
 }
 function soldHtml(d){
   const a = sold(d);
@@ -391,8 +391,8 @@ function upHtml(d, k){
 // BAU, the deal and how many times, one line for each of the three; and which days BAU is made of
 function riseHtml(d){
   const u = rise(d), left = [u.funded && `${u.funded} ngày có funding`, u.oos && `${u.oos} ngày hết hàng`, u.missing && `${u.missing} ngày chưa có số bán`].filter(Boolean);
-  return `<div class="tablewrap dp-wrap dp-rise"><table><thead><tr><th>So với BAU</th><th class="num">BAU</th><th class="num">Trong deal</th><th class="num">Uplift</th></tr></thead><tbody>${UPS.map(([k, label]) => `<tr><td>${label}${k === 'cr' ? '' : ' mỗi ngày'}</td><td class="num">${ofDay(u.bau, k)}</td><td class="num">${ofDay(u.now, k)}</td><td class="num"><b>${or(u[k], up)}</b></td></tr>`).join('')}</tbody></table></div>
-    <p class="hint">${u.why ? `Chưa tính được uplift: ${u.why}.` : `BAU là trung bình ${u.bau.days} ngày không có funding, còn hàng trong ${A.BAU} ngày trước deal${left.length ? ` (đã bỏ ${left.join(', ')})` : ''}.`}</p>`;
+  return `<div class="tablewrap dp-wrap dp-rise"><table><thead><tr><th>Mỗi ngày</th><th class="num">BAU</th><th class="num">Trong deal</th><th class="num">Uplift</th></tr></thead><tbody>${UPS.map(([k, label]) => `<tr><td>${label}</td><td class="num">${ofDay(u.bau, k)}</td><td class="num">${ofDay(u.now, k)}</td><td class="num"><b>${or(u[k], up)}</b></td></tr>`).join('')}</tbody></table></div>
+    <p class="hint">${u.why ? `Chưa tính được uplift: ${u.why}.` : left.length ? `BAU là trung bình ${u.bau.days} trong ${A.BAU} ngày trước deal, đã bỏ ${left.join(', ')}.` : `BAU là trung bình ${A.BAU} ngày trước deal, không ngày nào có funding hay hết hàng.`}</p>`;
 }
 function cm3RealHtml(d){
   const r = result(d);
@@ -450,11 +450,14 @@ const nextAct = d => d.vm ? lead() && d.locked.needsReason ? vmButton('explain',
 const CHEV = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>';
 const SHORT_COLS = [['sku', 'Deal', 0, dealCell], ['start_date', 'Ngày chạy', 0, timeCell], ['price', 'Giá deal', 0, d => two(`<b>${money(d.price)}</b>`, `${d.price_now === null || d.price_now === undefined ? '' : `giảm ${off(d)}, `}funding ${money(d.funding)}`)], ['sold', 'Bán được', 0, sellCell], ['up_units', 'Uplift so với BAU', 0, upCell], ['cm3_deal', 'Lời mỗi unit', 0, gainCell], ['cost', 'Chi phí promo', 0, spendCell], ['amazon', 'Trên Amazon', 0, siteCell],
   ['', '', 0, d => `<div class="dp-do">${nextAct(d)}<button type="button" class="dp-chev" data-row="${esc(d.id)}" aria-expanded="${openRows.has(String(d.id))}" aria-label="Chi tiết deal ${esc(d.type)} của SKU ${esc(d.sku)}">${CHEV}</button></div>`]];
-// every column of the full table is here too
-const DETAIL = [['Kết quả thật', ['ran', 'sold', 'gmv_real', 'up_units', 'up_gv', 'up_cr', 'cm3_real', 'promo_real', 'amazon']], ['Dự kiến', ['units', 'gmv', 'cost', 'cm3_deal', 'cm3_normal', 'uplift_discount', 'uplift_type', 'max_funding']],
-  ['Deal', ['type', 'status', 'start_date', 'days', 'price', 'off', 'funding', 'event', 'promo_code', 'promo_link', 'reason', 'note']], ['Sản phẩm', ['asin', 'name', 'pl', 'pic']]];
+// What the line of the deal does not say yet: together they have every column of the full table. [key of COLS, its name here: the heading above says the rest, its cell when it differs, of which deals]
+const change = k => d => (u => u ? u[k] === null ? `<small>${noUp(u, k)}</small>` : `${ofDay(u.bau, k)} → <b>${ofDay(u.now, k)}</b>` : waiting(d))(rise(d));
+const DETAIL = [['Kết quả thật', [['ran', 'Đã chạy'], ['gmv_real', 'GMV'], ['cm3_real', 'CM3 / dự kiến'], ['promo_real', 'Promo / dự kiến', null, d => d.vm], ['amazon', 'Trên Amazon']]],
+  ['BAU → trong deal', [['up_units', 'Unit mỗi ngày', change('units')], ['up_gv', 'GV mỗi ngày', change('gv')], ['up_cr', 'CR', change('cr')]]],
+  ['Dự kiến', [['units', 'Unit'], ['gmv', 'GMV'], ['cost', 'Chi phí'], ['cm3_deal', 'CM3 tại giá deal'], ['cm3_normal', 'CM3 thường'], ['uplift_discount', 'Uplift giảm giá'], ['uplift_type', 'Uplift loại deal'], ['max_funding', 'Funding tối đa']]],
+  ['Thông tin khác', [['asin', 'ASIN'], ['status', 'Trạng thái'], ['days', 'Số ngày'], ['event', 'Event'], ['promo_code', 'Mã promotion'], ['promo_link', 'Link promo'], ['reason', 'Lý do'], ['note', 'Ghi chú']]]];
 const openRows = new Set(); let full = false; try { full = localStorage.getItem('dp-cols') === 'full'; } catch(e){}
-const detailHtml = d => `<div class="dp-more"><div class="dp-more-act">${COLS[1][3](d)}${V2.trendButton(d.sku, 'Xem sức bán')}</div><div class="dp-more-g">${DETAIL.map(([title, keys]) => `<section><h4>${title}</h4><dl>${keys.map(k => COLS.find(c => c[0] === k)).map(c => `<div><dt>${c[1]}</dt><dd>${c[3](d)}</dd></div>`).join('')}</dl></section>`).join('')}</div></div>`;
+const detailHtml = d => `<div class="dp-more"><div class="dp-more-act">${COLS[1][3](d)}${V2.trendButton(d.sku, 'Xem sức bán')}</div><div class="dp-more-g">${DETAIL.map(([title, items]) => `<section><h4>${title}</h4><dl>${items.filter(x => !x[3] || x[3](d)).map(([k, label, cell]) => `<div><dt>${label}</dt><dd>${(cell || COLS.find(c => c[0] === k)[3])(d)}</dd></div>`).join('')}</dl></section>`).join('')}</div></div>`;
 // by Main PL, those without one last; in a PL what runs first, then what comes, what is done and what was cancelled. shutPls = the PLs folded away
 const shutPls = new Set(), plOf = d => (skuOf(d).main_pl || '').trim();
 // the uplift of all these deals together, in words: 'Unit ×1.4 · GV ×1.2 · CR ×1.2', '' = none of them has one
@@ -462,7 +465,7 @@ const upSum = list => (u => ups(u).map(([, label, v]) => `${label} <b>${up(v)}</
 function plHead(pl, rows){
   const by = PHASES.map(([k, label]) => [rows.filter(d => phaseOf(d) === k), label, k]).filter(x => x[0].length), t = group === 'gone' ? '' : upSum(rows.filter(d => phaseOf(d) === 'now')), shut = shutPls.has(pl);
   return `<tr class="dp-sec"><th colspan="${SHORT_COLS.length}" scope="colgroup"><div class="dp-plh"><button type="button" class="dp-plb" data-shut="${esc(pl)}" aria-expanded="${!shut}">${CHEV}<b>${esc(pl) || 'Chưa có Main PL'}</b></button>${shut ? `<span class="dp-pics">${rows.filter((d, i) => rows.findIndex(x => x.sku === d.sku) === i).slice(0, 5).map(d => pic(d, 'sm')).join('')}</span>` : ''}
-    <span class="dp-plc">${group === 'gone' ? `${rows.length} deal` : by.map(([l, label, k]) => `<span class="dp-st ${k}">${l.length} ${label.toLowerCase()}</span>`).join('')}</span>${t ? `<span>${t} <small>so với BAU</small></span>` : ''}<span class="dp-lv" data-lv="${esc(pl)}"></span></div></th></tr>`;
+    <span class="dp-plc">${group === 'gone' ? `${rows.length} deal` : by.map(([l, label, k]) => `<span class="dp-st ${k}">${l.length} ${label.toLowerCase()}</span>`).join('')}</span>${t ? `<span title="Uplift so với BAU của các deal đang chạy">${t}</span>` : ''}<span class="dp-lv" data-lv="${esc(pl)}"></span></div></th></tr>`;
 }
 // how a PL stands against its budget of the month, once the budget is there; without a target nothing is said
 let levels = new Map();
@@ -498,7 +501,7 @@ function showActual(id){
     ${a.label ? `<div></div>` : ''}
     ${a.missing.length ? notice(`Thiếu số ngày ${dayList(a.missing)}: chưa có số bán của cả team nên không tính là ngày đã chạy.`) : ''}${also ? notice(also + '.') : ''}${d.vm ? '<div class="dp-moved" role="status"></div>' : ''}
     ${lostHtml(d)}${riseHtml(d)}${resultHtml(d, a, item)}
-    <div class="dp-nums">${item('Bán thật', `${int(a.units)} unit`)}${item('Unit dự kiến, cả deal', or(d.units, int))}${item('GMV thật', money(a.gmv))}${item('NMV thật', a.nmv === null ? 'chưa có số' : money(a.nmv))}${bsrHtml(d, item)}</div>
+    <div class="dp-nums">${item('Unit dự kiến, cả deal', or(d.units, int))}${bsrHtml(d, item)}</div>
     <div class="tablewrap dp-wrap"><table><thead><tr><th>Promo đã chi</th><th class="num">Số tiền</th></tr></thead><tbody>${[...(d.vm ? [[`VM (${money(d.funding)} × ${int(a.units)} unit)`, a.vm]] : []), ['Deal', a.deal], ['Coupon', a.coupon], ['Discount', a.discount], ...(a.other ? [['Chưa rõ loại', a.other]] : [])].map(([t, v]) => `<tr><td>${t}</td><td class="num">${money(v)}</td></tr>`).join('')}
       <tr><td><b>Tổng</b></td><td class="num"><b>${money(a.promo)}</b></td></tr><tr><td>${d.vm ? 'Funding VM dự kiến cả deal' : 'Chi phí dự kiến cả deal'}</td><td class="num">${or(d.cost, v => money(v))}${a.used === null ? '' : `<small> đã dùng ${pct(a.used)}</small>`}${a.over ? ` <span class="dp-bad">vượt ${money(a.over)}</span>` : ''}</td></tr></tbody></table></div>
     ${a.unsplit.length ? `<p>Ngày ${dayList(a.unsplit)} mới có file theo giờ: chưa tách được deal và discount, đang nằm chung ở Deal.</p>` : ''}
@@ -557,7 +560,7 @@ function showDeal(id){
   const real = open ? s === 'next' ? '' : item('Unit bán thật', '—', 'Có khi kỳ đã khóa') : a ? item('Unit bán thật', int(a.units), a.left && d.end_date < R.today(new Date()) ? 'Còn chờ số bán ngày cuối' : '') + ups(rise(d)).map(([k, label, v]) => item(`Uplift ${label}`, up(v), fromTo(rise(d), k))).join('')
     : s === 'next' ? '' : item('Unit bán thật', '—', actual(d) === undefined ? salesError ? 'Chưa đọc được số bán' : 'Đang tải…' : A.NO_SALES);
   dialog(`${d.type}, SKU ${d.sku}`, `<div class="dp-who">${pic(d, 'lg')}<div><b>${esc(skuOf(d).product_name) || ''}</b>${V2.trendButton(d.sku, 'Xem sức bán')}</div></div><div class="dc-legend"><span><span class="dc-key ${s}"><i class="dc-i" aria-hidden="true">${C.STATUS[s][0]}</i></span><b>${C.STATUS[s][1]}</b></span></div>${lostHtml(d)}
-    <div class="dp-nums">${item('Loại deal', esc(d.type))}${item('SKU', esc(d.sku), esc(skuOf(d).main_pl) || 'Chưa có Main PL')}${item('Ngày chạy', span(d), `${d.days} ngày`)}${item('Giá deal', or(d.price, v => money(v)))}${item('Funding mỗi unit', or(d.funding, v => money(v)))}${item('Unit dự kiến', d.units === null ? 'Chưa có' : int(d.units))}${real}</div>
+    <div class="dp-nums">${item('Main PL', esc(skuOf(d).main_pl) || 'Chưa có')}${item('Ngày chạy', span(d), `${d.days} ngày`)}${item('Giá deal', or(d.price, v => money(v)))}${item('Funding mỗi unit', or(d.funding, v => money(v)))}${item('Unit dự kiến', d.units === null ? 'Chưa có' : int(d.units))}${real}</div>
     ${d.vm ? `<p>${esc(d.status)}. ${open ? 'Chỉ để xem, sửa ở trang VM deal.' : 'Chỉ leader sửa được, ở phần Bảng hoặc trang VM deal.'}</p>` : ''}`, [...(a || seen(d) ? [['Số thật từng ngày', box => { box.close(); showActual(d.id); }]] : []), ['Đóng', close, true]]);
 }
 
