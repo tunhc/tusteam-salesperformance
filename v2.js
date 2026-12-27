@@ -147,7 +147,7 @@ function matchGS(r){
   if(GS.text) return gsHay(r).includes(GS.text.toLowerCase());
   return true;
 }
-V2.matchGS = matchGS;
+V2.matchGS = matchGS; V2.setGS = setGS;
 
 // ---------------------------------------------------------------- Plotly
 const PAL = { s1:'#E86A10', s2:'#2a78d6', s3:'#1baf7a', other:'#A3ACB8', ink:'#1B2733', muted:'#66707C', line:'#E4E5E6', navy:'#002859', good:'#1E8E5A', warn:'#B8860B', crit:'#D64545', neg:'#D64545', mid:'#E9EBEE', pos:'#2a78d6' };
