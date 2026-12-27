@@ -119,7 +119,7 @@ function plHead(pl, list, span){
 }
 // the PLs in the order of their first ASIN, so what waits for this person stays on top
 function shortHtml(list, cols, head){
-  const sc = SHORT[kindOf(cols)], parts = new Map(); list.forEach(r => { const k = plOf(r); if(!parts.has(k)) parts.set(k, []); parts.get(k).push(r); });
+  const sc = SHORT[kindOf(cols)].filter(c => c[0] !== 'pic' || !solo()), parts = new Map(); list.forEach(r => { const k = plOf(r); if(!parts.has(k)) parts.set(k, []); parts.get(k).push(r); });
   return `<div class="tablewrap dp-short vm-short ${kindOf(cols)}"><table><thead><tr>${sc.map(([k, label]) => head([k, label])).join('')}</tr></thead>${[...parts].map(([pl, part]) => `<tbody>${plHead(pl, part, sc.length)}${shutPls.has(pl) ? '' : part.map(r => { const on = openRows.has(r.sku);
     return `<tr class="dp-row${on ? ' on' : ''}" data-row="${esc(r.sku)}">${sc.map(([, label, cell]) => `<td data-l="${label}">${cell(r)}</td>`).join('')}</tr>${on ? `<tr class="dp-open"><td colspan="${sc.length}">${detailHtml(r, cols)}</td></tr>` : ''}`; }).join('')}</tbody>`).join('')}</table></div>`;
 }

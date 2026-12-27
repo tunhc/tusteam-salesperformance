@@ -323,12 +323,12 @@ test('4.2 the page: who gets which buttons, before and after the closing', async
 });
 test('the page: a PIC gets their own ASINs only, whatever month and filter; everybody else chooses the PIC', async () => {
   const past = {...CLOSED, month: '2026-12-01'}; db = {...sample(), vm_lists: [...sample().vm_lists, past], vm_list_lines: [line('SK01', {month: '2026-12-01', pic: 'Pic B'})]}; db.skus.find(s => s.sku === 'SK01').pic = 'Pic B';
-  const $ = await open('Pic A'), pics = () => [...new Set([...$('vmTable').innerHTML.matchAll(/data-l="PIC">([^<]*)/g)].map(m => m[1]))];
+  const $ = await open('Pic A'), skus = get => [...get('vmTable').innerHTML.matchAll(/data-row="([^"]+)"/g)].map(m => m[1]), own = db.skus.filter(s => s.pic === 'Pic A').map(s => s.sku), pics = () => skus($).length && skus($).every(k => own.includes(k));
   const to = async m => { $('vmMonth').onchange({target: {value: m}}); for(let i = 0; i < 500 && ($('vmReload').disabled || !i); i++) await new Promise(r => setImmediate(r)); };
-  assert.deepEqual(pics(), ['Pic A']); assert.equal($('vmClear').hidden, true, 'their own ASINs are no filter'); await to('2026-12-01'); assert.match($('vmTable').innerHTML, /Bạn không có ASIN nào ở phần này/);
-  await to('2027-01-01'); assert.deepEqual(pics(), ['Pic A'], 'back');
-  $('vmQ').focus = () => {}; $('vmQ').value = 'zzz'; $('vmQ').oninput({target: {value: 'zzz'}}); assert.match($('vmTable').innerHTML, /khớp bộ lọc/); $('vmClear').onclick(); assert.deepEqual(pics(), ['Pic A'], 'clearing the filters does not bring the ASINs of the others');
-  const all = await open('lead'); assert.match(all('vmPic').innerHTML, /value="Pic A"[^]*value="Pic B"/);
+  assert.ok(pics()); assert.doesNotMatch($('vmTable').innerHTML, /data-l="PIC"/, 'the column would say their own name in every row'); assert.equal($('vmClear').hidden, true, 'their own ASINs are no filter'); await to('2026-12-01'); assert.match($('vmTable').innerHTML, /Bạn không có ASIN nào ở phần này/);
+  await to('2027-01-01'); assert.ok(pics(), 'back');
+  $('vmQ').focus = () => {}; $('vmQ').value = 'zzz'; $('vmQ').oninput({target: {value: 'zzz'}}); assert.match($('vmTable').innerHTML, /khớp bộ lọc/); $('vmClear').onclick(); assert.ok(pics(), 'clearing the filters does not bring the ASINs of the others');
+  const all = await open('lead'); assert.match(all('vmTable').innerHTML, /data-l="PIC"/); assert.match(all('vmPic').innerHTML, /value="Pic A"[^]*value="Pic B"/);
 });
 test('every row has the button for how the SKU sells, also for somebody who can change nothing', async () => {
   db = sample(); const table = (await open(''))('vmTable').innerHTML, n = r => (table.match(r) || []).length; assert.ok(n(/data-row=/g) > 3); assert.equal(n(/data-trend=/g), n(/data-row=/g));
