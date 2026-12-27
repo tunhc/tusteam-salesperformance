@@ -745,7 +745,7 @@ async function openList(){
 function build(page){
   const fld = (id, label) => `<div class="fld"><label for="${id}">${label}</label><select id="${id}"></select></div>`;
   const QUOTE_NOTE = '<span class="vm-note">' + [['Vòng 1', 'Đưa lên nguyên file VM gửi.'], ['Vòng 2 trở đi', '<b>Chỉ cần ASIN đang trả giá.</b> ASIN không có trong file thì giữ nguyên.'], ['Bắt buộc có', 'ASIN, Deal price, Funding ($ mỗi unit).'],
-    ['Manual PO', 'Ghi "có" ở cột Manual PO. File VM không có cột này thì thêm vào.'], ['File mẫu', 'Chỉ dùng khi VM không gửi file. ASIN đã điền sẵn.']].map(([k, v]) => `<i>${k}</i><span>${v}</span>`).join('') + '</span>';
+    ['Manual PO', 'Ghi "có" ở cột Manual PO. File VM không có cột này thì thêm vào.']].map(([k, v]) => `<i>${k}</i><span>${v}</span>`).join('') + '</span>';
   const hint = t => window.tipI ? ' ' + tipI(t) : '';
   page.innerHTML = `<div id="vmLeft" role="status" hidden></div>
     <div class="card vm-head" id="vmHead"><div class="vm-month">${fld('vmMonth', 'Tháng')}</div><div id="vmTop" hidden><div id="vmSum"></div><div class="sk-tools" id="vmActs"></div><ol id="vmFlow" aria-label="Các bước của kỳ"></ol><div id="vmEv" hidden></div></div><button class="btn small" id="vmReload" type="button">↻ Tải lại</button></div>
