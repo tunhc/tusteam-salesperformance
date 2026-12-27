@@ -986,11 +986,6 @@ button.ch-step{cursor:pointer}button.ch-step:hover,.ch-step[aria-pressed="true"]
 .deal-ui .filterbar{padding:12px 14px;gap:10px 8px;margin-bottom:14px}
 .deal-ui .filterbar label{font-size:12px;text-transform:none;letter-spacing:0;font-weight:600}
 .deal-ui .filterbar .btn.small{height:34px}
-:is(#view-vm,#view-plan) .filterbar .fld{flex:1 1 100px;min-width:0}
-:is(#view-vm,#view-plan) .filterbar .fld:first-child{flex-basis:136px}
-:is(#view-vm,#view-plan) .filterbar .fld:nth-last-child(2){flex-basis:128px}
-:is(#view-vm,#view-plan) .filterbar .fld:last-child{flex:0 0 auto}
-:is(#view-vm,#view-plan) .filterbar :is(select,input[type=text]){min-width:0;max-width:none;width:100%}
 /* the buttons of a row are quiet until the row is looked at: the numbers come first */
 .deal-ui .dp-act{gap:2px}
 .deal-ui .dp-act .btn:not(.primary),.deal-ui .btn[data-pl]:not(.primary),.deal-ui .btn[data-op]:not(.primary){border-color:transparent;background:transparent;color:var(--navy);padding:4px 7px}
@@ -1008,7 +1003,7 @@ button.ch-step{cursor:pointer}button.ch-step:hover,.ch-step[aria-pressed="true"]
 .deal-ui .sk-form label{align-content:start}
 .date-read{display:block;margin-top:3px;font-size:12px;font-weight:600;color:var(--navy)}
 @media (max-width:760px){.deal-ui header{margin-top:10px;padding:10px 14px}.deal-ui .btn,.deal-ui .cv-btn,.deal-ui .btn.small{min-height:40px}.deal-ui .filterbar :is(select,input[type=text]){height:40px;font-size:16px}.deal-ui .filterbar .btn.small{height:40px}
-  :is(#view-vm,#view-plan) .filterbar .fld,:is(#view-vm,#view-plan) .filterbar .fld:first-child{flex:1 1 140px}.seg{width:100%}.seg .cv-btn{flex:1 1 auto;white-space:normal}}
+  .seg{width:100%}.seg .cv-btn{flex:1 1 auto;white-space:normal}}
 
 /* Kế hoạch deal: how it is shown and what can be added, the counts (each one a filter), then one card with the filters and the deals */
 header .dp-top{display:none;gap:8px;margin-left:auto}body:has(#view-plan.active) header .dp-top{display:flex}
@@ -1028,12 +1023,8 @@ button.dp-tile:disabled{cursor:default}button.dp-tile:not(:disabled){cursor:poin
 .dp-chip[aria-pressed="true"]{background:var(--red-ink);color:#fff}
 .dp-go{position:absolute;right:14px;top:45px;font-size:12px;font-weight:700;color:var(--navy);text-decoration:underline;text-underline-offset:3px}
 .dp-main-h{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-bottom:12px}.dp-main-h h3{margin:0;font-size:16px}.dp-main-h #dpCols{margin-left:auto}
-.deal-ui .dp-main .filterbar{padding:0;border:0;box-shadow:none;background:transparent;margin-bottom:12px;gap:10px}
-:is(#view-vm,#view-plan) .dp-main .filterbar .fld{flex:1 1 150px}:is(#view-vm,#view-plan) .dp-main .filterbar .fld.dp-find{flex:1.4 1 220px}
 .dp-row:has(.dp-do [data-edit])+.dp-open .dp-more-act [data-edit],.dp-row:has(.dp-do [data-say])+.dp-open .dp-more-act [data-say]{display:none}
-.dp-fbtn{display:flex;gap:8px;align-items:center}#view-vm .dp-fbtn:has(#vmClear[hidden]){display:none}
-@media (min-width:761px){#view-vm .dp-main .filterbar .fld{flex:1 1 112px}#view-vm .dp-main .filterbar .fld.dp-find{flex:1.5 1 170px}}
-/* the filters of Kế hoạch deal (filter-pick.js), on top of the page: name and value in one box, a click opens the list; what filters has the orange edge of a pressed tile */
+/* the filters of Kế hoạch deal, on top of the page, and of VM deal, on top of its table (filter-pick.js): name and value in one box, a click opens the list; what filters has the orange edge of a pressed tile */
 .dp-flt{container-type:inline-size;position:relative;z-index:30;padding:14px 16px 12px;margin-bottom:14px}
 .dp-fs-g{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px}.dp-f{grid-column:span 3}.dp-f:nth-child(-n+3){grid-column:span 4}
 .dp-f{position:relative;min-width:0}
@@ -1057,17 +1048,19 @@ label.dp-opt,.dp-opt label{display:flex;align-items:center;gap:10px;min-height:3
 .dp-opt span{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;line-height:18px}.dp-opt small{margin-left:6px;padding:1px 7px;border-radius:20px;background:#EEF1F5;color:#46525F;font-size:11.5px;font-weight:600;white-space:nowrap}
 .dp-opt em{flex:none;min-width:22px;text-align:right;font-style:normal;font-weight:400;font-variant-numeric:tabular-nums;color:#5A6673}.dp-opt.none span,.dp-opt.none em{color:#697586}
 .dp-all{margin-bottom:4px}.dp-all::after{content:"";position:absolute;left:10px;right:10px;bottom:-2px;border-bottom:1px solid var(--line)}
-.dp-fr{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;min-height:34px}#dpCount{margin-right:auto;font-size:13px;color:#46525F}#dpCount b{font-size:15px;color:var(--ink)}
+.dp-fr{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;min-height:34px}#dpCount,#vmCount{margin-right:auto;font-size:13px;color:#46525F}#dpCount b,#vmCount b{font-size:15px;color:var(--ink)}
 .dp-by{display:inline-block;margin-left:4px;padding:2px 10px;border-radius:20px;background:#EEF1F5;color:#46525F;font-size:12px;font-weight:700}
 #dpWhat{flex:1 0 100%;color:#5A6673;font-size:12.5px}#dpWhat:empty{display:none}
 @container (min-width:1080px){.dp-fs-g{grid-template-columns:1.2fr 1.2fr .9fr 1fr 1.2fr 1fr 1fr}.dp-fs-g .dp-f{grid-column:auto}}
 @container (max-width:620px){.dp-fs-g{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.dp-fs-g .dp-f{grid-column:auto}.dp-fs-g .dp-f:last-child{grid-column:1/-1}}
+.dp-f[hidden]{display:none}.dp-fi:disabled{cursor:not-allowed;opacity:.55}.dp-fi:disabled:hover{border-color:#CBD5E1}
+.dp-flt.in{padding:0;margin-bottom:10px;z-index:4}.dp-flt.in .dp-fs-g{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.dp-flt.in .dp-f{grid-column:auto}
 .dp-hid{margin-top:10px;line-height:34px}.dp-hid .btn{margin-left:6px}
 @media (max-width:760px){.dp-fv{font-size:15px}.dp-fq{height:44px;font-size:16px}.dp-fx{width:36px;height:36px;right:3px;top:7px}label.dp-opt,.dp-opt label{min-height:44px}}
 @media (prefers-reduced-motion:reduce){.dp-fi,.dp-fc{transition:none}.dp-menu{animation:none}}
 .dp-main .dp-notes{margin:10px 0 0}
 .dp-short{max-height:none;overflow:visible;border:0}.dp-short table{font-size:13px}
-.dp-short thead th{top:57px;border-radius:0}.dp-short :is(td,th){padding-left:8px;padding-right:8px}.dp-short td{vertical-align:top;padding-top:12px;padding-bottom:12px;border-bottom:1px solid var(--line);white-space:normal}
+.dp-short thead th{top:57px;z-index:3;border-radius:0}.dp-short :is(td,th){padding-left:8px;padding-right:8px}.dp-short td{vertical-align:top;padding-top:12px;padding-bottom:12px;border-bottom:1px solid var(--line);white-space:normal}
 .dp-short td:first-child,.dp-short th:first-child{padding-left:14px}
 .dp-short .dp-sec th{padding:0;text-align:left;font-weight:400;background:transparent;border:0}.dp-plh{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;margin-top:18px;padding:8px 14px;border-radius:10px;background:#EEF3F9;color:#46525F;font-size:12.5px}
 .dp-short tbody:first-of-type .dp-plh{margin-top:10px}.dp-plb{display:inline-flex;align-items:center;gap:8px;min-height:28px;border:0;background:none;padding:0;color:var(--navy);font:inherit;font-size:15px;cursor:pointer}.dp-plb:hover{text-decoration:underline;text-underline-offset:3px}.dp-plb:focus-visible{outline:2px solid var(--orange);outline-offset:3px;border-radius:4px}
@@ -1097,7 +1090,6 @@ label.dp-opt,.dp-opt label{display:flex;align-items:center;gap:10px;min-height:3
 @media (min-width:761px) and (max-width:1340px){.dp-deal{gap:8px;min-width:190px}.dp-short :is(td,th){padding-left:6px;padding-right:6px}}
 @media (max-width:1180px){.dp-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}.dp-tiles #dpPhases{grid-column:1/-1}.dp-more-g{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:760px){.dp-tiles,.dp-tiles:has(#dpPhases[hidden]){gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}.dp-tiles #dpTodo{grid-column:1/-1}#dpPhases{gap:8px}.dp-tile{padding:10px 12px}.dp-n{font-size:22px}.dp-go{position:static}.dp-chip{min-height:36px}.dp-chev{width:40px;height:40px}.dp-more-g{grid-template-columns:minmax(0,1fr)}
-  :is(#view-vm,#view-plan) .dp-main .filterbar .fld{flex:1 1 130px}:is(#view-vm,#view-plan) .dp-main .filterbar .fld.dp-find{flex:1 0 100%}.dp-fbtn{flex:1 0 100%;flex-wrap:wrap}
   .dp-short table,.dp-short tbody,.dp-short td{display:block}.dp-short thead{display:none}.dp-short .dp-sec,.dp-short .dp-sec th{display:block}.dp-lv{margin-left:0}
   .dp-short .dp-row{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;padding:12px 2px;border-bottom:1px solid var(--line)}.dp-short .dp-row.on{border-bottom:0}.dp-short .dp-row td{padding:0;border:0}.dp-short .dp-row td:first-child,.dp-short .dp-row td:last-child{grid-column:1/-1}
   .dp-short .dp-row td:not(:first-child):not(:last-child)::before{content:attr(data-l);display:block;font-size:12px;font-weight:600;color:var(--muted)}.dp-short .dp-open{display:block}.dp-deal,.dp-pname{max-width:none}.dp-short .dp-open td{padding:0 2px 14px}}
@@ -1812,7 +1804,6 @@ label.dp-opt,.dp-opt label{display:flex;align-items:center;gap:10px;min-height:3
 :root[data-theme="dark"] .dp-chip{border:0;border-radius:20px;background:var(--red-bg);color:var(--red-ink)}
 :root[data-theme="dark"] .dp-chip[aria-pressed="true"]{background:var(--red-ink);color:#fff}
 :root[data-theme="dark"] .dp-go{color:#C9DCF5}
-:root[data-theme="dark"] .deal-ui .dp-main .filterbar{border:0;background:transparent}
 :root[data-theme="dark"] .dp-fi{border:1px solid #404B59;border-radius:12px;background:var(--card);color:var(--ink)}
 :root[data-theme="dark"] .dp-fl{color:#9FABBC}
 :root[data-theme="dark"] .dp-fn{border-radius:8px;background:var(--navy);color:#fff}
@@ -1837,10 +1828,11 @@ label.dp-opt,.dp-opt label{display:flex;align-items:center;gap:10px;min-height:3
 :root[data-theme="dark"] .dp-opt em{color:#9FABBC}
 :root[data-theme="dark"] .dp-opt.none span,:root[data-theme="dark"] .dp-opt.none em{color:#9FABBC}
 :root[data-theme="dark"] .dp-all::after{border-bottom:1px solid var(--line)}
-:root[data-theme="dark"] #dpCount{color:#9FABBC}
-:root[data-theme="dark"] #dpCount b{color:var(--ink)}
+:root[data-theme="dark"] #dpCount,:root[data-theme="dark"] #vmCount{color:#9FABBC}
+:root[data-theme="dark"] #dpCount b,:root[data-theme="dark"] #vmCount b{color:var(--ink)}
 :root[data-theme="dark"] .dp-by{border-radius:20px;background:#272E36;color:#9FABBC}
 :root[data-theme="dark"] #dpWhat{color:#9FABBC}
+:root[data-theme="dark"] .dp-fi:disabled:hover{border-color:#404B59}
 :root[data-theme="dark"] .dp-short{border:0}
 :root[data-theme="dark"] .dp-short thead th{border-radius:0}
 :root[data-theme="dark"] .dp-short td{border-bottom:1px solid var(--line)}

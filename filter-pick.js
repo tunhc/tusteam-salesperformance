@@ -1,4 +1,4 @@
-// The filter boxes on top of a page (FilterPick), used by Kế hoạch deal; fetched by v2.js with that page. A box shows its name and what is picked; a click opens
+// The filter boxes on top of a page (FilterPick), used by Kế hoạch deal and VM deal; fetched by v2.js with those pages. A box shows its name and what is picked; a click opens
 // a list with checkboxes, the number of rows behind every value and, in a long list, a search. Several values can be picked: a row with any of them passes.
 //   html(key, id, label)   one box; put them all in one element
 //   mount(root, o)         o.get(key) = the picked values, o.set(key, values) = they changed (the page redraws and calls refresh()), o.text(key, value), o.words(key) = the picked ones in words,

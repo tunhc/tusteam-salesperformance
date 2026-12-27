@@ -37,7 +37,9 @@ globalThis.V2 = {clearMemo(){}, hoverCard(){}, trendButton: sku => `<button data
 globalThis.ROWS = []; globalThis.GS = {};
 run(cut(source('v2.js'), 'let plMap', 'V2.matchGS = matchGS'));   // the real quick-search match
 run(source('inventory.js'));
-['vm-list.js', 'event-pick.js', 'target-file.js', 'file-steps.js', 'deal-rules.js', 'deal-charts.js', 'vm-quote.js', 'vm-decide.js', 'vm-budget.js', 'vm-offer.js', 'vm-final.js', 'vm-lock.js'].forEach(f => run(source(f)));   // as v2.js loads them
+['vm-list.js', 'event-pick.js', 'target-file.js', 'file-steps.js', 'deal-rules.js', 'deal-charts.js', 'vm-quote.js', 'vm-decide.js', 'vm-budget.js', 'vm-offer.js', 'vm-final.js', 'vm-lock.js', 'filter-pick.js'].forEach(f => run(source(f)));   // as v2.js loads them
+let box = null; globalThis.FilterPick.mount = (root, o) => { box = o; return {refresh(){}, close(){}}; };   // the filter boxes: what the page gives them
+V2.setGS = o => { globalThis.GS = o; globalThis.VMD.render(true); };
 const VL = globalThis.VmList, INV = globalThis.INV;
 
 // ---------------- sample data: 90 days up to 24/12/2026, 100 units a month = 10 units on 30 of the 90 days would trip the stock-out rule, so 10/3 a day ----------------
@@ -327,8 +329,11 @@ test('the page: a PIC gets their own ASINs only, whatever month and filter; ever
   const to = async m => { $('vmMonth').onchange({target: {value: m}}); for(let i = 0; i < 500 && ($('vmReload').disabled || !i); i++) await new Promise(r => setImmediate(r)); };
   assert.ok(pics()); assert.doesNotMatch($('vmTable').innerHTML, /data-l="PIC"/, 'the column would say their own name in every row'); assert.equal($('vmClear').hidden, true, 'their own ASINs are no filter'); await to('2026-12-01'); assert.match($('vmTable').innerHTML, /Bạn không có ASIN nào ở phần này/);
   await to('2027-01-01'); assert.ok(pics(), 'back');
-  $('vmQ').focus = () => {}; $('vmQ').value = 'zzz'; $('vmQ').oninput({target: {value: 'zzz'}}); assert.match($('vmTable').innerHTML, /khớp bộ lọc/); $('vmClear').onclick(); assert.ok(pics(), 'clearing the filters does not bring the ASINs of the others');
-  const all = await open('lead'); assert.match(all('vmTable').innerHTML, /data-l="PIC"/); assert.match(all('vmPic').innerHTML, /value="Pic A"[^]*value="Pic B"/);
+  $('vmPl').focus = () => {}; V2.setGS({text: 'zzz'}); assert.match($('vmTable').innerHTML, /khớp bộ lọc/); assert.match($('vmCount').innerHTML, /Tìm “zzz”/); assert.equal($('vmClear').hidden, false); $('vmClear').onclick(); assert.equal($('vmClear').hidden, true); assert.ok(pics(), 'clearing the filters does not bring the ASINs of the others');
+  db.skus.find(s => s.sku === 'SK05').pic = 'Pic B'; const all = await open('lead'); assert.match(all('vmTable').innerHTML, /data-l="PIC"/); assert.deepEqual(box.options('pic').list.map(x => x.v), ['Pic A', 'Pic B']);
+  // several PICs, and Main PL follows them
+  const of = who => db.skus.filter(s => who.includes(s.pic)).map(s => s.sku), n = box.options('pic').list.map(x => x.n); assert.deepEqual(n, [6, 1]); box.set('pic', ['Pic A', 'Pic B']); assert.equal(skus(all).length, n[0] + n[1]); box.set('pic', ['Pic B']); assert.equal(skus(all).length, n[1]); assert.ok(skus(all).every(k => of(['Pic B']).includes(k)));
+  db.skus.filter(s => s.pic === 'Pic B').forEach(s => { s.main_pl = 'Line 9'; }); const two = await open('lead'); assert.ok(box.options('pl').list.some(x => x.v === 'Line 1')); box.set('pl', ['Line 1', 'Line 9']); box.set('pic', ['Pic B']); assert.deepEqual([box.options('pl').list.map(x => x.v), box.get('pl')], [['Line 9'], ['Line 9']], 'a Main PL that is not theirs goes away'); assert.deepEqual(skus(two), ['SK05']);
 });
 test('a quoted month: under the status of each ASIN who it waits for, and the filter of it', async () => {
   const of = (sku, status, more = {}) => ({month: '2027-01-01', asin: line(sku).asin, sku, status, version: 1, price: status === 'waiting' ? null : 20, funding: status === 'waiting' ? null : 2, price_round: 1, ...more});
@@ -337,13 +342,13 @@ test('a quoted month: under the status of each ASIN who it waits for, and the fi
   const at = async (role, edit = () => {}) => { db = {...sample(), ...month}; db.skus.forEach(k => { if(['SK01', 'SK02', 'SK03'].includes(k.sku)) k.pic = 'Pic A'; }); edit(); return open(role); };
   const $ = await at('lead'), t = $('vmTable').innerHTML; assert.match(t, /data-row="SK01"[^]*?Chờ PIC quyết định[^]*?Đang chờ Pic A/); assert.equal(t.match(/Đang chờ /g).length, 1, 'a declined ASIN waits for nobody');
   assert.equal($('vmProg').hidden, false, 'with the prices the progress is back');
-  const f = $('vmHolder').innerHTML; for(const v of ['Pic A', 'VM', 'Không chờ ai']) assert.ok(f.includes(`>${v}<`), v);
-  $('vmHolder').onchange({target: {value: '-'}}); assert.deepEqual([...$('vmTable').innerHTML.matchAll(/data-row="([^"]+)"/g)].map(m => m[1]), ['SK02']);
-  $('vmHolder').onchange({target: {value: 'VM'}}); assert.match($('vmTable').innerHTML, /data-row="SK03"/);
+  assert.deepEqual(box.options('holder').list.map(x => [x.text, x.n]), [['Pic A', 1], ['VM', 1], ['Không chờ ai', 1]]);
+  box.set('holder', ['-']); assert.deepEqual([...$('vmTable').innerHTML.matchAll(/data-row="([^"]+)"/g)].map(m => m[1]), ['SK02']);
+  box.set('holder', ['VM']); assert.match($('vmTable').innerHTML, /data-row="SK03"/);
   // a PIC has one list, without parts: what waits for them, what they answered, what waits for the VM; the numbers of the closing under each ASIN and the filter "Lý do" with them
   const own = await at('Pic A'), sections = get => [...get('vmTable').innerHTML.matchAll(/data-shut="part (\w+)"[^]*?<b>([^<]*)<\/b>/g)].map(m => m.slice(1)); assert.equal(own('vmGroups').innerHTML, ''); assert.deepEqual(sections(own), [['todo', 'Cần bạn quyết định · 1'], ['did', 'Đã quyết định · 1'], ['vm', 'Chờ VM báo giá · 1']]);
   assert.match(own('vmTable').innerHTML, /data-row="SK02"[^]*?vm-said no[^]*?Từ chối/); assert.match(own('vmTodo').innerHTML, /Bạn đã quyết định <b>1\/2<\/b> ASIN[^]*data-next/); assert.equal(own('vmWhy').disabled, false);
-  own('vmHolder').onchange({target: {value: 'VM'}}); assert.deepEqual(sections(own), [['vm', 'Chờ VM báo giá · 1']]);
+  box.set('holder', ['VM']); assert.deepEqual(sections(own), [['vm', 'Chờ VM báo giá · 1']]);
   const end = await at('Pic A', () => { db.vm_deal_asins = [of('SK01', 'counter', {ask_price: 19, ask_funding: 2, decided_at: '2026-12-24T02:00:00Z', decided_by_name: 'A'}), of('SK02', 'declined')]; }); assert.match(end('vmTodo').innerHTML, /xong cả 2 ASIN[^]*1 ASIN trả giá đang chờ VM/); assert.doesNotMatch(end('vmTodo').innerHTML, /data-next/); assert.match(end('vmTable').innerHTML, /Trả giá \$19\.00 \/ \$2\.00/);
   assert.match((await at(''))('vmTable').innerHTML, /Chờ PIC quyết định · 1/, 'who only looks has the same list');
   // one line a PIC, by who has the SKU today; and the round the month is in

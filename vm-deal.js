@@ -7,7 +7,7 @@
 // Loaded by v2.js the first time the tab opens; it reads the numbers again every time the tab opens.
 (function(){
 'use strict';
-const {esc, toast, missingSchema, matchGS} = V2.h, VL = window.VmList, VQ = window.VmQuote, EP = window.EventPick, WD = window.VmDecide, VF = window.VmFinal, CH = window.DealCharts;
+const {esc, toast, missingSchema, matchGS} = V2.h, VL = window.VmList, VQ = window.VmQuote, EP = window.EventPick, WD = window.VmDecide, VF = window.VmFinal, CH = window.DealCharts, FP = window.FilterPick;
 const $ = id => document.getElementById(id);
 const my = m => m.slice(5, 7) + '/' + m.slice(0, 4), dm = d => d.slice(8, 10) + '/' + d.slice(5, 7), dmy = d => d ? dm(d) + '/' + d.slice(0, 4) : '—';
 const two = n => String(n).padStart(2, '0'), at = t => { const d = new Date(t); return `${two(d.getDate())}/${two(d.getMonth() + 1)}`; }, clock = t => { const d = new Date(t); return `${at(t)} ${two(d.getHours())}:${two(d.getMinutes())}`; };
@@ -137,7 +137,7 @@ function sectionHead([key, title], list, span){
 function plHead(pl, list, span){
   const shut = shutPls.has(pl), by = new Map(); if(list[0].state) list.forEach(r => by.set(r.state, (by.get(r.state) || 0) + 1));
   const nodate = list.filter(r => r.group === 'list' && !r.state && !r.start).length;
-  return `<tr class="dp-sec"><th colspan="${span}" scope="colgroup"><div class="dp-plh"><button type="button" class="dp-plb" data-shut="${esc(pl)}" aria-expanded="${!shut}">${CHEV}<b>${esc(pl) || 'Chưa có Main PL'}</b></button>${shut ? `<span class="dp-pics">${list.slice(0, 5).map(r => pic(r, 'sm')).join('')}</span>` : ''}<span class="dp-plc"><span>${list.length} ASIN</span>${nodate ? `<span>${nodate} chưa có ngày</span>` : ''}${[...by].map(([k, n]) => `<span>${n} ${VQ.LABELS[k][0].toLowerCase()}</span>`).join('')}</span></div></th></tr>`;
+  return `<tr class="dp-sec"><th colspan="${span}" scope="colgroup"><div class="dp-plh"><button type="button" class="dp-plb" data-shut="${esc(pl)}" aria-expanded="${!shut}">${CHEV}<b>${esc(pl) || 'Chưa có Main PL'}</b></button>${shut ? `<span class="dp-pics">${list.slice(0, 5).map(r => pic(r, 'sm')).join('')}</span>` : ''}<span class="dp-plc"><span>${list.length} ASIN</span>${nodate ? `<span>${nodate} chưa có ngày</span>` : ''}${[...by].map(([k, n]) => `<span>${n} ${VQ.LABELS[k][0].replace(/^./, c => c.toLowerCase())}</span>`).join('')}</span></div></th></tr>`;
 }
 // the PLs in the order of their first ASIN, so what waits for this person stays on top
 function shortHtml(list, cols, head){
@@ -154,7 +154,7 @@ const fillPics = () => { const box = $('vmTable'); if(box && box.querySelectorAl
 // Vendor Central deal [{month, sku, start, end, clash}], owes: deals at a loss without a reason [{month, sku}]}
 let left = null, lists = null, listsError = '', detail = null, nums = null, numsError = '', owners = new Map(), catalog = null, rows = [], deals = [], month = null, start = '', run = 0, listRun = 0, busy = false;
 let numsReady = Promise.resolve();   // over when the stock and sales were read, or could not be
-const F = {pic: null, pl: '', lc: '', why: '', st: '', holder: '', q: '', todo: false}, SORT = {list: {key: 'moc', dir: -1}, deal: {key: 'pic', dir: 1}, counter: {key: 'pic', dir: 1}}, picked = new Set();   // pic null = not chosen yet
+const F = {pic: null, pl: [], lc: [], why: [], st: [], holder: [], todo: false}, SORT = {list: {key: 'moc', dir: -1}, deal: {key: 'pic', dir: 1}, counter: {key: 'pic', dir: 1}}, picked = new Set();   // the picked values of every filter; pic null = not chosen yet
 let group = '', sort = SORT.list;   // group '' = the first part of the list
 let step = '', before = null;   // group 'step': the step or group of the chart in the table (DealCharts); the part and the filters from before it was picked
 
@@ -212,7 +212,7 @@ async function readSkus(){
   const skus = await fetchAllRows(o => sb.from('skus').select('sku,asin,product_name,main_pl,sub_pl,pic,lifecycle,channel', o).order('sku')).catch(e => { throw Object.assign(new Error(e.message || e), {what: 'danh sách SKU'}); });
   owners = new Map(skus.map(s => [s.sku, s.pic || VL.NOBODY])); catalog = new Map(skus.map(s => [s.sku, s]));
   // a PIC opens the tab on their own SKUs
-  if(F.pic === null){ F.pic = mine() && skus.some(s => s.pic === mine()) ? mine() : ''; F.own = !!F.pic; }
+  if(F.pic === null){ F.pic = mine() && skus.some(s => s.pic === mine()) ? [mine()] : []; F.own = on('pic'); }
   return skus;
 }
 async function loadNumbers(){
@@ -385,7 +385,7 @@ function picTable(list, {quoted, locked, closed, state, note}){
   const line = (own, head, last) => { const n = parts.map(([, , is]) => own.filter(is).length), all = own.length, num = (v, cls = '') => `<td class="num${v ? '' : ' nil'}${cls}">${v}</td>`;
     return `${head}<td class="vm-pg-bar"><span aria-hidden="true">${parts.map(([, cls], i) => n[i] ? `<i class="${cls}" style="flex-grow:${n[i]}"></i>` : '').join('')}</span></td>${num(all, ' all')}${n.map((v, i) => num(v, parts[i][1] === 'todo' && v ? ' due' : '')).join('')}${noDate ? num(own.filter(r => !r.start).length) : ''}${closed ? '' : `<td>${last}</td>`}</tr>`; };
   return `<table class="vm-pg"><thead><tr><th>PIC</th><th class="vm-pg-bar"></th><th class="num">Check</th>${parts.map(([label, cls]) => `<th class="num"><i class="${cls}" aria-hidden="true"></i>${label}</th>`).join('')}${noDate ? '<th class="num">Thiếu ngày</th>' : ''}${closed ? '' : '<th>Báo xong</th>'}</tr></thead><tbody>${who.map(p => { const nobody = p.pic === VL.NOBODY, when = nobody || !p.mark ? '' : note(p);
-      return line(of.filter(r => r.pic === p.pic), `<tr${when && closed ? ` title="Báo xong danh sách: ${esc(when)}"` : ''}><td><button type="button" data-who="${esc(p.pic)}" aria-pressed="${F.pic === p.pic}">${esc(picName(p.pic))}</button></td>`, nobody ? '<span class="badge amber">Cần gán PIC</span>' : `${state(p)}${when ? `<small>${when}</small>` : ''}`); }).join('')}</tbody>${who.length > 1 ? `<tfoot>${line(of, '<tr><td>Cả team</td>', '')}</tfoot>` : ''}</table>`;
+      return line(of.filter(r => r.pic === p.pic), `<tr${when && closed ? ` title="Báo xong danh sách: ${esc(when)}"` : ''}><td><button type="button" data-who="${esc(p.pic)}" aria-pressed="${F.pic.includes(p.pic)}">${esc(picName(p.pic))}</button></td>`, nobody ? '<span class="badge amber">Cần gán PIC</span>' : `${state(p)}${when ? `<small>${when}</small>` : ''}`); }).join('')}</tbody>${who.length > 1 ? `<tfoot>${line(of, '<tr><td>Cả team</td>', '')}</tfoot>` : ''}</table>`;
 }
 // The four steps of a month, and in which one it is. Under each: who did it and when, or what is to be done.
 // A round is for the whole month. Once every PIC has answered and somebody asks for another price, the month is back at "Hỏi giá VM", with the next round
@@ -400,55 +400,75 @@ function drawFlow({quoted, people}){
 }
 // ---------------- the ASINs through every step ----------------
 // The chart follows the filters PIC and Main PL. What is pressed in it is in the table with exactly these ASINs: the other filters are blank meanwhile and come back with "Bỏ chọn"
-const inChart = r => (!F.pic || r.pic === F.pic || owners.get(r.sku) === F.pic) && (!F.pl || text(r.pl) === F.pl), stepRows = () => deals.filter(r => inChart(r) && CH.inPart(r, step));
-const OTHER = [['vmLc', 'lc'], ['vmWhy', 'why'], ['vmSt', 'st'], ['vmHolder', 'holder'], ['vmQ', 'q']];
+const inChart = (r, but) => has('pic', but, text(r.pic), owners.get(r.sku)) && has('pl', but, text(r.pl)), stepRows = () => deals.filter(r => inChart(r) && CH.inPart(r, step));
+const OTHER = ['lc', 'why', 'st', 'holder'];
 function drawChart(){
-  const on = isClosed() && deals.length > 0, box = $('vmChart'), had = document.activeElement, key = had && box.contains(had) && had.dataset.part;
-  box.hidden = !on;
-  if(!on) return;
-  const list = CH.steps(deals.filter(inChart), {quoted: !!detail.round, locked: isLocked()}), who = [F.pic && (solo() ? 'bạn' : picName(F.pic)), F.pl && (F.pl === '-' ? 'Chưa có Main PL' : F.pl)].filter(Boolean).join(', ');
+  const there = isClosed() && deals.length > 0, box = $('vmChart'), had = document.activeElement, key = had && box.contains(had) && had.dataset.part;
+  box.hidden = !there;
+  if(!there) return;
+  const list = CH.steps(deals.filter(r => inChart(r)), {quoted: !!detail.round, locked: isLocked()}), who = [on('pic') && (solo() ? 'bạn' : words('pic')), on('pl') && words('pl')].filter(Boolean).join(' · ');
   $('vmSteps').innerHTML = `<div class="hint">${who ? `Chỉ gồm ASIN của <b>${esc(who)}</b>` : 'Mọi PIC và Main PL'}. Bấm một bước hay một nhóm để xem đúng các ASIN đó ở bảng.</div>${CH.worst(list) ? `<p class="ch-sum"><b>${CH.worst(list)}</b></p>` : ''}${CH.stepsHtml(list, group === 'step' ? step : '')}`;
   const back = key && box.querySelector(`[data-part="${key}"]`); if(back) back.focus({preventScroll: true});
 }
 function pickStep(key){
   if(group === 'step' && step === key) return leaveStep();
-  if(group !== 'step'){ before = {group, todo: F.todo, ...Object.fromEntries(OTHER.map(([, k]) => [k, F[k]]))}; F.todo = false; OTHER.forEach(([, k]) => { F[k] = ''; }); $('vmQ').value = ''; }
+  if(group !== 'step'){ before = {group, todo: F.todo, ...Object.fromEntries(OTHER.map(k => [k, F[k]]))}; F.todo = false; OTHER.forEach(k => { F[k] = []; }); }
   step = key; group = 'step'; picked.clear(); drawTodo(); drawFilters(); drawTable();
   const row = [...$('vmTable').querySelectorAll('tbody tr')].slice(0, 4).pop(); if(row) row.scrollIntoView({block: 'nearest', behavior: 'smooth'});
 }
 // Back to the part and the filters of before, without drawing. Every way out of a step goes through here
 function restore(){
   if(group !== 'step') return;
-  group = before.group; OTHER.forEach(([, k]) => { F[k] = before[k]; }); $('vmQ').value = F.q;
+  group = before.group; OTHER.forEach(k => { F[k] = before[k]; });
 }
 function leaveStep(){
   if(group !== 'step') return;
   restore(); F.todo = before.todo; picked.clear(); drawTodo(); drawFilters(); drawTable();
 }
 const text = v => v || '-';   // '-' = blank, in a filter
-// a closed line is found under the PIC of the closing and under the one its SKU has now
-const inFilter = r => F.todo ? !!r.status && WD.waits(r, mine(), lead()) : (!r.status || ((!F.st || r.state === F.st) && (!F.holder || text(r.awaits) === F.holder))) && (!F.pic || r.pic === F.pic || owners.get(r.sku) === F.pic) && (!F.pl || text(r.pl) === F.pl) && (!F.lc || text(r.lifecycle) === F.lc) && (!F.why || (r.reasons ? r.reasons.includes(F.why) : group !== 'one' || ((closedOf(r) || {}).reasons || []).includes(F.why)))
-  && (!F.q || [r.sku, r.asin, r.name].join(' ').toLowerCase().includes(F.q.trim().toLowerCase()))
-  && matchGS({sku: r.sku, asin: r.asin, productName: r.name, mainPL: r.pl || 'Unclassified', subPL: r.subPl || 'Unclassified', pic: r.pic});   // blank = 'Unclassified' in the quick search, as in ROWS
+const BOXES = [['pic', 'vmPic', 'PIC'], ['pl', 'vmPl', 'Main PL'], ['st', 'vmSt', 'Trạng thái'], ['holder', 'vmHolder', 'Đang chờ ai'], ['lc', 'vmLc', 'Lifecycle'], ['why', 'vmWhy', 'Lý do']];
+let boxes = null;   // the filter boxes (filter-pick.js)
+const on = k => !!(F[k] && F[k].length), has = (k, but, ...v) => !on(k) || k === but || v.some(x => F[k].includes(x));   // but = the filter that does not count
+// a value of a filter as it is read on the page, and the picked ones
+const label = (k, v) => k === 'pic' ? picName(v) : k === 'st' ? VQ.LABELS[v][0] : k === 'why' ? VL.REASON[v] : v === '-' ? k === 'holder' ? 'Không chờ ai' : 'Chưa có' : v, words = k => FP.names(F[k].map(v => label(k, v)));
+// the quick search of the top bar is the search of this page; blank = 'Unclassified' there, as in ROWS. Not in "đang chờ bạn" and not in a step of the chart: those show exactly their ASINs
+const searched = () => F.todo || group === 'step' ? '' : GS.sku || (GS.pl ? GS.pl.name : GS.text) || '';
+const quick = r => matchGS({sku: r.sku, asin: r.asin, productName: r.name, mainPL: r.pl || 'Unclassified', subPL: r.subPl || 'Unclassified', pic: r.pic});
+const reasonsOf = r => r.reasons || (closedOf(r) || {}).reasons || [];
+// a closed line is found under the PIC of the closing and under the one its SKU has now; the reasons are those of the list, status and holder those of the quoted month
+const passes = (r, but) => (!r.status || (has('st', but, r.state) && has('holder', but, text(r.awaits)))) && has('pic', but, text(r.pic), owners.get(r.sku)) && has('pl', but, text(r.pl)) && has('lc', but, text(r.lifecycle)) && ((!r.reasons && group !== 'one') || has('why', but, ...reasonsOf(r))) && quick(r);
+const inFilter = r => F.todo ? !!r.status && WD.waits(r, mine(), lead()) : passes(r);
+const inPart = (r, g) => g === 'one' ? !!r.status : g === 'counter' ? r.status === 'counter' && !r.final : r.group === g;
 // the PIC that is filtered, in the progress
-const markPic = () => { const box = $('vmPics'); if(box.querySelectorAll) box.querySelectorAll('[data-who]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.who === F.pic))); };
-function drawFilters(){
+const markPic = () => { const box = $('vmPics'); if(box.querySelectorAll) box.querySelectorAll('[data-who]').forEach(b => b.setAttribute('aria-pressed', String(F.pic.includes(b.dataset.who)))); };
+// what a filter can be: Main PL only those of the picked PICs
+function valuesOf(k){
   const values = (f, of) => [...new Set((of || [...rows, ...deals]).map(r => text(r[f])))].sort((a, b) => (a === '-') - (b === '-') || a.localeCompare(b, 'vi'));
-  const fill = (id, key, list, label) => { if(F[key] && !list.includes(F[key])) F[key] = '';
-    $(id).innerHTML = '<option value="">Tất cả</option>' + list.map(v => `<option value="${esc(v)}"${v === F[key] ? ' selected' : ''}>${esc(label ? label(v) : v === '-' ? 'Chưa có' : v)}</option>`).join(''); };
-  if(F.own && !F.pic && values('pic').includes(mine())) F.pic = mine();   // the month before had no ASIN of this PIC
-  if(solo()) F.pic = mine(); else fill('vmPic', 'pic', values('pic'), picName);
+  return k === 'pl' ? values('pl', [...rows, ...deals].filter(r => has('pic', '', text(r.pic), owners.get(r.sku)))) : k === 'st' ? Object.keys(VQ.LABELS).filter(s => deals.some(r => r.state === s)) : k === 'holder' ? values('awaits', deals)
+    : k === 'why' ? Object.keys(VL.REASON).filter(w => rows.some(r => r.reasons.includes(w))) : values(k === 'lc' ? 'lifecycle' : 'pic');
+}
+// what a box offers: every value with the number of ASINs it gives in this part under the other filters. A status or a holder that this part does not have: those it finds elsewhere, where the page goes then
+function optionsOf(k){
+  const inStep = group === 'step' && (k === 'pic' || k === 'pl'), g = group === 'step' ? before.group : group, of = r => k === 'pic' ? [text(r.pic), owners.get(r.sku)] : k === 'pl' ? [text(r.pl)] : k === 'lc' ? [text(r.lifecycle)] : k === 'st' ? [r.state] : k === 'holder' ? [text(r.awaits)] : reasonsOf(r);
+  const left = inStep ? deals.filter(r => CH.inPart(r, step) && inChart(r, k)) : [...rows, ...deals].filter(r => inPart(r, g) && passes(r, k)), count = list => { const n = new Map(); list.forEach(r => new Set(of(r)).forEach(v => n.set(v, (n.get(v) || 0) + 1))); return n; };
+  const n = count(left), far = k === 'st' || k === 'holder' ? count(deals.filter(r => passes(r, k))) : new Map();
+  return {all: left.length, hint: k === 'pl' && on('pic') && !solo() ? 'Main PL của ' + words('pic') : '', list: valuesOf(k).map(v => ({v, text: label(k, v), n: n.get(v) || far.get(v) || 0, tag: ''}))};
+}
+function drawFilters(){
+  if(F.own && !on('pic') && valuesOf('pic').includes(mine())) F.pic = [mine()];   // the month before had no ASIN of this PIC
+  if(solo()) F.pic = [mine()];
   if($('vmPic').parentElement) $('vmPic').parentElement.hidden = solo();
-  fill('vmPl', 'pl', values('pl', [...rows, ...deals].filter(r => !F.pic || r.pic === F.pic)));
-  fill('vmLc', 'lc', values('lifecycle'));
-  fill('vmSt', 'st', Object.keys(VQ.LABELS).filter(k => deals.some(r => r.state === k)), k => VQ.LABELS[k][0]);
-  fill('vmHolder', 'holder', values('awaits', deals), v => v === '-' ? 'Không chờ ai' : v);
-  drawClear(); markPic();
-  fill('vmWhy', 'why', Object.keys(VL.REASON).filter(k => rows.some(r => r.reasons.includes(k))), k => VL.REASON[k]);
+  BOXES.forEach(([k]) => { if(!(k === 'pic' && solo())){ const list = valuesOf(k); F[k] = (F[k] || []).filter(v => list.includes(v)); } });   // a value this month or this PIC does not have goes away
+  boxes.refresh(); markPic();
 }
 // the button that clears the filters is there while one is on
-const filtered = () => ['pic', 'pl', 'lc', 'why', 'st', 'holder', 'q'].some(k => F[k] && !(k === 'pic' && solo()));
-const drawClear = () => { $('vmClear').hidden = !filtered(); };
+const boxed = () => BOXES.some(([k]) => on(k) && !(k === 'pic' && solo())), filtered = () => boxed() || !!searched();
+// how many ASINs of the part are left, and what is searched in the top bar
+function drawCount(all){
+  const few = filtered() || F.todo || group === 'step';
+  $('vmClear').hidden = !filtered();
+  $('vmCount').innerHTML = `${few ? `Đang xem <b>${shown.length}</b> / ${all}` : `Tất cả <b>${all}</b>`} ${group in CLOSED ? 'ASIN' : 'SKU'}${searched() ? ` <span class="dp-by">Tìm “${esc(searched())}”</span>` : ''}`;
+}
 // the button of a row: what this person can do with it, or why nobody can
 function action(r){
   const b = (op, label, pri) => `<button class="btn small${pri ? ' primary' : ''}" type="button" data-op="${op}" data-sku="${esc(r.sku)}" aria-label="${label} ${esc(r.sku)}">${label}</button>`;
@@ -466,9 +486,9 @@ function drawTable(){
   if(oneList() && group !== 'step') group = 'one';
   const closed = isClosed(), all = [...rows, ...deals], hit = all.filter(inFilter), parts = !closed ? Object.keys(GROUPS) : oneList() ? ['one'] : isLocked() ? ['run', 'skip', ...(deals.some(r => r.final === 'wait') ? ['late'] : []), 'list'] : detail.round ? ['quoted', ...(lead() ? ['counter'] : []), 'wait', 'list'] : ['list'];   // before the first quote every ASIN of the closed list waits for a price: one part, not the same ASINs twice
   if(closed && group === 'step') parts.push('step');
-  const inPart = (r, g) => g === 'one' ? !!r.status : g === 'counter' ? r.status === 'counter' && !r.final : r.group === g, n = Object.fromEntries(parts.map(g => [g, g === 'step' ? stepRows().length : hit.filter(r => inPart(r, g)).length]));
+  const n = Object.fromEntries(parts.map(g => [g, g === 'step' ? stepRows().length : hit.filter(r => inPart(r, g)).length]));
   if(!parts.includes(group)) group = parts[0];
-  if(closed && (F.st || F.holder || F.todo) && !n[group]) group = ['quoted', 'wait', 'run', 'skip', 'late'].find(g => n[g]) || group;   // a status or a holder is found where it is
+  if(closed && (on('st') || on('holder') || F.todo) && !n[group]) group = ['quoted', 'wait', 'run', 'skip', 'late'].find(g => n[g]) || group;   // a status or a holder is found where it is
   const ofDeals = group in CLOSED && group !== 'list', columns = columnsOf(group); sort = group === 'counter' ? SORT.counter : ofDeals ? SORT.deal : SORT.list;
   $('vmWhy').disabled = ofDeals && group !== 'one';   // the reasons are those of the list, status and holder those of the quoted month
   ['vmSt', 'vmHolder'].forEach(id => { $(id).disabled = !ofDeals; $(id).parentElement && ($(id).parentElement.hidden = !closed || !detail.round); });
@@ -487,8 +507,10 @@ function drawTable(){
   const kept = group in CLOSED ? shown.filter(r => may(r) && !shutPls.has(partOf(r))) : [];
   [...picked].forEach(k => { if(!kept.some(r => r.sku === k)) picked.delete(k); });   // only what is on screen can be chosen
   const head = ([k, label, num]) => !k ? '<th></th>' : `<th${num ? ' class="num"' : ''} aria-sort="${sort.key === k ? sort.dir > 0 ? 'ascending' : 'descending' : 'none'}">${k === 'sku' && kept.length ? '<input type="checkbox" id="vmAll" aria-label="Chọn tất cả"> ' : ''}<button type="button" class="sk-sort" data-sort="${k}">${label}${sort.key === k ? sort.dir > 0 ? ' ▲' : ' ▼' : ''}</button></th>`;
+  const of1 = all.filter(r => (group === 'step' ? !!r.status : inPart(r, group)) && (!solo() || has('pic', '', text(r.pic), owners.get(r.sku)))), found = !shown.length && searched() && boxed() ? of1.filter(quick).length : 0;   // found by the search, but the boxes leave them out
+  drawCount(of1.length); if(boxes) boxes.refresh();
   $('vmTable').innerHTML = shown.length ? shortHtml(shown, columns, head)
-    : `<div class="empty">${solo() && !filtered() && !F.todo ? 'Bạn không có ASIN nào ở phần này' : `Không có SKU nào${all.some(r => inPart(r, group)) ? ' khớp bộ lọc' : ' ở phần này'}`}.</div>`;
+    : `<div class="empty">${solo() && !filtered() && !F.todo ? 'Bạn không có ASIN nào ở phần này' : `Không có SKU nào${all.some(r => inPart(r, group)) ? ' khớp bộ lọc' : ' ở phần này'}`}.${found ? `<div class="dp-hid">“${esc(searched())}” có <b>${found}</b> ASIN ngoài bộ lọc đang chọn. <button type="button" class="btn small" data-widen>Xem ${found} ASIN này</button></div>` : ''}</div>`;
   $('vmTable').dataset.of = of;
   $('vmHint').textContent = group === 'one' ? '' : ofDeals ? HINT[group] + (group === 'quoted' && lead() ? ' Deal đã đồng ý mà chưa ổn: mở ra, chọn Trả về PIC và ghi lý do.' : '') : closed ? isLocked() ? HINT.locked : detail.round ? HINT.closed : waiting() ? HINT.quiet : HINT.asked : group === 'list' && kept.length ? '' : HINT[group];   // the bar below has the hint then
   const now = $('vmTable').querySelector('.tablewrap');
@@ -787,27 +809,27 @@ function build(page){
     <div class="card vm-top vm-todo" id="vmTodo" role="status" hidden></div>
     <div class="card" id="vmQuote" hidden><div class="sk-head"><h3>Báo giá của VM ${hint(QUOTE_NOTE)}</h3></div>${FileSteps.html('vq', {down: 'Tải file mẫu', button: 'Tải Excel', downNote: '', up: 'Kéo file VM gửi vào đây', upNote: ''})}</div>
     <div class="card dp-main" id="vmBody" hidden><div class="dp-main-h"><h3><span id="vmTitle">ASIN hỏi VM</span> ${hint(RULES)}</h3><div class="cv-toggle" id="vmGroups" role="group" aria-label="Phần của danh sách"></div></div>
-      <div class="filterbar"><div class="fld dp-find"><label for="vmQ">Tìm SKU</label><input type="text" id="vmQ" placeholder="SKU, ASIN hoặc tên" autocomplete="off"></div>${fld('vmSt', 'Trạng thái')}${fld('vmPic', 'PIC')}${fld('vmPl', 'Main PL')}${fld('vmHolder', 'Đang chờ ai')}${fld('vmLc', 'Lifecycle')}${fld('vmWhy', 'Lý do')}
-        <div class="dp-fbtn"><button class="btn small" id="vmClear" type="button" hidden>Xóa lọc</button></div></div>
+      <div class="dp-flt in" role="group" aria-label="Bộ lọc của bảng"><div class="dp-fs-g" id="vmBoxes">${BOXES.map(([k, id, label]) => FP.html(k, id, label)).join('')}</div>
+        <div class="dp-fr"><span id="vmCount" role="status"></span><button class="btn small" id="vmClear" type="button" hidden>Xóa lọc</button></div></div>
       <div class="hint" id="vmHint"></div><div id="vmWarn"></div><div id="vmBar"></div><div id="vmTable"></div><div class="btr-src" id="vmInfo"></div></div>
     <div class="card" id="vmChart" hidden><div class="sk-head"><h3>ASIN qua từng bước</h3></div><div id="vmSteps"></div></div>
     <div id="vmProgEnd"><section id="vmProg" aria-labelledby="vmProgT" hidden><div class="vm-prog-h"><h3 id="vmProgT">Tiến độ từng PIC</h3><span id="vmProgSum"></span></div><div class="card" id="vmPics"></div></section></div>`;
   const show = (m, part = '') => { restore(); month = m; detail = null; group = part; F.todo = false; picked.clear(); say(''); draw(); refreshList(); };
   $('vmMonth').onchange = e => show(e.target.value);
-  $('vmLeft').onclick = e => { const b = e.target.closest('[data-left]'); if(!b || busy) return; restore(); F.own = false; ['pic', 'pl', 'lc', 'why', 'st', 'holder', 'q'].forEach(k => { F[k] = ''; }); $('vmQ').value = ''; show(b.dataset.left, b.dataset.part || 'late'); };
+  $('vmLeft').onclick = e => { const b = e.target.closest('[data-left]'); if(!b || busy) return; restore(); F.own = false; BOXES.forEach(([k]) => { F[k] = []; }); show(b.dataset.left, b.dataset.part || 'late'); };
   // a filter that is touched ends "đang chờ bạn"
   // PIC and Main PL keep the step of the chart, another filter ends it. Status and holder are not those of the part "Đã chốt": on to the ASINs
-  const touch = (k, v) => { if(group === 'step'){ if(k === 'pic' || k === 'pl') before.todo = false; else { restore(); if((k === 'st' || k === 'holder') && v && group === 'list') group = ''; } } if(k === 'pic') F.own = false; F[k] = v; };
+  const touch = (k, v) => { if(group === 'step'){ if(k === 'pic' || k === 'pl') before.todo = false; else { restore(); if((k === 'st' || k === 'holder') && v.length && group === 'list') group = ''; } } if(k === 'pic') F.own = false; F[k] = v; };
   const again = () => { F.todo = false; if(rows.length || deals.length){ drawTodo(); drawFilters(); drawTable(); } };
-  [['vmPic', 'pic'], ['vmPl', 'pl'], ['vmLc', 'lc'], ['vmWhy', 'why'], ['vmSt', 'st'], ['vmHolder', 'holder']].forEach(([id, k]) => { $(id).onchange = e => { touch(k, e.target.value); again(); }; });
-  $('vmQ').oninput = e => { const v = e.target.value; touch('q', v); if(e.target.value !== v) e.target.value = v; again(); };
+  boxes = FP.mount($('vmBoxes'), {ready: () => rows.length + deals.length > 0, get: k => F[k] || [], set: (k, v) => { touch(k, v); again(); }, text: label, words, options: optionsOf});
   $('vmChart').onclick = e => { const b = e.target.closest('[data-part]'); if(b && !busy) pickStep(b.dataset.part); };
   $('vmTodo').onclick = e => { if(e.target.closest('[data-next]')){ const p = progress(); return void (busy || !p.next || VmOffer.open(p.next, offerPage)); } if(!e.target.closest('[data-todo]')) return; restore(); F.todo = !F.todo; picked.clear(); if(F.todo){ group = 'quoted'; } drawTodo(); drawTable(); if(F.todo) $('vmBody').scrollIntoView({block: 'start', behavior: 'smooth'}); };
   $('vmReload').onclick = () => { if(!busy) load(); };
   $('vmState').onclick = e => { if(e.target.closest('#vmOpen')) openList(); };
   // a PIC of the progress: only their ASINs, once more = everybody
-  $('vmProg').onclick = e => { const tr = e.target.closest('tr'), b = tr && tr.querySelector('[data-who]'); if(!b || busy) return; const who = b.dataset.who; touch('pic', F.pic === who ? '' : who); again(); const now = $('vmPics').querySelector(`[data-who="${CSS.escape(who)}"]`); if(now) now.focus({preventScroll: true}); };
-  $('vmClear').onclick = () => { ['pic', 'pl', 'lc', 'why', 'st', 'holder', 'q'].forEach(k => touch(k, '')); $('vmQ').value = ''; again(); $('vmQ').focus(); };
+  $('vmProg').onclick = e => { const tr = e.target.closest('tr'), b = tr && tr.querySelector('[data-who]'); if(!b || busy) return; const who = b.dataset.who; touch('pic', F.pic.join() === who ? [] : [who]); again(); const now = $('vmPics').querySelector(`[data-who="${CSS.escape(who)}"]`); if(now) now.focus({preventScroll: true}); };
+  const clear = () => BOXES.forEach(([k]) => touch(k, []));
+  $('vmClear').onclick = () => { clear(); if(searched()) V2.setGS({}); else again(); $(solo() ? 'vmPl' : 'vmPic').focus(); };   // setGS draws the page
   $('vmTop').onclick = e => { const b = e.target.closest('[data-act],[data-done]'); if(!b) return;
     if(b.dataset.done) reportDone(b.dataset.done); else ({close: closeList, file: () => downloadFile(), asks: downloadAsks, final: downloadFinal, lock: () => VmLock.open(offerPage), reopen, history: openHistory, events: () => detail.events.length ? eventBox.list() : eventBox.edit(null)})[b.dataset.act](); };
   FileSteps.wire('vq', () => downloadFile(true), openQuote);
@@ -815,8 +837,8 @@ function build(page){
     if(group === 'step'){ leaveStep(); if(b.dataset.unpick !== undefined){ const now = $('vmGroups').querySelector('.active'); if(now) now.focus(); return; } }
     group = b.dataset.g || 'out'; picked.clear();
     if(F.todo){ F.todo = false; drawTodo(); }   // to another part: no longer only what waits
-    if(b.dataset.g) drawTable(); else { F.why = F.lc = ''; drawFilters(); drawTable(); }   // "+ Thêm ASIN": to the SKUs that can be added, ready to search
-    if(b.dataset.g) $('vmGroups').querySelector('.active').focus(); else $('vmQ').focus(); };
+    if(b.dataset.g) drawTable(); else { F.why = []; F.lc = []; drawFilters(); drawTable(); }   // "+ Thêm ASIN": to the SKUs that can be added, ready to search
+    if(b.dataset.g) $('vmGroups').querySelector('.active').focus(); else { const q = $('gSearch'); if(q) q.focus(); } };
   $('vmBar').onclick = e => { const b = e.target.closest('[data-bar]'); if(!b) return; const list = shown.filter(r => picked.has(r.sku));
     if(b.dataset.bar === 'dates') openDates(list); else if(b.dataset.bar === 'remove') change('remove', list); else { picked.clear(); drawTable(); } };
   V2.hoverCard($('vmTable'), productOf);
@@ -824,6 +846,7 @@ function build(page){
     if(k) picked[e.target.checked ? 'add' : 'delete'](k); else if(e.target.id === 'vmAll') boxes().forEach(x => { x.checked = e.target.checked; picked[x.checked ? 'add' : 'delete'](x.dataset.pick); }); else return;
     drawBar(); };
   $('vmTable').onclick = e => {
+    if(e.target.closest('[data-widen]')){ clear(); again(); $('vmClear').focus(); return; }   // only what is searched is left
     const back = (attr, k) => $('vmTable').querySelector(`[${attr}="${CSS.escape(k)}"]`).focus({preventScroll: true});
     const sh = e.target.closest('[data-shut]'); if(sh){ const pl = sh.dataset.shut; if(!shutPls.delete(pl)) shutPls.add(pl); drawTable(); return back('data-shut', pl); }
     const tr = e.target.closest('.dp-row'), key = tr && tr.dataset.row;   // a click anywhere on a row opens what is under it, one on a button does what it says
