@@ -140,6 +140,13 @@ function budget(sums, deals, skuOf, today){
   list.sort((a, b) => LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level) || a.pl.localeCompare(b.pl, 'vi'));
   return {from: daysLeft ? from : null, to, daysLeft, pls: list};
 }
+// the part of the sums of a Main PL and a PIC ('' = all of them, '-' = the SKUs without one), and does this SKU belong to it. bySku = false: the sums do not say who has what
+// (deal_budget() of before the parts), so they stay those of every PIC
+function scope(sums, pl, pic){
+  const name = v => v === '-' ? '' : v.trim(), byPic = !!pic && !!sums.parts, own = p => !pl || p.pl === name(pl);
+  return {sums: {...sums, pls: (byPic ? sums.parts.filter(p => p.pic === name(pic)) : sums.pls).filter(own)}, byPic: !pic || byPic,
+    has: sku => own({pl: (sku.main_pl || '').trim()}) && (!byPic || (sku.pic || '').trim() === name(pic))};
+}
 // what the month of sums already spent on promo, all PLs together: share = part of the target, null = no target
 function promoUsed(sums){
   const add = k => sums.pls.reduce((t, p) => t + p[k], 0), spent = add('promo_spent'), target = add('promo_target');
@@ -225,5 +232,5 @@ function readEvent(form, events, id){
   return {event, errors};
 }
 
-return {TYPES, STATUSES, LABEL, NO_REASON, SAID, LEVELS, LEVEL_KIND, OUT_UNITS, runs, toHandle, settles, budget, promoUsed, vmBudget, vmShown, vmId, vmRow, VM_LOCKED, oldRow, OLD, sameVm, around, aroundText, lacking, waits, months, today, started, month, loadAt, read, input, sameInputs, work, howText, fill, money, lacks, needsReason, labels, labelKind, overlaps, vmClash, lastEnd, diff, readEvent};
+return {TYPES, STATUSES, LABEL, NO_REASON, SAID, LEVELS, LEVEL_KIND, OUT_UNITS, runs, toHandle, settles, budget, scope, promoUsed, vmBudget, vmShown, vmId, vmRow, VM_LOCKED, oldRow, OLD, sameVm, around, aroundText, lacking, waits, months, today, started, month, loadAt, read, input, sameInputs, work, howText, fill, money, lacks, needsReason, labels, labelKind, overlaps, vmClash, lastEnd, diff, readEvent};
 })();

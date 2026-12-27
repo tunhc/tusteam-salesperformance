@@ -215,3 +215,13 @@ test('a row of the old Excel plan as a row of the plan', () => {
   const bad = row({price: -5, price_now: 0, funding: '#VALUE!'}); assert.deepEqual([bad.price, bad.price_now, bad.funding, bad.old.price], [null, null, null, -5]);
   assert.deepEqual(R.overlaps([d], {...DEAL, start_date: '2026-11-30', end_date: '2026-12-02'}, null), [d]);
 });
+test('the budget of a PIC and of a Main PL', () => {
+  const row = (pl, pic, promo) => ({pl, pic, ads_target: 10, promo_target: 100, ads_spent: 1, promo_spent: promo, ads_per_day: 1}), all = row('L1', undefined, 50); delete all.pic; all.promo_target = 200;
+  const sums = {month: '2037-03', through: '2037-03-10', months: [], pls: [all, {...row('', undefined, 5)}], parts: [row('L1', 'A', 20), row('L1', 'B', 30), row('', '', 5)]};
+  const promo = (pl, pic, of = sums) => R.promoUsed(R.scope(of, pl, pic).sums).spent;
+  assert.deepEqual([promo('', ''), promo('L1', ''), promo('', 'A'), promo('L1', 'B'), promo('-', ''), promo('', '-'), promo('L2', '')], [55, 50, 20, 30, 5, 5, 0]);
+  const a = R.scope(sums, '', 'A'); assert.equal(a.byPic, true); assert.deepEqual([a.has({main_pl: ' L1 ', pic: 'A'}), a.has({main_pl: 'L1', pic: 'B'}), a.has({})], [true, false, false]);
+  assert.deepEqual([R.scope(sums, '-', '').has({}), R.scope(sums, '', '-').has({pic: null}), R.scope(sums, '', '').has({pic: 'B'})], [true, true, true]);
+  const {parts, ...before} = sums, old = R.scope(before, '', 'A');   // a database without the parts: the numbers of every PIC, and it says so
+  assert.equal(old.byPic, false); assert.equal(promo('', 'A', before), 55); assert.equal(old.has({main_pl: 'L1', pic: 'B'}), true);
+});

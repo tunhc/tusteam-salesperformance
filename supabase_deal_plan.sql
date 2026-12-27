@@ -357,19 +357,22 @@ end $$;
 --   through  the team's latest day with sales before today in US Pacific, the same rule as DealCalc.load. The spend counts up to it
 --   months   the months that have a target
 --   pls      every Main PL: base target of the month (not stretch), spend of the month, average Ads of the 15 days that end on through
+--   parts    the same numbers by Main PL and PIC ('' = no PIC); together they are pls
 -- security invoker: whoever may not read the tables gets nothing
 create or replace function deal_budget(p_month date) returns jsonb
 language sql stable set search_path = public as $$
   with m as (select date_trunc('month', p_month)::date a, (date_trunc('month', p_month) + interval '1 month')::date b,
       (select max(date) from sales_daily where units > 0 and date < deal_today()) through),
-  s as (select sku, coalesce(btrim(main_pl), '') pl from skus where coalesce(channel, '') !~* 'spt' and (coalesce(lifecycle, '') !~* '^\s*inactiv' or sku = 'R9SH')),
-  t as (select s.pl, sum(x.ads_target) ads, sum(x.promo_target) promo from m join targets_monthly x on x.month = m.a join s using (sku) group by 1),
-  d as (select s.pl, sum(x.ads) filter (where x.date >= m.a and x.date < m.b) ads, sum(x.promo) filter (where x.date >= m.a and x.date < m.b) promo, sum(x.ads) filter (where x.date > m.through - 15) ads15
-    from m join sales_daily x on x.date <= m.through and (x.date > m.through - 15 or (x.date >= m.a and x.date < m.b)) join s using (sku) group by 1)
+  s as (select sku, coalesce(btrim(main_pl), '') pl, coalesce(btrim(pic), '') pic from skus where coalesce(channel, '') !~* 'spt' and (coalesce(lifecycle, '') !~* '^\s*inactiv' or sku = 'R9SH')),
+  t as (select s.pl, s.pic, sum(x.ads_target) ads, sum(x.promo_target) promo from m join targets_monthly x on x.month = m.a join s using (sku) group by 1, 2),
+  d as (select s.pl, s.pic, sum(x.ads) filter (where x.date >= m.a and x.date < m.b) ads, sum(x.promo) filter (where x.date >= m.a and x.date < m.b) promo, sum(x.ads) filter (where x.date > m.through - 15) ads15
+    from m join sales_daily x on x.date <= m.through and (x.date > m.through - 15 or (x.date >= m.a and x.date < m.b)) join s using (sku) group by 1, 2),
+  g as (select p.pl, p.pic, coalesce(t.ads, 0) ads_target, coalesce(t.promo, 0) promo_target, coalesce(d.ads, 0) ads, coalesce(d.promo, 0) promo, coalesce(d.ads15, 0) ads15 from (select distinct pl, pic from s) p left join t using (pl, pic) left join d using (pl, pic))
   select jsonb_build_object('month', to_char(m.a, 'YYYY-MM'), 'through', m.through,
     'months', (select coalesce(jsonb_agg(to_char(x.month, 'YYYY-MM') order by x.month), '[]') from (select distinct month from targets_monthly) x),
-    'pls', (select coalesce(jsonb_agg(jsonb_build_object('pl', p.pl, 'ads_target', coalesce(t.ads, 0), 'promo_target', coalesce(t.promo, 0), 'ads_spent', coalesce(d.ads, 0), 'promo_spent', coalesce(d.promo, 0),
-        'ads_per_day', coalesce(d.ads15, 0) / 15) order by p.pl), '[]') from (select distinct pl from s) p left join t using (pl) left join d using (pl)))
+    'pls', (select coalesce(jsonb_agg(jsonb_build_object('pl', pl, 'ads_target', ads_target, 'promo_target', promo_target, 'ads_spent', ads, 'promo_spent', promo, 'ads_per_day', ads15 / 15) order by pl), '[]')
+      from (select pl, sum(ads_target) ads_target, sum(promo_target) promo_target, sum(ads) ads, sum(promo) promo, sum(ads15) ads15 from g group by pl) x),
+    'parts', (select coalesce(jsonb_agg(jsonb_build_object('pl', pl, 'pic', pic, 'ads_target', ads_target, 'promo_target', promo_target, 'ads_spent', ads, 'promo_spent', promo, 'ads_per_day', ads15 / 15) order by pl, pic), '[]') from g))
   from m
 $$;
 

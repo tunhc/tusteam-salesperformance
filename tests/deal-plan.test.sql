@@ -219,6 +219,10 @@ begin
   select 45 + coalesce(sum(t.ads) filter (where to_char(pg_temp.d(i)::date, 'YYYY-MM') = left(pg_temp.d(-1), 7)), 0), 15 + coalesce(sum(t.promo) filter (where to_char(pg_temp.d(i)::date, 'YYYY-MM') = left(pg_temp.d(-1), 7)), 0) into x from (values (-15, 60, 20), (-16, 1000, 2000)) t(i, ads, promo);
   perform pg_temp.ok(((before ->> 'ads_spent')::numeric, (before ->> 'promo_spent')::numeric)::text = x::text, 'spent this month up to yesterday, today left out: ' || before::text || ' ' || x::text);
   perform pg_temp.ok(deal_budget(pg_temp.d(-1)::date) ->> 'through' = pg_temp.d(-1), 'through yesterday');
+  perform pg_temp.ok((select bool_and((t1.ads_target, t1.promo_target, t1.ads_spent, t1.promo_spent) = (t2.a, t2.b, t2.c, t2.d) and abs(t1.ads_per_day - t2.e) < 1e-9) and count(*) = jsonb_array_length(ans -> 'pls') from (select deal_budget(pg_temp.d(-1)::date) ans) t0
+    cross join lateral jsonb_to_recordset(ans -> 'pls') t1(pl text, ads_target numeric, promo_target numeric, ads_spent numeric, promo_spent numeric, ads_per_day numeric)
+    join lateral (select t3.pl, sum(t3.ads_target) a, sum(t3.promo_target) b, sum(t3.ads_spent) c, sum(t3.promo_spent) d, sum(t3.ads_per_day) e from jsonb_to_recordset(ans -> 'parts') t3(pl text, pic text, ads_target numeric, promo_target numeric, ads_spent numeric, promo_spent numeric, ads_per_day numeric) group by t3.pl) t2 on t2.pl = t1.pl
+    group by ans), 'the parts of the PICs together are the PL');
   perform pg_temp.ok(not deal_budget('2037-03-15') -> 'pls' @> '[{"pl":"Zp Line H"}]', 'no row for a PL with hidden SKUs only');
   select y into before from jsonb_array_elements(deal_budget('2037-03-15') -> 'pls') y where y ->> 'pl' = 'Zp Line A';
   perform pg_temp.ok(((before ->> 'ads_target')::numeric, (before ->> 'ads_spent')::numeric, (before ->> 'ads_per_day')::numeric) = (11, 0, 7), 'a month to come: its target, nothing spent');
