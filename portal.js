@@ -535,7 +535,7 @@ const TERMS = [
   ['Lifecycle','Product Lifecycle','Trạng thái vòng đời sản phẩm, còn 5 loại: NPD, Normal, Decline, Withdrawal, Obsoleted. Quản lý theo cặp Country × Platform (VD: US _ Amazon).','',['NPD','Decline','Withdrawal','Obsoleted'],'Lifecycle'],
   ['LD','Lightning Deal','Deal ngắn (4–12 giờ), giới hạn số lượng.','',['BD'],'Promotion'],
   ['Lost sales','Doanh số mất','Units target không bán được vì tồn + hàng về không đủ.','',['OOS','ETA'],'Inventory'],
-  ['AMS','Average Monthly Sales','Số units bán trung bình 1 tháng. AMS 3M: lấy 90 ngày gần nhất có số bán, bỏ các ngày nghi hết hàng (dưới 15% trung vị của SKU), trung bình × 30.','',['MOC'],'Inventory'],
+  ['AMS','Average Monthly Sales','Số units bán trung bình 1 tháng. AMS 3M: lấy 90 ngày gần nhất có số bán, bỏ các ngày nghi hết hàng (dưới 15% trung vị của SKU), trung bình × 30. SKU mới bán thì tính từ ngày đầu tiên có bán.','',['MOC'],'Inventory'],
   ['MOC','Months of Cover','Số tháng tồn kho đủ bán: tồn (SALABLE Y4A + AMZ) ÷ AMS 3M. MOC < 1 = hết hàng trong khoảng 4 tuần.','Tồn 62, AMS 3M 93 → MOC 0.67 (≈ 20 ngày).',['AMS','OOS'],'Inventory'],
   ['MTD','Month to Date','Lũy kế từ đầu tháng tới hôm nay.','',['WoW'],'Sales'],
   ['NPD','New Product Development','Lifecycle của sản phẩm mới kinh doanh dưới 1 năm (thay cho Introduction và 1st year Growth).','',['Lifecycle'],'Lifecycle'],

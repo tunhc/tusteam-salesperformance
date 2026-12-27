@@ -4,7 +4,8 @@
 -- Four alerts, one view each (also for anyone building another dashboard on them):
 --   v_alert_oos      OOS risk: lifecycle Normal / Introduction / Turnkey and MOC < 1
 --                    (MOC = SALABLE Y4A + AMZ ÷ AMS 3M, same rule as Inventory Tracking:
---                     last 90 days that have sales data, days < 15% of the SKU's median = suspected OOS, left out)
+--                     last 90 days that have sales data, days < 15% of the SKU's median = suspected OOS, left out;
+--                     a SKU that began to sell in them, with no sales in the 12 months before: from its first day with sales)
 --   v_alert_ads      ASINs of ours in today's "Ineligible adgroup -- INELIGIBLE ASIN" crawl (ads not delivering)
 --   v_alert_price    Buy Box (Keepa) outside the Optimal Price Range (price_reference rrp_low – rrp_high),
 --                    + above the range / − below it
@@ -266,10 +267,15 @@ create or replace view v_alert_oos with (security_invoker = on) as
 with lastd as (select max(date) d from sales_daily),
 days as (select distinct sd.date from sales_daily sd, lastd where sd.date > lastd.d - 90 and sd.date <= lastd.d),
 skus_live as (select * from skus where lower(trim(coalesce(lifecycle, ''))) in ('normal', 'introduction', 'turnkey')),
-grid as (   -- every data day × SKU; a day with data and no row for the SKU = 0 sold
+every_day as (   -- every data day × SKU; a day with data and no row for the SKU = 0 sold
   select k.sku, d.date, greatest(0, coalesce(sum(sd.units), 0)) u
   from skus_live k cross join days d left join sales_daily sd on sd.sku = k.sku and sd.date = d.date
   group by k.sku, d.date),
+began as (   -- as INV.amsIn in inventory.js: the first day with sales of a SKU that sold nothing in the 12 months before the 90 days
+  select b.sku, b.d from (select sku, min(date) d from every_day where u > 0 group by sku) b, lastd
+  where not exists (select 1 from sales_daily o where o.sku = b.sku and o.date between lastd.d - 454 and lastd.d - 90
+                    group by date_trunc('month', o.date) having sum(o.units) > 0)),
+grid as (select e.sku, e.date, e.u from every_day e left join began b on b.sku = e.sku where b.d is null or e.date >= b.d),
 med as (select sku, percentile_cont(0.5) within group (order by u) m, sum(u) tot, count(*) n from grid group by sku),
 ams as (
   select g.sku, case when md.m <= 0 then md.tot / nullif(md.n, 0) * 30 else avg(g.u) filter (where g.u >= 0.15 * md.m) * 30 end ams_3m

@@ -25,18 +25,18 @@ const startDay = (month, day) => month > day ? month : day;
 // Is the lot in the US and sellable before the deal starts? A lot past its date that is still in the tracker did not arrive: not counted.
 const arrives = (lot, start, INV) => { const eta = INV.etaFile(lot); return lot.country === 'USA' && !!eta && eta >= lot.log_date && eta < start; };
 
-// skus: rows of the table skus. nums = {sell, asin, inc: rows of the inventory tables, by: Map sku → Map date → units, days: dates with sales data, max: latest sales date}
+// skus: rows of the table skus. nums = {sell, asin, inc: rows of the inventory tables, by: Map sku → Map date → units, days: dates with sales data, max: latest sales date, first: Map sku → first day of sales of those that are new in the 3 months}
 // items: Map sku → its row of vm_list_items (what people decided). A chosen start date takes the place of `start` for that SKU.
 // → one row per SKU, in the order given: group 'list' (suggested, added, dated or with an event), 'noasin' (would be, but has no ASIN), 'removed' or 'out'
 function build(skus, nums, start, INV, items = new Map()){
-  const m3 = INV.m3(nums.days, nums.max), sell = new Map(nums.sell.map(r => [r.sku, r]));
+  const m3 = {...INV.m3(nums.days, nums.max), first: nums.first}, sell = new Map(nums.sell.map(r => [r.sku, r]));
   if(!m3.days.length) throw new Error('Không có ngày bán nào trong 3 tháng');   // AMS would be unknown, not 0
   const group = rows => { const m = new Map(); rows.forEach(r => { if(!m.has(r.sku)) m.set(r.sku, []); m.get(r.sku).push(r); }); return m; };
   const startOf = sku => (items.get(sku) || {}).start_date || start;
   const asins = group(nums.asin), lots = group(nums.inc.filter(l => arrives(l, startOf(l.sku), INV)));
   return skus.map(s => {
     const {y4a, amz, tot} = INV.stock(sell.get(s.sku), asins.get(s.sku) || []);
-    const a = INV.ams(nums.by.get(s.sku), m3.days, m3.cal), inc = (lots.get(s.sku) || []).reduce((t, l) => t + (+l.qty || 0), 0);
+    const a = INV.amsIn(s.sku, nums.by.get(s.sku), m3), inc = (lots.get(s.sku) || []).reduce((t, l) => t + (+l.qty || 0), 0);
     const moc = INV.moc(tot, a), after = INV.moc(tot + inc, a), asin = String(s.asin || '').trim();
     const why = /spt/i.test(s.channel || '') ? 'spt' : moc === null ? (tot >= MIN_IDLE ? 'nosales' : tot > 0 ? 'few' : 'empty') : over(moc) ? 'over' : over(after) ? 'coming' : 'under';
     const it = items.get(s.sku) || {}, listed = why !== 'spt' && (SUGGESTED.includes(why) || !!it.added || !!it.start_date || !!it.event_id);
@@ -49,7 +49,7 @@ function build(skus, nums, start, INV, items = new Map()){
 function now(deals, nums, year, start, INV){
   const starts = new Map(deals.map(r => [r.sku, {start_date: r.start || null}])), has = new Set([...nums.sell, ...nums.asin].map(r => r.sku));
   return new Map(build(nums.skus.filter(s => starts.has(s.sku)), nums, start, INV, starts).map(r => {
-    const known = has.has(r.sku), of = v => known ? v : null, y = year ? INV.amsYear(r.sku, year.by.get(r.sku), year) : undefined;
+    const known = has.has(r.sku), of = v => known ? v : null, y = year ? INV.amsIn(r.sku, year.by.get(r.sku), year) : undefined;
     return [r.sku, {ams3: r.ams, amsY: y && y.ams, moc3: of(r.moc), mocY: y && of(INV.moc(r.tot, y)), y4a: of(r.y4a), amz: of(r.amz), inv: of(r.tot), inc: of(r.inc), invDeal: of(r.tot + r.inc)}];
   }));
 }
