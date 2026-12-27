@@ -68,7 +68,8 @@ function howText(how, perDay){
 const FORECAST = '<span class="tip-h">Số dự kiến tính thế nào?</span><span class="tip-f">Bán mỗi ngày × số ngày chạy × uplift</span><span class="tip-x">Ví dụ: 10 unit × 10 ngày × 2 = 200 unit</span>'
   + '<span class="tip-l"><b>Bán mỗi ngày</b>: trung bình 15 ngày gần nhất.</span><span class="tip-l"><b>Uplift</b>: trong deal bán gấp mấy lần ngày thường. Học từ deal cũ của team, mỗi tháng học lại.</span><span class="tip-l">SKU chưa có deal nào thì lấy theo Product Line.</span>'
   + '<span class="tip-h">Tin được tới đâu?</span><span class="tip-p">Đây là ước lượng. Từng deal thường lệch khoảng <b>40%</b>, cộng cả tháng khoảng <b>20%</b>.</span><span class="tip-p">Dễ lệch nhất: Prime Day, SKU chưa có deal nào, SKU bán dưới 3 unit mỗi ngày.</span>';
-const forecastTip = () => window.tipI ? window.tipI(FORECAST) : '';
+// before: what the number of that column is, where it is not always the expected one
+const forecastTip = (before = '', after = FORECAST) => window.tipI ? window.tipI(before + after) : '';
 const lacks = d => d.missing.length > 0;
 // a stored deal that lacks numbers, with those that can be worked out now. What is stored stays.
 // → {row: as to show it, more: there is a number to store}

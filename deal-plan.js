@@ -433,6 +433,9 @@ function timeCell(d){
   const p = phaseOf(d), day = R.today(new Date()), n = p === 'next' ? gap(day, d.start_date) : gap(d.start_date, day) + 1;
   return two(span(d), `<span class="dp-st ${p}">${p === 'now' ? `Đang chạy, ngày ${n}/${d.days}` : p === 'next' ? n === 1 ? 'Mai bắt đầu' : `Sắp chạy, còn ${n} ngày` : p === 'done' ? `Đã xong, ${d.days} ngày` : d.removed_at ? 'Đã bỏ' : esc(d.status)}</span>`) + (p === 'now' ? bar(n / d.days) : '');
 }
+// that column has real sales, and the expected number as long as there are none: the note says which, and explains the expected one only where the table has one
+const sellTip = list => { const guess = list.some(d => !sold(d) && d.units !== null);
+  return R.forecastTip(`<span class="tip-h">Số bán ở đây là số nào?</span><span class="tip-l"><b>Đang chạy, đã xong</b>: số thật. Là mọi unit SKU bán trong những ngày chạy deal, tới ngày có số mới nhất.</span><span class="tip-l"><b>Chưa có số bán</b>: số dự kiến, có chữ "dự kiến" ở dưới.</span>`, guess ? undefined : ''); };
 function sellCell(d){
   const a = sold(d);
   if(a) return two(`<b>${int(a.units)}</b> unit`, `${(a.units / a.ran).toFixed(1)}/ngày`);
@@ -460,7 +463,7 @@ function siteCell(d){
 const nextAct = d => d.vm ? lead() && d.locked.needsReason ? vmButton('explain', d.locked, 'Ghi lý do', 1) : vmButton('open', d.locked, 'Xem')
   : !canEdit(d) ? '' : d.request_at ? `<button type="button" class="btn small${lead() ? '' : ' primary'}" data-settle="${d.id}" aria-label="Đánh dấu đã xử lý góp ý ở deal ${esc(d.type)} của SKU ${esc(d.sku)}">Đã xử lý</button>` : `<button type="button" class="btn small${d.returned_at && !lead() ? ' primary' : ''}" data-edit="${d.id}" aria-label="Sửa deal ${esc(d.type)} của SKU ${esc(d.sku)}">Sửa</button>`;
 const CHEV = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>';
-const SHORT_COLS = [['sku', 'Deal', 0, dealCell], ['start_date', 'Ngày chạy', 0, timeCell], ['price', 'Giá deal', 0, d => two(d.price === null ? '—' : `<b>${money(d.price)}</b>`, `${d.price === null ? 'file chưa có giá, ' : d.price_now === null || d.price_now === undefined ? '' : `giảm ${off(d)}, `}${d.funding === null ? 'chưa có funding' : `funding ${money(d.funding)}`}`)], ['sold', 'Bán được', 0, sellCell], ['up_units', 'Uplift so với BAU', 0, upCell], ['cm3_deal', 'Lời mỗi unit', 0, gainCell], ['cost', 'Chi phí promo', 0, spendCell], ['amazon', 'Trên Amazon', 0, siteCell],
+const SHORT_COLS = [['sku', 'Deal', 0, dealCell], ['start_date', 'Ngày chạy', 0, timeCell], ['price', 'Giá deal', 0, d => two(d.price === null ? '—' : `<b>${money(d.price)}</b>`, `${d.price === null ? 'file chưa có giá, ' : d.price_now === null || d.price_now === undefined ? '' : `giảm ${off(d)}, `}${d.funding === null ? 'chưa có funding' : `funding ${money(d.funding)}`}`)], ['sold', 'Số bán', 0, sellCell], ['up_units', 'Uplift so với BAU', 0, upCell], ['cm3_deal', 'Lời mỗi unit', 0, gainCell], ['cost', 'Chi phí promo', 0, spendCell], ['amazon', 'Trên Amazon', 0, siteCell],
   ['', '', 0, d => `<div class="dp-do">${nextAct(d)}<button type="button" class="dp-chev" data-row="${esc(d.id)}" aria-expanded="${openRows.has(String(d.id))}" aria-label="Chi tiết deal ${esc(d.type)} của SKU ${esc(d.sku)}">${CHEV}</button>${sayButton(d)}</div>`]];
 // What the line of the deal does not say yet: together they have every column of the full table. [key of COLS, its name here: the heading above says the rest, its cell when it differs, of which deals]
 const change = k => d => (u => u ? u[k] === null ? `<small>${noUp(u, k)}</small>` : `${ofDay(u.bau, k)} → <b>${ofDay(u.now, k)}</b>` : waiting(d))(rise(d));
@@ -484,7 +487,7 @@ let levels = new Map();
 const drawLevels = () => $('dpTable').querySelectorAll('[data-lv]').forEach(at => { const p = group === 'plan' && levels.get(at.dataset.lv); at.innerHTML = p && p.level !== R.LEVELS[4] ? `<small>Ngân sách ${my(budgetMonth)}</small> ${levelBadge(p)}` : ''; });
 function shortHtml(list){
   const phase = d => PHASES.findIndex(p => p[0] === phaseOf(d)), parts = [...new Set(list.map(plOf))].sort((a, b) => !a - !b || a.localeCompare(b, 'vi')).map(pl => [pl, list.filter(d => plOf(d) === pl).sort((a, b) => phase(a) - phase(b))]);
-  return `<div class="tablewrap dp-short"><table><thead><tr>${headHtml(SHORT_COLS, sort)}</tr></thead>${parts.map(([pl, rows]) => `<tbody>${plHead(pl, rows)}${shutPls.has(pl) ? '' : rows.map(d => { const on = openRows.has(String(d.id));
+  return `<div class="tablewrap dp-short"><table><thead><tr>${headHtml(SHORT_COLS, sort, {sold: sellTip(parts.flatMap(p => p[1]))})}</tr></thead>${parts.map(([pl, rows]) => `<tbody>${plHead(pl, rows)}${shutPls.has(pl) ? '' : rows.map(d => { const on = openRows.has(String(d.id));
     return `<tr class="dp-row${on ? ' on' : ''}" data-id="${esc(d.id)}">${SHORT_COLS.map(c => `<td data-l="${c[1]}">${c[3](d)}</td>`).join('')}</tr>${on ? `<tr class="dp-open"><td colspan="${SHORT_COLS.length}">${detailHtml(d)}</td></tr>` : ''}`; }).join('')}</tbody>`).join('')}</table></div>`;
 }
 // what runs, what comes and what is done, of the deals the other filters leave: a click shows only those
@@ -669,8 +672,8 @@ async function loadFormula(){
 
 // ---------------- table of deals ----------------
 // cols = [key, header, number?], by = the column it is sorted by and the direction, cell(column, row)
-const headHtml = (cols, by) => cols.map(([k, label, num]) => !k ? '<th></th>' :
-    `<th${num ? ' class="num"' : ''} aria-sort="${by.key === k ? by.dir > 0 ? 'ascending' : 'descending' : 'none'}"><button type="button" class="sk-sort" data-sort="${k}">${label}${by.key === k ? by.dir > 0 ? ' ▲' : ' ▼' : ''}</button>${k === 'units' || label === 'Bán được' ? R.forecastTip() : ''}</th>`).join('');
+const headHtml = (cols, by, tips = {}) => cols.map(([k, label, num]) => !k ? '<th></th>' :
+    `<th${num ? ' class="num"' : ''} aria-sort="${by.key === k ? by.dir > 0 ? 'ascending' : 'descending' : 'none'}"><button type="button" class="sk-sort" data-sort="${k}">${label}${by.key === k ? by.dir > 0 ? ' ▲' : ' ▼' : ''}</button>${tips[k] || (k === 'units' ? R.forecastTip() : '')}</th>`).join('');
 const tableHtml = (cols, list, by, cell, attr = () => '') => `<div class="tablewrap sk-wrap dp-wrap"><table><thead><tr>${headHtml(cols, by)}</tr></thead>
     <tbody>${list.map(d => `<tr${attr(d)}>${cols.map(c => `<td${c[2] ? ' class="num"' : ''}>${cell(c, d)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 const kindOf = d => d.old ? 2 : d.vm ? 1 : 0;   // rows that are equal in the sorted column: Vendor Central, VM, old file
