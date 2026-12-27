@@ -6,7 +6,6 @@ Run: python tests/deal-plan-old.test.py                      the file only, no n
 import datetime
 import json
 import os
-import re
 import subprocess
 import sys
 import tempfile
@@ -112,12 +111,6 @@ class File(unittest.TestCase):
                 continue
             with self.assertRaisesRegex(SystemExit, what):
                 self.rows(**kw)
-
-    def test_the_page_shows_every_column(self):   # E03-REQ-46
-        with open(os.path.join(REPO, "deal-plan.js"), encoding="utf-8") as f:
-            block = re.search(r"const FILE_COLS = (.*?)\nconst fileHtml", f.read(), re.S).group(1)
-        line = {"sku", "asin", "name", "pl", "type", "days", "funding_kind"}   # on the line of the deal itself, or next to the funding as typed
-        self.assertEqual(set(re.findall(r"\['(\w+)', '", block)) | line, set(deal_plan_old.COLUMNS.values()) | {"row_no"})
 
     def test_load_twice(self):   # E03-REQ-47, 49
         if not REF:

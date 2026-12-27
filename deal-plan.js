@@ -2,7 +2,7 @@
 // leader or manager those of every SKU and the events; everybody else reads. A leader or manager can also send a deal back, or ask for
 // something once it runs. The VM deals that run in a locked month are in the same table, read from vm_deal_asins; a leader or manager changes them with vm-locked.js. Above the plan stands the budget of a month by Main PL, with the VM deals (vm-budget.js). The expected numbers come from the deal calculator
 // (V2.dealCalc) and are stored with the deal, so they stay as they were when it was saved.
-// The deals of the old Excel plan (supabase_deal_plan_old.sql) stand among the others (DealRules.oldRow; what opens under one says "Theo file Excel cũ"): to look at only, in no budget and not in the CM3 chart, because the file has no expected units and no CM3.
+// The deals of the old Excel plan (supabase_deal_plan_old.sql) stand among the others (DealRules.oldRow): to look at only, in no budget and not in the CM3 chart, because the file has no expected units and no CM3.
 // What the deals really sold, their uplift against BAU and what they brought comes from deal_sales() every time the page opens and is stored nowhere; the comparison is in deal-actual.js.
 // What Amazon shows for them (badge, coupon, price, BSR) comes from deal_amazon() the same way; what it means is in deal-amazon.js (DealAmazon).
 // The calendar above the table shows the plan of one month as bars by Main PL, with the accepted VM deals, to look at only: deal-calendar.js (DealCalendar). Below it the CM3 of every deal without and with the deal: deal-charts.js (DealCharts).
@@ -96,7 +96,7 @@ async function load(){
   lock(true); lateError = '';
   salesFor = amzFor = ''; loadBudget(); loadFormula();
   try {
-    const [plan, s, c] = await Promise.all([readPlan(), fetchAllRows(o => sb.from('skus').select('sku,asin,product_name,main_pl,sub_pl,pic,channel,lifecycle', o).order('sku')), V2.dealCalc()]);
+    const [plan, s, c] = await Promise.all([readPlan(), fetchAllRows(o => sb.from('skus').select('sku,asin,product_name,main_pl,sub_pl,pic,channel,lifecycle,salable_y4a,salable_amz', o).order('sku')), V2.dealCalc()]);
     if(me !== run) return true;
     live = new Map(); vmLate = new Map(); vmNums = vmReading = null; use(plan); skus = new Map(s.map(x => [x.sku, {...x, hidden: isInactiveSku(x)}])); DC = c;
     if(F.pic === null) asOpened();
@@ -211,17 +211,6 @@ const COLS = [
 const NONE = '-';   // blank, in a filter
 const FILTERS = [['pic', 'dpPic', 'PIC', d => skuOf(d).pic || NONE], ['pl', 'dpPl', 'Main PL', d => skuOf(d).main_pl || NONE], ['month', 'dpMonth', 'Tháng', null, my], ['type', 'dpType', 'Loại deal', d => d.type],
   ['event', 'dpEvent', 'Event', d => eventName(d) || NONE, v => v === NONE ? 'Không có event' : v], ['status', 'dpStatus', 'Trạng thái', d => d.status || NONE], ['label', 'dpLabel', 'Nhãn', null, v => v === NONE ? 'Không có nhãn' : v]];
-// [key, label, cell]: what only the old Excel file says of a deal (keys as in tools/deal_plan_old.py), in what opens under it, only what the cell had. <key>_url = its link.
-// A cell can hold something else than its column says ("#VALUE!" in the file): that is shown as it is
-const asNum = f => v => typeof v === 'number' ? f(v) : esc(v), asDay = v => /^\d{4}-\d\d-\d\d$/.test(v) ? dmy(v) : esc(v), dec2 = v => v.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-const asLink = (url, html) => /^https?:\/\//i.test(url || '') ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${html}</a>` : html;
-const usd = asNum(v => money(v)), usd0 = asNum(v => money(v, 0)), count = asNum(int);
-const FILE_COLS = [['row_no', 'Dòng trong file', String], ['promo', 'Link promo', esc], ['pic', 'PIC trong file', esc], ['channel', 'Kênh', esc], ['lifecycle', 'Lifecycle', esc], ['start_date', 'Ngày bắt đầu', asDay], ['end_date', 'Ngày kết thúc', asDay], ['price_now', 'Giá đang bán', usd], ['price', 'Giá deal', usd],
-  ['funding', 'Funding mỗi unit', usd], ['funding_pct', '% funding', asNum(pct)], ['funding_input', 'Funding đã nhập', (v, c) => asNum(dec2)(v) + (c.funding_kind ? ' ' + esc(c.funding_kind) : '')], ['units_per_day', 'Unit bán mỗi ngày', asNum(dec2)], ['uplift_discount', 'Uplift giảm giá', asNum(times)], ['uplift_type', 'Uplift ngoài giảm giá', asNum(times)],
-  ['units', 'Unit dự kiến', count], ['gmv', 'GMV dự kiến', usd0], ['cost', 'Chi phí dự kiến', usd], ['budget', 'Ngân sách', usd0], ['budget_left', 'Ngân sách còn lại', usd0], ['inv_y4a', 'Tồn Y4A', count], ['inv_amz', 'Tồn AMZ', count], ['status', 'Trạng thái', esc], ['note', 'Ghi chú', (v, c) => `<div class="dp-text">${c.note_url ? esc(v) : asLink(v, esc(v))}</div>`]];
-// what the deal shows already is not said again, only where the file says it differently
-const SAID_BY = {start_date: 'start_date', end_date: 'end_date', price: 'price', funding: 'funding', promo: 'promo_link', status: 'status', note: 'note'};
-const fileHtml = (c, d) => `<section><h4>Theo file Excel cũ</h4><dl>${FILE_COLS.filter(([k]) => (c[k] ?? null) !== null && !(SAID_BY[k] && c[k] === d[SAID_BY[k]])).map(([k, label, cell]) => `<div><dt>${label}</dt><dd>${asLink(c[k + '_url'], cell(c[k], c))}</dd></div>`).join('')}</dl></section>`;
 // a deal is in every month it runs in, as on the calendar
 const valuesOf = (key, d) => key === 'month' ? R.months(d) : key === 'label' ? (l => l.length ? l.map(R.labelKind) : [NONE])(allLabels(d)) : [FILTERS.find(f => f[0] === key)[3](d)];
 // but = the filter that does not count: 'month' on the calendar, which has its own
@@ -467,12 +456,14 @@ const SHORT_COLS = [['sku', 'Deal', 0, dealCell], ['start_date', 'Ngày chạy',
   ['', '', 0, d => `<div class="dp-do">${nextAct(d)}<button type="button" class="dp-chev" data-row="${esc(d.id)}" aria-expanded="${openRows.has(String(d.id))}" aria-label="Chi tiết deal ${esc(d.type)} của SKU ${esc(d.sku)}">${CHEV}</button>${sayButton(d)}</div>`]];
 // What the line of the deal does not say yet: together they have every column of the full table. [key of COLS, its name here: the heading above says the rest, its cell when it differs, of which deals]
 const change = k => d => (u => u ? u[k] === null ? `<small>${noUp(u, k)}</small>` : `${ofDay(u.bau, k)} → <b>${ofDay(u.now, k)}</b>` : waiting(d))(rise(d));
+// of the SKU as it is on the dashboard now, also for a deal of the old Excel file; stock: the sellable units of the Inventory tab
+const ofSku = (d, k) => { const v = skuOf(d)[k]; return typeof v === 'number' ? int(Math.max(0, v)) : esc(v) || 'Chưa có'; };
 const EXPECTED = 'Dự kiến', DETAIL = [['Kết quả thật', [['ran', 'Đã chạy'], ['gmv_real', 'GMV'], ['cm3_real', 'CM3 / dự kiến'], ['promo_real', 'Promo / dự kiến', null, d => d.vm], ['amazon', 'Trên Amazon']]],
   ['BAU → trong deal', [['up_units', 'Unit mỗi ngày', change('units')], ['up_gv', 'GV mỗi ngày', change('gv')], ['up_cr', 'CR', change('cr')]]],
   [EXPECTED, [['units', 'Unit'], ['gmv', 'GMV'], ['cost', 'Chi phí'], ['cm3_deal', 'CM3 tại giá deal'], ['cm3_normal', 'CM3 thường'], ['uplift_discount', 'Uplift giảm giá'], ['uplift_type', 'Uplift ngoài giảm giá'], ['max_funding', 'Funding tối đa']]],
-  ['Thông tin khác', [['asin', 'ASIN'], ['status', 'Trạng thái'], ['days', 'Số ngày'], ['event', 'Event'], ['promo_code', 'Mã promotion'], ['promo_link', 'Link promo'], ['reason', 'Lý do'], ['note', 'Ghi chú']]]];
+  ['Thông tin khác', [['asin', 'ASIN'], ['channel', 'Kênh', d => ofSku(d, 'channel')], ['lifecycle', 'Lifecycle', d => ofSku(d, 'lifecycle')], ['inv_y4a', 'Tồn Y4A hiện nay', d => ofSku(d, 'salable_y4a')], ['inv_amz', 'Tồn AMZ hiện nay', d => ofSku(d, 'salable_amz')], ['status', 'Trạng thái'], ['days', 'Số ngày'], ['event', 'Event'], ['promo_code', 'Mã promotion'], ['promo_link', 'Link promo'], ['reason', 'Lý do'], ['note', 'Ghi chú']]]];
 const openRows = new Set(); let full = false; try { full = localStorage.getItem('dp-cols') === 'full'; } catch(e){}
-const detailHtml = d => `<div class="dp-more"><div class="dp-more-act">${COLS[1][3](d)}${V2.trendButton(d.sku, 'Xem sức bán')}</div><div class="dp-more-g">${DETAIL.filter(x => !d.old || x[0] !== EXPECTED).map(([title, items]) => `<section><h4>${title}${title === EXPECTED ? R.forecastTip() : ''}</h4><dl>${items.filter(x => !x[3] || x[3](d)).map(([k, label, cell]) => `<div><dt>${label}</dt><dd>${(cell || COLS.find(c => c[0] === k)[3])(d)}</dd></div>`).join('')}</dl></section>`).join('')}${d.old ? fileHtml(d.old, d) : ''}</div></div>`;
+const detailHtml = d => `<div class="dp-more"><div class="dp-more-act">${COLS[1][3](d)}${V2.trendButton(d.sku, 'Xem sức bán')}</div><div class="dp-more-g">${DETAIL.filter(x => !d.old || x[0] !== EXPECTED).map(([title, items]) => `<section><h4>${title}${title === EXPECTED ? R.forecastTip() : ''}</h4><dl>${items.filter(x => !x[3] || x[3](d)).map(([k, label, cell]) => [label, (cell || COLS.find(c => c[0] === k)[3])(d)]).filter(x => !d.old || x[1] !== '—').map(([label, html]) => `<div><dt>${label}</dt><dd>${html}</dd></div>`).join('')}</dl></section>`).join('')}</div></div>`;
 // by Main PL, those without one last; in a PL what runs first, then what comes, what is done and what was cancelled. shutPls = the PLs folded away
 const shutPls = new Set(), plOf = d => (skuOf(d).main_pl || '').trim();
 // the uplift of all these deals together, in words: 'Unit ×1.4 · GV ×1.2 · CR ×1.2', '' = none of them has one
@@ -949,7 +940,7 @@ function build(page){
     <div class="card" id="dpBudCard" hidden><div class="sk-head"><h3>Ngân sách theo Main PL ${window.tipI ? tipI(BUDGET) : ''}</h3><div class="sk-tools"><div class="fld"><label for="dpBudMonth">Tháng ngân sách</label><select class="sk-sel" id="dpBudMonth"></select></div></div></div>
       <div id="dpBudget"><div class="empty">Đang tính ngân sách…</div></div></div>
     <div class="card" id="dpCalCard" hidden><div id="dpCal"></div></div>
-    <div class="card dp-main"><div class="dp-main-h"><h3>Các deal ${window.tipI ? tipI(`Deal Vendor Central, VM deal đã khóa và deal của file Excel trước đây (chỉ để xem, không tính vào ngân sách; bấm vào deal thấy phần "Theo file Excel cũ"). ${canAdd() ? lead() ? 'Bạn nhập và sửa được deal của mọi SKU.' : 'Bạn nhập và sửa được deal các SKU của mình.' : 'Bạn xem được kế hoạch, không sửa được.'}<br>• ${RULES}`) : ''}</h3>
+    <div class="card dp-main"><div class="dp-main-h"><h3>Các deal ${window.tipI ? tipI(`Deal Vendor Central, VM deal đã khóa và deal của file Excel trước đây (chỉ để xem, không tính vào ngân sách). ${canAdd() ? lead() ? 'Bạn nhập và sửa được deal của mọi SKU.' : 'Bạn nhập và sửa được deal các SKU của mình.' : 'Bạn xem được kế hoạch, không sửa được.'}<br>• ${RULES}`) : ''}</h3>
         <div class="cv-toggle" id="dpGroups" role="group" aria-label="Phần của kế hoạch"></div><div class="cv-toggle seg" id="dpCols" role="group" aria-label="Số cột"></div><small id="dpWhat"></small></div>
       <div class="v2-note sk-msg" id="dpMsg" role="status"></div><div class="sk-msg" id="dpLate" role="status"></div><div class="hint" id="dpWait"></div>
       <div id="dpTable"><div class="empty">Đang tải kế hoạch deal…</div></div>
