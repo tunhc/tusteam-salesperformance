@@ -8,7 +8,7 @@ globalThis.DealRules = (function(){
 const TYPES = ['Best Deal', 'Lightning Deal', 'Price Discount', 'Coupon', 'VPC', 'PED'];   // the VM Deal of the calculator is no Vendor Central deal
 const STATUSES = ['New', 'Submitted', 'Live', 'Completed', 'Cancelled', 'Rejected'], OFF = ['Cancelled', 'Rejected'];
 const INPUTS = ['sku', 'type', 'start_date', 'end_date', 'price', 'funding'];   // what the numbers depend on
-const NO_PRICE = 'thiếu giá đang bán', NO_REASON = 'còn thiếu lý do', COST = 'thiếu cost', SAID = 'Leader góp ý';   // SAID: sent back before its first day, or asked for something from then on
+const NO_PRICE = 'thiếu giá đang bán', NO_REASON = 'còn thiếu lý do', COST = 'thiếu cost', SAID = 'Góp ý';   // SAID: sent back before its first day, or asked for something from then on
 
 // ---------------- days: deals run on US Pacific days, written yyyy-mm-dd ----------------
 const today = now => new Intl.DateTimeFormat('en-CA', {timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit'}).format(now);
@@ -108,7 +108,7 @@ const settles = (old, deal) => !sameInputs(old, deal) || (old.reason || null) !=
 //     ads, promo, mkt = {spent, left, expected, target, diff}, diff > 0 = over; deals = [{deal, days, cost}], out = [{deal, why}] not counted
 const LEVEL_KIND = ['red', 'amber', 'amber', 'green', 'gray'];   // the badge of each
 const LEVELS = ['Vượt cả hai', 'Vượt promo, còn trong MKT', 'Vượt MKT do ads', 'Trong ngân sách', 'Chưa có target, chưa so được'];
-const OUT_UNITS = 'chưa có unit dự kiến', OUT_RETURNED = 'leader góp ý, chờ PIC sửa', OUT_HIDDEN = 'SKU đang ẩn', OUT_PRICE = 'chưa có giá VM', OUT_DATES = 'chưa có ngày chạy';
+const OUT_UNITS = 'chưa có unit dự kiến', OUT_RETURNED = 'có góp ý, chờ PIC sửa', OUT_HIDDEN = 'SKU đang ẩn', OUT_PRICE = 'chưa có giá VM', OUT_DATES = 'chưa có ngày chạy';
 const isSpt = sku => /spt/i.test(sku.channel || '');
 const dayNo = iso => Date.parse(iso) / 864e5, isoOf = n => new Date(n * 864e5).toISOString().slice(0, 10), later = (a, b) => a > b ? a : b;
 const cents = v => Math.round(v * 100);   // compared in cents: 450 + 500.0000001 is not over 950
@@ -191,7 +191,7 @@ const lacking = p => ({vc: p.out.filter(o => !o.deal.vm && o.why === OUT_UNITS).
 const waits = p => p.out.filter(o => o.deal.final === 'wait' && o.why !== OUT_HIDDEN).length;
 
 // ---------------- history ----------------
-const LABEL = {sku: 'SKU', type: 'Loại deal', start_date: 'Ngày bắt đầu', end_date: 'Ngày kết thúc', price: 'Giá deal', funding: 'Funding', event: 'Event', status: 'Trạng thái', promo_link: 'Link promo', promo_code: 'Mã promotion', note: 'Ghi chú', reason: 'Lý do', return_reason: 'Góp ý của leader', request_text: 'Góp ý của leader',
+const LABEL = {sku: 'SKU', type: 'Loại deal', start_date: 'Ngày bắt đầu', end_date: 'Ngày kết thúc', price: 'Giá deal', funding: 'Funding', event: 'Event', status: 'Trạng thái', promo_link: 'Link promo', promo_code: 'Mã promotion', note: 'Ghi chú', reason: 'Lý do', return_reason: 'Góp ý', request_text: 'Góp ý',
   cm3_deal: 'CM3 tại giá deal', cm3_normal: 'CM3 thường', units: 'Unit', gmv: 'GMV', cost: 'Chi phí', max_funding: 'Funding tối đa', uplift_discount: 'Uplift giảm giá', uplift_type: 'Uplift ngoài giảm giá', units_per_day: 'Unit mỗi ngày', price_now: 'Giá đang bán', ads_rate: 'Ads %', missing: 'Đang thiếu'};
 // [field, old, new] of what differs between two values of the history; old or new null = all blank
 function diff(a, b){
