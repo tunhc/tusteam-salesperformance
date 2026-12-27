@@ -21,6 +21,8 @@ const STATUS = {waiting: ['Chờ giá VM', 'gray', true], pending: ['Chờ PIC q
 // what the lock of the month made of an ASIN (vm_deal_asins.final): label, badge. From then on the leader holds all of them
 const FINAL = {run: ['Sẽ chạy', 'green'], skip: ['Không chạy', 'gray'], wait: ['Manual PO, chờ giá VM', 'amber']}, LABELS = {...STATUS, ...FINAL};
 const DECISIONS = ['accept', 'counter', 'decline'];   // decide_vm_deal()
+// "Đang chờ ai": who the next step of an ASIN waits for, '' = nobody. Not the holder in two cases: the VM while there is no price, and nobody once it was declined or locked
+const awaits = r => r.final ? r.final === 'wait' || (r.final === 'run' && r.needsReason) ? LEADER : '' : r.status === 'waiting' ? 'VM' : r.status === 'declined' ? '' : r.holder;
 const holder = (status, pic) => STATUS[status][2] || pic === VL.NOBODY ? LEADER : pic;
 
 const tidy = v => String(v).normalize('NFC').replace(/\s+/g, ' ').trim();
@@ -152,5 +154,5 @@ function review(bytes, skus, rows, listed, XLSX){
   return out;
 }
 
-return {COLS, STATUS, FINAL, LABELS, LEADER, DECISIONS, holder, term, follow, diff, askFile, toQuote, template, review, asinOf};
+return {COLS, STATUS, FINAL, LABELS, LEADER, DECISIONS, holder, awaits, term, follow, diff, askFile, toQuote, template, review, asinOf};
 })();

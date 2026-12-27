@@ -230,7 +230,7 @@ async function open(row, page){
     if(working || page.busy()) return;
     const why = $('voNote').value.trim();
     if(!why){ $('voNote').focus(); return say('Ghi lý do trả về vào ô "Lý do hoặc ghi chú" để PIC biết phải sửa gì, rồi bấm lại Trả về PIC.'); }
-    page.ask(`Trả ${row.sku} về PIC?`, `<p>${row.pic === VL.NOBODY ? 'SKU chưa có PIC nên leader vẫn giữ.' : `<b>${esc(row.pic)}</b> sẽ thấy lý do này và quyết định lại.`}</p><p>Lý do: <b>${esc(why)}</b></p>`, 'Xác nhận trả về', 'return_vm_deal', {p_month: month, p_asin: row.asin, p_version: row.version, p_reason: why},
+    page.ask(`Trả ${row.sku} về PIC?`, `<p>${row.pic === VL.NOBODY ? 'SKU chưa có PIC nên vẫn chờ leader quyết định.' : `<b>${esc(row.pic)}</b> sẽ thấy lý do này và quyết định lại.`}</p><p>Lý do: <b>${esc(why)}</b></p>`, 'Xác nhận trả về', 'return_vm_deal', {p_month: month, p_asin: row.asin, p_version: row.version, p_reason: why},
       () => { d.close(); page.saved(`Đã trả ${row.sku} về PIC`); }, bad => { if(bad.code === '22023') say(bad.message); else { d.close(); page.say(bad.message); } });
   }
   async function answer(action){

@@ -18,7 +18,7 @@ let db = {}, fail = null, calls = [];
 function query(name, all){
   let rows = [...all], cols = null;
   const q = {select: c => { cols = !c || c === '*' ? null : c.split(','); return q; }, in: (f, v) => { rows = rows.filter(r => v.includes(r[f])); return q; }, eq: (f, v) => { rows = rows.filter(r => r[f] === v); return q; },
-    order: (f, o) => { rows.sort((a, b) => (a[f] < b[f] ? -1 : a[f] > b[f] ? 1 : 0) * (o && o.ascending === false ? -1 : 1)); return q; }, limit: n => { rows = rows.slice(0, n); return q; }, range: (a, b) => { rows = rows.slice(a, b + 1); return q; },
+    order: (f, o) => { rows.sort((a, b) => (a[f] < b[f] ? -1 : a[f] > b[f] ? 1 : 0) * (o && o.ascending === false ? -1 : 1)); return q; }, limit: n => { rows = rows.slice(0, n); return q; }, not: f => { rows = rows.filter(r => (r[f] ?? null) !== null); return q; }, is: f => { rows = rows.filter(r => (r[f] ?? null) === null); return q; }, gte: (f, v) => { rows = rows.filter(r => r[f] >= v); return q; }, range: (a, b) => { rows = rows.slice(a, b + 1); return q; },
     then: (ok, bad) => Promise.resolve(fail === name ? {data: null, error: new Error('read failed')} : {data: rows.map(r => cols ? Object.fromEntries(cols.map(c => [c, r[c]])) : r), error: null}).then(ok, bad)};
   return q;
 }
@@ -329,6 +329,17 @@ test('the page: a PIC gets their own ASINs only, whatever month and filter; ever
   await to('2027-01-01'); assert.ok(pics(), 'back');
   $('vmQ').focus = () => {}; $('vmQ').value = 'zzz'; $('vmQ').oninput({target: {value: 'zzz'}}); assert.match($('vmTable').innerHTML, /khớp bộ lọc/); $('vmClear').onclick(); assert.ok(pics(), 'clearing the filters does not bring the ASINs of the others');
   const all = await open('lead'); assert.match(all('vmTable').innerHTML, /data-l="PIC"/); assert.match(all('vmPic').innerHTML, /value="Pic A"[^]*value="Pic B"/);
+});
+test('a quoted month: under the status of each ASIN who it waits for, and the filter of it', async () => {
+  const of = (sku, status, more = {}) => ({month: '2027-01-01', asin: line(sku).asin, sku, status, version: 1, price: status === 'waiting' ? null : 20, funding: status === 'waiting' ? null : 2, price_round: 1, ...more});
+  const month = {vm_lists: [{...CLOSED, round_no: 1}], vm_list_lines: [line('SK01'), line('SK02'), line('SK03')], vm_quote_rounds: [{month: '2027-01-01', round_no: 1, file_name: 'x.csv', loaded_at: '2026-12-24T01:00:00Z', loaded_by_name: 'Lead'}],
+    vm_deal_asins: [of('SK01', 'pending'), of('SK02', 'declined'), of('SK03', 'waiting')], vm_quote_lines: [], vm_list_changes: [], deal_plan: []};
+  const at = async (role, edit = () => {}) => { db = {...sample(), ...month}; db.skus.forEach(k => { if(['SK01', 'SK02', 'SK03'].includes(k.sku)) k.pic = 'Pic A'; }); edit(); return open(role); };
+  const $ = await at('lead'), t = $('vmTable').innerHTML; assert.match(t, /data-row="SK01"[^]*?Chờ PIC quyết định[^]*?Đang chờ Pic A/); assert.equal(t.match(/Đang chờ /g).length, 1, 'a declined ASIN waits for nobody');
+  const f = $('vmHolder').innerHTML; for(const v of ['Pic A', 'VM', 'Không chờ ai']) assert.ok(f.includes(`>${v}<`), v);
+  $('vmHolder').onchange({target: {value: '-'}}); assert.deepEqual([...$('vmTable').innerHTML.matchAll(/data-row="([^"]+)"/g)].map(m => m[1]), ['SK02']);
+  $('vmHolder').onchange({target: {value: 'VM'}}); assert.match($('vmTable').innerHTML, /data-row="SK03"/);
+  assert.match((await at('Pic A'))('vmTable').innerHTML, /Đang chờ bạn/);
 });
 test('every row has the button for how the SKU sells, also for somebody who can change nothing', async () => {
   db = sample(); const table = (await open(''))('vmTable').innerHTML, n = r => (table.match(r) || []).length; assert.ok(n(/data-row=/g) > 3); assert.equal(n(/data-trend=/g), n(/data-row=/g));

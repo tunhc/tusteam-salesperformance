@@ -69,7 +69,7 @@ const lockedActs = r => { const b = (what, label, pri) => `<button class="btn sm
 // the same for the ASINs of a closed month (rows of VQ.term())
 const DEAL_COLS = [['sku', 'SKU', 0, r => esc(r.sku)], ['', '', 0, r => r.final ? `<span class="vk-act">${r.final === 'wait' && lead() ? `${VF.monthOver(month, today()) ? '' : `<button class="btn small primary" type="button" data-late="${esc(r.asin)}" aria-label="Nhập giá ${esc(r.sku)}">Nhập giá</button>`}<button class="btn small" type="button" data-drop="${esc(r.asin)}" aria-label="Không chạy ${esc(r.sku)}">Không chạy</button>` : lead() ? lockedActs(r) : ''}<button class="btn small" type="button" data-open="${esc(r.asin)}" aria-label="Mở ${esc(r.sku)}">Xem</button></span>` : `<button class="btn small${WD.waits(r, mine(), lead()) ? ' primary' : ''}" type="button" data-open="${esc(r.asin)}" aria-label="Mở ${esc(r.sku)}">${can(r) && r.status !== 'waiting' ? WD.waits(r, mine(), lead()) ? 'Quyết định' : 'Xem, đổi' : 'Xem'}</button>`], ['asin', 'ASIN', 0, r => asinCell(r) + (r.extra ? ' <span class="badge gray">VM tự thêm</span>' : '')], ['name', 'Tên sản phẩm', 0, r => esc(r.name)],
   ['status', 'Trạng thái', 0, r => `<span class="badge ${VQ.LABELS[r.state][1]}">${VQ.LABELS[r.state][0]}</span>` + (r.final ? finalNotes(r) : '') + (r.final ? '' : r.noVrp && r.status === 'waiting' ? ' <span class="badge red">Thiếu VRP</span>' : '') + (r.needsReason && r.final !== 'skip' ? r.final ? ' <span class="badge red">CM3 âm, chưa có lý do</span>' : '<small class="sk-was">CM3 âm, cần lý do</small>' : '') + (r.status === 'returned' && !r.final ? small(`Lý do: <b>${esc(r.returnReason)}</b>`, `${esc(r.returnedBy)} trả ${clock(r.returnedAt)}`) : '') + (lead() && r.sentChanged ? ' ' + CHANGED : '') + (r.final ? '' : noCost(r)), r => VQ.LABELS[r.state][0]],
-  ['holder', 'Đang giữ', 0, r => esc(r.holder)], ['price', 'Giá VM', 1, r => usd(r.price) + versus(r, 'price')], ['funding', 'Funding / unit', 1, r => usd(r.funding) + versus(r, 'funding')], ['round', 'Vòng', 1, r => r.round ?? '—'],
+  ['holder', 'Đang chờ ai', 0, r => esc(r.awaits) || 'Không chờ ai'], ['price', 'Giá VM', 1, r => usd(r.price) + versus(r, 'price')], ['funding', 'Funding / unit', 1, r => usd(r.funding) + versus(r, 'funding')], ['round', 'Vòng', 1, r => r.round ?? '—'],
   ['ask', 'PIC đề nghị', 1, r => r.status === 'counter' ? `${usd(r.askPrice)} / ${usd(r.askFunding)}` : '—', r => r.status === 'counter' ? r.askPrice : -1],
   ['cm3', 'CM3 mỗi unit', 1, r => { const v = cm3Of(r); return v === null ? '—' : `<span${v < 0 ? ' class="dp-bad"' : ''}>${WD.usd(v)}</span>${r.reason ? `<small class="sk-was">${esc(r.reason)}</small>` : ''}`; }, r => cm3Of(r) ?? -Infinity], ['units', 'Unit dự kiến', 1, r => decidedOf(r) && r.units !== null ? int(r.units) : '—', r => decidedOf(r) ? r.units ?? -1 : -1], ['total', 'Tổng funding', 1, r => decidedOf(r) && r.total !== null ? '$' + int(r.total) : '—', r => decidedOf(r) ? r.total ?? -1 : -1],
   ['po', 'Manual PO', 0, r => r.po === null ? '—' : r.po ? 'Có' + (r.qty === null ? '' : ` · ${int(r.qty)}`) : 'Không', r => r.po ? 1 : r.po === null ? 3 : 2], ['start', 'Ngày chạy', 0, r => dates(r)], ['event', 'Event', 0, r => esc(eventName(r)) || '—', r => eventName(r)],
@@ -100,7 +100,7 @@ const picCell = r => esc(picName(r.pic)), listCell = k => cellOf(COLS, k), dealC
 const SHORT = {
   list: [['sku', 'ASIN', whoCell], ['why', 'Lý do', r => listCell('why')(r)], ['moc', 'MOC 3M', r => pair(`<b>${cover(r.moc)}</b>`, r.after !== r.moc && `${cover(r.after)} khi cộng ${int(r.inc)} hàng về`)],
     ['y4a', 'Tồn kho', r => pair(`<b>${int(r.y4a + r.amz)}</b> unit`, `Y4A ${int(r.y4a)} · AMZ ${int(r.amz)}`)], ['ams', 'AMS 3M', r => r.ams.toFixed(1)], ['start', 'Ngày chạy', whenCell], ['pic', 'PIC', picCell], ['', '', doCell(r => isClosed() ? '' : listCell('')(r))]],
-  deal: [['sku', 'ASIN', whoCell], ['status', 'Trạng thái', r => dealCell('status')(r) + small(`${esc(r.holder)} đang giữ`)], ['price', 'Giá VM', r => `<b>${usd(r.price)}</b>${versus(r, 'price')}` + (r.status === 'counter' ? small(`PIC đề nghị ${usd(r.askPrice)}`) : '')],
+  deal: [['sku', 'ASIN', whoCell], ['status', 'Trạng thái', r => dealCell('status')(r) + (r.awaits && r.status !== 'waiting' ? small(`Đang chờ ${solo() && r.awaits === mine() ? 'bạn' : esc(r.awaits)}`) : '')], ['price', 'Giá VM', r => `<b>${usd(r.price)}</b>${versus(r, 'price')}` + (r.status === 'counter' ? small(`PIC đề nghị ${usd(r.askPrice)}`) : '')],
     ['funding', 'Funding / unit', r => dealCell('funding')(r) + (r.status === 'counter' ? small(`PIC đề nghị ${usd(r.askFunding)}`) : '')], ['cm3', 'CM3 mỗi unit', r => dealCell('cm3')(r)],
     ['units', 'Dự kiến', r => decidedOf(r) && r.units !== null ? pair(`<b>${int(r.units)}</b> unit`, r.total !== null && `funding ${dealCell('total')(r)}`, r.po && `Manual PO${r.qty === null ? '' : ` ${int(r.qty)}`}`) : r.po ? pair('—', `Manual PO${r.qty === null ? '' : ` ${int(r.qty)}`}`) : '—'], ['start', 'Ngày chạy', whenCell], ['pic', 'PIC', picCell], ['', '', doCell(r => dealCell('')(r))]],
   ask: [['sku', 'ASIN', whoCell], ['askPrice', 'Giá PIC đề nghị', r => pair(`<b>${usd(r.askPrice)}</b>`, `VM ${usd(r.price)}, chênh ${VQ.diff(r.askPrice, r.price)}`)], ['askFunding', 'Funding PIC đề nghị', r => pair(`<b>${usd(r.askFunding)}</b>`, `VM ${usd(r.funding)}, chênh ${VQ.diff(r.askFunding, r.funding)}`)],
@@ -287,7 +287,7 @@ function draw(){
     if(!catalog && !numsError) return box('<div class="empty">Đang tải danh sách SKU…</div>');
     rows = VL.closed(detail.lines, detail.items);
     if(catalog) deals = VQ.follow(VQ.term(detail.asins, rows, detail.items, catalog), detail.quotes, detail.log);   // without the SKU list nobody knows who holds an ASIN now
-    const file = lastFile(), off = VF.changed(deals, file && file.items); deals = deals.map(r => ({...r, offFile: off.has(r.asin), clash: r.final === 'run' ? VF.clashes(r, detail.vc) : []}));
+    const file = lastFile(), off = VF.changed(deals, file && file.items); deals = deals.map(r => ({...r, awaits: VQ.awaits(r), offFile: off.has(r.asin), clash: r.final === 'run' ? VF.clashes(r, detail.vc) : []}));
     if(l.locked_at){ const runs = new Map(deals.filter(r => r.final === 'run').map(r => [r.sku, r])); rows = rows.map(r => runs.has(r.sku) ? {...r, start: runs.get(r.sku).start, end: runs.get(r.sku).end} : r); }   // the days it runs
   }
   else {
@@ -390,7 +390,7 @@ function leaveStep(){
 }
 const text = v => v || '-';   // '-' = blank, in a filter
 // a closed line is found under the PIC of the closing and under the one its SKU has now
-const inFilter = r => F.todo ? !!r.status && WD.waits(r, mine(), lead()) : (!r.status || ((!F.st || r.state === F.st) && (!F.holder || r.holder === F.holder))) && (!F.pic || r.pic === F.pic || owners.get(r.sku) === F.pic) && (!F.pl || text(r.pl) === F.pl) && (!F.lc || text(r.lifecycle) === F.lc) && (!F.why || !r.reasons || r.reasons.includes(F.why))
+const inFilter = r => F.todo ? !!r.status && WD.waits(r, mine(), lead()) : (!r.status || ((!F.st || r.state === F.st) && (!F.holder || text(r.awaits) === F.holder))) && (!F.pic || r.pic === F.pic || owners.get(r.sku) === F.pic) && (!F.pl || text(r.pl) === F.pl) && (!F.lc || text(r.lifecycle) === F.lc) && (!F.why || !r.reasons || r.reasons.includes(F.why))
   && (!F.q || [r.sku, r.asin, r.name].join(' ').toLowerCase().includes(F.q.trim().toLowerCase()))
   && matchGS({sku: r.sku, asin: r.asin, productName: r.name, mainPL: r.pl || 'Unclassified', subPL: r.subPl || 'Unclassified', pic: r.pic});   // blank = 'Unclassified' in the quick search, as in ROWS
 // the PIC that is filtered, in the progress
@@ -405,7 +405,7 @@ function drawFilters(){
   fill('vmPl', 'pl', values('pl', [...rows, ...deals].filter(r => !F.pic || r.pic === F.pic)));
   fill('vmLc', 'lc', values('lifecycle'));
   fill('vmSt', 'st', Object.keys(VQ.LABELS).filter(k => deals.some(r => r.state === k)), k => VQ.LABELS[k][0]);
-  fill('vmHolder', 'holder', values('holder', deals));
+  fill('vmHolder', 'holder', values('awaits', deals), v => v === '-' ? 'Không chờ ai' : v);
   drawClear(); markPic();
   fill('vmWhy', 'why', Object.keys(VL.REASON).filter(k => rows.some(r => r.reasons.includes(k))), k => VL.REASON[k]);
 }
@@ -736,7 +736,7 @@ function build(page){
     <div class="card" id="vmQuote" hidden><div class="sk-head"><h3>Báo giá của VM</h3></div>${FileSteps.html('vq', {down: 'Tải file mẫu', button: 'Tải Excel', downNote: 'Vòng đầu có sẵn mọi ASIN của kỳ. Từ vòng 2 chỉ có ASIN PIC trả giá và ASIN chờ giá VM, thêm dòng khác được. Dán thẳng được bảy cột trong file của VM.',
       up: 'Kéo file đã điền vào đây', upNote: 'File .xlsx hoặc .csv. Funding là $ mỗi unit. Xem trước rồi mới lưu.'})}</div>
     <div class="card dp-main" id="vmBody" hidden><div class="dp-main-h"><h3><span id="vmTitle">ASIN hỏi VM</span> ${window.tipI ? tipI(RULES) : ''}</h3><div class="cv-toggle" id="vmGroups" role="group" aria-label="Phần của danh sách"></div></div>
-      <div class="filterbar"><div class="fld dp-find"><label for="vmQ">Tìm SKU</label><input type="text" id="vmQ" placeholder="SKU, ASIN hoặc tên" autocomplete="off"></div>${fld('vmSt', 'Trạng thái')}${fld('vmPic', 'PIC')}${fld('vmPl', 'Main PL')}${fld('vmHolder', 'Người giữ')}${fld('vmLc', 'Lifecycle')}${fld('vmWhy', 'Lý do')}
+      <div class="filterbar"><div class="fld dp-find"><label for="vmQ">Tìm SKU</label><input type="text" id="vmQ" placeholder="SKU, ASIN hoặc tên" autocomplete="off"></div>${fld('vmSt', 'Trạng thái')}${fld('vmPic', 'PIC')}${fld('vmPl', 'Main PL')}${fld('vmHolder', 'Đang chờ ai')}${fld('vmLc', 'Lifecycle')}${fld('vmWhy', 'Lý do')}
         <div class="dp-fbtn"><button class="btn small" id="vmClear" type="button" hidden>Xóa lọc</button></div></div>
       <div class="hint" id="vmHint"></div><div id="vmWarn"></div><div id="vmBar"></div><div id="vmTable"></div><div class="btr-src" id="vmInfo"></div></div>
     <div class="card" id="vmChart" hidden><div class="sk-head"><h3>ASIN qua từng bước</h3></div><div id="vmSteps"></div></div>

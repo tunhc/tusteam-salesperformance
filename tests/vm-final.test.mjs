@@ -32,7 +32,7 @@ test('E06-REQ-01, 04, 05, 07: every status, without and with a Manual PO, ends i
   assert.deepEqual(p.run.map(x => x.row.sku), ['SKU1', 'SKU7', 'SKU8', 'SKU9', 'SKU10']); assert.deepEqual(p.wait.map(x => x.row.sku), ['SKU11']);
   assert.deepEqual(p.skip.map(x => [x.row.status, x.why]), [['pending', 'Còn treo lúc khóa'], ['counter', 'Còn treo lúc khóa'], ['returned', 'Còn treo lúc khóa'], ['waiting', 'VM chưa báo giá'], ['declined', 'PIC từ chối']]);
   assert.deepEqual(p.open.map(x => [x.row.status, x.row.holder]), [['pending', 'Pic B'], ['counter', 'Leader'], ['returned', 'Pic B'], ['waiting', 'Leader'], ['pending', 'Pic B'], ['counter', 'Leader'], ['returned', 'Pic B'], ['waiting', 'Leader']]);
-  assert.deepEqual(p.held, [['Leader', 4], ['Pic B', 4]]);
+  assert.deepEqual(p.held, [['Pic B', 4], ['Leader', 2], ['VM', 2]]);
   assert.deepEqual(p.open.filter(x => x.clash.length).map(x => [x.row.sku, x.clash[0].type, x.clash[0].start_date]), [['SKU2', 'Best Deal', '2027-01-08']]);
 });
 test('E06-REQ-06, 09, 11: the dates chosen in the step, a first day that is past, and what goes along', () => {
@@ -69,6 +69,8 @@ test('E06-REQ-05, 08, 09: a Manual PO at the lock: its price is that of the VM, 
 test('after the lock: status, holder, dates and who has to decide', () => {
   const rows = term([deal(1, 'counter', {...po, final: 'run', start_date: '2027-01-20', end_date: '2027-01-21', ask_price: 24, ask_funding: 5}), deal(2, 'pending', {final: 'skip', final_reason: 'Còn treo lúc khóa'}), deal(3, 'waiting', {...po, final: 'wait'}), deal(4, 'returned', {final: 'skip'})]);
   assert.deepEqual(rows.map(r => [r.state, r.group, r.holder, r.start, VQ.LABELS[r.state][0]]), [['run', 'run', 'Leader', '2027-01-20', 'Sẽ chạy'], ['skip', 'skip', 'Leader', '2027-01-05', 'Không chạy'], ['wait', 'late', 'Leader', '2027-01-05', 'Manual PO, chờ giá VM'], ['skip', 'skip', 'Leader', '2027-01-05', 'Không chạy']]);
+  assert.deepEqual(rows.map(VQ.awaits), ['', '', 'Leader', ''], 'locked: only a Manual PO without a price still waits for somebody'); assert.equal(VQ.awaits({...rows[0], needsReason: true}), 'Leader');
+  assert.deepEqual(['waiting', 'pending', 'returned', 'counter', 'accepted', 'declined'].map((s, i) => VQ.awaits(term([deal(i + 1, s)])[0])), ['VM', 'Pic B', 'Pic A', 'Leader', 'Leader', '']);
   assert.ok(rows.every(r => !WD.waits(r, r.pic, true))); assert.deepEqual(WD.terms(rows[0]), {price: 25, funding: 3});
   const sent = {id: 1, action: 'ask_file', round: 1, items: [{asin: asin(1), price: 24, funding: 5}, {asin: asin(2), price: 24, funding: 5}]}; assert.ok(VQ.follow(rows, [], [sent]).every(r => !r.sentChanged), 'no counter is open any more');
   assert.deepEqual(term([deal(1, 'pending')]).map(r => [r.state, r.final, r.group]), [['pending', '', 'quoted']]);

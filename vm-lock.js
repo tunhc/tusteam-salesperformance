@@ -79,7 +79,7 @@ async function open(page, again = {}){
 
   const table = (heads, body) => `<div class="tablewrap"><table><thead><tr>${heads.map(h => `<th${/^(Giá|CM3|Unit)/.test(h) ? ' class="num"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`;
   const td = (v, num) => `<td${num ? ' class="num"' : ''}>${v}</td>`, days = x => x.start && x.end ? `${dm(x.start)}–${dmy(x.end)}` : x.noDate ? '<b class="dp-bad">Chưa có ngày</b>' : 'chưa chọn';
-  const who = x => td(`<b>${esc(x.row.sku)}</b>`) + td(esc(x.row.asin)) + td(esc(picName(x.row.pic))) + td(badge(...VQ.STATUS[x.row.status])) + td(esc(x.row.holder)) + td(days(x));
+  const who = x => td(`<b>${esc(x.row.sku)}</b>`) + td(esc(x.row.asin)) + td(esc(picName(x.row.pic))) + td(badge(...VQ.STATUS[x.row.status])) + td(esc(VQ.awaits(x.row) || '—')) + td(days(x));
   const stuck = x => x.open && x.clash.length ? `${badge('Vướng deal VC', 'red')} ${esc(vcText(x.clash))}` : '';
   // the numbers a running ASIN will be stored with
   function money(x){
@@ -92,14 +92,14 @@ async function open(page, again = {}){
     const n = a => a.length, po = p.run.filter(poRun), names = a => a.map(x => `<b>${esc(x.row.sku)}</b>`).join(', '), by = Object.keys(VQ.STATUS).map(s => [s, p.open.filter(x => x.row.status === s).length]).filter(x => x[1]);
     $('vkSum').innerHTML = `<div class="vk-sum"><div class="run"><b>${n(p.run)}</b><span>Sẽ chạy</span><small>${n(p.run) - n(po)} đã đồng ý${n(po) ? `, ${n(po)} Manual PO chưa đồng ý, chạy theo giá VM` : ''}</small></div><div class="skip"><b>${n(p.skip)}</b><span>Không chạy</span><small>${n(p.skip.filter(x => x.open))} còn treo, ${n(p.skip.filter(x => !x.open))} PIC đã từ chối</small></div>
       <div class="wait"><b>${n(p.wait)}</b><span>Manual PO, chờ giá VM</span><small>${n(p.wait) ? 'nhập giá sau khi khóa' : 'không có'}</small></div></div>
-      <p>${p.open.length ? `<b>Còn treo ${p.open.length} ASIN</b>: ${by.map(([s, k]) => `${k} ${VQ.STATUS[s][0]}`).join(' · ')}<br>Đang giữ: ${p.held.map(([h, k]) => `<b>${esc(h)}</b> ${k}`).join(' · ')}` : 'Không còn ASIN nào treo.'}</p>`;
+      <p>${p.open.length ? `<b>Còn treo ${p.open.length} ASIN</b>: ${by.map(([s, k]) => `${k} ${VQ.STATUS[s][0]}`).join(' · ')}<br>Đang chờ: ${p.held.map(([h, k]) => `<b>${esc(h)}</b> ${k}`).join(' · ')}` : 'Không còn ASIN nào treo.'}</p>`;
     const hit = po.filter(x => x.clash.length), loss = p.run.filter(x => losses.has(x.row.asin)), past = p.run.filter(x => x.past), notes = [
       ...(p.wait.length ? [`${names(p.wait)} có Manual PO nhưng <b>chưa có giá VM</b>: khóa được, không có trong danh sách gửi VM cho tới khi bạn nhập giá.`] : []),
       ...(loss.length ? [`${names(loss)}: đã có cost và <b>CM3 âm, nhưng PIC chưa ghi lý do</b>. Bấm Quay lại, rồi Tải lại để đưa về PIC. Khóa bây giờ thì vẫn chạy và CM3 lưu là thiếu.`] : []),
       ...hit.map(x => `<b>${esc(x.row.sku)}</b> (${dm(x.start)}–${dm(x.end)}) <b>trùng ngày với deal VC</b> ${esc(vcText(x.clash))}. Có Manual PO nên vẫn chạy; PIC ${esc(picName(x.row.pic))} cần dời hoặc bỏ deal VC ở Kế hoạch deal.`),
       ...(past.length ? [`${past.map(x => `<b>${esc(x.row.sku)}</b> (${dm(x.start)})`).join(', ')}: <b>ngày bắt đầu đã qua</b>, hôm nay là ${dm(today)} theo giờ US Pacific.`] : [])];
     $('vkNote').innerHTML = notes.length ? `<ul class="vo-issues">${notes.map(t => `<li>${badge('Lưu ý', 'amber')}<span>${t}</span></li>`).join('')}</ul>` : '';
-    const HEAD = ['SKU', 'ASIN', 'PIC', 'Lúc này', 'Đang giữ', 'Ngày chạy'], price = x => td(x.row.price === null ? '—' : `${usd(x.row.price)} / ${usd(x.row.funding)}`, 1), at = $('vkLists').scrollTop;
+    const HEAD = ['SKU', 'ASIN', 'PIC', 'Lúc này', 'Đang chờ ai', 'Ngày chạy'], price = x => td(x.row.price === null ? '—' : `${usd(x.row.price)} / ${usd(x.row.funding)}`, 1), at = $('vkLists').scrollTop;
     const groups = Object.keys(VQ.STATUS).map(s => [s, p.skip.filter(x => x.row.status === s)]).filter(g => g[1].length);
     $('vkLists').innerHTML = `<section><h4>Sẽ chạy · ${n(p.run)}</h4>${n(p.run) ? table([...HEAD, 'Giá / funding', 'CM3 mỗi unit', 'Unit', 'Lưu ý'], p.run.map(x => `<tr>${who(x)}${price(x)}${money(x)}${td([poRun(x) ? badge('Manual PO', 'amber') : '', stuck(x)].filter(Boolean).join(' '))}</tr>`).join('')) : '<p>Không có ASIN nào.</p>'}</section>
       ${n(p.wait) ? `<section><h4>Manual PO, chờ giá VM · ${n(p.wait)}</h4>${table([...HEAD, 'Lưu ý'], p.wait.map(x => `<tr>${who(x)}${td(stuck(x))}</tr>`).join(''))}</section>` : ''}

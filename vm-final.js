@@ -13,12 +13,12 @@ const OPEN = ['pending', 'counter', 'returned', 'waiting'];   // nobody has said
 const clashes = (row, vc) => row.start ? DR.overlaps(vc, {sku: row.sku, start_date: row.start, end_date: row.end, status: 'New'}, null) : [];
 
 // The step before the lock. rows: VmQuote.term(); vc: rows of deal_plan; chosen: Map sku → {start, end} the leader has typed for a SKU without dates
-// → {all: [{row, final, why, open, start, end, noDate, past, clash}], run, skip, wait: the same by result, open, noDates: SKUs, held: [[holder, how many]] of the open ones}
+// → {all: [{row, final, why, open, start, end, noDate, past, clash}], run, skip, wait: the same by result, open, noDates: SKUs, held: [[who they wait for (VmQuote.awaits), how many]] of the open ones}
 function plan(rows, vc, today, chosen = new Map()){
   const all = rows.map(row => { const {final, why} = result(row), dated = !!row.start, own = !dated && final === 'run' && chosen.get(row.sku) || {}, start = row.start || own.start || '', end = row.end || own.end || '';
     return {row, final, why, open: OPEN.includes(row.status), start, end, noDate: final === 'run' && !dated, past: final === 'run' && !!start && start < today, clash: start && end ? clashes({...row, start, end}, vc) : []}; });
   const of = f => all.filter(x => x.final === f), open = all.filter(x => x.open), held = new Map();
-  open.forEach(x => held.set(x.row.holder, (held.get(x.row.holder) || 0) + 1));
+  open.forEach(x => { const w = globalThis.VmQuote.awaits(x.row); held.set(w, (held.get(w) || 0) + 1); });
   return {all, run: of('run'), skip: of('skip'), wait: of('wait'), open, noDates: [...new Set(all.filter(x => x.noDate).map(x => x.row.sku))], held: [...held].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'vi'))};
 }
 // what lock_vm_month() takes. now: Map asin → {numbers, warnings} of a Manual PO nobody accepted, or {numbers} of an accepted ASIN that lacked some
