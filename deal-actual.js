@@ -5,7 +5,7 @@
 globalThis.DealActual = (function(){
 'use strict';
 
-const NO_SALES = 'Chưa có số bán', LOSS = 'Lỗ thật';
+const NO_SALES = 'Chưa có số bán', LOSS = 'Lỗ';
 const BAU = 30;   // days before the first one that BAU is taken from
 const BEFORE = 15;   // days before the first one: the BSR before a deal (deal-amazon.js)
 const OOS_SHARE = .15, STEADY = 7;   // a day below 15% of the median counts as out of stock, as in Inventory (INV.ams); only of a SKU that sells 7 a day or more: a slower one has days of 0 with stock

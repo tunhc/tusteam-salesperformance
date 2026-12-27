@@ -8,7 +8,7 @@ globalThis.DealCalendar = (function(){
 
 const DAY = 26;   // px, the narrowest a day gets (--dc-day in dashboard.css)
 const OUT = 4;   // days of room after the end of the month, for the words of a deal that begins there; a deal that goes on runs through it
-const STATUS = {next: ['○', 'Chưa chạy'], run: ['●', 'Đang chạy'], done: ['✓', 'Đã xong'], loss: ['✕', 'Lỗ thật']};
+const STATUS = {next: ['○', 'Chưa chạy'], run: ['●', 'Đang chạy'], done: ['✓', 'Đã xong'], loss: ['✕', 'Lỗ']};
 // The colour of a type, and its short name on the hover card, are those of the Deals alert on Home (dwKind, DW_SHORT in home.js; .k-* in dashboard.css)
 const KIND = {'Best Deal': 'bd', 'Lightning Deal': 'bd', PED: 'prime', 'Price Discount': 'drop', Coupon: 'cpn', VPC: 'cpn'}, NAME = {'Best Deal': 'BD', 'Lightning Deal': 'Lightning', Coupon: 'Cpn', 'VM Deal': 'VM'};
 const kind = type => 'k-' + (KIND[type] || 'amz');
@@ -37,7 +37,7 @@ function place(deal, month){
   return to < 1 || from > n ? null : {from: Math.max(1, from), to: Math.min(n, to), before: from < 1, after: to > n};
 }
 // A bar says picture, SKU and type, in full; how deep the deal is stands on the hover card. A trouble is written out, a deal that is over has a tick
-const after = i => i.status === 'loss' ? '✕ lỗ thật' : i.status === 'done' ? '✓' : '';
+const after = i => i.status === 'loss' ? '✕ lỗ' : i.status === 'done' ? '✓' : '';
 // px: the picture and the edges, the SKU, the type, the state
 const width = i => 44 + i.sku.length * 7.6 + 14 + i.deal.type.length * 6.6 + (after(i) ? after(i).length * 6.2 + 8 : 0);
 // the words always begin where the bar begins and go on after a short one. a, b = first and last day the bar takes with its words
@@ -85,7 +85,7 @@ function calendarHtml(list, month, today, open, pic = () => ''){
       ${on ? p.skus.map(s => track(s.items)).join('') : track(p.items)}`; }).join('')}</div></div>`;
 }
 const TYPES = [['bd', 'Best Deal, Lightning Deal'], ['prime', 'PED'], ['amz', 'VM Deal'], ['drop', 'Price Discount'], ['cpn', 'Coupon, VPC']];
-const legendHtml = () => `<div class="dc-legend dc-lg">${TYPES.map(([k, t]) => `<span class="k-${k}"><i class="dc-sq"></i>${t}</span>`).join('')}<span class="dc-sep"></span><span><i class="dc-k run"></i>Đang chạy</span><span><i class="dc-k"></i>Chưa chạy</span><span>✓ Đã xong</span><span class="dp-bad">✕ Lỗ thật</span></div>`;
+const legendHtml = () => `<div class="dc-legend dc-lg">${TYPES.map(([k, t]) => `<span class="k-${k}"><i class="dc-sq"></i>${t}</span>`).join('')}<span class="dc-sep"></span><span><i class="dc-k run"></i>Đang chạy</span><span><i class="dc-k"></i>Chưa chạy</span><span>✓ Đã xong</span><span class="dp-bad">✕ Lỗ</span></div>`;
 
 return {DAY, OUT, STATUS, KIND, kind, called, depth, size, step, status, place, room, lanes, rows, calendarHtml, legendHtml};
 })();

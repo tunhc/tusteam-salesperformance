@@ -70,7 +70,7 @@ test('a bar says picture, SKU and type in the colour of the type, with the ASIN 
   globalThis.DealRules.TYPES.forEach(t => assert.ok(C.KIND[t], t)); assert.equal(C.kind('VM Deal'), 'k-amz');
   assert.deepEqual([['Coupon', 32, 40], ['Lightning Deal', 30, 40], ['PED', 40, 40], ['PED', 45, 40], ['VPC', null, 40], ['VM Deal', 32, null]].map(([type, price, price_now]) => C.called({type, price, price_now})), ['Cpn 20%', 'Lightning −25%', 'PED', 'PED', 'VPC', 'VM']);
   // a trouble is written out next to them, a deal that is over has a tick
-  const [loss, done] = entries([deal('A1', d(1), d(5)), deal('A2', d(1), d(5))], [['A1', d(2), 10], ['A2', d(2), 90]]); assert.match(html([{...loss, r: {loss: true}}]), /<small>✕ lỗ thật<\/small>/); assert.match(html([done]), /<small>✓<\/small>/);
+  const [loss, done] = entries([deal('A1', d(1), d(5)), deal('A2', d(1), d(5))], [['A1', d(2), 10], ['A2', d(2), 90]]); assert.match(html([{...loss, r: {loss: true}}]), /<small>✕ lỗ<\/small>/); assert.match(html([done]), /<small>✓<\/small>/);
 });
 test('the words always begin where the bar begins; after the end of the month there is room for them, and a deal that goes on runs through it', () => {
   [d(4), d(16), d(26), d(31)].forEach(from => { const i = bars([deal('A1-LONG-SKU-NAME-1', from, from, {type: 'Lightning Deal'})])[0].items[0]; assert.ok(i.a === i.from && i.b > i.to && i.b <= 31 + C.OUT, from); });

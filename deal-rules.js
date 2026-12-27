@@ -181,7 +181,7 @@ const vmRow = (t, late) => money({...(late || t.numbers), id: vmId(t.month, t.as
 // ---------------- the old Excel plan ----------------
 // A row of deal_plan_old ({row_no, sku, cells}) as a row of the plan: old = its cells, id a text, type in the words of the plan. null = without its days it is no deal yet.
 // Expected numbers and CM3 are blank: the file has 0 units for every deal. A price that is not above 0 is no price (the file took the funding off a price it did not have)
-const OLD = 'File cũ', OLD_TYPE = [[/^VM Deal/i, 'VM Deal'], [/^Coupon/i, 'Coupon'], [/^VPC/i, 'VPC']];
+const OLD_TYPE = [[/^VM Deal/i, 'VM Deal'], [/^Coupon/i, 'Coupon'], [/^VPC/i, 'VPC']];
 // a day the month does not have ('2026-11-31') is its last one
 const oldDay = v => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(v || ''); if(!m || +m[2] < 1 || +m[2] > 12 || +m[3] < 1) return null; return `${m[1]}-${m[2]}-${String(Math.min(+m[3], new Date(Date.UTC(+m[1], +m[2], 0)).getUTCDate())).padStart(2, '0')}`; };
 function oldRow({row_no, sku, cells: c}){
@@ -233,5 +233,5 @@ function readEvent(form, events, id){
   return {event, errors};
 }
 
-return {TYPES, STATUSES, LABEL, NO_REASON, SAID, LEVELS, LEVEL_KIND, OUT_UNITS, runs, toHandle, settles, budget, scope, promoUsed, vmBudget, vmShown, vmId, vmRow, VM_LOCKED, oldRow, OLD, sameVm, around, aroundText, lacking, waits, months, today, started, month, loadAt, read, input, sameInputs, work, howText, fill, money, lacks, needsReason, labels, labelKind, overlaps, vmClash, lastEnd, diff, readEvent};
+return {TYPES, STATUSES, LABEL, NO_REASON, SAID, LEVELS, LEVEL_KIND, OUT_UNITS, runs, toHandle, settles, budget, scope, promoUsed, vmBudget, vmShown, vmId, vmRow, VM_LOCKED, oldRow, sameVm, around, aroundText, lacking, waits, months, today, started, month, loadAt, read, input, sameInputs, work, howText, fill, money, lacks, needsReason, labels, labelKind, overlaps, vmClash, lastEnd, diff, readEvent};
 })();
