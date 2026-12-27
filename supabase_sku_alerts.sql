@@ -20,7 +20,8 @@
 --                         sku-alerts Edge Function; keepa_master_daily gets parent_asin for the listing check, and the deal badge,
 --                         BSR and times of the read for Kế hoạch deal (supabase_deal_amazon.sql)
 -- Writers (service role only): load_product_asins, load_ads_ineligible, upsert_keepa_api, keepa_asins_due.
--- The Keepa API key and the job secret live in Supabase Vault (keepa_api_key, sku_alerts_secret), read by the
+-- The Keepa API keys and the job secret live in Supabase Vault (keepa_api_key, keepa_api_keys = more keys comma
+-- separated, sku_alerts_secret), read by the
 -- Edge Function through sku_alerts_config(); never in this repo.
 -- =====================================================================
 
@@ -229,11 +230,19 @@ begin
 end $$;
 
 -- Keepa key + job secret for the Edge Function, from Vault
+-- keepa_keys: keepa_api_key first, then the comma-separated keepa_api_keys (duplicates dropped). The Edge Function reads
+-- with keepa_key only: one key is through all our ASINs in two hourly runs.
 create or replace function sku_alerts_config()
 returns jsonb language sql security definer set search_path = public, vault as $$
+  with raw as (
+    select trim(u.x) key, case s.name when 'keepa_api_key' then 0 else 1000 end + u.n ord
+    from vault.decrypted_secrets s, unnest(string_to_array(s.decrypted_secret, ',')) with ordinality u(x, n)
+    where s.name in ('keepa_api_key', 'keepa_api_keys')),
+  k as (select key, min(ord) ord from raw where key <> '' group by key)
   select jsonb_build_object(
-    'keepa_key', (select decrypted_secret from vault.decrypted_secrets where name = 'keepa_api_key'),
-    'secret',    (select decrypted_secret from vault.decrypted_secrets where name = 'sku_alerts_secret'));
+    'keepa_key',  (select key from k order by ord limit 1),
+    'keepa_keys', coalesce((select jsonb_agg(key order by ord) from k), '[]'::jsonb),
+    'secret',     (select decrypted_secret from vault.decrypted_secrets where name = 'sku_alerts_secret'));
 $$;
 
 do $$ declare f text; begin
@@ -274,16 +283,20 @@ select k.sku, k.asin, k.product_name, k.pic, k.main_pl, k.sub_pl, k.category, k.
 from skus_live k join ams a using (sku)
 where a.ams_3m > 0 and (coalesce(k.salable_y4a, 0) + coalesce(k.salable_amz, 0)) / a.ams_3m < 1;
 
+-- product info by ASIN (follow-up), else by the SKU the crawl file gives (ASIN not in the follow-up: asin_not_in_follow_up)
 create or replace view v_alert_ads with (security_invoker = on) as
 with last as (select max(day) d from ads_ineligible_daily)
-select a.day, a.asin, coalesce(pm.sku, a.sku) sku, pm.product_name, pm.pic, pm.main_pl, pm.sub_pl, pm.category,
-       coalesce(pm.lifecycle, a.lifecycle_file) lifecycle, a.delivery_status, a.delivery_reasons, a.accounts, a.ad_groups,
+select a.day, a.asin, coalesce(pm.sku, a.sku) sku, coalesce(pm.product_name, s.product_name) product_name, coalesce(pm.pic, s.pic) pic,
+       coalesce(pm.main_pl, s.main_pl) main_pl, coalesce(pm.sub_pl, s.sub_pl) sub_pl, coalesce(pm.category, s.category) category,
+       coalesce(pm.lifecycle, s.lifecycle, a.lifecycle_file) lifecycle, a.delivery_status, a.delivery_reasons, a.accounts, a.ad_groups,
        (a.delivery_status ilike '%INELIGIBLE%' or a.delivery_reasons ilike '%INELIGIBLE%' or a.delivery_reasons ilike '%QUARANTINED%') as ineligible,
        (select min(x.day) from ads_ineligible_daily x where x.asin = a.asin and x.day > coalesce(
           (select max(y.day) from (select distinct day from ads_ineligible_daily) y where y.day < a.day
-             and not exists (select 1 from ads_ineligible_daily z where z.asin = a.asin and z.day = y.day)), '1900-01-01')) as since
+             and not exists (select 1 from ads_ineligible_daily z where z.asin = a.asin and z.day = y.day)), '1900-01-01')) as since,
+       (pm.asin is null) as asin_not_in_follow_up
 from ads_ineligible_daily a join last on a.day = last.d
-left join v_product_master pm on pm.asin = a.asin;
+left join v_product_master pm on pm.asin = a.asin
+left join skus s on s.sku = a.sku;
 
 create or replace view v_alert_price with (security_invoker = on) as
 select pm.sku, pm.asin, pm.product_name, pm.pic, pm.main_pl, pm.sub_pl, pm.category, pm.lifecycle,
