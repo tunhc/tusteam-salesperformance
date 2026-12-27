@@ -137,7 +137,7 @@ function sectionHead([key, title], list, span){
 function plHead(pl, list, span){
   const shut = shutPls.has(pl), by = new Map(); if(list[0].state) list.forEach(r => by.set(r.state, (by.get(r.state) || 0) + 1));
   const nodate = list.filter(r => r.group === 'list' && !r.state && !r.start).length;
-  return `<tr class="dp-sec"><th colspan="${span}" scope="colgroup"><div class="dp-plh"><button type="button" class="dp-plb" data-shut="${esc(pl)}" aria-expanded="${!shut}">${CHEV}<b>${esc(pl) || 'Chưa có Main PL'}</b></button>${shut ? `<span class="dp-pics">${list.slice(0, 5).map(r => pic(r, 'sm')).join('')}</span>` : ''}<span class="dp-plc"><span>${list.length} ASIN</span>${nodate ? `<span>${nodate} chưa có ngày</span>` : ''}${[...by].map(([k, n]) => `<span>${n} ${VQ.LABELS[k][0].replace(/^./, c => c.toLowerCase())}</span>`).join('')}</span></div></th></tr>`;
+  return `<tr class="dp-sec"><th colspan="${span}" scope="colgroup"><div class="dp-plh"><button type="button" class="dp-plb" data-shut="${esc(pl)}" aria-expanded="${!shut}">${CHEV}<b>${esc(pl) || 'Chưa có Main PL'}</b></button>${shut ? `<span class="dp-pics">${list.slice(0, 5).map(r => pic(r, 'sm')).join('')}</span>` : ''}<span class="dp-plc"><span>${list.length} ASIN</span>${nodate ? `<span>${nodate} chưa có ngày</span>` : ''}${[...by].map(([k, n]) => `<span>${n} ${VQ.LABELS[k][0].replace(/^.(?![A-Z])/, c => c.toLowerCase())}</span>`).join('')}</span></div></th></tr>`;
 }
 // the PLs in the order of their first ASIN, so what waits for this person stays on top
 function shortHtml(list, cols, head){
