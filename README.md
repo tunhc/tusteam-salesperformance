@@ -429,7 +429,7 @@ A leader or manager opens one list per month (this month or a later one, US Paci
   | Leader trả về (`returned`) | The leader sent an accepted one back | PIC |
 
 - **What a new round does**: another price or funding → `pending`; `counter` with a price, also the same one → `pending`; `returned` stays; `declined` that gets a Manual PO → `pending`; no price, or the same one → unchanged. When Manual PO becomes "không" and an accepted ASIN with a negative CM3 had only the automatic reason "Manual PO" → `pending`, "CM3 âm, cần lý do".
-- **The page**: parts "Có giá VM", "Chờ giá VM" ("Thiếu VRP" when the VM says so) and "Đã chốt" (the list as it was closed, that part does not change). Dates and event can be chosen in all three, also for "VM tự thêm". Filters: status and holder, besides PIC and Main PL. The leader is warned about ASINs with a Manual PO and no price. The rounds are in **Lịch sử**.
+- **The page**: before the first quote one part, "Chờ giá VM", with the list as it was closed; then "Có giá VM", "Chờ giá VM" ("Thiếu VRP" when the VM says so) and "Đã chốt" (the list as it was closed, that part does not change). Dates and event can be chosen in all three, also for "VM tự thêm". Filters: status and holder, besides PIC and Main PL. The leader is warned about ASINs with a Manual PO and no price. The rounds are in **Lịch sử**.
 
 ### Giữa hai vòng (leader, manager)
 

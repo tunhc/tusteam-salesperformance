@@ -19,6 +19,7 @@ const HINT = {list: 'Các ASIN sẽ hỏi VM trong tháng này. Phần gợi ý 
   removed: 'ASIN PIC chọn không check funding tháng này. Không tự vào lại khi tồn kho đổi. Bấm Lấy lại để đưa về danh sách.',
   noasin: 'SKU nên hỏi VM nhưng chưa có ASIN, nên chưa vào danh sách. Bổ sung ASIN ở trang Chỉnh SKU.',
   out: 'SKU không đạt luật gợi ý. Vẫn muốn hỏi VM thì bấm Thêm. SKU kênh SPT không thêm được.',
+  asked: 'Danh sách đã chốt, đang chờ VM báo giá. Không thêm hay bỏ ASIN được nữa. Ngày chạy và event vẫn đổi được, vì file gửi VM không có ngày.',
   closed: 'Danh sách và số liệu lúc chốt. Không thêm hay bỏ ASIN được nữa, ngày chạy và event vẫn chọn được.',
   quoted: 'Giá và funding của vòng mới nhất có giá cho ASIN đó. Mở một ASIN để xem lời lỗ rồi quyết định. CM3, unit và tổng funding là số lúc quyết định.', counter: 'Giá PIC muốn xin VM. Bấm "Tải file trả giá" ở trên để lấy file gửi VM, file có mọi ASIN đang trả giá.', wait: 'ASIN chưa có giá VM ở vòng nào: chưa quyết định được, vẫn chọn được ngày và event.',
   run: 'Các VM deal đã khóa, đúng số trong danh sách cuối gửi VM. CM3, unit và tổng funding là số lưu lúc khóa, hoặc lúc leader sửa sau cùng.', skip: 'ASIN không chạy trong kỳ này và lý do. Leader cho chạy lại được ASIN đã có giá VM.', late: 'Có Manual PO nên vẫn phải chạy, nhưng VM chưa báo giá. Leader nhập giá khi có, hoặc bấm Không chạy và ghi lý do.', locked: 'Danh sách và số liệu lúc chốt.', step: 'Đúng các ASIN đang chọn trên biểu đồ.'};
@@ -415,7 +416,7 @@ function dates(r){
 }
 let shown = [];   // the rows of the table
 function drawTable(){
-  const closed = isClosed(), all = [...rows, ...deals], hit = all.filter(inFilter), parts = !closed ? Object.keys(GROUPS) : isLocked() ? ['run', 'skip', ...(deals.some(r => r.final === 'wait') ? ['late'] : []), 'list'] : detail.round ? ['quoted', ...(lead() ? ['counter'] : []), 'wait', 'list'] : ['list', 'wait'];
+  const closed = isClosed(), all = [...rows, ...deals], hit = all.filter(inFilter), parts = !closed ? Object.keys(GROUPS) : isLocked() ? ['run', 'skip', ...(deals.some(r => r.final === 'wait') ? ['late'] : []), 'list'] : detail.round ? ['quoted', ...(lead() ? ['counter'] : []), 'wait', 'list'] : ['list'];   // before the first quote every ASIN of the closed list waits for a price: one part, not the same ASINs twice
   if(closed && group === 'step') parts.push('step');
   const inPart = (r, g) => g === 'counter' ? r.status === 'counter' && !r.final : r.group === g, n = Object.fromEntries(parts.map(g => [g, g === 'step' ? stepRows().length : hit.filter(r => inPart(r, g)).length]));
   if(!parts.includes(group)) group = parts[0];
@@ -428,7 +429,7 @@ function drawTable(){
   const po = lead() ? deals.filter(r => r.status === 'waiting' && r.po && !r.final) : [];
   $('vmWarn').innerHTML = closed && !catalog ? notice('Không tải được danh sách SKU nên chưa hiện được giá VM. Bấm Tải lại để thử lại.')
     : po.length ? notice(`<span><b>${po.length} ASIN có Manual PO nhưng chưa có giá VM</b>: ${po.map(r => `${esc(r.asin)} (${esc(r.sku)})`).join(', ')}. Lấy giá từ VM trước khi khóa kỳ.</span>`) : '';
-  $('vmGroups').innerHTML = parts.map(g => `<button class="cv-btn${g === group ? ' active' : ''}" type="button" data-g="${g}" aria-pressed="${g === group}">${g === 'step' ? `${CLOSED.step}: ${CH.labelOf(step)}` : (closed ? CLOSED : GROUPS)[g]} · ${n[g] || 0}</button>`).join('')
+  $('vmGroups').innerHTML = parts.map(g => `<button class="cv-btn${g === group ? ' active' : ''}" type="button" data-g="${g}" aria-pressed="${g === group}">${g === 'step' ? `${CLOSED.step}: ${CH.labelOf(step)}` : closed && g === 'list' && !detail.round ? CLOSED.wait : (closed ? CLOSED : GROUPS)[g]} · ${n[g] || 0}</button>`).join('')
     + (group === 'step' ? '<button class="btn small" type="button" data-unpick>Bỏ chọn</button>' : '')
     + (editor && !closed && group === 'list' ? '<button class="btn small" type="button" data-find>+ Thêm ASIN</button>' : '');
   const cols = columns.filter(c => c[1] || ofDeals || (editor && !closed)), col = columns.find(c => c[0] === sort.key), by = col[4] || (r => r[sort.key]);
@@ -442,7 +443,7 @@ function drawTable(){
     <tbody>${shown.map(r => `<tr data-row="${esc(r.sku)}">${cols.map(([k, , num, cell]) => `<td${num ? ' class="num"' : k === 'name' ? ` class="name-cell" title="${esc(r.name)}"${pid(r)}` : ''}>${cell(r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
     : `<div class="empty">Không có SKU nào${all.some(r => inPart(r, group)) ? ' khớp bộ lọc' : ' ở phần này'}.</div>`;
   $('vmTable').dataset.of = of;
-  $('vmHint').textContent = ofDeals ? HINT[group] + (group === 'quoted' && lead() ? ' Deal đã đồng ý mà chưa ổn: mở ra, ghi lý do rồi bấm Trả về PIC.' : '') : closed ? isLocked() ? HINT.locked : HINT.closed : group === 'list' && kept.length ? '' : HINT[group];   // the bar below has the hint then
+  $('vmHint').textContent = ofDeals ? HINT[group] + (group === 'quoted' && lead() ? ' Deal đã đồng ý mà chưa ổn: mở ra, ghi lý do rồi bấm Trả về PIC.' : '') : closed ? isLocked() ? HINT.locked : detail.round ? HINT.closed : HINT.asked : group === 'list' && kept.length ? '' : HINT[group];   // the bar below has the hint then
   const now = $('vmTable').querySelector('.tablewrap');
   if(was && now && was[0] === of){ now.scrollTop = was[1]; now.scrollLeft = was[2]; }   // the same table after a save: stay where the reader was
   drawBar(kept.length); loadProducts();
