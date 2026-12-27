@@ -54,7 +54,15 @@ function keepFacts(facts, saved, deal){
 // facts → the numbers of a deal. saved = the stored row the facts must keep to (a deal that runs already), with the type and price it was worked out at, or null
 function work(facts, deal, saved, DC, cm3Calc){
   const r = DC.compute(saved ? keepFacts(facts, saved, deal) : facts, input(deal), cm3Calc);
-  return r.ok ? {ok: true, numbers: numbers(r)} : r;
+  return r.ok ? {ok: true, numbers: numbers(r), how: r.how || null} : r;   // how: shown while a deal is typed, not stored
+}
+// how the formula came to the uplift of a deal (how of DealCalc.compute) in words → {uplift: '×2.41', range: 'thường từ 45 đến 190 unit' or '', parts: '…', weak: [why it may be far off]}; null = the two tables
+function howText(how, perDay){
+  if(!how) return null;
+  const p = how.parts, x = v => '×' + v.toFixed(2), n = v => v.toLocaleString('en-US'), own = p.pl * p.sku, all = Object.values(p).reduce((a, b) => a * b, 1);
+  const parts = [`loại deal, mức bán và số ngày ${x(p.type * p.level * p.days * p.trend)}`, `giảm giá ${x(p.discount)}`, ...(Math.abs(p.sale - 1) > 1e-9 ? [`ngày sale lớn ${x(p.sale)}`] : []), `riêng SKU này ${x(own)} (${how.deals ? how.deals + ' deal đã chạy' : 'chưa có deal nào, lấy theo Product Line'})`];
+  return {uplift: x(how.uplift), range: how.unitsLow === null ? '' : `thường từ ${n(how.unitsLow)} đến ${n(how.unitsHigh)} unit`, parts: parts.join(' · ') + (Math.abs(all / how.uplift - 1) > .01 ? `, chặn ở ${x(how.uplift)}` : ''),
+    weak: [...(p.sale > 1 + 1e-9 ? ['deal trùng ngày sale lớn'] : []), ...(how.deep ? ['giảm trên 40%, trước giờ gần như chưa có deal nào như vậy'] : []), ...(perDay < 3 ? ['SKU bán dưới 3 unit mỗi ngày'] : []), ...(how.deals ? [] : ['SKU chưa có deal nào để học'])]};
 }
 const lacks = d => d.missing.length > 0;
 // a stored deal that lacks numbers, with those that can be worked out now. What is stored stays.
@@ -184,7 +192,7 @@ const waits = p => p.out.filter(o => o.deal.final === 'wait' && o.why !== OUT_HI
 
 // ---------------- history ----------------
 const LABEL = {sku: 'SKU', type: 'Loại deal', start_date: 'Ngày bắt đầu', end_date: 'Ngày kết thúc', price: 'Giá deal', funding: 'Funding', event: 'Event', status: 'Trạng thái', promo_link: 'Link promo', promo_code: 'Mã promotion', note: 'Ghi chú', reason: 'Lý do', return_reason: 'Góp ý của leader', request_text: 'Góp ý của leader',
-  cm3_deal: 'CM3 tại giá deal', cm3_normal: 'CM3 thường', units: 'Unit', gmv: 'GMV', cost: 'Chi phí', max_funding: 'Funding tối đa', uplift_discount: 'Uplift giảm giá', uplift_type: 'Uplift loại deal', units_per_day: 'Unit mỗi ngày', price_now: 'Giá đang bán', ads_rate: 'Ads %', missing: 'Đang thiếu'};
+  cm3_deal: 'CM3 tại giá deal', cm3_normal: 'CM3 thường', units: 'Unit', gmv: 'GMV', cost: 'Chi phí', max_funding: 'Funding tối đa', uplift_discount: 'Uplift giảm giá', uplift_type: 'Uplift ngoài giảm giá', units_per_day: 'Unit mỗi ngày', price_now: 'Giá đang bán', ads_rate: 'Ads %', missing: 'Đang thiếu'};
 // [field, old, new] of what differs between two values of the history; old or new null = all blank
 function diff(a, b){
   const v = (o, f) => { const x = o ? o[f] ?? null : null; return Array.isArray(x) ? x.join('; ') || null : x; };
@@ -205,5 +213,5 @@ function readEvent(form, events, id){
   return {event, errors};
 }
 
-return {TYPES, STATUSES, LABEL, NO_REASON, SAID, LEVELS, LEVEL_KIND, OUT_UNITS, runs, toHandle, settles, budget, promoUsed, vmBudget, vmShown, vmId, vmRow, VM_LOCKED, sameVm, around, aroundText, lacking, waits, months, today, started, month, loadAt, read, input, sameInputs, work, fill, money, lacks, needsReason, labels, labelKind, overlaps, vmClash, lastEnd, diff, readEvent};
+return {TYPES, STATUSES, LABEL, NO_REASON, SAID, LEVELS, LEVEL_KIND, OUT_UNITS, runs, toHandle, settles, budget, promoUsed, vmBudget, vmShown, vmId, vmRow, VM_LOCKED, sameVm, around, aroundText, lacking, waits, months, today, started, month, loadAt, read, input, sameInputs, work, howText, fill, money, lacks, needsReason, labels, labelKind, overlaps, vmClash, lastEnd, diff, readEvent};
 })();
