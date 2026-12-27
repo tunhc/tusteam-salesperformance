@@ -745,12 +745,6 @@ nav.tabs .dme-menu a[aria-current]{background:rgba(255,112,0,.1);font-weight:700
 .dp-bud{max-height:340px}.dp-bud td:nth-child(3){white-space:normal;min-width:170px}.sk-dlg.dp-wide{width:min(820px,calc(100vw - 32px))}#dpBudget[inert]{opacity:.6}#dpBudget .hint{margin-bottom:8px}
 #dpTodo .btn{margin-left:8px}.sk-head .fld label{margin-right:8px}
 .dp-log{display:grid;gap:14px}.dp-log section{display:grid;gap:6px}
-.df-two .sk-head{align-items:center;min-height:32px;margin-bottom:6px}.df-two h5{margin:0}.df-look:empty,.df-try:empty{display:none}
-.df-pick{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}.df-pick small{color:var(--muted)}.df-pick .btn:disabled{opacity:.45;cursor:not-allowed}
-.df-t small{display:block;color:var(--muted)}.df-try{display:grid;gap:4px;border-left:4px solid var(--line);padding:2px 0 2px 12px;font-size:12.5px;color:var(--ink)}
-.tablewrap:has(.df-t){max-height:none}
-.df-t input{width:84px;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:inherit;background:#fff;color:var(--ink)}.df-t input:focus-visible{outline:2px solid var(--orange)}
-.df-t input.on{border-color:var(--orange);font-weight:700}.df-t input[aria-invalid="true"]{border-color:var(--red)}
 /* Kế hoạch deal, Lịch (deal-calendar.js): one row per Main PL, a day is at least --dc-day wide and the days scroll sideways in their own frame */
 .dc-bar-top{display:flex;gap:6px 16px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.dc-bar-top:last-child{margin-bottom:0}.dc-bar-top h3{margin:0;font-size:16px}.dc-fold{display:flex;gap:8px;margin-left:auto}.dc-bar-top small{color:var(--muted);font-size:12px}.dc-nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.dc-nav b{font-size:14px;color:var(--navy);min-width:96px;text-align:center}
 .dc-legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--ink);margin:0 0 8px}.dc-legend>span{display:inline-flex;align-items:center;gap:5px}
@@ -774,13 +768,6 @@ nav.tabs .dme-menu a[aria-current]{background:rgba(255,112,0,.1);font-weight:700
 .dc-key{display:inline-grid;place-items:center;width:24px;height:16px;border:1px solid var(--muted);border-left-width:4px;border-radius:5px;background:var(--card);color:var(--ink)}.dc-i{font-style:normal;font-size:11px;line-height:1}
 .dc-key.run{background:#E4EDF9;border-color:#3B78BF}.dc-key.done{background:var(--green-bg);border-color:var(--green)}.dc-key.loss{background:var(--red-bg);border-color:var(--red);border-style:double;border-width:3px}
 .dc-h{margin:18px 0 2px;font-size:13px;color:var(--navy)}
-/* Kế hoạch deal, Dự báo đúng tới đâu (deal-forecast.js) */
-.df-wrap td small{color:var(--muted)}.df-big{font-size:15px;color:var(--ink)}.df-few,.df-way{color:var(--muted);font-size:12px}
-.df-open{border:0;background:none;padding:0;font:inherit;font-weight:700;color:var(--navy);text-decoration:underline;text-underline-offset:3px;cursor:pointer;text-align:left}.df-open:hover{color:var(--orange-dark)}.df-open:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
-.df-head{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:space-between;align-items:flex-end;margin:22px 0 8px}.df-head .hint,.df-head .dc-h{margin:0}.df-head [aria-pressed="true"]{background:var(--navy);border-color:var(--navy);color:#fff}
-.df-two{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;margin-top:10px}.df-two h5{margin:0 0 6px;font-size:13px;color:var(--navy)}
-.df-count{margin-top:12px;font-size:12.5px;color:var(--ink)}.df-count p{margin:0}.df-count ul{margin:4px 0 0;padding-left:18px;line-height:1.6}
-@media (max-width:900px){.df-two{grid-template-columns:minmax(0,1fr)}}
 /* the two charts of deal-charts.js */
 .ch-sum{margin:0 0 8px;font-size:13px;color:var(--ink)}.ch-out{margin-top:10px;font-size:12px;color:var(--ink)}.ch-out p{margin:6px 0 0}.ch-out ul{margin:4px 0 0;padding-left:18px}.ch-out summary{cursor:pointer;font-weight:700}
 .ch-cm3{margin-bottom:8px}.ch-axis,.ch-deal{display:grid;grid-template-columns:230px minmax(0,1fr);width:100%;align-items:center}.ch-axis{height:20px}
@@ -1024,8 +1011,7 @@ button.ch-step{cursor:pointer}button.ch-step:hover,.ch-step[aria-pressed="true"]
   :is(#view-vm,#view-plan) .filterbar .fld,:is(#view-vm,#view-plan) .filterbar .fld:first-child{flex:1 1 140px}.seg{width:100%}.seg .cv-btn{flex:1 1 auto;white-space:normal}}
 
 /* Kế hoạch deal: how it is shown and what can be added, the counts (each one a filter), then one card with the filters and the deals */
-.dp-top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px}.dp-top-act{display:flex;gap:8px}
-.dp-top .seg .cv-btn{font-size:13px;min-height:32px;padding:5px 16px}
+.dp-top{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-bottom:14px}
 .dp-tiles{display:grid;grid-template-columns:2.7fr 1.25fr 1.15fr 1.15fr;gap:12px;margin-bottom:14px}.dp-tiles:has(#dpPhases[hidden]){grid-template-columns:1.25fr 1fr 1fr}#dpPromo .dp-bar{max-width:none}#dpPromo.warn .dp-bar i{background:var(--red-ink)}
 #dpPhases{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}#dpPhases[hidden]{display:none}
 .dp-tile{position:relative;display:grid;grid-template-rows:auto auto 1fr;gap:2px;align-content:start;min-width:0;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font:inherit;text-align:left;box-shadow:0 1px 2px rgba(0,40,89,.05)}
@@ -1587,13 +1573,6 @@ button.dp-tile{cursor:pointer;transition:border-color .15s,box-shadow .15s}butto
 :root[data-theme="dark"] .dp-nums b{color:var(--ink)}
 :root[data-theme="dark"] .sk-dlg textarea{border:1px solid var(--line);border-radius:8px;background:#121E2E;color:var(--ink)}
 :root[data-theme="dark"] .sk-dlg textarea:focus-visible{outline:2px solid var(--orange)}
-:root[data-theme="dark"] .df-pick small{color:var(--muted)}
-:root[data-theme="dark"] .df-t small{color:var(--muted)}
-:root[data-theme="dark"] .df-try{border-left:4px solid var(--line);color:var(--ink)}
-:root[data-theme="dark"] .df-t input{border:1px solid var(--line);border-radius:8px;background:#121E2E;color:var(--ink)}
-:root[data-theme="dark"] .df-t input:focus-visible{outline:2px solid var(--orange)}
-:root[data-theme="dark"] .df-t input.on{border-color:var(--orange)}
-:root[data-theme="dark"] .df-t input[aria-invalid="true"]{border-color:var(--red)}
 :root[data-theme="dark"] .dc-bar-top small{color:var(--muted)}
 :root[data-theme="dark"] .dc-nav b{color:#C9DCF5}
 :root[data-theme="dark"] .dc-legend{color:var(--ink)}
@@ -1627,15 +1606,6 @@ button.dp-tile{cursor:pointer;transition:border-color .15s,box-shadow .15s}butto
 :root[data-theme="dark"] .dc-key.done{background:var(--green-bg);border-color:var(--green)}
 :root[data-theme="dark"] .dc-key.loss{background:var(--red-bg);border-color:var(--red);border-style:double;border-width:3px}
 :root[data-theme="dark"] .dc-h{color:#C9DCF5}
-:root[data-theme="dark"] .df-wrap td small{color:var(--muted)}
-:root[data-theme="dark"] .df-big{color:var(--ink)}
-:root[data-theme="dark"] .df-few,:root[data-theme="dark"] .df-way{color:var(--muted)}
-:root[data-theme="dark"] .df-open{border:0;background:none;color:#C9DCF5}
-:root[data-theme="dark"] .df-open:hover{color:var(--orange-dark)}
-:root[data-theme="dark"] .df-open:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
-:root[data-theme="dark"] .df-head [aria-pressed="true"]{background:var(--navy);border-color:var(--navy);color:#fff}
-:root[data-theme="dark"] .df-two h5{color:#C9DCF5}
-:root[data-theme="dark"] .df-count{color:var(--ink)}
 :root[data-theme="dark"] .ch-sum{color:var(--ink)}
 :root[data-theme="dark"] .ch-out{color:var(--ink)}
 :root[data-theme="dark"] .ch-deal{border:0;border-top:1px solid var(--line);background:none;color:var(--ink)}

@@ -2853,13 +2853,13 @@ function loadVmDeal(){
   VMload = Promise.all(['vm-list.js', 'event-pick.js', 'target-file.js', 'file-steps.js', 'deal-rules.js', 'deal-actual.js', 'deal-charts.js'].map(addScript)).then(() => Promise.all(['vm-quote.js', 'vm-decide.js', 'vm-budget.js'].map(addScript))).then(() => Promise.all(['vm-offer.js', 'vm-final.js'].map(addScript))).then(() => Promise.all(['vm-lock.js', 'vm-locked.js'].map(addScript))).then(() => addScript('vm-deal.js')).then(() => { if(V2.activeTab === 'vm') VMD.render(); })
     .catch(e => { console.error(e); VMload = null; if(v) v.innerHTML = '<div class="notice">Không tải được trang VM deal. Tải lại trang để thử lại.</div>'; });
 }
-// Kế hoạch deal: deal-rules.js (the rules), deal-actual.js (sold against planned), deal-amazon.js (badge, coupon, price and BSR on Amazon) and event-pick.js, then vm-budget.js (the VM deals in the budget) and deal-plan.js (window.DPL), with deal-calendar.js (the calendar), deal-charts.js (CM3 with and without the deals), deal-forecast.js (how right the forecast was) and deal-factors.js (the uplift factors are changed), the same way.
+// Kế hoạch deal: deal-rules.js (the rules), deal-actual.js (sold against planned), deal-amazon.js (badge, coupon, price and BSR on Amazon) and event-pick.js, then vm-budget.js (the VM deals in the budget) and deal-plan.js (window.DPL), with deal-calendar.js (the calendar), and deal-charts.js (CM3 with and without the deals), the same way.
 // The locked VM deals in it are opened and changed with the scripts of VM deal: vm-list.js, vm-quote.js, vm-decide.js, vm-offer.js and vm-locked.js
 let DPLload = null;
 function loadDealPlan(){
   if(DPLload) return;
   const v = document.getElementById('view-plan'); if(v) v.innerHTML = '<div class="v2-note" style="padding:14px 4px">Đang tải trang Kế hoạch deal…</div>';
-  DPLload = Promise.all(['deal-rules.js', 'deal-actual.js', 'deal-amazon.js', 'deal-calendar.js', 'deal-charts.js', 'event-pick.js', 'vm-list.js'].map(addScript)).then(() => Promise.all(['deal-forecast.js', 'deal-factors.js', 'vm-budget.js', 'vm-quote.js', 'vm-decide.js'].map(addScript))).then(() => addScript('vm-offer.js')).then(() => addScript('vm-locked.js')).then(() => addScript('deal-plan.js')).then(() => { if(V2.activeTab === 'plan') DPL.render(); })
+  DPLload = Promise.all(['deal-rules.js', 'deal-actual.js', 'deal-amazon.js', 'deal-calendar.js', 'deal-charts.js', 'event-pick.js', 'vm-list.js'].map(addScript)).then(() => Promise.all(['vm-budget.js', 'vm-quote.js', 'vm-decide.js'].map(addScript))).then(() => addScript('vm-offer.js')).then(() => addScript('vm-locked.js')).then(() => addScript('deal-plan.js')).then(() => { if(V2.activeTab === 'plan') DPL.render(); })
     .catch(e => { console.error(e); DPLload = null; if(v) v.innerHTML = '<div class="notice">Không tải được trang Kế hoạch deal. Tải lại trang để thử lại.</div>'; });
 }
 // Deal calculator: a promise of DealCalc (deal-calc.js), fetched on the first call; after a failure the next call tries again

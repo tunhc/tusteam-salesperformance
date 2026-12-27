@@ -7,21 +7,19 @@
 // No dates yet: start and end both null. CM3 and the maximum funding are there, days, units, GMV and total funding are null.
 //
 // The CM3 formula is V3.cm3Calc (v3.js) and the selling price is V2.priceNow (v2.js); neither is repeated here.
-// The uplift factors come from the database (uplift_factor_sets, supabase_uplift_factors.sql), read by every load(): there are none in the code, and without them
-// load() fails, so nobody gets units and nothing is saved. A leader changes them on Kế hoạch deal (deal-factors.js).
-// The set in use may name a model (uplift_models, learned every month from the deals of the past): the uplift is then the formula of
-// supabase/functions/_shared/uplift_engine.mjs and not the two tables. upliftDiscount is its part for the discount, upliftType all the rest, so that their product
-// is the uplift as before; how = the parts, the range and how many deals of the SKU are behind it (null = the two tables, or factors stored with the deal).
+// The uplift (how many times its usual units a SKU sells during the deal) comes from a formula learned every month from the deals of the past: the newest row of uplift_models
+// (supabase_uplift_monthly.sql), worked out by supabase/functions/_shared/uplift_engine.mjs. Every load() reads it. There is no factor in the code and nothing steps in for the
+// formula: without it load() fails, so nobody gets units and nothing is saved. upliftDiscount is its part for the discount, upliftType all the rest: their product is the uplift.
+// how = the parts, the range and how many deals of the SKU are behind it; null with factors stored with the deal.
 // Several prices for one SKU: facts = await DC.load(sku) once, then DC.compute(facts, input, V3.cm3Calc) per price (null facts = unknown SKU, which compute refuses).
 // cm3At is the CM3 at any price, Ads and promo rate, for what a deal really brought (deal-actual.js).
-// check, missingCost, cm3At, discountUplift and compute are pure; load, facts and factors read Supabase. Tests: node --test tests/deal-calc.test.mjs
+// check, missingCost, cm3At and compute are pure; load, facts and formula read Supabase. Tests: node --test tests/deal-calc.test.mjs
 globalThis.DealCalc = (function(){
 'use strict';
 
 const LANES = ['DI', 'DS', 'SPT'], REV = {DI: 'rev_di', DS: 'rev_ds', SPT: 'rev_spt'};
 const TYPES = ['Price Discount', 'Coupon', 'VPC', 'VM Deal', 'PED', 'Best Deal', 'Lightning Deal'];
-const DISCOUNTS = ['0', '10', '20', '30', '40'];   // from this % off on; '0' = less than 10%
-const NO_FACTORS = 'Chưa tải được hệ số uplift';
+const NO_FORMULA = 'Chưa tải được công thức uplift';
 const PAGE = 'page';       // source of a cost typed on the page Chỉnh SKU (sku_cost_page in supabase_sku_cost.sql, COST_PAGE in ingest_v2.py)
 const ADS_DEFAULT = .07;   // no GMV in 90 days: the same 7% as the Market calculator
 const ENGINE = 'supabase/functions/_shared/uplift_engine.mjs';
@@ -77,16 +75,6 @@ function missingCost(cost, channel){
 }
 
 const fine = v => Math.round(v * 1e4) / 1e4;   // as stored with the deal: the units are worked out from the rounded factors, so anybody can check them
-// the step of a discount (0.15 = 15% off) in a table of the factors: its key, null = no discount
-function discountStep(off, table){
-  return off <= EPS ? null : Object.keys(table).map(Number).filter(from => off >= from / 100 - EPS).reduce((a, b) => Math.max(a, b));
-}
-// at or above the selling price: 1
-function discountUplift(off, table){
-  const step = discountStep(off, table);
-  return step === null ? 1 : table[step];
-}
-
 // highest funding per unit, in whole cents and at most the deal price, that keeps CM3 from going negative.
 // CM3 only falls as funding rises, so the cents can be halved
 function maxFunding(price, cm3At){
@@ -106,21 +94,20 @@ function cm3At(cost, channel, cm3Calc){
 }
 
 // facts = what load() returns, null = no such SKU; cm3Calc = V3.cm3Calc
-// facts.uplift = the factors in use. facts.kept = {discount, type}: the factors stored with a deal that stay as they are (deal-rules.js), null = take the one in use
+// facts.uplift = formula(). facts.kept = {discount, type}: the factors stored with a deal that stay as they are (deal-rules.js), null = what the formula says now
 function compute(facts, input, cm3Calc){
   const errors = check(input);
   if(!errors.length && !facts) errors.push('SKU: ' + input.sku.trim() + ' không có trên dashboard');
-  if(!errors.length && !facts.uplift && input.start !== null) errors.push(NO_FACTORS);
+  if(!errors.length && !facts.uplift && input.start !== null) errors.push(NO_FORMULA);
   if(errors.length) return {ok: false, errors};
   const {price, funding, type, start, end} = input, {cost, channel, adsRate, unitsPerDay, unitsFrom, unitsTo, priceNow, priceSource, uplift, kept} = facts;
-  const model = uplift && uplift.model, days = start === null ? null : dayNo(end) - dayNo(start) + 1, off = priceNow > 0 ? 1 - price / priceNow : 0;
-  const learned = model && days !== null ? uplift.engine.predict(model, {kind: uplift.engine.KIND[type], off: off > EPS ? off : 0, base: unitsPerDay, base60: facts.unitsClean ?? null, days, ...uplift.engine.saleShare(start, end, uplift.prime), sku: facts.sku, pl: facts.pl}) : null;
-  const typeNow = !uplift ? null : model ? learned && fine(learned.other) : uplift.type[type], discountNow = !uplift ? null : model ? learned && fine(learned.discount) : discountUplift(off, uplift.discount);
+  const days = start === null ? null : dayNo(end) - dayNo(start) + 1, off = priceNow > 0 ? 1 - price / priceNow : 0;
+  const learned = days === null ? null : uplift.engine.predict(uplift.model, {kind: uplift.engine.KIND[type], off: off > EPS ? off : 0, base: unitsPerDay, base60: facts.unitsClean ?? null, days, ...uplift.engine.saleShare(start, end, uplift.prime), sku: facts.sku, pl: facts.pl});
   const missing = [], noCost = missingCost(cost, channel), lane = laneOf(cost, channel), hasPrice = priceNow > 0;
   const out = {ok: true, missing, lane, adsRate,
     normalPrice: null, cm3Normal: null, cm3NormalPct: null, cm3Deal: null, cm3DealPct: null, maxFunding: null,
     funding, fundingPct: funding / price, priceNow: hasPrice ? priceNow : null, priceSource: hasPrice ? priceSource : null,
-    days, unitsPerDay, unitsFrom, unitsTo, upliftDiscount: null, upliftType: (kept && kept.type) ?? typeNow,
+    days, unitsPerDay, unitsFrom, unitsTo, upliftDiscount: null, upliftType: (kept && kept.type) ?? (learned && fine(learned.other)),
     units: null, gmv: null, totalFunding: null, how: null};
   if(noCost.length) missing.push('thiếu cost: ' + noCost.join(', '));
   else {
@@ -131,7 +118,7 @@ function compute(facts, input, cm3Calc){
   }
   if(!hasPrice) missing.push('thiếu giá đang bán');
   else {
-    out.upliftDiscount = (kept && kept.discount) ?? discountNow;
+    out.upliftDiscount = (kept && kept.discount) ?? (learned && fine(learned.discount));
     if(out.days !== null){
       out.units = Math.round(unitsPerDay * out.days * out.upliftDiscount * out.upliftType + 1e-6);
       out.gmv = out.units * price; out.totalFunding = out.units * funding;
@@ -143,31 +130,19 @@ function compute(facts, input, cm3Calc){
 }
 
 // ---------------- data ----------------
-// The factors in use, read each time: {id, type: {'Best Deal': 1.25, …}, discount: {'0': 1.05, '10': 1.1, …}}. Never a number of the code in their place: throws when they
-// cannot be read, are not there yet or lack one. `cause` = what the database said
-// a row of uplift_factor_sets → {id, type, discount} with the lines in the order of the page (the database has its own), or null when a factor is missing
-function factorsOf(row){
-  const part = (table, keys) => Object.fromEntries(keys.map(k => [k, (table || {})[k]])), out = row && {id: row.id, type: part(row.type, TYPES), discount: part(row.discount, DISCOUNTS), modelId: row.model_id ?? null};
-  return out && [...Object.values(out.type), ...Object.values(out.discount)].every(v => isNum(v) && v > 0) ? out : null;
-}
-async function factors(){
-  const fail = cause => { throw new Error(NO_FACTORS, {cause}); };
-  let r;
-  try { r = await sb.from('uplift_factor_sets').select('id,type,discount,model_id').order('id', {ascending: false}).limit(1); } catch(e){ fail(e); }
-  if(r.error) fail(r.error);
-  const set = factorsOf((r.data || [])[0]) || fail(new Error('uplift_factor_sets: no complete set'));
-  if(set.modelId === null) return set;
-  try { return await withModel(set); } catch(e){ return fail(e); }
-}
-// a set that names a model → the same with {model, engine, prime: the days of the events with "Prime" in their name}. Throws when any of it cannot be read: never the two tables in its place
+// The formula in use, read each time: {model, about: {id, sales_to, deals, skus, created_at}, engine, prime: the days of the events with "Prime" in their name}.
+// Throws when any of it cannot be read or is not there yet. `cause` = what the database said
 let engineLoad = null;
 const engine = () => engineLoad || (engineLoad = DealCalc.importEngine().catch(e => { engineLoad = null; throw e; }));
-async function withModel(set){
+async function formula(){
   const rows = r => { if(r.error) throw r.error; return r.data || []; };
-  const [E, models, events] = await Promise.all([engine(), sb.from('uplift_models').select('id,model,sales_to,deals,skus,created_at').eq('id', set.modelId).then(rows), sb.from('deal_events').select('start_date,end_date').ilike('name', '%prime%').then(rows)]);
-  if(!models[0] || !E.usable(models[0].model)) throw new Error('uplift_models: no usable model ' + set.modelId);
-  const {model, ...about} = models[0];
-  return {...set, model, about, engine: E, prime: events.map(e => [e.start_date, e.end_date])};
+  try {
+    const [E, [row], events] = await Promise.all([engine(), sb.from('uplift_models').select('id,model,sales_to,deals,skus,created_at').order('id', {ascending: false}).limit(1).then(rows),
+      sb.from('deal_events').select('start_date,end_date').ilike('name', '%prime%').then(rows)]);
+    if(!row || !E.usable(row.model)) throw new Error(row ? 'uplift_models: row ' + row.id + ' is not usable' : 'uplift_models: no formula yet');
+    const {model, ...about} = row;
+    return {model, about, engine: E, prime: events.map(e => [e.start_date, e.end_date])};
+  } catch(e){ throw new Error(NO_FORMULA, {cause: e}); }
 }
 // the Keepa rows V2.priceMaps needs for one SKU: the export by ASIN and by SKU, then the API rows of every ASIN found
 async function keepaMaps(sku, asin){
@@ -183,10 +158,10 @@ async function keepaMaps(sku, asin){
 // The 15 days of unitsPerDay end before the US day of `now`: pass a moment of the first deal day for a deal that is running already.
 // Ads % and the selling price are always the latest.
 async function load(sku, now){
-  const [f, uplift] = await Promise.all([facts(sku, now), factors()]);
+  const [f, uplift] = await Promise.all([facts(sku, now), formula()]);
   return f && {...f, uplift};
 }
-// the same without the factors: enough for the CM3 (compute without dates), never for units
+// the same without the formula: enough for the CM3 (compute without dates), never for units
 async function facts(sku, now = new Date()){
   sku = String(sku).trim();
   const h = V2.h, rows = r => { if(r.error) throw r.error; return r.data || []; };
@@ -223,5 +198,5 @@ async function quote(input){
   return compute(await load(input.sku), input, V3.cm3Calc);
 }
 
-return {importEngine: () => import(new URL(ENGINE, document.baseURI).href), TYPES, DISCOUNTS, NO_FACTORS, LANES, REV, PAGE, check, laneOf, missingCost, cm3At, discountStep, discountUplift, compute, factorsOf, withModel, factors, facts, load, quote};
+return {importEngine: () => import(new URL(ENGINE, document.baseURI).href), TYPES, NO_FORMULA, LANES, REV, PAGE, check, laneOf, missingCost, cm3At, compute, formula, facts, load, quote};
 })();

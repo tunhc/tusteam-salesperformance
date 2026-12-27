@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import * as E from '../supabase/functions/_shared/uplift_engine.mjs';
-import { UPLIFT } from './uplift-start.mjs';
 
 const FROM = '2025-01-01', D0 = Date.parse(FROM) / 864e5, iso = n => new Date((D0 + n) * 864e5).toISOString().slice(0, 10), at = d => Date.parse(d) / 864e5 - D0;
 const near = (a, b, by, text) => assert.ok(Math.abs(a / b - 1) <= by, `${text || ''} ${a} is not within ${by * 100}% of ${b}`);
@@ -62,16 +61,22 @@ test('predict: stays between the limits, whatever is typed', () => {
   for(const o of [{}, {off: -1}, {base: 1e6}, {base60: 1e6}]){ const v = E.predict(m, {...x, ...o}).uplift; assert.ok(v >= E.RULE.minUplift && v <= E.RULE.maxUplift, String(v)); }
 });
 test('backtest: a month is forecast from the deals before it only, and learn() says how the model in use did since', () => {
-  const h = made(), T = {type: UPLIFT.type, discount: UPLIFT.discount}, deals = E.episodes(h), r = E.learn(h, T);
-  assert.ok(r.scores.all.error < .15 && r.scores.tables.error > .3, JSON.stringify(r.scores.all) + JSON.stringify(r.scores.tables));
+  const h = made(), deals = E.episodes(h), r = E.learn(h);
+  assert.ok(r.scores.all.error < .15 && r.scores.total < .1, JSON.stringify(r.scores));
   assert.equal(r.scores.since, null); assert.equal(r.model.range.length, 2); assert.equal(r.skus, 12);
   // other sales in the last month change nothing in the months before it
   const last = r.scores.months.at(-1).month, other = made(); other.skus.forEach(s => { for(let i = at(last + '-01'); i < s.units.length; i++) if(s.promo[i]) s.units[i] *= 3; });
-  assert.deepEqual(E.learn(other, T).scores.months.slice(0, -1), r.scores.months.slice(0, -1));
-  const to = deals[99].end, was = E.fit(deals.slice(0, 80)), s = E.learn(h, T, {inUse: {model: was, to}}).scores.since;
+  assert.deepEqual(E.learn(other).scores.months.slice(0, -1), r.scores.months.slice(0, -1));
+  const to = deals[99].end, was = E.fit(deals.slice(0, 80)), s = E.learn(h, {inUse: {model: was, to}}).scores.since;
   assert.equal(s.n, deals.filter(d => d.start > to).length); assert.ok(s.error < .2);
 });
-test('too few deals: no formula rather than a bad one', () => { const h = made(); h.skus = h.skus.slice(0, 4); assert.throws(() => E.learn(h, UPLIFT), /60 needed/); });
+test('too few deals: no formula rather than a bad one', () => { const h = made(); h.skus = h.skus.slice(0, 4); assert.throws(() => E.learn(h), /60 needed/); });
+test('a formula that comes out clearly worse does not take the place of the one before', () => {
+  const of = (error, deals = 100) => ({deals, scores: {all: {error}}}), r = E.learn(made());
+  assert.equal(E.refuse(r, null), ''); assert.equal(E.refuse(r, r), ''); assert.equal(E.refuse(of(.45, 71), of(.36)), '', 'a bit worse is how it goes');
+  assert.match(E.refuse(of(.5), of(.39)), /error 50%, it was 39%/); assert.match(E.refuse(of(.39, 69), of(.39)), /69 deals, there were 100/);
+  assert.match(E.refuse(of(.61), null), /at most 60%/); assert.match(E.refuse(of(.61), of(.6)), /at most 60%/); assert.equal(E.refuse({deals: 100, scores: {since: null}}, null), 'no backtest');
+});
 test('the same two numbers in the page and in the engine', () => {   // deal-calc.js works out the units on days without promo itself
   const src = readFileSync(new URL('../deal-calc.js', import.meta.url), 'utf8').match(/CLEAN = (\d+), PAID = (\.\d+), MIN_CLEAN = (\d+)/);
   assert.deepEqual(src.slice(1).map(Number), [E.RULE.clean, E.RULE.promo, E.RULE.minClean]);

@@ -1,6 +1,6 @@
 // How many times its usual units a SKU sells during a deal: the formula behind the expected units of every deal, shared by
 //   · supabase/functions/uplift-monthly (learns it again every month, writes uplift_models)
-//   · deal-calc.js (Kế hoạch deal, VM deal: works out one deal with the model in use)
+//   · deal-calc.js (Kế hoạch deal, VM deal: works out one deal with the newest model)
 // Plain ES module, no dependency: Deno and node import it, the browser loads it with import().
 //   uplift = start × deal type × discount × level (units a day before) × days × trend (60 days against 15) × big sale days × what this Product Line and this SKU did beyond that
 // Learned from the deals of the past, found in the daily sales by their promo spend (episodes): a run of days on which promo is over 3% of GMV.
@@ -10,7 +10,7 @@
 // A discount over 40% counts as 40%: hardly any deal of the past went deeper, so nobody knows (deep: true).
 // A SKU without a deal takes its Product Line, a line without one takes nothing extra.
 // Each month of the backtest is forecast from the deals that ended before it. Tests: node --test tests/uplift-engine.test.mjs (invented numbers).
-export const RULE = {before: 15, clean: 60, minClean: 10, minBefore: 8, promo: .03, minBase: 1, minDays: 2, maxDays: 30, busy: .34, maxOff: .4, huber: 1.35, ridge: 5, pl: 8, sku: 3, cap: 1.2, low: .1, high: .9, minUplift: .3, maxUplift: 10, minDeals: 60};
+export const RULE = {before: 15, clean: 60, minClean: 10, minBefore: 8, promo: .03, minBase: 1, minDays: 2, maxDays: 30, busy: .34, maxOff: .4, huber: 1.35, ridge: 5, pl: 8, sku: 3, cap: 1.2, low: .1, high: .9, minUplift: .3, maxUplift: 10, minDeals: 60, maxError: .6, moreError: .1, fewerDeals: .7};
 export const TERMS = ['off', 'deal', 'discount', 'level', 'days', 'trend', 'prime', 'bfcm'];
 // the deal types of the dashboard → the three kinds the spend can tell apart: best / lightning deals, price discounts with VM deals, coupons
 export const KIND = {'Best Deal': 'deal', 'Lightning Deal': 'deal', PED: 'deal', 'VM Deal': 'discount', 'Price Discount': 'discount', Coupon: 'coupon', VPC: 'coupon'};
@@ -120,26 +120,32 @@ export function predict(m, x){
 // ---------------- how right it is ----------------
 // list: [{sold, said}] → {n, error: differences without their sign ÷ units sold, lean: (said − sold) ÷ sold}
 export function score(list){ const sold = sum(list.map(x => x.sold)); return {n: list.length, error: sold ? sum(list.map(x => Math.abs(x.said - x.sold))) / sold : null, lean: sold ? (sum(list.map(x => x.said)) - sold) / sold : null}; }
-// tables: the two tables of factors {type: {'Best Deal': …}, discount: {'0': …}}, as the calculator uses them
-const STAND = {deal: 'Best Deal', discount: 'VM Deal', coupon: 'Coupon'};
-export function byTables(tables, d){ const off = d.off, step = Object.keys(tables.discount).map(Number).filter(f => off >= f / 100 - 1e-9).reduce((a, b) => Math.max(a, b), 0); return tables.type[STAND[d.kind]] * (off <= 1e-9 ? 1 : tables.discount[step]); }
-// Every one of the last `last` months with deals, forecast from the deals that ended before it, against the two tables.
-// → {months: [{month, n, error, lean, tables: {error, lean}}] oldest first, all, tables: the same over all months, total: {error, tables}: of the sums of the months, range: [low, high]}
-export function backtest(deals, tables, last = 12){
+// Every one of the last `last` months with deals, forecast from the deals that ended before it.
+// → {months: [{month, n, error, lean}] oldest first, all: the same over all months, total: the error of the sums of the months, range: [low, high]}, null = no month has enough deals before it
+export function backtest(deals, last = 12){
   const names = [...new Set(deals.map(d => d.start.slice(0, 7)))].sort().slice(-last), rows = [];
   for(const month of names){
     const past = deals.filter(d => d.end < month + '-01'); if(past.length < RULE.minDeals) continue;
-    const m = fit(past); deals.filter(d => d.start.slice(0, 7) === month).forEach(d => rows.push({month, sold: d.sold, said: d.base * d.on * predict(m, d).uplift, old: d.base * d.on * byTables(tables, d)}));
+    const m = fit(past); deals.filter(d => d.start.slice(0, 7) === month).forEach(d => rows.push({month, sold: d.sold, said: d.base * d.on * predict(m, d).uplift}));
   }
   if(!rows.length) return null;
-  const old = l => { const {error, lean} = score(l.map(r => ({sold: r.sold, said: r.old}))); return {error, lean}; };
-  const months = names.filter(k => rows.some(r => r.month === k)).map(month => { const l = rows.filter(r => r.month === month); return {month, ...score(l), tables: old(l)}; });
-  const sums = k => score(months.map(({month}) => { const l = rows.filter(r => r.month === month); return {sold: sum(l.map(r => r.sold)), said: sum(l.map(r => r[k]))}; })).error;
-  return {months, all: score(rows), tables: old(rows), total: {error: sums('said'), tables: sums('old')}, range: [quantile(rows.map(r => r.sold / r.said), RULE.low), quantile(rows.map(r => r.sold / r.said), RULE.high)].map(round)};
+  const months = names.filter(k => rows.some(r => r.month === k)).map(month => { const l = rows.filter(r => r.month === month); return {month, ...score(l)}; });
+  const total = score(months.map(({month}) => { const l = rows.filter(r => r.month === month); return {sold: sum(l.map(r => r.sold)), said: sum(l.map(r => r.said))}; })).error;
+  return {months, all: score(rows), total, range: [quantile(rows.map(r => r.sold / r.said), RULE.low), quantile(rows.map(r => r.sold / r.said), RULE.high)].map(round)};
+}
+// Why the newly learned formula must not take the place of the one in use, '' = it may. now, last: {deals, scores: of backtest()}, last null = there is none yet.
+// The usual reason is a hole in the daily sales or promo: fewer deals are found, or the wrong ones.
+export function refuse(now, last){
+  const pct = v => Math.round(v * 100) + '%', e = now.scores && now.scores.all && now.scores.all.error, was = last && last.scores && last.scores.all && last.scores.all.error;
+  if(!Number.isFinite(e)) return 'no backtest';
+  if(e > RULE.maxError) return `error ${pct(e)}, at most ${pct(RULE.maxError)}`;
+  if(Number.isFinite(was) && e > was + RULE.moreError) return `error ${pct(e)}, it was ${pct(was)}`;
+  if(last && now.deals < last.deals * RULE.fewerDeals) return `${now.deals} deals, there were ${last.deals}`;
+  return '';
 }
 // The whole monthly run. inUse: {model, to: the last day it learned from} or null. → {model, deals, skus, scores: {…backtest, since: how right the model in use was on the deals after what it learned from, or null}}
-export function learn(history, tables, {prime = [], inUse = null} = {}){
-  const deals = episodes(history, prime), scores = backtest(deals, tables), model = {...fit(deals), range: scores && scores.range};
+export function learn(history, {prime = [], inUse = null} = {}){
+  const deals = episodes(history, prime), scores = backtest(deals), model = {...fit(deals), range: scores && scores.range};
   const later = inUse && usable(inUse.model) ? deals.filter(d => d.start > inUse.to) : [];
   return {model, deals: deals.length, skus: new Set(deals.map(d => d.sku)).size, scores: {...scores, since: later.length ? score(later.map(d => ({sold: d.sold, said: d.base * d.on * predict(inUse.model, d).uplift}))) : null}};
 }

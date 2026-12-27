@@ -2,7 +2,7 @@
 // real CM3 formula (v3.js). Run: node --test tests/vm-budget.test.mjs   (no browser, no network). Every SKU and number here is invented.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { UPLIFT } from './uplift-start.mjs';
+import { UPLIFT } from './uplift-stand.mjs';
 import { test } from 'node:test';
 
 const source = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8');

@@ -3,7 +3,7 @@
 // The database side is in tests/deal-plan.test.sql; the 15 days before a deal that runs already in tests/deal-calc.test.mjs.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { UPLIFT } from './uplift-start.mjs';
+import { UPLIFT } from './uplift-stand.mjs';
 import { test } from 'node:test';
 
 const source = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8');

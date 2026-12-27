@@ -2,7 +2,7 @@
 // No browser, no network. Every SKU and number here is invented. The database side is in tests/deal-actual.test.sql.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { UPLIFT } from './uplift-start.mjs';
+import { UPLIFT } from './uplift-stand.mjs';
 import { test } from 'node:test';
 
 const source = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8'), run = code => (0, eval)(code);
@@ -78,28 +78,12 @@ function brought(rows, {over = {}, cost = COST, channel = 'DI', gone = [], throu
 }
 const near = (a, b) => assert.ok(typeof a === 'number' && Math.abs(a - b) < 1e-9, `${a} is not ${b}`);
 
-test('E07-REQ-16: units a day in the deal against the 15 days right before it, not against the average of the plan', () => {
+test('the days asked for: 30 before the deal for BAU, 15 for the BSR', () => {
   assert.deepEqual(A.ask([PLAN]), [{sku: 'AAA1', start_date: '2026-12-06', end_date: '2027-01-14'}]);
-  assert.equal(A.ask([PLAN], A.BEFORE)[0].start_date, '2026-12-21');   // for the BSR and the factors
-  // 120 units on the 15 days, 160 on the 10; a day earlier and nothing after it count
-  const r = brought([sell(-11, 999), ...range(-10, 4, n => sell(n, 8)), ...range(5, 14, n => sell(n, 16))], {over: {units_per_day: 5}});
-  near(r.uplift, 2); assert.deepEqual([r.before, r.during], [{days: 15, perDay: 8}, {days: 10, perDay: 16}]);
+  assert.equal(A.ask([PLAN], A.BEFORE)[0].start_date, '2026-12-21');
 });
-test('E07-REQ-17: a day nobody has sales for is left out, a day without a row of the SKU is 0', () => {
-  const r = brought([...range(-10, 2, n => sell(n, 7)), ...range(5, 13, n => sell(n, 9))], {gone: [date(4), date(14)]});   // 03/01: no row, 04/01 and 14/01: nobody
-  assert.deepEqual([r.before.days, r.during.days], [14, 9]); near(r.before.perDay, 91 / 14); near(r.during.perDay, 9); near(r.uplift, 9 / 6.5);
-});
-test('E07-REQ-18: nothing sold before, or no day with sales: said, no number', () => {
-  [[sell(5, 10)], [sell(1, -3), sell(5, 10)]].forEach(rows => { const r = brought(rows); assert.deepEqual([r.uplift, r.noUplift], [null, 'trước deal không có số bán']); });
-  assert.equal(brought([sell(5, 10)], {gone: range(-10, 4, date)}).noUplift, 'trước deal không có số bán');
-  const none = brought([sell(1, 5)], {gone: range(5, 14, date)}); assert.deepEqual([none.uplift, none.cm3, none.noUplift, none.noCm3], [null, null, ...Array(2).fill('trong deal không có ngày nào có số bán')]);
-  assert.equal(brought([sell(1, 5)]).uplift, 0);   // sold before, nothing in the deal: that is a number
-});
-test('E07-REQ-19: another deal on one of the 15 days before', () => {
-  const other = (id, a, b, over = {}) => ({id, sku: 'AAA1', type: 'Coupon', start_date: date(a), end_date: date(b), status: 'Live', removed_at: null, ...over});
-  const coupon = other(2, -5, -1), vm = {month: '2026-12-01', asin: 'B0TEST0001', sku: 'AAA1', type: 'VM Deal', start_date: date(-20), end_date: date(-10)}, into = other(9, 4, 8);
-  const none = [other(3, -5, -1, {status: 'Cancelled'}), other(4, -5, -1, {status: 'Rejected'}), other(5, -5, -1, {removed_at: 'x'}), other(6, -5, -1, {sku: 'BBB2'}), other(7, -20, -11), other(8, 5, 6), {...vm, start_date: null, end_date: null}];
-  assert.deepEqual(A.prior(PLAN, [PLAN, into, coupon, ...none, vm]), [vm, coupon, into]);
+test('E07-REQ-18: no day with sales in the deal: said, no number', () => {
+  const none = brought([sell(1, 5)], {gone: range(5, 14, date)}); assert.deepEqual([none.cm3, none.noCm3], [null, 'trong deal không có ngày nào có số bán']);
 });
 test('E07-REQ-20: the calculator with the real price, Ads and promo; equal to the plan when they are', () => {
   for(const [channel, lane] of [['DI', 'DI'], ['DS', 'DS'], ['SPT DOM', 'SPT']]){
@@ -131,7 +115,7 @@ test('E07-REQ-24: the latest deal that is done', () => {
 test('E07-REQ-25: nothing before the sales of the last day are in', () => {
   const rows = [sell(1, 5), sell(5, 10)];
   assert.equal(brought(rows, {through: date(13)}), null); assert.equal(brought(rows, {now: date(4)}), null); assert.equal(brought(rows, {over: {status: 'Cancelled'}}), null);
-  const r = brought(rows); assert.ok(r.uplift > 0 && r.cm3 !== null);
+  assert.ok(brought(rows).cm3 !== null);
 });
 
 // ---------------- uplift against BAU ----------------
@@ -235,7 +219,7 @@ test('E07-REQ-47: the VM cost is in the real CM3 once', () => {
   const x = {...PLAN, vm: true, final: 'run', funding: 3}, plan = DC.compute({cost: COST, channel: 'DI', adsRate: .07, unitsPerDay: 1, priceNow: 30, uplift: UPLIFT}, {sku: 'AAA1', price: 25, funding: 3, type: 'VM Deal', start: day(5), end: day(14)}, cm3Calc).cm3Deal;
   const real = discount => { const s = A.read({through: date(14), days: Object.fromEntries(range(-10, 14, n => [date(n), false])), sales: [sell(1, 5), ['AAA1', day(5), 10, 250, discount, 0, 0, discount, 17.5]], costs: {AAA1: COST}}, [x]); return A.result(x, A.compute(x, s, NOW), s, 'DI', DC, cm3Calc); };
   assert.ok(Math.abs(real(30).cm3 - plan) < 1e-6); assert.ok(Math.abs(real(12).cm3 - plan) < 1e-6, 'the file has less');   // only VM promo
-  near(real(30).total, real(30).cm3 * 10); assert.ok(real(45).cm3 < plan); near(real(30).uplift, 3);   // 5 in 15 days, 10 in 10
+  near(real(30).total, real(30).cm3 * 10); assert.ok(real(45).cm3 < plan);
 });
 test('E07-REQ-48: another funding counts for every day, and the history says from what and when', () => {
   const rows = [line(5, 20, 0, 0, 60), line(6, 10, 0, 0, 30)]; assert.deepEqual(look(vm({funding: 2}), rows).days.slice(0, 2).map(d => d.vm), [40, 20]);

@@ -26,7 +26,7 @@ function edit(row, page){
   const events = page.events(), gone = row.event !== null && !events.some(e => e.id === row.event);   // its event was deleted since
   let b = null, timer = 0, working = false;
   const d = page.dialog(again ? `Cho ${row.sku} chạy lại` : `Sửa VM deal đã khóa của ${row.sku}`, `${remind(again ? ASK_AGAIN : ASK)}${about(row)}
-    ${again ? `<p>Không chạy vì: <b>${esc(row.finalWhy)}</b>. Lưu xong thì ASIN thành "Sẽ chạy", vào Kế hoạch deal và có trong lần tải danh sách cuối tiếp theo.</p>` : begun ? '<p>Deal đã đến ngày bắt đầu: số dự kiến tính theo mức bán, giá đang bán, Ads và hệ số uplift đã lưu cùng deal, cost của bây giờ.</p>' : ''}
+    ${again ? `<p>Không chạy vì: <b>${esc(row.finalWhy)}</b>. Lưu xong thì ASIN thành "Sẽ chạy", vào Kế hoạch deal và có trong lần tải danh sách cuối tiếp theo.</p>` : begun ? '<p>Deal đã đến ngày bắt đầu: số dự kiến tính theo mức bán, giá đang bán, Ads và uplift đã lưu cùng deal, cost của bây giờ.</p>' : ''}
     <div class="sk-form"><label>Giá deal của VM ($)<input id="vePrice" inputmode="decimal" maxlength="12" autocomplete="off" value="${was.price}"></label><label>Funding ($ mỗi unit)<input id="veFunding" inputmode="decimal" maxlength="12" autocomplete="off" value="${was.funding}"></label>
       ${EP.fields(events, was.event, 'veEvent', 'veSlot', [['', 'Không có'], ...(gone ? [[row.event, page.eventName(row) || 'Event đã xóa']] : [])])}
       <label class="dp-l">Ngày bắt đầu<input type="date" id="veFrom" max="${last}" value="${was.start}"></label><label>Ngày kết thúc<input type="date" id="veTo" value="${was.end}"></label></div>

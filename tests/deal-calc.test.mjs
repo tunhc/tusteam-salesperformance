@@ -3,7 +3,7 @@
 // Every SKU and number here is invented.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { UPLIFT } from './uplift-start.mjs';
+import { UPLIFT } from './uplift-stand.mjs';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 
 const source = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8');
@@ -23,7 +23,7 @@ function reply(name, rows){ return db.fail === name ? {data: null, error: new Er
 function query(name, all){
   let rows = [...all], cols = null;   // cols: the columns asked for, cut out when the query resolves; null = all
   const only = r => cols ? Object.fromEntries(cols.filter(c => c in r).map(c => [c, r[c]])) : r;
-  const q = {select: c => { cols = !c || c === '*' ? null : c.split(',').map(x => x.trim()); return q; }, eq: (f, v) => keep(r => r[f] === v), in: (f, v) => keep(r => v.includes(r[f])), lt: (f, v) => keep(r => r[f] < v), gt: (f, v) => keep(r => r[f] > v),
+  const q = {select: c => { cols = !c || c === '*' ? null : c.split(',').map(x => x.trim()); return q; }, eq: (f, v) => keep(r => r[f] === v), in: (f, v) => keep(r => v.includes(r[f])), ilike: () => q, lt: (f, v) => keep(r => r[f] < v), gt: (f, v) => keep(r => r[f] > v),
     order: (f, o) => { rows.sort((a, b) => (a[f] < b[f] ? -1 : a[f] > b[f] ? 1 : 0) * (o && o.ascending === false ? -1 : 1)); return q; },
     limit: n => { rows = rows.slice(0, n); return q; }, range: (a, b) => { rows = rows.slice(a, b + 1); return q; },
     then: (ok, bad) => Promise.resolve(reply(name, rows.map(only))).then(ok, bad)};
@@ -43,14 +43,14 @@ const RPC = {
   },
   sales_trend_by_sku: () => [], forecast_baseline_months: () => [], inventory_snapshot_dates: () => [],
 };
-const TRACKING = {uplift_factor_sets: [UPLIFT], targets_weekly: [], incoming_detail: [], price_reference: [{sku: 'AAA1', rrp_ref: 35}]};   // what Tracking Target reads as well
+const TRACKING = {uplift_models: [{id: 1, model: {}}], deal_events: [], targets_weekly: [], incoming_detail: [], price_reference: [{sku: 'AAA1', rrp_ref: 35}]};   // what Tracking Target reads as well
 globalThis.sb = {from: t => query(t, db[t] || TRACKING[t]), rpc: (name, args) => query(name, RPC[name](args))};
 const dash = source('dashboard.js');
 run(cut(dash, 'function addDaysIso(', '// Supabase/PostgREST caps') + cut(dash, 'const PAGE_ASK', '// Months that have a target') + dash.match(/function todayISO\(\)\{[^]*?\n\}/)[0]);
 run(source('v2.js')); run(source('v3.js'));
 run(source('market.js').replace(/\}\)\(\);\s*$/, 'root.marketCalc = {CALC, calcLoad, calcCompute, D, mergeKeepaProducts};\n})();'));
 V2.h.draw = () => {};
-const DC = await V2.dealCalc();
+const DC = await V2.dealCalc(); DC.importEngine = async () => UPLIFT.engine;
 
 // ---------------- the sample SKU ----------------
 const COST = {sku: 'AAA1', lane: 'DI', fob: 7, duty: .2, weight_lb: 10, cbm: .03, asp_canon: 30, rev_di: 14, rev_ds: 18, rev_spt: 12};
@@ -131,14 +131,6 @@ test('E02-REQ-07: only the final number of units is rounded', () => {
   assert.equal(calc({unitsPerDay: .5}, {type: 'Price Discount', price: 30, end: '2027-01-05'}).units, 1);
   assert.equal(calc({unitsPerDay: .5}, {type: 'Lightning Deal', price: 27, end: '2027-01-07'}).units, 2);   // 2.475; rounding before the uplifts gives 3
   assert.equal(calc({unitsPerDay: 0}).units, 0);
-});
-test('E02-REQ-08: discount uplift', () => {
-  assert.deepEqual([32, 30, 27.03, 27, 24, 21, 18].map(price => calc({}, {price}).upliftDiscount), [1, 1, 1.05, 1.1, 1.3, 1.5, 2.5]);
-  // exactly 10 / 20 / 30 / 40% belongs to the higher step at any price
-  for(let c = 10; c <= 20000; c += 10) assert.deepEqual([.9, .8, .7, .6].map(x => calc({cost: null, priceNow: c / 100}, {price: Math.round(c * x) / 100, funding: 0}).upliftDiscount), [1.1, 1.3, 1.5, 2.5], 'price now ' + c / 100);
-});
-test('E02-REQ-09: uplift of each deal type', () => {
-  assert.deepEqual(['Price Discount', 'Coupon', 'VPC', 'VM Deal', 'PED', 'Best Deal', 'Lightning Deal'].map(type => calc({}, {type}).upliftType), [1, 1.15, 1.15, 1.2, 1.2, 1.25, 1.5]);
 });
 test('E02-REQ-10, 11: Buy Box, then the 7-day price, then "thiếu giá đang bán"', async () => {
   const price = async rows => { db.keepa_prices = rows; V2.clearMemo(); const f = await DC.load('AAA1', NOW); return [f.priceNow, f.priceSource]; };
@@ -339,5 +331,5 @@ test('E02-REQ-01: deal-calc.js is fetched once, and again after a failure', asyn
   scriptFails = true; await assert.rejects(V2.dealCalc(), /Không tải được bộ tính/);
   scriptFails = false; const [a, b] = await Promise.all([V2.dealCalc(), V2.dealCalc()]);
   assert.equal(a, b); assert.equal(typeof a.quote, 'function'); assert.deepEqual(scripts, ['deal-calc.js', 'deal-calc.js']);
-  assert.equal((await a.quote(DEAL)).units, 145);
+  a.importEngine = async () => UPLIFT.engine; assert.equal((await a.quote(DEAL)).units, 145);
 });

@@ -2,7 +2,7 @@
 // and the real CM3 formula (v3.js). Run: node --test tests/vm-final.test.mjs   (no browser; the first run fetches the SheetJS file of the page). Every SKU, ASIN, name and number here is invented.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { UPLIFT } from './uplift-start.mjs';
+import { UPLIFT } from './uplift-stand.mjs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
