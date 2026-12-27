@@ -140,8 +140,8 @@ begin
 
   -- E03-REQ-13, 14, 15
   for x in select * from (values ('{"name":" zp  EVENT "}'::jsonb, 'Tên event: đã có event%'), ('{"name":" "}', 'Tên event: chưa có%'), ('{"name":"Zp X","end_date":"2037-01-04"}', 'Ngày kết thúc: trước%'), ('{"name":"Zp X","start_date":"5/1"}', 'Ngày bắt đầu: %'),
-    ('{"name":"Zp X","slots":[{"start":"2037-01-05","end":"2037-01-06"},{"start":"2037-01-14","end":"2037-01-16"}]}', 'Khoảng mẫu 2: nằm ngoài ngày của event%'), ('{"name":"Zp X","slots":[{"start":"2037-01-08","end":"2037-01-06"}]}', 'Khoảng mẫu 1: ngày kết thúc trước%'),
-    ('{"name":"Zp X","slots":[{"start":"2037-01-08"}]}', 'Khoảng mẫu 1: không phải ngày%'), ('{"name":"Zp X","slots":[{},{},{},{}]}', 'Khoảng mẫu: tối đa 3%')) t(p, why) loop
+    ('{"name":"Zp X","slots":[{"start":"2037-01-05","end":"2037-01-06"},{"start":"2037-01-14","end":"2037-01-16"}]}', 'Range chạy 2: nằm ngoài ngày của event%'), ('{"name":"Zp X","slots":[{"start":"2037-01-08","end":"2037-01-06"}]}', 'Range chạy 1: ngày kết thúc trước%'),
+    ('{"name":"Zp X","slots":[{"start":"2037-01-08"}]}', 'Range chạy 1: không phải ngày%'), ('{"name":"Zp X","slots":[{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}]}', 'Range chạy: tối đa 20%')) t(p, why) loop
     perform pg_temp.is(pg_temp.event(lead, null, null, x.p), '22023 ' || x.why, 'event refused: ' || x.p::text);
   end loop;
   perform pg_temp.is(pg_temp.save(one, a, 6, jsonb_build_object('price', 23, 'event_id', e), '{}'), 'ok %', 'a deal joins the event, with dates outside it');

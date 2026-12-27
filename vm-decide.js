@@ -40,7 +40,7 @@ function trial(form, row){
   const typed = f => String(form[f] ?? '').trim(), price = typed('price') ? number(typed('price')) : row.price, funding = typed('funding') ? number(typed('funding')) : row.funding, errors = [];
   if(!(price > 0)) errors.push('Giá đề nghị: phải là số lớn hơn 0, tối đa 2 số lẻ.');
   if(!(funding >= 0)) errors.push('Funding đề nghị: phải là số $ mỗi unit, từ 0 trở lên, tối đa 2 số lẻ.');
-  else if(funding > price) errors.push('Funding đề nghị: không được cao hơn giá.');
+  else if(row.price !== null && funding > Math.max(price, row.funding)) errors.push('Funding đề nghị: không được cao hơn giá.');   // the VM itself may quote a funding above the price
   return {price, funding, same: price === row.price && funding === row.funding, errors};
 }
 

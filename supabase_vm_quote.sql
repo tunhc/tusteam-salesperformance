@@ -41,7 +41,6 @@ create table if not exists vm_quote_lines (
   vrp_missing  boolean,     -- true "VRP Missing", false "VRP Exists"
   lowest_price numeric,
   note         text,
-  star_rating  text,
   manual_po    boolean,
   manual_qty   int,
   vrp          numeric,
@@ -65,7 +64,6 @@ create table if not exists vm_deal_asins (
   vrp_missing     boolean,
   lowest_price    numeric,
   note            text,
-  star_rating     text,
   manual_po       boolean,
   manual_qty      int,
   vrp             numeric,
@@ -132,7 +130,7 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- p_close_no, p_round = close_no and round_no of vm_lists as the page showed them in the preview.
--- p_lines: [{asin, price, funding, vrp_missing, lowest_price, note, star_rating, manual_po, manual_qty, vrp, list_price, was_price}], blank cells null
+-- p_lines: [{asin, price, funding, vrp_missing, lowest_price, note, manual_po, manual_qty, vrp, list_price, was_price}], blank cells null
 create or replace function save_vm_quote(p_month date, p_close_no int, p_round int, p_file text, p_lines jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare v_email text := lower(auth.jwt() ->> 'email'); v_name text := vm_my_name(); v_list vm_lists; v_bad text; v_no int; v_n int;
@@ -151,10 +149,10 @@ begin
   select coalesce(r.asin, '(trống)') into v_bad from jsonb_populate_recordset(null::vm_quote_lines, p_lines) r group by r.asin having count(*) > 1 or r.asin is null limit 1;
   if found then raise exception using errcode = '22023', message = format('ASIN %s trống hoặc bị lặp.', v_bad); end if;
   select r.asin into v_bad from jsonb_populate_recordset(null::vm_quote_lines, p_lines) r
-    where ((r.price is null) = (r.funding is null) and coalesce(r.price, 1) between 0.01 and 1e8 and coalesce(r.funding, 0) between 0 and coalesce(r.price, 0)
+    where ((r.price is null) = (r.funding is null) and coalesce(r.price, 1) between 0.01 and 1e8 and coalesce(r.funding, 0) between 0 and 1e8
       and coalesce(r.lowest_price, 1) between 0.01 and 1e8 and coalesce(r.vrp, 1) between 0.01 and 1e8 and coalesce(r.list_price, 1) between 0.01 and 1e8 and coalesce(r.was_price, 1) between 0.01 and 1e8
       and (r.price is null or (r.price, r.funding) = (round(r.price, 2), round(r.funding, 2))) and coalesce(r.manual_qty, 0) >= 0
-      and length(coalesce(r.note, '')) <= 2000 and length(coalesce(r.star_rating, '')) <= 200) is not true limit 1;
+      and length(coalesce(r.note, '')) <= 2000) is not true limit 1;
   if found then raise exception using errcode = '22023', message = format('Số liệu của ASIN %s không hợp lệ.', v_bad); end if;
   perform 1 from skus where vm_asin(asin) in (select r.asin from jsonb_populate_recordset(null::vm_quote_lines, p_lines) r) order by sku for share;   -- not deleted meanwhile
   select r.asin into v_bad from jsonb_populate_recordset(null::vm_quote_lines, p_lines) r where vm_quote_sku(r.asin) is null limit 1;
@@ -162,8 +160,8 @@ begin
 
   v_no := v_list.round_no + 1;
   insert into vm_quote_rounds (month, round_no, file_name, loaded_by, loaded_by_name) values (p_month, v_no, p_file, v_email, v_name);
-  insert into vm_quote_lines (month, round_no, asin, price, funding, vrp_missing, lowest_price, note, star_rating, manual_po, manual_qty, vrp, list_price, was_price)
-  select p_month, v_no, r.asin, r.price, r.funding, r.vrp_missing, r.lowest_price, nullif(r.note, ''), nullif(r.star_rating, ''), r.manual_po, r.manual_qty, r.vrp, r.list_price, r.was_price
+  insert into vm_quote_lines (month, round_no, asin, price, funding, vrp_missing, lowest_price, note, manual_po, manual_qty, vrp, list_price, was_price)
+  select p_month, v_no, r.asin, r.price, r.funding, r.vrp_missing, r.lowest_price, nullif(r.note, ''), r.manual_po, r.manual_qty, r.vrp, r.list_price, r.was_price
   from jsonb_populate_recordset(null::vm_quote_lines, p_lines) r;
   get diagnostics v_n = row_count;
 
@@ -192,7 +190,7 @@ begin
     cm3_reason = case when not r.manual_po and d.cm3_reason_auto then null else d.cm3_reason end,
     cm3_reason_auto = d.cm3_reason_auto and r.manual_po is distinct from false,
     price = coalesce(r.price, d.price), funding = coalesce(r.funding, d.funding), price_round = case when r.price is null then d.price_round else v_no end,
-    vrp_missing = coalesce(r.vrp_missing, d.vrp_missing), lowest_price = coalesce(r.lowest_price, d.lowest_price), note = r.note, star_rating = coalesce(r.star_rating, d.star_rating),
+    vrp_missing = coalesce(r.vrp_missing, d.vrp_missing), lowest_price = coalesce(r.lowest_price, d.lowest_price), note = r.note,
     manual_po = coalesce(r.manual_po, d.manual_po), manual_qty = coalesce(r.manual_qty, d.manual_qty),
     vrp = coalesce(r.vrp, d.vrp), list_price = coalesce(r.list_price, d.list_price), was_price = coalesce(r.was_price, d.was_price), version = d.version + 1, updated_at = now()
   from vm_quote_lines r where r.month = p_month and r.round_no = v_no and d.month = p_month and d.asin = r.asin;
@@ -296,7 +294,7 @@ begin
     d.status := 'counter'; d.pic_note := v_note;
     d.ask_price := trim_scale(coalesce(p_price, d.price)); d.ask_funding := trim_scale(coalesce(p_funding, d.funding));
     if (d.ask_price between 0.01 and 999999.99 and d.ask_price = round(d.ask_price, 2)) is not true then raise exception using errcode = '22023', message = 'Giá đề nghị: phải là số lớn hơn 0, tối đa 2 số lẻ.'; end if;
-    if (d.ask_funding between 0 and d.ask_price and d.ask_funding = round(d.ask_funding, 2)) is not true then raise exception using errcode = '22023', message = 'Funding đề nghị: phải là số $ mỗi unit, từ 0 trở lên, không cao hơn giá, tối đa 2 số lẻ.'; end if;
+    if (d.ask_funding between 0 and greatest(d.ask_price, d.funding) and d.ask_funding = round(d.ask_funding, 2)) is not true then raise exception using errcode = '22023', message = 'Funding đề nghị: phải là số $ mỗi unit, từ 0 trở lên, không cao hơn giá, tối đa 2 số lẻ.'; end if;
     if (d.ask_price, d.ask_funding) = (d.price, d.funding) then raise exception using errcode = '22023', message = 'Giá và funding đề nghị đang bằng số của VM. Đổi ít nhất một số, hoặc bấm Đồng ý.'; end if;
   else
     d.status := 'declined'; d.pic_note := v_note;
@@ -440,8 +438,8 @@ create trigger deal_vs_vm before insert or update on deal_plan for each row exec
 do $$
 declare t text; c text; f text; cols jsonb := '{
   "vm_quote_rounds": "month, round_no, file_name, loaded_at, loaded_by_name",
-  "vm_quote_lines": "month, round_no, asin, price, funding, vrp_missing, lowest_price, note, star_rating, manual_po, manual_qty, vrp, list_price, was_price",
-  "vm_deal_asins": "month, asin, sku, extra, status, price, funding, price_round, vrp_missing, lowest_price, note, star_rating, manual_po, manual_qty, vrp, list_price, was_price, cm3, cm3_reason, cm3_reason_auto, needs_reason, updated_at, version, decided_round, ask_price, ask_funding, pic_note, start_date, end_date, numbers, units, total_funding, warnings, decided_at, decided_by_name, return_reason, returned_at, returned_by_name, final, final_reason, final_at, final_by_name, final_pic, final_pl, event_id, event_name, gmv"}';
+  "vm_quote_lines": "month, round_no, asin, price, funding, vrp_missing, lowest_price, note, manual_po, manual_qty, vrp, list_price, was_price",
+  "vm_deal_asins": "month, asin, sku, extra, status, price, funding, price_round, vrp_missing, lowest_price, note, manual_po, manual_qty, vrp, list_price, was_price, cm3, cm3_reason, cm3_reason_auto, needs_reason, updated_at, version, decided_round, ask_price, ask_funding, pic_note, start_date, end_date, numbers, units, total_funding, warnings, decided_at, decided_by_name, return_reason, returned_at, returned_by_name, final, final_reason, final_at, final_by_name, final_pic, final_pl, event_id, event_name, gmv"}';
 begin
   for t, c in select * from jsonb_each_text(cols) loop
     execute format('alter table %I enable row level security', t);

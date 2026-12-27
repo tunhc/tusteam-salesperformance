@@ -16,7 +16,7 @@ const url = readFileSync(new URL('../dash-shell.js', import.meta.url), 'utf8').m
 if(!existsSync(cached)){ const res = await fetch(url); assert.ok(res.ok, `SheetJS: HTTP ${res.status}`); writeFileSync(cached + process.pid, Buffer.from(await res.arrayBuffer())); renameSync(cached + process.pid, cached); }
 const XLSX = createRequire(import.meta.url)(cached);
 
-const HEAD = ['ASIN', 'Deal price', 'Funding', 'VRP missing', 'Lowest price', 'Note', 'Star Rating', 'Product name', 'Manual PO (có / không)', 'Số lượng Manual PO', 'VRP $', 'List price', 'Was price'];
+const HEAD = ['ASIN', 'Deal price', 'Funding', 'VRP missing', 'Lowest price', 'Note', 'Product name', 'Manual PO (có / không)', 'Số lượng Manual PO', 'VRP $', 'List price', 'Was price'];
 const asin = i => 'B0TEST' + String(i).padStart(4, '0');
 const sku = (i, over = {}) => ({sku: 'T' + String(i).padStart(3, '0'), asin: asin(i), product_name: 'Example ' + i, main_pl: 'Line 1', pic: 'Pic A', lifecycle: 'Normal', channel: 'DI', ...over});
 const SKUS = [...Array.from({length: 12}, (_, i) => sku(i + 1)), sku(20, {channel: 'AVC SPT'}), sku(21, {lifecycle: 'Inactived'})];
@@ -31,13 +31,13 @@ const read = (rows, touch) => review(xlsx([HEAD, ...rows], touch));
 const wrong = r => r.errors.map(e => [e.row, e.asin, e.col]);
 const good = (i, over = {}) => Object.assign([asin(i), 20, 2], over);   // {4: 15} = column E
 
-test('REQ-01: the template, and eight rows of the VM pasted over its first seven columns', () => {
-  const lines = [...FIVE, line(6, {asin: asin(1), tot: 900, name: 'More stock'})];   // two SKUs, one ASIN: one row, named after the one with more stock
+test('REQ-01: the template has the columns of the VM without Star Rating, and eight rows of the VM pasted over it', () => {
+  const lines = [...FIVE, line(6, {asin: asin(1), tot: 900, name: 'More stock'})];   // two SKUs, one ASIN: one row
   const skus = SKUS.map(s => s.sku === 'T006' ? {...s, asin: asin(1), product_name: 'More stock'} : s);
   const wb = VQ.template(XLSX, term(lines, [], skus)), sheet = XLSX.read(XLSX.write(wb, {type: 'array'}), {type: 'array'}), ws = sheet.Sheets[sheet.SheetNames[0]], rows = XLSX.utils.sheet_to_json(ws, {header: 1, defval: null});
-  assert.deepEqual(rows[0], HEAD); assert.equal(rows.length, 6);
+  assert.deepEqual(rows[0], ['ASIN', 'Deal price', 'Funding', 'VRP missing', 'Lowest price', 'Note']); assert.equal(rows.length, 6);
   assert.deepEqual(rows.slice(1).map(r => r[0]).sort(), [1, 2, 3, 4, 5].map(asin));
-  rows.slice(1).forEach(r => { assert.equal(r[7], r[0] === asin(1) ? 'More stock' : 'Example ' + +r[0].slice(6)); r.forEach((v, i) => { if(i !== 0 && i !== 7) assert.equal(v, null); }); });
+  rows.slice(1).forEach(r => r.slice(1).forEach(v => assert.equal(v, null)));
   // unfilled it is a file without prices, not a wrong one
   const empty = VQ.review(new Uint8Array(XLSX.write(wb, {type: 'array'})), skus, term(lines, [], skus), new Set(lines.map(l => l.asin)), XLSX);
   assert.deepEqual([empty.errors, empty.lines.length, empty.noPrice.length], [[], 5, 5]);
@@ -47,7 +47,7 @@ test('REQ-01: the template, and eight rows of the VM pasted over its first seven
   XLSX.utils.sheet_add_aoa(ws, paste, {origin: 'A2'}); for(let r = 2; r <= 9; r++) if(ws['C' + r]) ws['C' + r].z = acc;
   const got = review(new Uint8Array(XLSX.write(sheet, {type: 'array', bookType: 'xlsx'})));
   assert.deepEqual(got.errors, []); assert.equal(got.lines.length, 8);
-  assert.deepEqual(got.lines[0], {asin: asin(1), price: 20, funding: 0, lowest_price: 19.99, vrp: null, list_price: null, was_price: null, manual_po: null, vrp_missing: false, manual_qty: null, note: 'Note 0', star_rating: '4.5'});
+  assert.deepEqual(got.lines[0], {asin: asin(1), price: 20, funding: 0, lowest_price: 19.99, vrp: null, list_price: null, was_price: null, manual_po: null, vrp_missing: false, manual_qty: null, note: 'Note 0'});
   assert.deepEqual([got.lines[7].price, got.lines[7].funding, got.lines[7].vrp_missing], [null, null, true]); assert.deepEqual(got.noPrice, [asin(8)]);
 });
 test('REQ-02, 07, 08: twelve ASINs: nine taken, one of them added by the VM, three left out with their reason', () => {
@@ -61,13 +61,13 @@ test('REQ-02, 07, 08: twelve ASINs: nine taken, one of them added by the VM, thr
   assert.equal(read([good(1, {0: ' b0test0001 '})]).lines[0].asin, asin(1), 'spaces and small letters');
 });
 test('REQ-05: every kind of wrong cell is named with its row and column', () => {
-  const r = read([good(1, {2: 0}), good(2, {1: 0}), good(3, {2: -1}), good(4, {2: 20.01}), good(5, {1: null}), good(6, {2: null}), good(7, {8: 'maybe'}), good(8, {3: 'Missing'}), good(9, {10: 0}), good(10, {1: 'abc'}), good(11, {9: 2.5}), good(1), good(12, {4: -3}), [null, 20, 2]]);
-  assert.deepEqual(wrong(r), [[3, asin(2), 'Deal price'], [4, asin(3), 'Funding'], [5, asin(4), 'Funding'], [6, asin(5), 'Deal price'], [7, asin(6), 'Funding'], [8, asin(7), HEAD[8]], [9, asin(8), 'VRP missing'], [10, asin(9), 'VRP $'],
-    [11, asin(10), 'Deal price'], [12, asin(11), HEAD[9]], [13, asin(1), 'ASIN'], [14, asin(12), 'Lowest price'], [15, '', 'ASIN']]);
+  const r = read([good(1, {2: 0}), good(2, {1: 0}), good(3, {2: -1}), good(4, {2: 'abc'}), good(5, {1: null}), good(6, {2: null}), good(7, {7: 'maybe'}), good(8, {3: 'Missing'}), good(9, {9: 0}), good(10, {1: 'abc'}), good(11, {8: 2.5}), good(1), good(12, {4: -3}), [null, 20, 2]]);
+  assert.deepEqual(wrong(r), [[3, asin(2), 'Deal price'], [4, asin(3), 'Funding'], [5, asin(4), 'Funding'], [6, asin(5), 'Deal price'], [7, asin(6), 'Funding'], [8, asin(7), HEAD[7]], [9, asin(8), 'VRP missing'], [10, asin(9), 'VRP $'],
+    [11, asin(10), 'Deal price'], [12, asin(11), HEAD[8]], [13, asin(1), 'ASIN'], [14, asin(12), 'Lowest price'], [15, '', 'ASIN']]);
   assert.match(r.errors[10].reason, /lặp lại, đã có ở dòng 2/); assert.ok(r.errors.every(e => e.reason));
   for(const c of ['ASIN', 'Deal price', 'Funding']){ const e = review(xlsx([HEAD.filter(h => h !== c), good(1)])).errors; assert.deepEqual([e.length, e[0].col, e[0].row], [1, c, 1]); }
   assert.equal(review(xlsx([[...HEAD, 'Funding'], good(1)])).errors[0].reason, 'Cột lặp lại');
-  // the seven columns of the VM alone are enough, and a column nobody knows is named
+  // the file of the VM as it is, with its Star Rating, is enough, and a column nobody knows is named
   const seven = review(xlsx([['asin', 'DEAL PRICE', ' Funding ', 'VRP missing', 'Lowest price', 'Note', 'Star Rating', 'Vendor'], good(1, {7: 'x'})])); assert.deepEqual([seven.errors, seven.lines.length, seven.unread], [[], 1, ['Vendor']]);
   assert.deepEqual(review(xlsx([['ASIN', 'Deal price', 'Funding', 'Manual PO'], [asin(1), 20, 2, 'có']])).lines[0].manual_po, true);
 });
@@ -78,15 +78,19 @@ test('REQ-05: a mistake in a row that is left out does not stop the file', () =>
   assert.equal(review(new Uint8Array([0xD0, 0xCF, 0x11, 0xE0])).errors.length, 1);
 });
 test('REQ-05: the words and numbers that are taken', () => {
-  const r = read([good(1, {3: 'VRP Exists', 8: 'có', 9: 500}), good(2, {3: ' vrp  missing', 8: 'KHÔNG'}), good(3, {8: 'co\u0301'}), good(4, {1: '$1,234.50', 2: '$2.505'}), good(5, {1: 20.000000001, 2: 20})]);
+  const r = read([good(1, {3: 'VRP Exists', 7: 'có', 8: 500}), good(2, {3: ' vrp  missing', 7: 'KHÔNG'}), good(3, {7: 'co\u0301'}), good(4, {1: '$1,234.50', 2: '$2.505'}), good(5, {1: 20.000000001, 2: 20})]);
   assert.deepEqual(r.errors, []);
   assert.deepEqual(r.lines.map(l => [l.vrp_missing, l.manual_po, l.manual_qty]), [[false, true, 500], [true, false, null], [null, true, null], [null, null, null], [null, null, null]]);
   assert.deepEqual([r.lines[3].price, r.lines[3].funding, r.lines[4].price], [1234.5, 2.51, 20], 'whole cents');
-  for(const word of ['yes', 'co', '1', 'x']) assert.equal(wrong(read([good(1, {8: word})])).length, 1, word);
+  for(const word of ['yes', 'co', '1', 'x']) assert.equal(wrong(read([good(1, {7: word})])).length, 1, word);
   assert.equal(read([good(1, {1: .004, 2: 0})]).errors[0].col, 'Deal price', 'less than a cent');
-  assert.deepEqual(read([good(1, {9: 500})]).qtyOnly, [asin(1)]); assert.deepEqual(read([good(1, {8: 'có', 9: 500})]).qtyOnly, []);
+  assert.deepEqual(read([good(1, {8: 500})]).qtyOnly, [asin(1)]); assert.deepEqual(read([good(1, {7: 'có', 8: 500})]).qtyOnly, []);
   // a CSV with decimal commas
   const c = review(csv('ASIN;Deal price;Funding\r\n' + asin(1) + ';19,99;2,5\r\n')); assert.deepEqual([c.errors, c.lines[0].price, c.lines[0].funding], [[], 19.99, 2.5]);
+});
+test('the file of the VM as it is: a lowest price of 0 is none, a funding above the price is taken and named', () => {
+  const r = read([good(1, {4: 0}), good(2, {1: null, 2: null, 3: 'VRP Missing', 4: 0}), good(3, {1: 20, 2: 20.01, 4: 19}), good(4, {1: 20, 2: 20, 4: 19}), good(99, {1: 20, 2: 30})]);
+  assert.deepEqual([r.errors, r.lines.map(l => l.lowest_price === null), r.high], [[], [true, true, false, false], [asin(3)]]);
 });
 test('REQ-06: funding in %, as text or as the format of the cell', () => {
   const r = read([good(1, {2: '10%'}), good(2, {2: .1}), good(3, {2: .1})], ws => { ws.C3.z = '0%'; });
@@ -126,7 +130,7 @@ test('E05-REQ-43: the template of a later round: two countered, one waiting, and
   const rows = term(FIVE, [deal(1, 'counter'), deal(2, 'counter'), deal(3, 'waiting'), ...[4, 5, 6, 7].map(i => deal(i, 'accepted')), deal(8, 'returned'), deal(9, 'declined'), deal(10, 'pending')]);
   assert.equal(VQ.toQuote(rows, 0).length, 10, 'the first round: all of them');
   const wb = VQ.template(XLSX, VQ.toQuote(rows, 1)), ws = wb.Sheets[wb.SheetNames[0]], grid = XLSX.utils.sheet_to_json(ws, {header: 1, defval: null});
-  assert.deepEqual(grid[0], HEAD); assert.deepEqual(grid.slice(1).map(r => [r[0], r[1], r[2], r[7]]), [1, 2, 3].map(i => [asin(i), null, null, 'Example ' + i]));
+  assert.deepEqual(grid[0], HEAD.slice(0, 6)); assert.deepEqual(grid.slice(1).map(r => r[0]), [1, 2, 3].map(asin));
   XLSX.utils.sheet_add_aoa(ws, [[asin(1), 25, 4], [asin(2), 25, 4], [asin(3), 25, 4], [asin(4), 24, 3]], {origin: 'A2'});
   const r = VQ.review(new Uint8Array(XLSX.write(wb, {type: 'array', bookType: 'xlsx'})), SKUS, rows, new Set(FIVE.map(l => l.asin)), XLSX);
   assert.deepEqual([r.errors, r.lines.map(l => l.asin), r.excluded], [[], [1, 2, 3, 4].map(asin), []]);

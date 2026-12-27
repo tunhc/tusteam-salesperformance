@@ -73,7 +73,7 @@ const DEAL_COLS = [['sku', 'SKU', 0, r => esc(r.sku)], ['', '', 0, r => r.final 
   ['ask', 'PIC đề nghị', 1, r => r.status === 'counter' ? `${usd(r.askPrice)} / ${usd(r.askFunding)}` : '—', r => r.status === 'counter' ? r.askPrice : -1],
   ['cm3', 'CM3 mỗi unit', 1, r => { const v = cm3Of(r); return v === null ? '—' : `<span${v < 0 ? ' class="dp-bad"' : ''}>${WD.usd(v)}</span>${r.reason ? `<small class="sk-was">${esc(r.reason)}</small>` : ''}`; }, r => cm3Of(r) ?? -Infinity], ['units', 'Unit dự kiến', 1, r => decidedOf(r) && r.units !== null ? int(r.units) : '—', r => decidedOf(r) ? r.units ?? -1 : -1], ['total', 'Tổng funding', 1, r => decidedOf(r) && r.total !== null ? '$' + int(r.total) : '—', r => decidedOf(r) ? r.total ?? -1 : -1],
   ['po', 'Manual PO', 0, r => r.po === null ? '—' : r.po ? 'Có' + (r.qty === null ? '' : ` · ${int(r.qty)}`) : 'Không', r => r.po ? 1 : r.po === null ? 3 : 2], ['start', 'Ngày chạy', 0, r => dates(r)], ['event', 'Event', 0, r => esc(eventName(r)) || '—', r => eventName(r)],
-  ['lowest', 'Lowest price', 1, r => usd(r.lowest)], ['star', 'Star Rating', 0, r => esc(r.star) || '—'], ['note', 'Note của VM', 0, r => esc(r.note) || '—'], ['vrp', 'VRP', 1, r => usd(r.vrp)], ['list', 'List price', 1, r => usd(r.list)], ['was', 'Was price', 1, r => usd(r.was)],
+  ['lowest', 'Lowest price', 1, r => usd(r.lowest)], ['note', 'Note của VM', 0, r => esc(r.note) || '—'], ['vrp', 'VRP', 1, r => usd(r.vrp)], ['list', 'List price', 1, r => usd(r.list)], ['was', 'Was price', 1, r => usd(r.was)],
   ['pic', 'PIC', 0, r => esc(picName(r.pic))], ['pl', 'Main PL', 0, r => esc(r.pl) || '—'], ['lifecycle', 'Lifecycle', 0, r => esc(r.lifecycle) || '—'], ['channel', 'Kênh', 0, r => esc(r.channel) || '—']];
 // what the PICs ask for, for the leader
 const dealCol = k => DEAL_COLS.find(c => c[0] === k), missingOf = r => ((r.numbers || {}).missing || []).find(m => m.startsWith('thiếu cost'));
@@ -107,11 +107,12 @@ const SHORT = {
     ['cm3', 'CM3 tại giá đề nghị', r => cellOf(ASK_COLS, 'cm3')(r)], ['sent', 'File gửi VM', r => cellOf(ASK_COLS, 'sent')(r)], ['pic', 'PIC', r => picCell(r) + small(esc(r.picNote))], ['', '', doCell(r => dealCell('')(r))]]};
 // what opens under a row: every column of COLS, DEAL_COLS and ASK_COLS, but the SKU, the buttons and the dates, which stand in the row
 const DETAIL = {list: [['Tồn kho và sức bán', ['moc', 'after', 'inc', 'ams', 'y4a', 'amz']], ['Sản phẩm', ['name', 'asin', 'pl', 'lifecycle', 'channel']], ['Deal', ['why', 'event', 'pic']]],
-  deal: [['VM báo giá', ['price', 'funding', 'round', 'lowest', 'vrp', 'list', 'was', 'star', 'note']], ['Quyết định', ['status', 'holder', 'ask', 'cm3', 'units', 'total', 'po']], ['Sản phẩm', ['name', 'asin', 'event', 'pic', 'pl', 'lifecycle', 'channel']]],
+  deal: [['VM báo giá', ['price', 'funding', 'round', 'lowest', 'vrp', 'list', 'was', 'note']], ['Quyết định', ['status', 'holder', 'ask', 'cm3', 'units', 'total', 'po']], ['Sản phẩm', ['name', 'asin', 'event', 'pic', 'pl', 'lifecycle', 'channel']]],
   ask: [['Giá', ['price', 'askPrice', 'dPrice']], ['Funding', ['funding', 'askFunding', 'dFunding', 'cm3']], ['PIC và file', ['name', 'asin', 'pic', 'picNote', 'sent']]]};
 const kindOf = cols => cols === COLS ? 'list' : cols === ASK_COLS ? 'ask' : 'deal';
 const openRows = new Set(), shutPls = new Set(), plOf = r => (r.pl || '').trim();
-const detailHtml = (r, cols) => `<div class="dp-more"><div class="dp-more-g vm-more-g">${DETAIL[kindOf(cols)].map(([title, keys]) => `<section><h4>${title}</h4><dl>${keys.map(k => cols.find(c => c[0] === k)).map(c => `<div><dt>${c[1]}</dt><dd>${c[3](r)}</dd></div>`).join('')}</dl></section>`).join('')}</div></div>`;
+const EXTRA = ['vrp', 'list', 'was'];   // not in the VM's file: shown when somebody added them
+const detailHtml = (r, cols) => `<div class="dp-more"><div class="dp-more-g vm-more-g">${DETAIL[kindOf(cols)].map(([title, keys]) => `<section><h4>${title}</h4><dl>${keys.filter(k => !(EXTRA.includes(k) && r[k] === null)).map(k => cols.find(c => c[0] === k)).map(c => `<div><dt>${c[1]}</dt><dd>${c[3](r)}</dd></div>`).join('')}</dl></section>`).join('')}</div></div>`;
 function plHead(pl, list, span){
   const shut = shutPls.has(pl), by = new Map(); if(list[0].state) list.forEach(r => by.set(r.state, (by.get(r.state) || 0) + 1));
   const nodate = list.filter(r => r.group === 'list' && !r.state && !r.start).length;
@@ -159,7 +160,7 @@ async function readList(m){
   const l = data.find(x => x.month === m), all = (t, cols, key) => fetchAllRows(o => sb.from(t).select(cols, o).eq('month', m).order(key));
   const [items, done, lines, asins, round, quotes, log, events, vc] = !l ? [[], [], [], [], [], [], [], [], []] : await Promise.all([all('vm_list_items', 'sku,added,removed,start_date,end_date,event_id,rev,updated_by_name', 'sku'), all('vm_list_done', 'pic,skus,changed,done_at,done_by_name', 'pic'),
     l.status === 'closed' ? readLines(m, l.close_no) : [],
-    l.round_no ? all('vm_deal_asins', 'asin,sku,extra,status,price,funding,price_round,vrp_missing,lowest_price,note,star_rating,manual_po,manual_qty,vrp,list_price,was_price,needs_reason,version,cm3,cm3_reason,numbers,units,total_funding,warnings,ask_price,ask_funding,pic_note,start_date,end_date,final,final_reason,final_at,final_by_name,gmv,event_id,event_name,decided_at,decided_by_name,decided_round,return_reason,returned_at,returned_by_name', 'asin') : [],
+    l.round_no ? all('vm_deal_asins', 'asin,sku,extra,status,price,funding,price_round,vrp_missing,lowest_price,note,manual_po,manual_qty,vrp,list_price,was_price,needs_reason,version,cm3,cm3_reason,numbers,units,total_funding,warnings,ask_price,ask_funding,pic_note,start_date,end_date,final,final_reason,final_at,final_by_name,gmv,event_id,event_name,decided_at,decided_by_name,decided_round,return_reason,returned_at,returned_by_name', 'asin') : [],
     l.round_no ? fetchAllRows(o => sb.from('vm_quote_rounds').select('round_no,file_name,loaded_at,loaded_by_name', o).eq('month', m).eq('round_no', l.round_no).order('round_no')) : [],
     l.round_no ? fetchAllRows(o => sb.from('vm_quote_lines').select('round_no,asin,price,funding', o).eq('month', m).not('price', 'is', null).order('round_no').order('asin')) : [],
     l.round_no ? fetchAllRows(o => sb.from('vm_list_changes').select('id,changed_at,action,changed_by_name,asin:new_value->>asin,round:new_value->round,price:new_value->ask_price,funding:new_value->ask_funding,items:new_value->items', o).eq('month', m).in('action', [...VQ.DECISIONS, 'ask_file', 'final_file']).order('id')) : [],
@@ -681,6 +682,7 @@ async function openQuote(file){
     + `<ul class="fs-tips"><li><b>${q.lines.length}</b> ASIN được nhận</li>${li(q.extra.length, 'trong số đó là VM tự thêm, không có trong danh sách đã chốt', q.extra)}${li(q.noPrice.length, 'trong số đó chưa có giá', q.noPrice)}
       ${li(q.absent.length, 'ASIN của kỳ không có trong file, trạng thái giữ nguyên', q.absent)}<li><b>${q.excluded.length}</b> ASIN bị loại</li></ul>`
     + (q.excluded.length ? table(['ASIN bị loại', 'Lý do'], q.excluded.map(e => [e.asin, e.reason])) : '')
+    + (q.high.length ? notice(`<span>Funding cao hơn giá deal, vẫn nhận. Nên hỏi lại VM nếu thấy lạ: <b>${names(q.high)}</b></span>`) : '')
     + (q.qtyOnly.length ? notice(`<span>Có số lượng nhưng cột Manual PO để trống, nên chưa tính là có Manual PO: <b>${names(q.qtyOnly)}</b></span>`) : '')
     + (q.unread.length ? notice(`<span>Cột không có trong file mẫu nên không đọc: <b>${names(q.unread)}</b></span>`) : '');
   if(q.errors.length || !q.lines.length) return dialog(q.errors.length ? 'File báo giá có lỗi' : 'File không có ASIN nào của team', body, [['Đóng', close]]);
@@ -733,8 +735,8 @@ function build(page){
     <div id="vmState" role="status"></div>
     <div id="vmProgTop"></div>
     <div class="card vm-top vm-todo" id="vmTodo" role="status" hidden></div>
-    <div class="card" id="vmQuote" hidden><div class="sk-head"><h3>Báo giá của VM</h3></div>${FileSteps.html('vq', {down: 'Tải file mẫu', button: 'Tải Excel', downNote: 'Vòng đầu có sẵn mọi ASIN của kỳ. Từ vòng 2 chỉ có ASIN PIC trả giá và ASIN chờ giá VM, thêm dòng khác được. Dán thẳng được bảy cột trong file của VM.',
-      up: 'Kéo file đã điền vào đây', upNote: 'File .xlsx hoặc .csv. Funding là $ mỗi unit. Xem trước rồi mới lưu.'})}</div>
+    <div class="card" id="vmQuote" hidden><div class="sk-head"><h3>Báo giá của VM</h3></div>${FileSteps.html('vq', {down: 'Tải file mẫu', button: 'Tải Excel', downNote: 'Chỉ cần khi VM không gửi file: có sẵn ASIN, điền Deal price và Funding là đủ. Từ vòng 2 chỉ có ASIN PIC trả giá và ASIN chờ giá VM.',
+      up: 'Kéo file VM gửi vào đây', upNote: 'Để nguyên file của VM, hoặc file mẫu đã điền. Funding là $ mỗi unit. Có Manual PO thì thêm cột "Manual PO", ghi "có". Xem trước rồi mới lưu.'})}</div>
     <div class="card dp-main" id="vmBody" hidden><div class="dp-main-h"><h3><span id="vmTitle">ASIN hỏi VM</span> ${window.tipI ? tipI(RULES) : ''}</h3><div class="cv-toggle" id="vmGroups" role="group" aria-label="Phần của danh sách"></div></div>
       <div class="filterbar"><div class="fld dp-find"><label for="vmQ">Tìm SKU</label><input type="text" id="vmQ" placeholder="SKU, ASIN hoặc tên" autocomplete="off"></div>${fld('vmSt', 'Trạng thái')}${fld('vmPic', 'PIC')}${fld('vmPl', 'Main PL')}${fld('vmHolder', 'Đang chờ ai')}${fld('vmLc', 'Lifecycle')}${fld('vmWhy', 'Lý do')}
         <div class="dp-fbtn"><button class="btn small" id="vmClear" type="button" hidden>Xóa lọc</button></div></div>

@@ -15,7 +15,7 @@ const refused = (d, page) => bad => { if(bad.code === '22023') page.dlgSay(d, ba
 const free = page => !page.busy() && !document.querySelector('dialog[open]');
 
 // what Kế hoạch deal reads of vm_deal_asins for VmQuote.term(): everything the dialog of an ASIN shows, so the columns of readList() in vm-deal.js and the month
-const COLS = 'month,asin,sku,extra,status,price,funding,price_round,vrp_missing,lowest_price,note,star_rating,manual_po,manual_qty,vrp,list_price,was_price,needs_reason,version,cm3,cm3_reason,numbers,units,total_funding,warnings,ask_price,ask_funding,pic_note,start_date,end_date,final,final_reason,final_at,final_by_name,gmv,event_id,event_name,decided_at,decided_by_name,decided_round,return_reason,returned_at,returned_by_name';
+const COLS = 'month,asin,sku,extra,status,price,funding,price_round,vrp_missing,lowest_price,note,manual_po,manual_qty,vrp,list_price,was_price,needs_reason,version,cm3,cm3_reason,numbers,units,total_funding,warnings,ask_price,ask_funding,pic_note,start_date,end_date,final,final_reason,final_at,final_by_name,gmv,event_id,event_name,decided_at,decided_by_name,decided_round,return_reason,returned_at,returned_by_name';
 
 // row.final 'run' = change it, 'skip' = let it run after all; that one needs a price of the VM and gets new dates
 function edit(row, page){

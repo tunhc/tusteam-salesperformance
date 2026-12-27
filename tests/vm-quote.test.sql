@@ -52,7 +52,7 @@ begin
   perform pg_temp.ok(pg_temp.quote(lead, pg_temp.lines('1:20:2'), 0, '2038-02-01', 0) = 'PT409 Danh sách tháng 02/2038 chưa chốt nên chưa nhận báo giá.', 'an open list');
   perform pg_temp.ok(pg_temp.quote(lead, pg_temp.lines('1:20:2'), 0, '2038-04-01', 0) like '22023%', 'a month without a list');
   -- E05-REQ-03, 05, 07: what is refused, and then nothing of it is stored
-  foreach q in array array['1::2', '1:20:', '1:0:0', '1:-1:0', '1:20:-1', '1:20:20.01', '1:20.001:2', '1:NaN:2', '1:20:NaN', '1:20:2:t:-5', '2:20:2 1:20:2 2:21:2'] loop
+  foreach q in array array['1::2', '1:20:', '1:0:0', '1:-1:0', '1:20:-1', '1:20.001:2', '1:NaN:2', '1:20:NaN', '1:20:2:t:-5', '2:20:2 1:20:2 2:21:2'] loop
     perform pg_temp.ok(pg_temp.quote(lead, pg_temp.lines(q)) like '22023%', 'refused: ' || q); end loop;
   foreach q in array array['{"vrp": 0}', '{"lowest_price": -1}', '{"list_price": 0}', '{"was_price": "NaN"}', '{"asin": null}'] loop
     perform pg_temp.ok(pg_temp.quote(lead, jsonb_build_array(pg_temp.lines('1:20:2') -> 0 || q::jsonb)) like '22023%', 'refused: ' || q); end loop;
@@ -60,6 +60,7 @@ begin
   perform pg_temp.ok(pg_temp.quote(lead, pg_temp.lines('1:20:2'), p_file => ' ') like '22023%', 'no file name');
   perform pg_temp.ok(pg_temp.quote(lead, pg_temp.lines('1:20:2 8:20:2')) like 'PT409 ASIN B0ZQ000008%' and pg_temp.quote(lead, pg_temp.lines('1:20:2 99:20:2')) like 'PT409 ASIN B0ZQ000099%', 'SPT only, and one that is not on the dashboard');
   perform pg_temp.ok(not exists (select 1 from vm_quote_rounds where month >= '2038-01-01') and not exists (select 1 from vm_deal_asins where month >= '2038-01-01') and (select round_no = 0 from vm_lists where month = '2038-01-01'), 'nothing was stored');
+  perform pg_temp.ok((select (l.price, l.funding) = (20, 20.01) from jsonb_populate_recordset(null::vm_quote_lines, pg_temp.lines('1:20:20.01')) l), 'read'); perform pg_temp.ok(pg_temp.quote(lead, pg_temp.lines('1:20:20.01 99:20:2')) like 'PT409 ASIN B0ZQ000099%', 'a funding above the price passes the check of the numbers');
   -- E05-REQ-14: before the first quote it can be reopened
   perform pg_temp.ok(pg_temp.try(lead, 'select reopen_vm_list(''2038-03-01'')') = 'ok', 'reopened before the first quote');
 

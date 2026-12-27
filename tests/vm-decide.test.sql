@@ -114,6 +114,8 @@ begin
   perform pg_temp.is(pg_temp.decide(one, 3, 'counter', p_price => 24, p_funding => 4), 'ok', 'both'); perform pg_temp.ok(((pg_temp.d(3)).ask_price, (pg_temp.d(3)).ask_funding, (pg_temp.d(3)).pic_note is null) = (24, 4, true), '$24 / $4');
   for x in select * from (values (25, 3, '%bằng số của VM%'), (null, null, '%bằng số của VM%'), (25, 30, 'Funding đề nghị%'), (null, 25.01, 'Funding đề nghị%'), (null, -1, 'Funding đề nghị%'), (0, 0, 'Giá đề nghị%'), (24.001, null, 'Giá đề nghị%'), (null, 'NaN'::numeric, 'Funding đề nghị%')) t(p, f, why) loop
     perform pg_temp.is(pg_temp.decide(one, 3, 'counter', p_price => x.p, p_funding => x.f), '22023 ' || x.why, format('refused: %s / %s', x.p, x.f)); end loop;
+  update vm_deal_asins set funding = 30 where month = '2038-01-01' and asin = pg_temp.a(3); perform pg_temp.is(pg_temp.decide(one, 3, 'counter', p_price => 24), 'ok', 'the VM quoted a funding above the price: another price is still possible');
+  update vm_deal_asins set funding = 3 where month = '2038-01-01' and asin = pg_temp.a(3); perform pg_temp.is(pg_temp.decide(one, 3, 'counter', p_price => 24, p_funding => 4), 'ok', 'back');
 
   -- E05-REQ-29: decline
   perform pg_temp.is(pg_temp.decide(mgr, 4, 'decline', '{"units": null}'), 'ok', 'a manager declines, no reason needed'); perform pg_temp.ok((pg_temp.d(4)).status = 'declined', 'declined');

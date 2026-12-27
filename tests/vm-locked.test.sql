@@ -72,7 +72,7 @@ begin
   foreach r in array array['', E' \n'] loop perform pg_temp.is(pg_temp.edit(lead, 1, jsonb_build_object('price', 24, 'why', r)), '22023 Lý do sửa%', 'no reason'); perform pg_temp.is(pg_temp.act(lead, 'drop_vm_deal', 1, r), '22023 Lý do%', 'no reason to drop'); end loop;
   perform pg_temp.is(pg_temp.edit(lead, 1, '{"price": 24, "why": null}'), '22023 Lý do sửa%', 'null'); perform pg_temp.is(pg_temp.edit(lead, 1, jsonb_build_object('price', 24, 'why', repeat('x', 2001))), '22023%quá dài%', 'too long');
   perform pg_temp.is(pg_temp.edit(lead, 1, '{}'), '22023%Chưa đổi gì%', 'nothing new'); perform pg_temp.is(pg_temp.edit(lead, 1, '{"price": 24, "version": 0}'), 'PT409%', 'an old page');
-  foreach r in array array['{"price": 0}', '{"price": 24.555}', '{"price": null}', '{"funding": -1}', '{"funding": 26}', '{"funding": null}'] loop perform pg_temp.is(pg_temp.edit(lead, 1, r::jsonb), '22023%', r); end loop;
+  foreach r in array array['{"price": 0}', '{"price": 24.555}', '{"price": null}', '{"funding": -1}', '{"funding": 1000000}', '{"funding": null}'] loop perform pg_temp.is(pg_temp.edit(lead, 1, r::jsonb), '22023%', r); end loop;
   perform pg_temp.is(pg_temp.edit(lead, 1, '{"price": 24, "numbers": {"units": null}}'), '22023%', 'numbers that do not fit'); perform pg_temp.is(pg_temp.edit(lead, 1, '{"event": -1}'), '22023%Event%', 'no such event');
   perform pg_temp.ok(was is not distinct from pg_temp.d(1), 'nothing was stored');
   perform pg_temp.is(pg_temp.edit(mgr, 1, format('{"price": 24.50, "funding": 4, "start": "2039-05-10", "end": "2039-06-02", "event": %s, "why": " VM đổi giá ", "numbers": {"units": 200, "cm3_deal": 0.1}, "warnings": ["Lowest"]}', ev2)::jsonb), 'ok', 'edited');

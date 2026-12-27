@@ -289,7 +289,7 @@ test('an SKU typed with spaces around it is the same SKU', async () => {
 test('E02-REQ-17: wrong input names the field and gives no number', async () => {
   const refused = async (over, field) => { const r = await DC.quote({...DEAL, ...over}); assert.deepEqual(Object.keys(r), ['ok', 'errors']); assert.equal(r.ok, false); assert.equal(r.errors.length, 1); assert.match(r.errors[0], field); assert.deepEqual(calc({}, over), r); };
   await refused({price: 0}, /^Giá deal/); await refused({price: '25'}, /^Giá deal/); await refused({price: NaN}, /^Giá deal/);
-  await refused({funding: -1}, /^Funding/); await refused({funding: 30}, /^Funding/); await refused({funding: null}, /^Funding/);
+  await refused({funding: -1}, /^Funding/); await refused({type: 'Best Deal', funding: 30}, /^Funding/); assert.equal(calc({}, {funding: 30}).ok, true, 'the VM may fund more than the price that is left'); await refused({funding: null}, /^Funding/);
   await refused({end: '2027-01-04'}, /^Ngày kết thúc/); await refused({start: '2027-02-30', end: '2027-03-05'}, /^Ngày bắt đầu/); await refused({end: ''}, /^Ngày kết thúc/);
   await refused({type: 'Flash'}, /^Loại deal/); await refused({type: 'constructor'}, /^Loại deal/); await refused({sku: ''}, /^SKU/);
   assert.equal(DC.check({...DEAL, price: 0, funding: -1, type: ''}).length, 3); assert.deepEqual(DC.check({...DEAL, funding: 25, end: DEAL.start}), []);

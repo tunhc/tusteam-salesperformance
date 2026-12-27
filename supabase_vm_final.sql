@@ -144,7 +144,7 @@ create or replace function vm_final_price(p_price numeric, p_funding numeric) re
 language plpgsql immutable set search_path = public as $$
 begin
   if (p_price between 0.01 and 999999.99 and p_price = round(p_price, 2)) is not true then raise exception using errcode = '22023', message = 'Giá VM: phải là số lớn hơn 0, tối đa 2 số lẻ.'; end if;
-  if (p_funding between 0 and p_price and p_funding = round(p_funding, 2)) is not true then raise exception using errcode = '22023', message = 'Funding: phải là số $ mỗi unit, từ 0 trở lên, không cao hơn giá, tối đa 2 số lẻ.'; end if;
+  if (p_funding between 0 and 999999.99 and p_funding = round(p_funding, 2)) is not true then raise exception using errcode = '22023', message = 'Funding: phải là số $ mỗi unit, từ 0 trở lên, tối đa 2 số lẻ.'; end if;
 end $$;
 
 -- a reason somebody has to write; p_none: what to say without one

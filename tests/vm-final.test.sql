@@ -151,7 +151,7 @@ begin
   -- E06-REQ-18: the price that came late, on the days of a VC deal, at a loss
   perform pg_temp.is(pg_temp.vc(one, null, '{"sku": "ZF11", "start_date": "2038-05-10", "end_date": "2038-05-11"}'), 'ok', 'a VC deal: 11 does not run yet');
   for q, r in values ('0', 'Giá VM%'), ('25.001', 'Giá VM%'), ('', '%') loop perform pg_temp.is(pg_temp.late(lead, 11, nullif(q, ''), '3', '2038-05-10', '2038-05-12'), '22023 ' || r, 'price ' || q); end loop;
-  foreach q in array array['-1', '26', '1.234'] loop perform pg_temp.is(pg_temp.late(lead, 11, '25', q, '2038-05-10', '2038-05-12'), '22023 Funding%', 'funding ' || q); end loop;
+  foreach q in array array['-1', '1000000', '1.234'] loop perform pg_temp.is(pg_temp.late(lead, 11, '25', q, '2038-05-10', '2038-05-12'), '22023 Funding%', 'funding ' || q); end loop;
   perform pg_temp.is(pg_temp.late(lead, 11, '25', '3', null, null), '22023 Ngày chạy%', 'no dates'); perform pg_temp.is(pg_temp.late(lead, 11, '25', '3', '2038-06-01', '2038-06-02'), '22023%nằm trong tháng%', 'another month'); perform pg_temp.is(pg_temp.late(lead, 11, '25', '3', '2038-05-10', '2038-05-12', p_version => 1), 'PT409%', 'something old');
   perform pg_temp.is(pg_temp.late(lead, 11, '25', '3', '2038-05-10', '2038-05-12', '{"units": null}'), '22023 Unit%', 'the numbers are checked'); perform pg_temp.is(pg_temp.late(lead, 5, '20', '3', '2038-05-10', '2038-05-12'), '22023%không còn chờ giá%', 'only one that waits');
   perform pg_temp.is(pg_temp.late(lead, 11, '25.50', '3', '2038-05-10', '2038-05-12', '{"cm3_deal": -4}'), 'ok', 'priced late'); d := pg_temp.d(11);

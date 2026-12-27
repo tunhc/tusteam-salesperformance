@@ -70,6 +70,7 @@ test('E05-REQ-27, 28: the price a PIC tries', () => {
   assert.deepEqual(t('', '5'), {price: 25, funding: 5, same: false, errors: []}); assert.deepEqual(t('24', ''), {price: 24, funding: 3, same: false, errors: []}); assert.deepEqual(t('24,5', '4').price, 24.5);
   assert.equal(t('', '').same, true); assert.equal(t('25.00', '3').same, true);
   for(const [p, f] of [['', '30'], ['0', '0'], ['abc', ''], ['', '-1'], ['24.001', ''], ['', '1e1'], ['', '10%']]) assert.ok(t(p, f).errors.length, `${p} / ${f}`);
+  const rich = (price, funding) => WD.trial({price, funding}, {price: 25, funding: 30}).errors.length; assert.deepEqual([rich('24', ''), rich('', '31'), WD.trial({price: '25', funding: '30'}, {price: null, funding: null}).errors.length], [0, 1, 0], 'the VM quoted a funding above the price');
   const a = look(), b = look({offer: {price: 24, funding: 4}}); assert.ok(b.numbers.cm3_deal < a.numbers.cm3_deal); assert.equal(b.total, b.numbers.units * 4); assert.notEqual(a.marks[0].text, look({offer: {price: 29, funding: 1}}).marks[0].text);
 });
 test('E05-REQ-23, 30: what stops an acceptance', () => {

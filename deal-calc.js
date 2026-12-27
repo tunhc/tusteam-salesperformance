@@ -41,7 +41,7 @@ function check(input){
   const priceOk = isNum(price) && price > 0;
   if(!priceOk) errors.push('Giá deal: phải là số lớn hơn 0');
   if(!isNum(funding) || funding < 0) errors.push('Funding: phải là số $ mỗi unit, từ 0 trở lên');
-  else if(priceOk && funding > price) errors.push('Funding: không được cao hơn giá deal');
+  else if(priceOk && funding > price && type !== 'VM Deal') errors.push('Funding: không được cao hơn giá deal');
   if(!TYPES.includes(type)) errors.push('Loại deal: phải là một trong ' + TYPES.join(', '));
   if(start === null && end === null) return errors;   // no dates yet
   if(!isDate(start)) errors.push('Ngày bắt đầu: không phải ngày hợp lệ');

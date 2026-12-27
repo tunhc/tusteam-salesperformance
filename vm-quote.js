@@ -5,9 +5,10 @@ globalThis.VmQuote = (function(){
 'use strict';
 const TF = globalThis.TargetFile, VL = globalThis.VmList;
 
-// The first seven are those of the VM's own file, in its order, so that its rows can be pasted
-const COLS = [['asin', 'ASIN'], ['price', 'Deal price'], ['funding', 'Funding'], ['vrp_missing', 'VRP missing'], ['lowest_price', 'Lowest price'], ['note', 'Note'], ['star_rating', 'Star Rating'],
+// The first six are those of the VM's own file, in its order, and all the template has; its Star Rating is not read. The others are read when somebody adds them
+const COLS = [['asin', 'ASIN'], ['price', 'Deal price'], ['funding', 'Funding'], ['vrp_missing', 'VRP missing'], ['lowest_price', 'Lowest price'], ['note', 'Note'],
   ['name', 'Product name'], ['manual_po', 'Manual PO (có / không)'], ['manual_qty', 'Số lượng Manual PO'], ['vrp', 'VRP $'], ['list_price', 'List price'], ['was_price', 'Was price']];
+const TEMPLATE = COLS.slice(0, 6), IGNORED = ['star rating'];
 const LABEL = Object.fromEntries(COLS), NEEDED = ['asin', 'price', 'funding'];
 const MONEY = ['price', 'funding', 'lowest_price', 'vrp', 'list_price', 'was_price'];   // $ per unit
 const YES_NO = {manual_po: [['có', true], ['không', false]], vrp_missing: [['VRP Missing', true], ['VRP Exists', false]]};
@@ -38,7 +39,7 @@ function term(deals, lines, items, skus){
   return rows.map(d => { const s = skus.get(d.sku), l = from.get(d.sku) || {}, it = items.get(d.sku) || {}, pic = (s ? s.pic : l.pic) || VL.NOBODY;
     return {sku: d.sku, asin: d.asin, name: (s ? s.product_name : l.name) || '', pic, pl: (s ? s.main_pl : l.pl) || '', subPl: (s ? s.sub_pl : l.subPl) || '', lifecycle: (s ? s.lifecycle : l.lifecycle) || '', channel: (s ? s.channel : l.channel) || '',
       status: d.status, final: d.final || '', state: d.final || d.status, holder: d.final ? LEADER : holder(d.status, pic), extra: !!d.extra, price: d.price ?? null, funding: d.funding ?? null, round: d.price_round ?? null, noVrp: d.vrp_missing === true, needsReason: !!d.needs_reason,
-      lowest: d.lowest_price ?? null, star: d.star_rating || '', note: d.note || '', po: d.manual_po ?? null, qty: d.manual_po ? d.manual_qty ?? null : null, vrp: d.vrp ?? null, list: d.list_price ?? null, was: d.was_price ?? null,
+      lowest: d.lowest_price ?? null, note: d.note || '', po: d.manual_po ?? null, qty: d.manual_po ? d.manual_qty ?? null : null, vrp: d.vrp ?? null, list: d.list_price ?? null, was: d.was_price ?? null,
       // the days of one that runs after the lock are its own: the leader may have chosen them
       start: (d.final === 'run' ? d.start_date : it.start_date) || '', end: (d.final === 'run' ? d.end_date : it.end_date) || '', event: (d.final ? d.event_id : it.event_id) || null, eventName: (d.final && d.event_name) || '', rev: it.rev || 0, version: d.version ?? null,
       // the last decision, as it was stored: VmDecide.decided() says whether it still holds
@@ -83,22 +84,23 @@ function askFile(XLSX, lines){
 const toQuote = (rows, rounds) => rounds ? rows.filter(r => r.status === 'counter' || r.status === 'waiting') : rows;
 // rows: toQuote()
 function template(XLSX, rows){
-  const ws = XLSX.utils.aoa_to_sheet([COLS.map(c => c[1]), ...rows.map(r => COLS.map(([f]) => f === 'asin' ? r.asin : f === 'name' ? r.name : null))]), wb = XLSX.utils.book_new();
-  ws['!cols'] = COLS.map(([f, label]) => ({wch: f === 'name' ? 60 : Math.max(12, label.length + 2)}));
+  const ws = XLSX.utils.aoa_to_sheet([TEMPLATE.map(c => c[1]), ...rows.map(r => [r.asin])]), wb = XLSX.utils.book_new();
+  ws['!cols'] = TEMPLATE.map(([f, label]) => ({wch: f === 'note' ? 40 : Math.max(14, label.length + 2)}));
   XLSX.utils.book_append_sheet(wb, ws, 'Bao gia VM');
   return wb;
 }
 
 // The filled-in file. skus: rows of the table skus; rows: term(); listed: Set of the ASINs on the closed list.
 // → {errors: [{row, asin, col, reason}] (row null = the whole file), lines: what save_vm_quote() takes, excluded: [{asin, reason}], extra, noPrice, absent: ASINs,
-//    unread: names of columns nobody knows, qtyOnly: ASINs with a quantity and nothing in Manual PO}. The excluded ASINs are not checked.
+//    unread: names of columns nobody knows, qtyOnly: ASINs with a quantity and nothing in Manual PO, high: ASINs whose funding is above the price}. The excluded ASINs are not checked.
 function review(bytes, skus, rows, listed, XLSX){
-  const out = {errors: [], lines: [], excluded: [], extra: [], noPrice: [], absent: [], unread: [], qtyOnly: []}, whole = reason => { out.errors.push({row: null, asin: '', col: '', reason}); return out; };
+  const out = {errors: [], lines: [], excluded: [], extra: [], noPrice: [], absent: [], unread: [], qtyOnly: [], high: []}, whole = reason => { out.errors.push({row: null, asin: '', col: '', reason}); return out; };
   let grid;
   try { grid = TF.readGrid(bytes, XLSX); } catch(e){ if(!e.fileError) throw e; return whole(e.message); }
   const [head, ...body] = grid.rows, at = new Map(), names = new Map(COLS.map(([f, l]) => [headerKey(l), f]));
   if(!head) return whole('File trống.');
   head.cells.forEach((text, i) => {
+    if(typeof text !== 'object' && IGNORED.includes(headerKey(text))) return;
     const f = typeof text === 'object' ? undefined : names.get(headerKey(text));
     if(!f) out.unread.push(typeof text === 'object' ? '(lỗi)' : tidy(text)); else if(at.has(f)) out.errors.push({row: head.n, asin: '', col: LABEL[f], reason: 'Cột lặp lại'}); else at.set(f, i);
   });
@@ -128,12 +130,12 @@ function review(bytes, skus, rows, listed, XLSX){
       if((r.percent || []).includes(at.get(f)) || (typeof c === 'string' && c.includes('%'))){ fail(f, `Đang ghi bằng %. Điền ${f === 'funding' ? 'funding ' : ''}bằng $ mỗi unit`); continue; }
       const x = number(c);
       if(x.error) fail(f, x.error);
+      else if(f === 'lowest_price' && x.v === 0) continue;   // how the VM writes that there is none
       else if(f === 'funding' ? x.v < 0 : !(Math.round(x.v * 100 + EPS) > 0)) fail(f, f === 'funding' ? 'Không được âm' : 'Phải lớn hơn 0');
       else if(x.v >= MAX) fail(f, 'Số quá lớn'); else line[f] = Math.round(x.v * 100 + EPS) / 100;
     }
     const has = f => cell(f) !== undefined;
     if(has('price') !== has('funding')) fail(has('price') ? 'funding' : 'price', has('price') ? 'Có giá mà thiếu funding. Không có funding thì điền 0' : 'Có funding mà thiếu giá');
-    if(line.price !== null && line.funding !== null && line.funding > line.price) fail('funding', 'Cao hơn giá deal');
     for(const f in YES_NO){
       const c = cell(f), hit = c === undefined ? null : typeof c === 'object' ? undefined : YES_NO[f].find(([t]) => key(t) === key(c));
       if(hit === undefined) fail(f, `Chỉ nhận "${YES_NO[f][0][0]}", "${YES_NO[f][1][0]}" hoặc để trống`);
@@ -142,11 +144,12 @@ function review(bytes, skus, rows, listed, XLSX){
     const q = has('manual_qty') ? number(cell('manual_qty')) : {v: null};
     if(q.error || (q.v !== null && !(Number.isInteger(q.v) && q.v >= 0 && q.v < 1e9))) fail('manual_qty', q.error || 'Phải là số nguyên từ 0 trở lên');
     line.manual_qty = q.error ? null : q.v;
-    for(const f of ['note', 'star_rating']){ const c = cell(f); line[f] = c === undefined || typeof c === 'object' ? null : tidy(c).slice(0, f === 'note' ? 2000 : 200); }
+    const note = cell('note'); line.note = note === undefined || typeof note === 'object' ? null : tidy(note).slice(0, 2000);
     if(out.errors.length > before && seen.get(asin) !== r.n) continue;   // the repeated one is counted once
     out.lines.push(line);
     if(!listed.has(asin)) out.extra.push(asin);
     if(!has('price') && !has('funding')) out.noPrice.push(asin);
+    if(line.price !== null && line.funding > line.price) out.high.push(asin);   // more than half off: it happens, and it is worth a look
     if(line.manual_qty && line.manual_po === null && !rows.some(t => t.asin === asin && t.po)) out.qtyOnly.push(asin);
   }
   out.absent = rows.filter(t => !seen.has(t.asin)).map(t => t.asin);
