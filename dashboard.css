@@ -1020,7 +1020,7 @@ button.ch-step{cursor:pointer}button.ch-step:hover,.ch-step[aria-pressed="true"]
 #dpBudCard .sk-head{margin-bottom:4px;align-items:center}#dpBudCard .fld{display:flex;align-items:center}
 /* the two steps of the quote file: one low line each */
 #vmQuote .fs-step{flex-direction:row;flex-wrap:wrap;justify-content:flex-start;text-align:left;gap:4px 12px;padding:10px 14px 10px 44px}
-#vmQuote .fs-n{top:14px}#vmQuote .fs-ico{display:none}#vmQuote .fs-step small{flex:1 0 100%}
+#vmQuote .fs-n{top:14px}#vmQuote .fs-ico{display:none}#vmQuote .fs-step small{flex:1 0 100%}#vmQuote .fs-step small:empty{display:none}
 .deal-ui .sk-dlg a,.deal-ui .sk-was a{color:var(--navy);font-weight:600;text-underline-offset:2px}
 .deal-ui .sk-form label{align-content:start}
 .date-read{display:block;margin-top:3px;font-size:12px;font-weight:600;color:var(--navy)}
