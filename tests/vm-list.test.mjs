@@ -241,7 +241,23 @@ test('the year next to 3M: the running one, and in its first 90 days the whole y
 test('AMS of the year before, read in January: no day of the new year in it, no day twice', async () => {
   const one = yearDays('2025-12-20', '2027-01-05').map(date => ({sku: 'SK00', date, units: date.startsWith('2026') ? 2 : 50}));
   db = {...sample(), sales: one}; const n = await INV.fresh(['SK00'], ['SK00']), y = await INV.year(['SK00'], ['SK00'], n);
-  assert.equal(y.year, '2026'); assert.equal(y.days.length, 365); assert.equal(new Set(y.days).size, 365); assert.equal(INV.ams(y.by.get('SK00'), y.days, y.cal).ams, 60);
+  assert.equal(y.year, '2026'); assert.equal(y.days.length, 365); assert.equal(new Set(y.days).size, 365); assert.equal(INV.amsYear('SK00', y.by.get('SK00'), y).ams, 60);
+});
+test('AMS of the year of a SKU that began to sell in it: from its first day with sales, on both pages', async () => {
+  fail = null; store = new Map(); Object.assign(INV._state, {sales: null, daily: null});
+  const all = yearDays('2025-06-01', MAX), of = (id, from, units) => all.filter(d => d >= from).map(date => ({sku: id, date, units}));
+  // SK00 the whole time; SK01 new on 20/11; SK02 sold in 2025, then nothing until 1/11; SK03 new on 1/11 with a row of 0 before; SK04 new, 6 days out of stock
+  db = {...sample(), sales: [...of('SK00', '2025-06-01', 5), ...of('SK01', '2026-11-20', 2), ...of('SK02', '2026-11-01', 2), {sku: 'SK02', date: '2025-08-01', units: 9},
+    {sku: 'SK03', date: '2026-10-20', units: 0}, ...of('SK03', '2026-11-01', 3), ...of('SK04', '2026-11-01', 4).map((r, i) => i > 9 && i < 16 ? {...r, units: 0} : r)]};
+  const shown = TEN.map(s => s.sku), n = await INV.fresh(shown, shown), y = await INV.year(shown, shown, n), inv = await tab();
+  const now = VL.now(TEN.map(s => ({sku: s.sku, start: ''})), {...n, skus: db.skus}, y, '2027-01-01', INV), year = k => now.get(k).amsY;
+  assert.deepEqual([...y.first.keys()].sort(), ['SK01', 'SK03', 'SK04']); assert.equal(y.first.get('SK03'), '2026-11-01');
+  assert.deepEqual(['SK00', 'SK01', 'SK03', 'SK04'].map(year), [150, 60, 90, 120]); assert.ok(year('SK02') < 10, 'an old SKU that came back counts its days of 0');
+  assert.ok(now.get('SK01').ams3 < 30, '3M keeps its 90 days');
+  inv.forEach((r, k) => { assert.equal(r.ams26, now.get(k).amsY, k); assert.equal(r.moc26, now.get(k).mocY, k); });
+  assert.equal(inv.get('SK01').a26.since, '2026-11-20'); assert.equal(inv.get('SK01').a26.nMissing, 0); assert.equal(inv.get('SK04').a26.nOos, 6);
+  INV._state.sales = INV._state.daily = null; calls = []; const again = await tab();   // from the browser's copy
+  assert.ok(!calls.includes('sales_trend_by_sku')); assert.equal(again.get('SK01').ams26, 60);
 });
 test('stock until the deal: with the lots that arrive before its own first day; what is unknown stays unknown', () => {
   const o = nums({sell: [stock('AAA1', 200, 50)], sales: sells('AAA1', 100), inc: [lot('AAA1', 150, '2027-01-08')]}); o.skus = [sku('AAA1'), sku('BBB2')];
@@ -369,7 +385,7 @@ test('a quoted month: under the status of each ASIN who it waits for, and the fi
   const month = {vm_lists: [{...CLOSED, round_no: 1}], vm_list_lines: [line('SK01'), line('SK02'), line('SK03')], vm_quote_rounds: [{month: '2027-01-01', round_no: 1, file_name: 'x.csv', loaded_at: '2026-12-24T01:00:00Z', loaded_by_name: 'Lead'}],
     vm_deal_asins: [of('SK01', 'pending'), of('SK02', 'declined'), of('SK03', 'waiting')], vm_quote_lines: [], vm_list_changes: [], deal_plan: []};
   const at = async (role, edit = () => {}) => { db = {...sample(), ...month}; db.skus.forEach(k => { if(['SK01', 'SK02', 'SK03'].includes(k.sku)) k.pic = 'Pic A'; }); edit(); return open(role); };
-  const $ = await at('lead'), t = $('vmTable').innerHTML; assert.match(t, /data-row="SK01"[^]*?Chờ PIC quyết định[^]*?Đang chờ Pic A/); assert.equal(t.match(/Đang chờ /g).length, 1, 'a declined ASIN waits for nobody');
+  const $ = await at('lead'), t = $('vmTable').innerHTML; assert.match(t, /data-row="SK01"[^]*?Chờ PIC quyết định[^]*?data-l="PIC">Pic A</); assert.equal(t.match(/Đang chờ /g), null, 'its PIC has a column; a declined ASIN waits for nobody');
   assert.equal($('vmProg').hidden, false, 'with the prices the progress is back');
   assert.deepEqual(box.options('holder').list.map(x => [x.text, x.n]), [['Pic A', 1], ['VM', 1], ['Không chờ ai', 1]]);
   box.set('holder', ['-']); assert.deepEqual([...$('vmTable').innerHTML.matchAll(/data-row="([^"]+)"/g)].map(m => m[1]), ['SK02']);

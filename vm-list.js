@@ -49,7 +49,7 @@ function build(skus, nums, start, INV, items = new Map()){
 function now(deals, nums, year, start, INV){
   const starts = new Map(deals.map(r => [r.sku, {start_date: r.start || null}])), has = new Set([...nums.sell, ...nums.asin].map(r => r.sku));
   return new Map(build(nums.skus.filter(s => starts.has(s.sku)), nums, start, INV, starts).map(r => {
-    const known = has.has(r.sku), of = v => known ? v : null, y = year ? INV.ams(year.by.get(r.sku), year.days, year.cal) : undefined;
+    const known = has.has(r.sku), of = v => known ? v : null, y = year ? INV.amsYear(r.sku, year.by.get(r.sku), year) : undefined;
     return [r.sku, {ams3: r.ams, amsY: y && y.ams, moc3: of(r.moc), mocY: y && of(INV.moc(r.tot, y)), y4a: of(r.y4a), amz: of(r.amz), inv: of(r.tot), inc: of(r.inc), invDeal: of(r.tot + r.inc)}];
   }));
 }
