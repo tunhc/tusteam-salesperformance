@@ -469,7 +469,7 @@ const EXPECTED = 'Dự kiến', DETAIL = [['Kết quả thật', [['ran', 'Đã 
   [EXPECTED, [['units', 'Unit'], ['gmv', 'GMV'], ['cost', 'Chi phí'], ['cm3_deal', 'CM3 tại giá deal'], ['cm3_normal', 'CM3 thường'], ['uplift_discount', 'Uplift giảm giá'], ['uplift_type', 'Uplift ngoài giảm giá'], ['max_funding', 'Funding tối đa']]],
   ['Thông tin khác', [['asin', 'ASIN'], ['status', 'Trạng thái'], ['days', 'Số ngày'], ['event', 'Event'], ['promo_code', 'Mã promotion'], ['promo_link', 'Link promo'], ['reason', 'Lý do'], ['note', 'Ghi chú']]]];
 const openRows = new Set(); let full = false; try { full = localStorage.getItem('dp-cols') === 'full'; } catch(e){}
-const detailHtml = d => `<div class="dp-more"><div class="dp-more-act">${COLS[1][3](d)}${V2.trendButton(d.sku, 'Xem sức bán')}</div><div class="dp-more-g">${DETAIL.filter(x => !d.old || x[0] !== EXPECTED).map(([title, items]) => `<section><h4>${title}</h4><dl>${items.filter(x => !x[3] || x[3](d)).map(([k, label, cell]) => `<div><dt>${label}</dt><dd>${(cell || COLS.find(c => c[0] === k)[3])(d)}</dd></div>`).join('')}</dl></section>`).join('')}${d.old ? fileHtml(d.old, d) : ''}</div></div>`;
+const detailHtml = d => `<div class="dp-more"><div class="dp-more-act">${COLS[1][3](d)}${V2.trendButton(d.sku, 'Xem sức bán')}</div><div class="dp-more-g">${DETAIL.filter(x => !d.old || x[0] !== EXPECTED).map(([title, items]) => `<section><h4>${title}${title === EXPECTED ? R.forecastTip() : ''}</h4><dl>${items.filter(x => !x[3] || x[3](d)).map(([k, label, cell]) => `<div><dt>${label}</dt><dd>${(cell || COLS.find(c => c[0] === k)[3])(d)}</dd></div>`).join('')}</dl></section>`).join('')}${d.old ? fileHtml(d.old, d) : ''}</div></div>`;
 // by Main PL, those without one last; in a PL what runs first, then what comes, what is done and what was cancelled. shutPls = the PLs folded away
 const shutPls = new Set(), plOf = d => (skuOf(d).main_pl || '').trim();
 // the uplift of all these deals together, in words: 'Unit ×1.4 · GV ×1.2 · CR ×1.2', '' = none of them has one
@@ -513,7 +513,7 @@ function showActual(id){
     ${a.label ? `<div></div>` : ''}
     ${a.missing.length ? notice(`Thiếu số ngày ${dayList(a.missing)}: chưa có số bán của cả team nên không tính là ngày đã chạy.`) : ''}${also ? notice(also + '.') : ''}${d.vm ? '<div class="dp-moved" role="status"></div>' : ''}
     ${lostHtml(d)}${riseHtml(d)}${resultHtml(d, a, item)}
-    <div class="dp-nums">${item('Unit dự kiến, cả deal', or(d.units, int))}${bsrHtml(d, item)}</div>
+    <div class="dp-nums">${item('Unit dự kiến, cả deal' + R.forecastTip(), or(d.units, int))}${bsrHtml(d, item)}</div>
     <div class="tablewrap dp-wrap"><table><thead><tr><th>Promo đã chi</th><th class="num">Số tiền</th></tr></thead><tbody>${[...(d.vm ? [[`VM (${money(d.funding)} × ${int(a.units)} unit)`, a.vm]] : []), ['Deal', a.deal], ['Coupon', a.coupon], ['Discount', a.discount], ...(a.other ? [['Chưa rõ loại', a.other]] : [])].map(([t, v]) => `<tr><td>${t}</td><td class="num">${money(v)}</td></tr>`).join('')}
       <tr><td><b>Tổng</b></td><td class="num"><b>${money(a.promo)}</b></td></tr><tr><td>${d.vm ? 'Funding VM dự kiến cả deal' : 'Chi phí dự kiến cả deal'}</td><td class="num">${or(d.cost, v => money(v))}${a.used === null ? '' : `<small> đã dùng ${pct(a.used)}</small>`}${a.over ? ` <span class="dp-bad">vượt ${money(a.over)}</span>` : ''}</td></tr></tbody></table></div>
     ${a.unsplit.length ? `<p>Ngày ${dayList(a.unsplit)} mới có file theo giờ: chưa tách được deal và discount, đang nằm chung ở Deal.</p>` : ''}
@@ -576,7 +576,7 @@ function showDeal(id){
   const real = open ? s === 'next' ? '' : item('Unit bán thật', '—', 'Có khi kỳ đã khóa') : a ? item('Unit bán thật', int(a.units), a.left && d.end_date < R.today(new Date()) ? 'Còn chờ số bán ngày cuối' : '') + ups(rise(d)).map(([k, label, v]) => item(`Uplift ${label}`, up(v), fromTo(rise(d), k))).join('')
     : s === 'next' ? '' : item('Unit bán thật', '—', actual(d) === undefined ? salesError ? 'Chưa đọc được số bán' : 'Đang tải…' : A.NO_SALES);
   dialog(`${d.type}, SKU ${d.sku}`, `<div class="dp-who">${pic(d, 'lg')}<div><b>${esc(skuOf(d).product_name) || ''}</b>${V2.trendButton(d.sku, 'Xem sức bán')}</div></div><div class="dc-legend"><span><span class="dc-key ${s}"><i class="dc-i" aria-hidden="true">${C.STATUS[s][0]}</i></span><b>${C.STATUS[s][1]}</b></span></div>${lostHtml(d)}
-    <div class="dp-nums">${item('Main PL', esc(skuOf(d).main_pl) || 'Chưa có')}${item('Ngày chạy', span(d), `${d.days} ngày`)}${item('Giá deal', or(d.price, v => money(v)))}${item('Funding mỗi unit', or(d.funding, v => money(v)))}${item('Unit dự kiến', d.units === null ? 'Chưa có' : int(d.units))}${real}</div>
+    <div class="dp-nums">${item('Main PL', esc(skuOf(d).main_pl) || 'Chưa có')}${item('Ngày chạy', span(d), `${d.days} ngày`)}${item('Giá deal', or(d.price, v => money(v)))}${item('Funding mỗi unit', or(d.funding, v => money(v)))}${item('Unit dự kiến' + R.forecastTip(), d.units === null ? 'Chưa có' : int(d.units))}${real}</div>
     ${d.vm ? `<p>${esc(d.status)}. ${open ? 'Chỉ để xem, sửa ở trang VM deal.' : 'Chỉ leader sửa được, ở phần Bảng hoặc trang VM deal.'}</p>` : ''}`, [...(a || seen(d) ? [['Số thật từng ngày', box => { box.close(); showActual(d.id); }]] : []), ['Đóng', close, true]]);
 }
 
@@ -670,7 +670,7 @@ async function loadFormula(){
 // ---------------- table of deals ----------------
 // cols = [key, header, number?], by = the column it is sorted by and the direction, cell(column, row)
 const headHtml = (cols, by) => cols.map(([k, label, num]) => !k ? '<th></th>' :
-    `<th${num ? ' class="num"' : ''} aria-sort="${by.key === k ? by.dir > 0 ? 'ascending' : 'descending' : 'none'}"><button type="button" class="sk-sort" data-sort="${k}">${label}${by.key === k ? by.dir > 0 ? ' ▲' : ' ▼' : ''}</button></th>`).join('');
+    `<th${num ? ' class="num"' : ''} aria-sort="${by.key === k ? by.dir > 0 ? 'ascending' : 'descending' : 'none'}"><button type="button" class="sk-sort" data-sort="${k}">${label}${by.key === k ? by.dir > 0 ? ' ▲' : ' ▼' : ''}</button>${k === 'units' || label === 'Bán được' ? R.forecastTip() : ''}</th>`).join('');
 const tableHtml = (cols, list, by, cell, attr = () => '') => `<div class="tablewrap sk-wrap dp-wrap"><table><thead><tr>${headHtml(cols, by)}</tr></thead>
     <tbody>${list.map(d => `<tr${attr(d)}>${cols.map(c => `<td${c[2] ? ' class="num"' : ''}>${cell(c, d)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 const kindOf = d => d.old ? 2 : d.vm ? 1 : 0;   // rows that are equal in the sorted column: Vendor Central, VM, old file
@@ -769,7 +769,7 @@ function numbersHtml(d, how){
   return `${badges(d) ? `<div>${badges(d)}</div>` : ''}
     <div class="sk-cm3"><span>CM3 tại giá deal, mỗi unit</span><b${d.cm3_deal < 0 ? ' class="bad"' : ''}>${or(d.cm3_deal, v => money(v))}</b>${d.cm3_deal === null ? '' : `<small>${pct(d.cm3_deal / d.price)} của giá deal</small>`}</div>
     <div class="dp-nums">${item('CM3 thường', or(d.cm3_normal, v => money(v)), or(d.cm3_normal, v => pct(v / d.normal_price)))}${item('Funding tối đa', or(d.max_funding, v => money(v)), 'để CM3 không âm')}${item('% giảm giá', off(d), or(d.price_now, v => 'giá đang bán ' + money(v)))}
-      ${item('Uplift giảm giá', or(d.uplift_discount, times))}${item('Uplift ngoài giảm giá', times(d.uplift_type))}${item('Unit dự kiến', or(d.units, int), `${d.units_per_day.toFixed(1)} mỗi ngày × ${d.days} ngày${h ? ' ' + h.uplift : ''}`)}
+      ${item('Uplift giảm giá', or(d.uplift_discount, times))}${item('Uplift ngoài giảm giá', times(d.uplift_type))}${item('Unit dự kiến' + R.forecastTip(), or(d.units, int), `${d.units_per_day.toFixed(1)} mỗi ngày × ${d.days} ngày${h ? ' ' + h.uplift : ''}`)}
       ${item('GMV dự kiến', or(d.gmv, v => money(v, 0)))}${item('Chi phí dự kiến', or(d.cost, v => money(v)), 'unit × funding')}</div>
     ${h ? `<p>${h.range ? `<b>${h.range.replace(/^t/, 'T')}</b> (8 trên 10 deal cũ nằm trong khoảng như vậy).` : ''}${h.weak.length ? ` Dễ lệch nhiều vì ${esc(h.weak.join(', '))}.` : ''}<br>Uplift ${h.uplift} = ${esc(h.parts)}.</p>` : ''}
     <p>Số bán trung bình của ${dmy(d.units_from).slice(0, 5)}–${dmy(d.units_to)}${d.price_source ? `, giá đang bán theo ${esc(d.price_source)}` : ''}, Ads ${pct(d.ads_rate)} GMV.</p>`;

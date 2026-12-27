@@ -506,7 +506,7 @@ function drawTable(){
   shown = (group === 'step' ? stepRows() : hit.filter(r => inPart(r, group))).sort((a, b) => { const x = by(a), y = by(b); return first(a) - first(b) || sort.dir * (col[2] ? (x === y ? 0 : x - y) : String(x).localeCompare(String(y), 'vi')) || (a.sku < b.sku ? -1 : 1); });
   const kept = group in CLOSED ? shown.filter(r => may(r) && !shutPls.has(partOf(r))) : [];
   [...picked].forEach(k => { if(!kept.some(r => r.sku === k)) picked.delete(k); });   // only what is on screen can be chosen
-  const head = ([k, label, num]) => !k ? '<th></th>' : `<th${num ? ' class="num"' : ''} aria-sort="${sort.key === k ? sort.dir > 0 ? 'ascending' : 'descending' : 'none'}">${k === 'sku' && kept.length ? '<input type="checkbox" id="vmAll" aria-label="Chọn tất cả"> ' : ''}<button type="button" class="sk-sort" data-sort="${k}">${label}${sort.key === k ? sort.dir > 0 ? ' ▲' : ' ▼' : ''}</button></th>`;
+  const head = ([k, label, num]) => !k ? '<th></th>' : `<th${num ? ' class="num"' : ''} aria-sort="${sort.key === k ? sort.dir > 0 ? 'ascending' : 'descending' : 'none'}">${k === 'sku' && kept.length ? '<input type="checkbox" id="vmAll" aria-label="Chọn tất cả"> ' : ''}<button type="button" class="sk-sort" data-sort="${k}">${label}${sort.key === k ? sort.dir > 0 ? ' ▲' : ' ▼' : ''}</button>${k === 'units' ? DealRules.forecastTip() : ''}</th>`;
   const of1 = all.filter(r => (group === 'step' ? !!r.status : inPart(r, group)) && (!solo() || has('pic', '', text(r.pic), owners.get(r.sku)))), found = !shown.length && searched() && boxed() ? of1.filter(quick).length : 0;   // found by the search, but the boxes leave them out
   drawCount(of1.length); if(boxes) boxes.refresh();
   $('vmTable').innerHTML = shown.length ? shortHtml(shown, columns, head)

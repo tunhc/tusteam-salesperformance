@@ -64,6 +64,11 @@ function howText(how, perDay){
   return {uplift: x(how.uplift), range: how.unitsLow === null ? '' : `thường từ ${n(how.unitsLow)} đến ${n(how.unitsHigh)} unit`, parts: parts.join(' · ') + (Math.abs(all / how.uplift - 1) > .01 ? `, chặn ở ${x(how.uplift)}` : ''),
     weak: [...(p.sale > 1 + 1e-9 ? ['deal trùng ngày sale lớn'] : []), ...(how.deep ? ['giảm trên 40%, trước giờ gần như chưa có deal nào như vậy'] : []), ...(perDay < 3 ? ['SKU bán dưới 3 unit mỗi ngày'] : []), ...(how.deals ? [] : ['SKU chưa có deal nào để học'])]};
 }
+// what stands behind the (i) next to expected units, on Kế hoạch deal and VM deal. The two percentages are uplift_models.scores of 27/12/2026 (0.39 a deal, 0.18 a month), rounded: a monthly run that is more than 10 points worse is not used
+const FORECAST = '<span class="tip-h">Số dự kiến tính thế nào?</span><span class="tip-f">Bán mỗi ngày × số ngày chạy × uplift</span><span class="tip-x">Ví dụ: 10 unit × 10 ngày × 2 = 200 unit</span>'
+  + '<span class="tip-l"><b>Bán mỗi ngày</b>: trung bình 15 ngày gần nhất.</span><span class="tip-l"><b>Uplift</b>: trong deal bán gấp mấy lần ngày thường. Học từ deal cũ của team, mỗi tháng học lại.</span><span class="tip-l">SKU chưa có deal nào thì lấy theo Product Line.</span>'
+  + '<span class="tip-h">Tin được tới đâu?</span><span class="tip-p">Đây là ước lượng. Từng deal thường lệch khoảng <b>40%</b>, cộng cả tháng khoảng <b>20%</b>.</span><span class="tip-p">Dễ lệch nhất: Prime Day, SKU chưa có deal nào, SKU bán dưới 3 unit mỗi ngày.</span>';
+const forecastTip = () => window.tipI ? window.tipI(FORECAST) : '';
 const lacks = d => d.missing.length > 0;
 // a stored deal that lacks numbers, with those that can be worked out now. What is stored stays.
 // → {row: as to show it, more: there is a number to store}
@@ -233,5 +238,5 @@ function readEvent(form, events, id){
   return {event, errors};
 }
 
-return {TYPES, STATUSES, LABEL, NO_REASON, SAID, LEVELS, LEVEL_KIND, OUT_UNITS, runs, toHandle, settles, budget, scope, promoUsed, vmBudget, vmShown, vmId, vmRow, VM_LOCKED, oldRow, sameVm, around, aroundText, lacking, waits, months, today, started, month, loadAt, read, input, sameInputs, work, howText, fill, money, lacks, needsReason, labels, labelKind, overlaps, vmClash, lastEnd, diff, readEvent};
+return {TYPES, STATUSES, LABEL, NO_REASON, SAID, LEVELS, LEVEL_KIND, OUT_UNITS, runs, toHandle, settles, budget, scope, promoUsed, vmBudget, vmShown, vmId, vmRow, VM_LOCKED, oldRow, sameVm, around, aroundText, lacking, waits, months, today, started, month, loadAt, read, input, sameInputs, work, howText, forecastTip, fill, money, lacks, needsReason, labels, labelKind, overlaps, vmClash, lastEnd, diff, readEvent};
 })();

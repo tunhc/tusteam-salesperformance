@@ -160,7 +160,7 @@ window.ttWithXLSX = function(fn){
   window.ttXLSX().then(function(){ fn(); }, function(e){ alert(e.message); });
 };
 // Loaded last: a document.write()-ed script at the top would stall the parser before the shell markup above exists.
-document.write('<script src="tip.js?v=5"><\/script>');
+document.write('<script src="tip.js?v=6"><\/script>');
 // A date box shows the date the way the browser is set, often month first; every other date here is day first. So the chosen day is written out under it.
 (function(){
   var DAY = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];

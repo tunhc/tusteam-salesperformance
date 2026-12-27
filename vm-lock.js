@@ -77,7 +77,7 @@ async function open(page, again = {}){
       `<tr><td><b>${esc(q.pl) || 'Chưa có Main PL'}</b></td><td>${q.month.slice(5)}/${q.month.slice(0, 4)}</td><td><span class="badge ${DR.LEVEL_KIND[DR.LEVELS.indexOf(q.level)]}">${q.level}</span>${lack(q)}</td><td class="num">${cents(q.promo.expected)}</td><td class="num">${over(q, q.promo.diff)}</td><td class="num">${cents(q.mkt.expected)}</td><td class="num">${over(q, q.mkt.diff)}</td></tr>`).join('')}</tbody></table></div><p class="hint">Tính theo các ASIN sẽ chạy, deal VC và số đã chi. Vượt ngân sách vẫn khóa được.</p>`);
   }
 
-  const table = (heads, body) => `<div class="tablewrap"><table><thead><tr>${heads.map(h => `<th${/^(Giá|CM3|Unit)/.test(h) ? ' class="num"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`;
+  const table = (heads, body) => `<div class="tablewrap"><table><thead><tr>${heads.map(h => `<th${/^(Giá|CM3|Unit)/.test(h) ? ' class="num"' : ''}>${h}${h === 'Unit' ? DR.forecastTip() : ''}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`;
   const td = (v, num) => `<td${num ? ' class="num"' : ''}>${v}</td>`, days = x => x.start && x.end ? `${dm(x.start)}–${dmy(x.end)}` : x.noDate ? '<b class="dp-bad">Chưa có ngày</b>' : 'chưa chọn';
   const who = x => td(`<b>${esc(x.row.sku)}</b>`) + td(esc(x.row.asin)) + td(esc(picName(x.row.pic))) + td(badge(...VQ.STATUS[x.row.status])) + td(esc(VQ.awaits(x.row) || '—')) + td(days(x));
   const stuck = x => x.open && x.clash.length ? `${badge('Vướng deal VC', 'red')} ${esc(vcText(x.clash))}` : '';
