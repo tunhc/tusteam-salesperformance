@@ -28,7 +28,6 @@ const badge = {over: 'amber', coming: 'amber', nosales: 'red', added: 'gray', la
 const cover = v => v === null ? '—' : v.toFixed(2);
 const sortCover = (r, k) => r[k] === null ? (r.tot > 0 ? Infinity : -1) : r[k];   // stock without sales lasts for ever
 const picName = p => p === VL.NOBODY ? 'Chưa có PIC' : p;
-const pickCell = r => may(r) && r.group !== 'out' && r.group !== 'removed' && r.group !== 'noasin' ? `<label class="vm-pick"><input type="checkbox" data-pick="${esc(r.sku)}"${picked.has(r.sku) ? ' checked' : ''}><b${pid(r)}>${esc(r.sku)}</b></label>${V2.trendButton(r.sku)}` : `<b${pid(r)}>${esc(r.sku)}</b>${V2.trendButton(r.sku)}`;
 // The ASIN opens its page on Amazon; the pointer on it, on the SKU or on the name shows the card of the product (V2.hoverCard), as in Market
 const asinCell = r => r.asin ? `<a class="vm-asin" data-pid="${esc(r.asin)}" href="https://www.amazon.com/dp/${encodeURIComponent(r.asin)}" target="_blank" rel="noopener noreferrer">${esc(r.asin)}</a>` : '—';
 const pid = r => r.asin ? ` data-pid="${esc(r.asin)}"` : '';
@@ -42,7 +41,7 @@ async function loadProducts(){
 }
 const productOf = asin => { const k = products.get(asin) || {}, r = shown.find(x => x.asin === asin) || {}; return {...k, brand: k.brand || 'Yes4All', title: k.title || r.name, y4a: true}; };
 // key ('' = cannot be sorted), header, number?, cell, what it sorts by (the cell's field when left out)
-const COLS = [['sku', 'SKU', 0, pickCell],
+const COLS = [['sku', 'SKU', 0, r => esc(r.sku)],
   ['', '', 0, r => action(r)], ['asin', 'ASIN', 0, asinCell], ['name', 'Tên sản phẩm', 0, r => esc(r.name)],
   ['why', 'Lý do', 0, r => r.reasons.map(k => badge[k] ? `<span class="badge ${badge[k]}">${VL.REASON[k]}</span>` : VL.REASON[k]).join(' ') + (r.group === 'removed' && r.by ? `<small class="sk-was">${esc(r.by)} chọn không check</small>` : ''), r => r.reasons.map(k => VL.REASON[k]).join()],
   ['start', 'Ngày chạy', 0, r => dates(r)], ['event', 'Event', 0, r => esc(eventName(r)) || '—', r => eventName(r)],
@@ -68,7 +67,7 @@ const finalNotes = r => (r.offFile ? ' ' + OFF_FILE : '') + (r.clash.length ? ` 
 const lockedActs = r => { const b = (what, label, pri) => `<button class="btn small${pri ? ' primary' : ''}" type="button" data-locked="${what}" data-asin="${esc(r.asin)}" aria-label="${label} ${esc(r.sku)}">${label}</button>`;
   return r.final === 'run' ? (r.needsReason ? b('explain', 'Ghi lý do', 1) : '') + b('edit', 'Sửa') : r.price !== null && !VF.monthOver(month, today()) ? b('edit', 'Cho chạy lại') : ''; };
 // the same for the ASINs of a closed month (rows of VQ.term())
-const DEAL_COLS = [['sku', 'SKU', 0, pickCell], ['', '', 0, r => r.final ? `<span class="vk-act">${r.final === 'wait' && lead() ? `${VF.monthOver(month, today()) ? '' : `<button class="btn small primary" type="button" data-late="${esc(r.asin)}" aria-label="Nhập giá ${esc(r.sku)}">Nhập giá</button>`}<button class="btn small" type="button" data-drop="${esc(r.asin)}" aria-label="Không chạy ${esc(r.sku)}">Không chạy</button>` : lead() ? lockedActs(r) : ''}<button class="btn small" type="button" data-open="${esc(r.asin)}" aria-label="Mở ${esc(r.sku)}">Xem</button></span>` : `<button class="btn small${WD.waits(r, mine(), lead()) ? ' primary' : ''}" type="button" data-open="${esc(r.asin)}" aria-label="Mở ${esc(r.sku)}">${can(r) && r.status !== 'waiting' ? WD.waits(r, mine(), lead()) ? 'Quyết định' : 'Xem, đổi' : 'Xem'}</button>`], ['asin', 'ASIN', 0, r => asinCell(r) + (r.extra ? ' <span class="badge gray">VM tự thêm</span>' : '')], ['name', 'Tên sản phẩm', 0, r => esc(r.name)],
+const DEAL_COLS = [['sku', 'SKU', 0, r => esc(r.sku)], ['', '', 0, r => r.final ? `<span class="vk-act">${r.final === 'wait' && lead() ? `${VF.monthOver(month, today()) ? '' : `<button class="btn small primary" type="button" data-late="${esc(r.asin)}" aria-label="Nhập giá ${esc(r.sku)}">Nhập giá</button>`}<button class="btn small" type="button" data-drop="${esc(r.asin)}" aria-label="Không chạy ${esc(r.sku)}">Không chạy</button>` : lead() ? lockedActs(r) : ''}<button class="btn small" type="button" data-open="${esc(r.asin)}" aria-label="Mở ${esc(r.sku)}">Xem</button></span>` : `<button class="btn small${WD.waits(r, mine(), lead()) ? ' primary' : ''}" type="button" data-open="${esc(r.asin)}" aria-label="Mở ${esc(r.sku)}">${can(r) && r.status !== 'waiting' ? WD.waits(r, mine(), lead()) ? 'Quyết định' : 'Xem, đổi' : 'Xem'}</button>`], ['asin', 'ASIN', 0, r => asinCell(r) + (r.extra ? ' <span class="badge gray">VM tự thêm</span>' : '')], ['name', 'Tên sản phẩm', 0, r => esc(r.name)],
   ['status', 'Trạng thái', 0, r => `<span class="badge ${VQ.LABELS[r.state][1]}">${VQ.LABELS[r.state][0]}</span>` + (r.final ? finalNotes(r) : '') + (r.final ? '' : r.noVrp && r.status === 'waiting' ? ' <span class="badge red">Thiếu VRP</span>' : '') + (r.needsReason && r.final !== 'skip' ? r.final ? ' <span class="badge red">CM3 âm, chưa có lý do</span>' : '<small class="sk-was">CM3 âm, cần lý do</small>' : '') + (r.status === 'returned' && !r.final ? small(`Lý do: <b>${esc(r.returnReason)}</b>`, `${esc(r.returnedBy)} trả ${clock(r.returnedAt)}`) : '') + (lead() && r.sentChanged ? ' ' + CHANGED : '') + (r.final ? '' : noCost(r)), r => VQ.LABELS[r.state][0]],
   ['holder', 'Đang giữ', 0, r => esc(r.holder)], ['price', 'Giá VM', 1, r => usd(r.price) + versus(r, 'price')], ['funding', 'Funding / unit', 1, r => usd(r.funding) + versus(r, 'funding')], ['round', 'Vòng', 1, r => r.round ?? '—'],
   ['ask', 'PIC đề nghị', 1, r => r.status === 'counter' ? `${usd(r.askPrice)} / ${usd(r.askFunding)}` : '—', r => r.status === 'counter' ? r.askPrice : -1],
@@ -86,7 +85,7 @@ const ASK_COLS = [dealCol('sku'), dealCol(''),
 const columnsOf = g => g === 'counter' ? ASK_COLS : ['quoted', 'wait', 'run', 'skip', 'late', 'step'].includes(g) ? DEAL_COLS : COLS;
 
 // ---------------- the compact table ----------------
-// One line an ASIN, by Main PL, with its picture; the rest of the columns opens under the row. "Đầy đủ" is the table with every column. Each short column sorts by its key
+// One line an ASIN, by Main PL, with its picture; the rest of the columns opens under the row. Each short column sorts by its key
 const ICON_BOX = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5zM3 7.5l9 4.5 9-4.5M12 12v9"/></svg>';
 const CHEV = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>';
 const imgOf = asin => { const f = (products.get(asin) || {}).image; return f ? `<img src="https://m.media-amazon.com/images/I/${encodeURIComponent(String(f).replace(/\.[a-z]+$/i, ''))}._SL200_.jpg" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''; };
@@ -106,13 +105,12 @@ const SHORT = {
     ['units', 'Dự kiến', r => decidedOf(r) && r.units !== null ? pair(`<b>${int(r.units)}</b> unit`, r.total !== null && `funding ${dealCell('total')(r)}`, r.po && `Manual PO${r.qty === null ? '' : ` ${int(r.qty)}`}`) : r.po ? pair('—', `Manual PO${r.qty === null ? '' : ` ${int(r.qty)}`}`) : '—'], ['start', 'Ngày chạy', whenCell], ['pic', 'PIC', picCell], ['', '', doCell(r => dealCell('')(r))]],
   ask: [['sku', 'ASIN', whoCell], ['askPrice', 'Giá PIC đề nghị', r => pair(`<b>${usd(r.askPrice)}</b>`, `VM ${usd(r.price)}, chênh ${VQ.diff(r.askPrice, r.price)}`)], ['askFunding', 'Funding PIC đề nghị', r => pair(`<b>${usd(r.askFunding)}</b>`, `VM ${usd(r.funding)}, chênh ${VQ.diff(r.askFunding, r.funding)}`)],
     ['cm3', 'CM3 tại giá đề nghị', r => cellOf(ASK_COLS, 'cm3')(r)], ['sent', 'File gửi VM', r => cellOf(ASK_COLS, 'sent')(r)], ['pic', 'PIC', r => picCell(r) + small(esc(r.picNote))], ['', '', doCell(r => dealCell('')(r))]]};
-// what opens under a row: every column of the full table, but the SKU, the buttons and the dates, which stand in the row
+// what opens under a row: every column of COLS, DEAL_COLS and ASK_COLS, but the SKU, the buttons and the dates, which stand in the row
 const DETAIL = {list: [['Tồn kho và sức bán', ['moc', 'after', 'inc', 'ams', 'y4a', 'amz']], ['Sản phẩm', ['name', 'asin', 'pl', 'lifecycle', 'channel']], ['Deal', ['why', 'event', 'pic']]],
   deal: [['VM báo giá', ['price', 'funding', 'round', 'lowest', 'vrp', 'list', 'was', 'star', 'note']], ['Quyết định', ['status', 'holder', 'ask', 'cm3', 'units', 'total', 'po']], ['Sản phẩm', ['name', 'asin', 'event', 'pic', 'pl', 'lifecycle', 'channel']]],
   ask: [['Giá', ['price', 'askPrice', 'dPrice']], ['Funding', ['funding', 'askFunding', 'dFunding', 'cm3']], ['PIC và file', ['name', 'asin', 'pic', 'picNote', 'sent']]]};
 const kindOf = cols => cols === COLS ? 'list' : cols === ASK_COLS ? 'ask' : 'deal';
 const openRows = new Set(), shutPls = new Set(), plOf = r => (r.pl || '').trim();
-let full = false; try { full = localStorage.getItem('vm-cols') === 'full'; } catch(e){}
 const detailHtml = (r, cols) => `<div class="dp-more"><div class="dp-more-g vm-more-g">${DETAIL[kindOf(cols)].map(([title, keys]) => `<section><h4>${title}</h4><dl>${keys.map(k => cols.find(c => c[0] === k)).map(c => `<div><dt>${c[1]}</dt><dd>${c[3](r)}</dd></div>`).join('')}</dl></section>`).join('')}</div></div>`;
 function plHead(pl, list, span){
   const shut = shutPls.has(pl), by = new Map(); if(list[0].state) list.forEach(r => by.set(r.state, (by.get(r.state) || 0) + 1));
@@ -313,8 +311,8 @@ const CHECK = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" strok
 const todo = () => deals.filter(r => WD.waits(r, mine(), lead()));
 const CLOCK = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>';
 function waitHtml(){
-  const own = rows.filter(r => r.group === 'list' && can(r)).length;
-  return `<span class="vm-w-i">${CLOCK}</span><div class="vm-w-t"><b>Đang chờ VM báo giá, bạn chưa cần làm gì</b><span>${own ? `${own} ASIN của bạn nằm trong danh sách hỏi giá tháng ${my(month)}. Khi có giá, các ASIN đó hiện ngay ở khung này để bạn đồng ý, trả giá hoặc từ chối.` : `Bạn không có ASIN nào trong danh sách hỏi giá tháng ${my(month)}.`}</span></div>`;
+  const own = rows.some(r => r.group === 'list' && can(r));
+  return `${CLOCK}<span><b>Đang chờ VM báo giá, bạn chưa cần làm gì.</b> ${own ? 'Khi có giá, ASIN của bạn hiện ngay ở đây để đồng ý, trả giá hoặc từ chối.' : `Bạn không có ASIN nào trong danh sách tháng ${my(month)}.`}</span>`;
 }
 function drawTodo(){
   $('vmTodo').className = 'card vm-top vm-todo' + (waiting() ? ' wait' : '');
@@ -436,22 +434,21 @@ function drawTable(){
   $('vmWhy').disabled = ofDeals;   // the reasons are those of the list, status and holder those of the quoted month
   ['vmSt', 'vmHolder'].forEach(id => { $(id).disabled = !ofDeals; $(id).parentElement && ($(id).parentElement.hidden = !closed || !detail.round); });
   drawChart();
-  const editor = lead() || !!mine(), wrap = $('vmTable').querySelector('.tablewrap'), was = wrap && [$('vmTable').dataset.of, wrap.scrollTop, wrap.scrollLeft], of = [month, closed, group, group === 'step' && step, sort.key, sort.dir, full].join();
+  const editor = lead() || !!mine(), wrap = $('vmTable').querySelector('.tablewrap'), was = wrap && [$('vmTable').dataset.of, wrap.scrollTop, wrap.scrollLeft], of = [month, closed, group, group === 'step' && step, sort.key, sort.dir].join();
   const po = lead() ? deals.filter(r => r.status === 'waiting' && r.po && !r.final) : [];
   $('vmWarn').innerHTML = closed && !catalog ? notice('Không tải được danh sách SKU nên chưa hiện được giá VM. Bấm Tải lại để thử lại.')
     : po.length ? notice(`<span><b>${po.length} ASIN có Manual PO nhưng chưa có giá VM</b>: ${po.map(r => `${esc(r.asin)} (${esc(r.sku)})`).join(', ')}. Lấy giá từ VM trước khi khóa kỳ.</span>`) : '';
-  $('vmGroups').innerHTML = parts.length === 1 ? `<span class="vm-one">${closed && !detail.round ? CLOSED.wait : CLOSED[parts[0]]} · ${n[parts[0]]}</span>` : parts.map(g => `<button class="cv-btn${g === group ? ' active' : ''}" type="button" data-g="${g}" aria-pressed="${g === group}">${g === 'step' ? `${CLOSED.step}: ${CH.labelOf(step)}` : closed && g === 'list' && !detail.round ? CLOSED.wait : (closed ? CLOSED : GROUPS)[g]} · ${n[g] || 0}</button>`).join('')
+  $('vmTitle').textContent = closed && !detail.round && !isLocked() ? 'Danh sách chờ funding VM' : 'ASIN hỏi VM';
+  $('vmGroups').innerHTML = parts.length === 1 ? '' : parts.map(g => `<button class="cv-btn${g === group ? ' active' : ''}" type="button" data-g="${g}" aria-pressed="${g === group}">${g === 'step' ? `${CLOSED.step}: ${CH.labelOf(step)}` : closed && g === 'list' && !detail.round ? CLOSED.wait : (closed ? CLOSED : GROUPS)[g]} · ${n[g] || 0}</button>`).join('')
     + (group === 'step' ? '<button class="btn small" type="button" data-unpick>Bỏ chọn</button>' : '')
     + (editor && !closed && group === 'list' ? '<button class="btn small" type="button" data-find>+ Thêm ASIN</button>' : '');
-  const cols = columns.filter(c => c[1] || ofDeals || (editor && !closed)), col = columns.find(c => c[0] === sort.key), by = col[4] || (r => r[sort.key]);
+  const col = columns.find(c => c[0] === sort.key), by = col[4] || (r => r[sort.key]);
   const first = r => r.final === 'run' && r.needsReason || r.offFile || r.clash && r.clash.length ? 0 : (r.status === 'returned' || !lead()) && WD.waits(r, mine(), lead()) ? 0 : 1;   // sent back to this person, and for a PIC every ASIN that waits for them: on top, whatever the table is sorted by
   shown = (group === 'step' ? stepRows() : hit.filter(r => inPart(r, group))).sort((a, b) => { const x = by(a), y = by(b); return first(a) - first(b) || sort.dir * (col[2] ? (x === y ? 0 : x - y) : String(x).localeCompare(String(y), 'vi')) || (a.sku < b.sku ? -1 : 1); });
-  const kept = group in CLOSED ? shown.filter(r => may(r) && (full || !shutPls.has(plOf(r)))) : [];
+  const kept = group in CLOSED ? shown.filter(r => may(r) && !shutPls.has(plOf(r))) : [];
   [...picked].forEach(k => { if(!kept.some(r => r.sku === k)) picked.delete(k); });   // only what is on screen can be chosen
   const head = ([k, label, num]) => !k ? '<th></th>' : `<th${num ? ' class="num"' : ''} aria-sort="${sort.key === k ? sort.dir > 0 ? 'ascending' : 'descending' : 'none'}">${k === 'sku' && kept.length ? '<input type="checkbox" id="vmAll" aria-label="Chọn tất cả"> ' : ''}<button type="button" class="sk-sort" data-sort="${k}">${label}${sort.key === k ? sort.dir > 0 ? ' ▲' : ' ▼' : ''}</button></th>`;
-  $('vmCols').innerHTML = [[false, 'Gọn'], [true, 'Đầy đủ']].map(([v, label]) => `<button class="cv-btn${v === full ? ' active' : ''}" type="button" data-c="${v}" aria-pressed="${v === full}" title="${v ? 'Mọi cột trên một bảng, kéo ngang để xem' : 'Mỗi ASIN một dòng, bấm vào dòng để xem chi tiết'}">${label}</button>`).join('');
-  $('vmTable').innerHTML = shown.length ? !full ? shortHtml(shown, columns, head) : `<div class="tablewrap sk-wrap"><table><thead><tr>${cols.map(head).join('')}</tr></thead>
-    <tbody>${shown.map(r => `<tr data-row="${esc(r.sku)}">${cols.map(([k, , num, cell]) => `<td${num ? ' class="num"' : k === 'name' ? ` class="name-cell" title="${esc(r.name)}"${pid(r)}` : ''}>${cell(r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+  $('vmTable').innerHTML = shown.length ? shortHtml(shown, columns, head)
     : `<div class="empty">Không có SKU nào${all.some(r => inPart(r, group)) ? ' khớp bộ lọc' : ' ở phần này'}.</div>`;
   $('vmTable').dataset.of = of;
   $('vmHint').textContent = ofDeals ? HINT[group] + (group === 'quoted' && lead() ? ' Deal đã đồng ý mà chưa ổn: mở ra, ghi lý do rồi bấm Trả về PIC.' : '') : closed ? isLocked() ? HINT.locked : detail.round ? HINT.closed : waiting() ? HINT.quiet : HINT.asked : group === 'list' && kept.length ? '' : HINT[group];   // the bar below has the hint then
@@ -738,7 +735,7 @@ function build(page){
     <div class="card vm-top vm-todo" id="vmTodo" role="status" hidden></div>
     <div class="card" id="vmQuote" hidden><div class="sk-head"><h3>Báo giá của VM</h3></div>${FileSteps.html('vq', {down: 'Tải file mẫu', button: 'Tải Excel', downNote: 'Vòng đầu có sẵn mọi ASIN của kỳ. Từ vòng 2 chỉ có ASIN PIC trả giá và ASIN chờ giá VM, thêm dòng khác được. Dán thẳng được bảy cột trong file của VM.',
       up: 'Kéo file đã điền vào đây', upNote: 'File .xlsx hoặc .csv. Funding là $ mỗi unit. Xem trước rồi mới lưu.'})}</div>
-    <div class="card dp-main" id="vmBody" hidden><div class="dp-main-h"><h3>ASIN hỏi VM ${window.tipI ? tipI(RULES) : ''}</h3><div class="cv-toggle" id="vmGroups" role="group" aria-label="Phần của danh sách"></div><div class="cv-toggle seg" id="vmCols" role="group" aria-label="Cách xem bảng"></div></div>
+    <div class="card dp-main" id="vmBody" hidden><div class="dp-main-h"><h3><span id="vmTitle">ASIN hỏi VM</span> ${window.tipI ? tipI(RULES) : ''}</h3><div class="cv-toggle" id="vmGroups" role="group" aria-label="Phần của danh sách"></div></div>
       <div class="filterbar"><div class="fld dp-find"><label for="vmQ">Tìm SKU</label><input type="text" id="vmQ" placeholder="SKU, ASIN hoặc tên" autocomplete="off"></div>${fld('vmSt', 'Trạng thái')}${fld('vmPic', 'PIC')}${fld('vmPl', 'Main PL')}
         <div class="dp-fbtn"><button class="btn small" id="vmMoreBtn" type="button" aria-expanded="false" aria-controls="vmMore">Bộ lọc khác</button><button class="btn small" id="vmClear" type="button" hidden>Xóa lọc</button></div>
         <div id="vmMore" hidden>${fld('vmHolder', 'Người giữ')}${fld('vmLc', 'Lifecycle')}${fld('vmWhy', 'Lý do')}</div></div>
@@ -762,7 +759,6 @@ function build(page){
   $('vmProg').onclick = e => { const b = e.target.closest('[data-who]'); if(!b || busy) return; const who = b.dataset.who; touch('pic', F.pic === who ? '' : who); again(); const now = $('vmPics').querySelector(`[data-who="${CSS.escape(who)}"]`); if(now) now.focus({preventScroll: true}); };
   $('vmMoreBtn').onclick = () => { const on = $('vmMore').hidden; $('vmMore').hidden = !on; $('vmMoreBtn').setAttribute('aria-expanded', String(on)); };
   $('vmClear').onclick = () => { ['pic', 'pl', 'lc', 'why', 'st', 'holder', 'q'].forEach(k => touch(k, '')); $('vmQ').value = ''; again(); $('vmQ').focus(); };
-  $('vmCols').onclick = e => { const b = e.target.closest('[data-c]'); if(!b) return; full = b.dataset.c === 'true'; try { localStorage.setItem('vm-cols', full ? 'full' : 'short'); } catch(err){} drawTable(); $('vmCols').querySelector('.active').focus(); };
   $('vmTop').onclick = e => { const b = e.target.closest('[data-act],[data-done]'); if(!b) return;
     if(b.dataset.done) reportDone(b.dataset.done); else ({close: closeList, file: () => downloadFile(), asks: downloadAsks, final: downloadFinal, lock: () => VmLock.open(offerPage), reopen, history: openHistory, events: () => detail.events.length ? eventBox.list() : eventBox.edit(null)})[b.dataset.act](); };
   FileSteps.wire('vq', () => downloadFile(true), openQuote);

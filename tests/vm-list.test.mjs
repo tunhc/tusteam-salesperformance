@@ -317,7 +317,7 @@ test('4.2 the page: who gets which buttons, before and after the closing', async
     // the ASIN is with the PIC of today, not with the one of the closing (SK01 has moved to Pic B)
     const p = await as('Pic B', shut), todo = p.$('vmTodo'); assert.doesNotMatch(p.acts, /data-act="(file|reopen)"/);
     // before the VM's first quote a PIC has nothing to do: a card says so and the table is only to be read
-    assert.equal(todo.hidden, false); assert.match(todo.innerHTML, /Đang chờ VM báo giá, bạn chưa cần làm gì/); assert.match(todo.innerHTML, /1 ASIN của bạn/); assert.doesNotMatch(todo.innerHTML, /<button/);
+    assert.equal(todo.hidden, false); assert.match(todo.innerHTML, /Đang chờ VM báo giá, bạn chưa cần làm gì/); assert.match(todo.innerHTML, /ASIN của bạn hiện ngay ở đây/); assert.equal(p.$('vmTitle').textContent, 'Danh sách chờ funding VM'); assert.equal(p.$('vmGroups').innerHTML, ''); assert.doesNotMatch(todo.innerHTML, /<button/);
     assert.equal(count(p.table, /data-row=/g) > 0, true); assert.doesNotMatch(p.table, /data-dates=|data-pick=/); assert.match(p.table, /Chưa chọn/); assert.equal(c.$('vmTodo').hidden, true, 'the leader has the file to send');
   } finally { fail = null; }
 });
@@ -339,7 +339,7 @@ test('the picture card: on the SKU, the ASIN and the name of a row, open and clo
     assert.ok(row.split(`data-pid="${asin}"`).length - 1 >= 3); assert.ok(row.includes(`href="https://www.amazon.com/dp/${asin}"`));
   }
 });
-test('the compact table: no column of the full one is lost, it is in the row or opens under it', () => {
+test('the table: every column is in the row or opens under it', () => {
   const code = source('vm-deal.js'), keys = s => [...s.matchAll(/\['([a-zA-Z0-9]+)', '/g)].map(m => m[1]), part = (from, to) => cut(code, from, to);
   const full = {list: keys(part('const COLS = [', '\nconst usd')), deal: keys(part('const DEAL_COLS = [', '// what the PICs ask for')), ask: keys(part('const ASK_COLS = [', '\nconst columnsOf'))};
   const detail = part('const DETAIL = {', '\nconst kindOf');
@@ -359,7 +359,6 @@ test('4.3 the page: the event of each ASIN, for everybody, open and closed', asy
   const EVENT = {id: 7, name: 'Example <event>', start_date: '2027-01-05', end_date: '2027-01-15', slots: [], version: 1}, items = [{month: '2027-01-01', ...it('SK01', {event_id: 7})}];
   for(const more of [{}, {vm_lists: [CLOSED], vm_list_lines: [line('SK01'), line('SK02')]}]) for(const role of ['lead', '']){
     db = {...sample(), deal_events: [EVENT], vm_list_items: items, ...more};
-    store.set('vm-cols', 'full'); const wide = (await open(role))('vmTable').innerHTML; store.delete('vm-cols'); assert.equal(wide.match(/data-sort="event"/g).length, 1); assert.match(wide, /data-row="SK01"[^]*?Example <event>/);
     const table = (await open(role))('vmTable').innerHTML; assert.equal(table.match(/Example <event>/g).length, 1); assert.match(table, /data-row="SK01"[^]*?Example <event>/);
   }
 });
