@@ -38,6 +38,7 @@ Yes4All TusTeam sales dashboard and portal: static HTML/JS pages served by GitHu
 
 ## Known pitfalls
 
+- Keep the empty `.nojekyll` in the root: without it GitHub Pages leaves out every folder that starts with `_`, and the pages load `supabase/functions/_shared/*.mjs` (no uplift formula = no deal can be saved).
 - Re-running any older `supabase_*.sql` recreates the open "public …" policies; re-run PART B of `supabase_auth.sql` right after.
 - Re-running `supabase_schema_v2.sql` puts back an old `freeze_review_week`; re-run `supabase_target_upload.sql` right after, or locked weeks lose their target record.
 - Re-running PART A of `supabase_auth.sql` redefines `is_member()`; re-run `supabase_guest.sql` right after, or guests can no longer sign up or read.
