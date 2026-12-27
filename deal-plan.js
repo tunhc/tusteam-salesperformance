@@ -5,7 +5,7 @@
 // "Kế hoạch cũ" shows the rows of the old Excel plan (supabase_deal_plan_old.sql), to look up only: nothing else on the page uses them, except "Dự báo đúng tới đâu".
 // What the deals really sold, their uplift against BAU and what they brought comes from deal_sales() every time the page opens and is stored nowhere; the comparison is in deal-actual.js.
 // What Amazon shows for them (badge, coupon, price, BSR) comes from deal_amazon() the same way; what it means is in deal-amazon.js (DealAmazon).
-// The calendar above the table shows the plan of one month as bars by Main PL, with the accepted VM deals, to look at only: deal-calendar.js (DealCalendar). Below it the uplift of every PL and the CM3 of every deal without and with the deal: deal-charts.js (DealCharts).
+// The calendar above the table shows the plan of one month as bars by Main PL, with the accepted VM deals, to look at only: deal-calendar.js (DealCalendar). Below it the CM3 of every deal without and with the deal: deal-charts.js (DealCharts).
 // "Dự báo đúng tới đâu" compares expected with real units by month, and shows what the uplift factors should be, going by the finished deals of the dashboard and of the old plan: deal-forecast.js (DealForecast).
 // There a leader or manager changes the factors: deal-factors.js (DealFactors). Without the factors no units are worked out and no new deal is saved.
 // The rules are in deal-rules.js (DealRules), the tables and the only way to write them in supabase_deal_plan.sql.
@@ -526,7 +526,7 @@ async function showMoved(at, d){
 const vmOnCalendar = () => [...lockedDeals(), ...(vmBudget || []).filter(d => !d.final && R.vmShown(d)).map(d => ({...d, id: R.vmId(d.month, d.asin), status: 'VM đã đồng ý', event_id: (vmEvents && vmEvents.get(d.month + d.sku)) ?? null, missing: []}))];
 // what the filters leave, but for the month, which is that of the calendar: the plan without removed, Cancelled and Rejected deals, and the VM deals
 const onCalendar = () => [...deals.map(shown).filter(R.runs), ...vmOnCalendar()].filter(d => passes(d, true) && found(d) && (!F.phase || phaseOf(d) === F.phase))
-  .map(d => ({deal: d, vm: !!d.vm, sku: d.sku, asin: d.asin || skuOf(d).asin || '', pl: (skuOf(d).main_pl || '').trim(), a: actual(d), u: rise(d), r: result(d)}));
+  .map(d => ({deal: d, vm: !!d.vm, sku: d.sku, asin: d.asin || skuOf(d).asin || '', pl: (skuOf(d).main_pl || '').trim(), a: actual(d), r: result(d)}));
 // the deals of the calendar for the CM3 chart. An accepted VM deal of a month that is not locked has the numbers stored when the PIC accepted it
 function cm3Chart(list){
   const own = new Map(vmDeals.map(d => [R.vmId(d.month, d.asin), d.numbers || {}]));
@@ -536,14 +536,13 @@ function drawCalendar(){
   $('dpCalCard').hidden = inFc(); if(inFc()) return;
   const box = $('dpCal'), day = R.today(new Date()), had = box.querySelector('.dc-cal'), at = had && had.dataset.month === calMonth ? had.scrollLeft : null, on = document.activeElement;
   const key = on && box.contains(on) ? ['deal', 'open', 'step', 'now', 'cm3', 'cm3all', 'cal'].map(k => on.dataset[k] !== undefined && `[data-${k}="${CSS.escape(on.dataset[k])}"]`).find(Boolean) : '';
-  const list = onCalendar(), rows = C.rows(list, calMonth, day), sum = calShut ? [] : C.compare(list, calMonth);
+  const list = onCalendar(), rows = C.rows(list, calMonth, day);
   const wait = [!sales && !salesError && everyDeal().some(d => A.tracked(d, day)) && 'số bán thật', !vmBudget && 'VM deal'].filter(Boolean);
   const html = `<div class="dc-bar-top"><h3>Lịch deal</h3><div class="dc-nav" role="group" aria-label="Chọn tháng"><button type="button" class="btn small" data-step="-1" aria-label="Tháng trước">‹</button><b role="status">Tháng ${my(calMonth)}</b><button type="button" class="btn small" data-step="1" aria-label="Tháng sau">›</button>${calMonth === day.slice(0, 7) ? '' : '<button type="button" class="btn small" data-now="">Tháng này</button>'}</div>
       <small>${[wait.length && `Đang tải ${wait.join(' và ')}…`, filtered() && 'Đang lọc như bảng bên dưới'].filter(Boolean).join(' ')}</small><div class="dc-fold"><button type="button" class="btn small" data-cal="" aria-expanded="${!calShut}">${calShut ? 'Mở lịch' : 'Thu gọn'}</button></div></div>
     ${calShut ? '' : `    ${vmError ? notice('Chưa đọc được VM deal của kỳ chưa khóa nên lịch <b>còn thiếu các deal đó</b>. Bấm Tải lại để thử lại.') : vmBudget && !vmEvents && F.event ? notice('Chưa đọc được event của VM deal nên bộ lọc Event có thể thiếu VM deal. Bấm Tải lại để thử lại.') : ''}
     ${rows.length ? C.legendHtml() + C.calendarHtml(rows, calMonth, day, opened, sku => pic({sku}, 'sm')) : '<div class="empty">Không có deal nào trong tháng này</div>'}
-    ${rows.length ? `<h4 class="dc-h">Uplift so với BAU, theo Main PL</h4><div class="hint">PL tăng nhiều nhất nằm trên cùng. BAU = trung bình những ngày không có funding và còn hàng, trong 30 ngày trước deal.</div>${sum.length ? C.chartHtml(sum) : `<div class="empty">${salesError ? 'Chưa đọc được số bán thật.' : wait.length ? 'Đang tải số bán thật…' : 'Chưa có deal nào có số bán trong tháng này.'}</div>`}
-      <h4 class="dc-h">Lời mỗi unit: giá thường và khi chạy deal</h4><div class="hint">Theo từng Main PL, deal lời ít nhất hoặc lỗ nằm trên cùng. Chỉ gồm deal bắt đầu trong tháng này, theo số dự kiến đã lưu. Bấm một dòng để xem deal.</div>${CH.cm3Html(cm3Chart(list), cm3All, d => pic(d, 'sm'))}` : ''}`}`;
+    ${rows.length ? `<h4 class="dc-h">Lời mỗi unit: giá thường và khi chạy deal</h4><div class="hint">Theo từng Main PL, deal lời ít nhất hoặc lỗ nằm trên cùng. Chỉ gồm deal bắt đầu trong tháng này, theo số dự kiến đã lưu. Bấm một dòng để xem deal.</div>${CH.cm3Html(cm3Chart(list), cm3All, d => pic(d, 'sm'))}` : ''}`}`;
   if(box.was === html) return;   // one that is open or in the hand stays as it is
   box.innerHTML = box.was = html;
   const now = box.querySelector('.dc-cal');

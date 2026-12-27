@@ -774,10 +774,6 @@ nav.tabs .dme-menu a[aria-current]{background:rgba(255,112,0,.1);font-weight:700
 .dc-key{display:inline-grid;place-items:center;width:24px;height:16px;border:1px solid var(--muted);border-left-width:4px;border-radius:5px;background:var(--card);color:var(--ink)}.dc-i{font-style:normal;font-size:11px;line-height:1}
 .dc-key.run{background:#E4EDF9;border-color:#3B78BF}.dc-key.done{background:var(--green-bg);border-color:var(--green)}.dc-key.loss{background:var(--red-bg);border-color:var(--red);border-style:double;border-width:3px}
 .dc-h{margin:18px 0 2px;font-size:13px;color:var(--navy)}
-.dc-chart{display:grid;gap:10px}.dc-line{display:grid;grid-template-columns:180px minmax(120px,1fr) 250px;gap:2px 12px;align-items:center;font-size:12.5px;color:var(--ink)}.dc-pn{overflow-wrap:anywhere}.dc-line small{grid-column:2/-1;color:var(--muted);font-size:12px}
-.dc-plot{position:relative;display:block;height:12px}.dc-plot span{position:absolute;left:0;border-radius:3px}.dc-plot .sold{top:0;bottom:0}.dc-plot .bau{top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--ink)}.dc-bau{display:inline-block;width:2px;height:14px;background:var(--ink)}.dc-plot i{position:absolute;right:2px;top:2px;font-style:normal;font-size:12px;line-height:16px;color:#fff}
-.dc-plot .sold,.dc-key.sold{background:#3B78BF}.dc-key.sold{border:0;border-radius:3px;height:12px}
-@media (max-width:760px){.dc-line{grid-template-columns:minmax(0,1fr)}.dc-line small{grid-column:1}}
 /* Kế hoạch deal, Dự báo đúng tới đâu (deal-forecast.js) */
 .df-wrap td small{color:var(--muted)}.df-big{font-size:15px;color:var(--ink)}.df-few,.df-way{color:var(--muted);font-size:12px}
 .df-open{border:0;background:none;padding:0;font:inherit;font-weight:700;color:var(--navy);text-decoration:underline;text-underline-offset:3px;cursor:pointer;text-align:left}.df-open:hover{color:var(--orange-dark)}.df-open:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
@@ -1631,14 +1627,6 @@ button.dp-tile{cursor:pointer;transition:border-color .15s,box-shadow .15s}butto
 :root[data-theme="dark"] .dc-key.done{background:var(--green-bg);border-color:var(--green)}
 :root[data-theme="dark"] .dc-key.loss{background:var(--red-bg);border-color:var(--red);border-style:double;border-width:3px}
 :root[data-theme="dark"] .dc-h{color:#C9DCF5}
-:root[data-theme="dark"] .dc-line{color:var(--ink)}
-:root[data-theme="dark"] .dc-line small{color:var(--muted)}
-:root[data-theme="dark"] .dc-plot span{border-radius:3px}
-:root[data-theme="dark"] .dc-plot .bau{background:var(--ink)}
-:root[data-theme="dark"] .dc-bau{background:var(--ink)}
-:root[data-theme="dark"] .dc-plot i{color:#fff}
-:root[data-theme="dark"] .dc-plot .sold,:root[data-theme="dark"] .dc-key.sold{background:#3B78BF}
-:root[data-theme="dark"] .dc-key.sold{border:0;border-radius:3px}
 :root[data-theme="dark"] .df-wrap td small{color:var(--muted)}
 :root[data-theme="dark"] .df-big{color:var(--ink)}
 :root[data-theme="dark"] .df-few,:root[data-theme="dark"] .df-way{color:var(--muted)}
