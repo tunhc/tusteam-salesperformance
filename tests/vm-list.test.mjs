@@ -307,7 +307,7 @@ test('4.2 the page: who gets which buttons, before and after the closing', async
   assert.equal(count(rows.view.table + rows.view.pics, /<button class="btn/g), 0); assert.equal(count(rows.view.acts, /<button/g), 1, 'the history'); assert.equal(count(rows.view.table, /type="checkbox"/g), 0);
   assert.equal(rows.pic.$('vmPic').innerHTML.match(/value="([^"]*)" selected/)[1], 'Pic A'); assert.equal(count(rows.pic.table, /data-op="remove"/g), count(rows.pic.table, /data-row=/g));
   assert.match(rows.lead.acts, /data-act="close"/); assert.doesNotMatch(rows.lead.acts, /data-act="(file|reopen)"/); for(const k of ['pic', 'view']) assert.doesNotMatch(rows[k].acts, /data-act="(close|file|reopen)"/);
-  assert.equal(count(rows.pic.pics, /data-done=/g), 0); assert.match(rows.pic.acts, /data-done="Pic A">Xong</); assert.doesNotMatch(rows.lead.acts + rows.view.acts, /data-done=/); assert.equal(count(rows.lead.pics, /data-done=/g), 0, 'nobody reports for a PIC'); assert.equal(count(rows.lead.pics, /data-who=/g), 2);
+  assert.equal(count(rows.pic.pics, /data-done=/g), 0); assert.match(rows.pic.acts, /data-done="Pic A">Xong</); assert.doesNotMatch(rows.lead.acts + rows.view.acts, /data-done=/); assert.equal(count(rows.lead.pics, /data-done=/g), 0, 'nobody reports for a PIC'); assert.equal(count(rows.lead.pics, /data-who=/g), 2); assert.deepEqual(['lead', 'pic', 'view'].map(k => rows[k].$('vmProg').hidden), [false, true, false], 'the progress of the others is not for a PIC');
   // closed: from the stored lines, also when the numbers of today cannot be read
   const shut = {vm_lists: [CLOSED], vm_list_lines: [line('SK01'), line('SK02'), line('SK03', {close_no: 2})]};
   fail = 'sales_date_bounds';
