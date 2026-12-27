@@ -1163,12 +1163,19 @@ label.dp-opt,.dp-opt label{display:flex;align-items:center;gap:10px;min-height:3
 .vm-said{display:inline-flex;align-items:center;gap:6px;font-weight:700;color:var(--green-ink)}.vm-said svg{flex:none}.vm-said.ask{color:var(--amber-ink)}.vm-said.no{color:#4A5663}
 /* the ASINs with a quote: the heads in two rows, a thin line and some air between the groups, none inside */
 .vm-short .dp-row .vm-none{color:var(--muted)}
-@media (min-width:761px){.vm-short.one td.vm-g:not(.num) .badge,.vm-short.deal td.vm-g:not(.num) .badge{border-radius:10px}.vm-gr th{height:32px;box-sizing:border-box;padding-top:8px;padding-bottom:0;border-bottom:0}.vm-short .vm-sub th{top:89px;padding-top:2px;padding-bottom:8px;font-weight:400}.vm-gr th[rowspan]{vertical-align:bottom;padding-bottom:8px}
+@media (min-width:761px){.vm-short.one td.vm-g:not(.num) .badge,.vm-short.deal td.vm-g:not(.num) .badge{border-radius:10px}.vm-gr th{height:32px;box-sizing:border-box;padding-top:8px;padding-bottom:0;border-bottom:0}.vm-short .vm-sub th{top:89px;padding-top:2px;padding-bottom:8px;font-weight:400}.vm-short .vm-gr th.vm-g{text-align:center}.vm-gr th[rowspan]{vertical-align:bottom;padding-bottom:8px}
 .vm-short th.vm-g,.vm-short th[data-g],.vm-short td.vm-g{border-left:1px solid var(--line);padding-left:14px}.vm-short.one td.num,.vm-short.one .vm-sub th.num,.vm-short.deal td.num,.vm-short.deal .vm-sub th.num{width:1px;padding-left:10px;padding-right:10px;white-space:nowrap}
 .vm-short.one .dp-pname,.vm-short.deal .dp-pname{-webkit-line-clamp:1;max-width:none}.vm-short.one .dp-deal,.vm-short.deal .dp-deal{max-width:460px}.vm-short.one .dp-deal-t>small,.vm-short.deal .dp-deal-t>small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
-@media (min-width:761px) and (max-width:1600px){.vm-short.one td,.vm-short.one th,.vm-short.deal td,.vm-short.deal th{padding-left:6px;padding-right:6px}.vm-short.one .dp-deal,.vm-short.deal .dp-deal{gap:8px;min-width:176px}.vm-short.one .dp-pic,.vm-short.deal .dp-pic{width:44px;height:44px}
+/* a long name takes two lines, the answer and its badge as well; three buttons go under each other before they push the table wider */
+@media (min-width:761px){.vm-short .k-pic{min-width:84px}.vm-short .k-status{min-width:84px}.vm-short.deal .vk-act{flex-wrap:wrap;justify-content:flex-end;min-width:86px;max-width:142px}.vm-short .k-cm3 .dp-bad{white-space:nowrap}}
+@media (min-width:761px) and (max-width:1600px){.vm-short.one .dp-row td .btn.small,.vm-short.deal .dp-row td .btn.small{padding-left:7px;padding-right:7px}.vm-short.one td,.vm-short.one th,.vm-short.deal td,.vm-short.deal th{padding-left:6px;padding-right:6px}.vm-short.one .dp-deal,.vm-short.deal .dp-deal{gap:8px;min-width:176px}.vm-short.one .dp-pic,.vm-short.deal .dp-pic{width:44px;height:44px}
 .vm-short.one td.num,.vm-short.one .vm-sub th.num,.vm-short.deal td.num,.vm-short.deal .vm-sub th.num{padding-left:6px;padding-right:6px}.vm-short th.vm-g,.vm-short .vm-sub th[data-g],.vm-short .dp-row td.vm-g{padding-left:10px}}
-@media (min-width:761px) and (max-width:1400px){.vm-short.one,.vm-short.deal{overflow-x:auto}.vm-short.one thead th,.vm-short.deal thead th{top:0}.vm-short.one .vm-sub th,.vm-short.deal .vm-sub th{top:32px}}
+@media (min-width:761px) and (max-width:1500px){.vm-short.one .dp-row td:not(.vm-g),.vm-short.one .vm-sub th:not([data-g]),.vm-short.deal .dp-row td:not(.vm-g),.vm-short.deal .vm-sub th:not([data-g]){padding-left:5px;padding-right:5px}.vm-short .dp-row td.vm-g,.vm-short .vm-sub th[data-g]{padding-left:8px;padding-right:5px}}
+@media (min-width:761px) and (max-width:1400px){.vm-short.one,.vm-short.deal{overflow-x:auto}.vm-short.one thead th,.vm-short.deal thead th{top:0}.vm-short.one .vm-sub th,.vm-short.deal .vm-sub th{top:32px}
+/* wider than the screen: the ASIN and its buttons stay, the numbers move between them */
+.vm-short.one .dp-row td:first-child,.vm-short.deal .dp-row td:first-child{position:sticky;left:0;z-index:2;background:#fff}.vm-short.one .dp-row td:last-child,.vm-short.deal .dp-row td:last-child{position:sticky;right:0;z-index:2;background:#fff;box-shadow:-1px 0 0 var(--line)}
+.vm-short.one .dp-row:hover td,.vm-short.deal .dp-row:hover td,.vm-short.one .dp-row.on td,.vm-short.deal .dp-row.on td{background:#F6F9FD}
+.vm-short.one .vm-gr th:first-child,.vm-short.deal .vm-gr th:first-child{left:0;z-index:4}.vm-short.one .vm-gr th:last-child,.vm-short.deal .vm-gr th:last-child{right:0;z-index:4}.vm-short .dp-plb{position:sticky;left:0;z-index:1;margin-left:-14px;padding:0 12px 0 14px;background:inherit}}
 @media (max-width:760px){.vm-short td.num{text-align:left}.vm-short .dp-row td.vm-g{grid-column-start:1}}
 .dp-short .vm-sec.todo .dp-plh{background:#FFF3EA}.dp-short .vm-sec.did .dp-plh{background:var(--green-bg)}
 @media (max-width:760px){.vo-q,.vo-days,.vo-ask{grid-template-columns:1fr 1fr}.vo-days label:last-child{grid-column:1/-1}.vo-opts{grid-template-columns:minmax(0,1fr)}.vo .vo-step :is(input:not([type=radio]),select,textarea){min-height:44px;font-size:16px}.vo-q strong{font-size:19px}.vo.try .vo-q{gap:6px}.vo.try .vo-q>div{padding:6px 10px}.vo.try .vo-q small{display:none}.vm-todo .btn{flex:1 0 100%}}
@@ -1975,6 +1982,10 @@ label.dp-opt,.dp-opt label{display:flex;align-items:center;gap:10px;min-height:3
 @media (min-width:761px){:root[data-theme="dark"] .vm-short.one td.vm-g:not(.num) .badge,:root[data-theme="dark"] .vm-short.deal td.vm-g:not(.num) .badge{border-radius:10px}
 :root[data-theme="dark"] .vm-gr th{border-bottom:0}
 :root[data-theme="dark"] .vm-short th.vm-g,:root[data-theme="dark"] .vm-short th[data-g],:root[data-theme="dark"] .vm-short td.vm-g{border-left:1px solid var(--line)}}
+@media (min-width:761px) and (max-width:1400px){:root[data-theme="dark"] .vm-short.one .dp-row td:first-child,:root[data-theme="dark"] .vm-short.deal .dp-row td:first-child{background:#121E2E}
+:root[data-theme="dark"] .vm-short.one .dp-row td:last-child,:root[data-theme="dark"] .vm-short.deal .dp-row td:last-child{background:#121E2E}
+:root[data-theme="dark"] .vm-short.one .dp-row:hover td,:root[data-theme="dark"] .vm-short.deal .dp-row:hover td,:root[data-theme="dark"] .vm-short.one .dp-row.on td,:root[data-theme="dark"] .vm-short.deal .dp-row.on td{background:#1F252D}
+:root[data-theme="dark"] .vm-short .dp-plb{background:inherit}}
 :root[data-theme="dark"] .dp-short .vm-sec.todo .dp-plh{background:#3A291C}
 :root[data-theme="dark"] .dp-short .vm-sec.did .dp-plh{background:var(--green-bg)}
 /* v3.js */
