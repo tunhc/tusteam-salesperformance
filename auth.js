@@ -234,7 +234,7 @@
     }
     document.querySelectorAll('.nav .tt-nb').forEach(b => b.remove());
     if(!n) return;
-    const html = `<b class="tt-nb" title="${n} deal leader góp ý, bạn chưa xử lý" aria-label="${n} deal leader góp ý">${n > 99 ? '99+' : n}</b>`;
+    const html = `<b class="tt-nb" title="${n} deal có góp ý, bạn chưa xử lý" aria-label="${n} deal có góp ý">${n > 99 ? '99+' : n}</b>`;
     document.querySelectorAll('.sub a.nav[href="deal-plan.html"]').forEach(a => {
       a.insertAdjacentHTML('beforeend', html);
       const chev = a.closest('.grp').querySelector('[data-grp] .chev'); if(chev) chev.insertAdjacentHTML('beforebegin', html);   // seen while the group is folded

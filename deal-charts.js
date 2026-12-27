@@ -48,7 +48,7 @@ const agreed = r => r.status === 'accepted', runs = r => r.final === 'run';
 const STEPS = [
   {key: 'asked', label: 'Hỏi VM', is: () => true, out: []},
   {key: 'priced', label: 'Có giá VM', is: r => r.price !== null, out: [{key: 'waiting', label: 'Chờ giá VM', is: r => r.price === null}]},
-  {key: 'agreed', label: 'PIC đồng ý', is: r => r.price !== null && agreed(r), out: [['pending', 'Chờ PIC'], ['counter', 'PIC trả giá'], ['declined', 'PIC từ chối'], ['returned', 'Leader trả về']].map(([key, label]) => ({key, label, is: r => r.price !== null && r.status === key}))},
+  {key: 'agreed', label: 'PIC đồng ý', is: r => r.price !== null && agreed(r), out: [['pending', 'Chờ PIC'], ['counter', 'PIC trả giá'], ['declined', 'PIC từ chối'], ['returned', 'Trả về']].map(([key, label]) => ({key, label, is: r => r.price !== null && r.status === key}))},
   {key: 'run', label: 'Sẽ chạy', is: runs, out: [{key: 'dropped', label: 'Không chạy', is: r => agreed(r) && !runs(r)}],
     more: [{key: 'po', label: 'Manual PO', is: r => runs(r) && !agreed(r) && r.po === true}, {key: 'rerun', label: 'Leader cho chạy lại', is: r => runs(r) && !agreed(r) && r.po !== true}]}];
 const PARTS = new Map(STEPS.flatMap(s => [s, ...s.out, ...(s.more || [])]).map(p => [p.key, p]));

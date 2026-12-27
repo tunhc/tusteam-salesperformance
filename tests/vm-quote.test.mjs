@@ -102,7 +102,7 @@ test('REQ-06: funding in %, as text or as the format of the cell', () => {
 });
 test('REQ-10, 11: one status and one holder for every ASIN', () => {
   const statuses = ['waiting', 'pending', 'counter', 'accepted', 'declined', 'returned'];
-  assert.deepEqual(statuses.map(s => VQ.STATUS[s][0]), ['Chờ giá VM', 'Chờ PIC quyết định', 'PIC trả giá', 'Đã đồng ý', 'Đã từ chối', 'Leader trả về']);
+  assert.deepEqual(statuses.map(s => VQ.STATUS[s][0]), ['Chờ giá VM', 'Chờ PIC quyết định', 'PIC trả giá', 'Đã đồng ý', 'Đã từ chối', 'Trả về']);
   assert.deepEqual(statuses.map(s => VQ.holder(s, 'Pic A')), ['Leader', 'Pic A', 'Leader', 'Leader', 'Pic A', 'Pic A']);
   statuses.forEach(s => assert.equal(VQ.holder(s, VL.NOBODY), 'Leader'));
   // before the first quote: the ASINs of the closed list, one row for two SKUs with one ASIN

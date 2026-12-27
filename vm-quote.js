@@ -18,7 +18,7 @@ const SPT = /spt/i;
 // status: [label, badge, held by the leader?]. A SKU without a PIC is always held by the leader
 const LEADER = 'Leader';
 const STATUS = {waiting: ['Chờ giá VM', 'gray', true], pending: ['Chờ PIC quyết định', 'amber', false], counter: ['PIC trả giá', 'amber', true],
-  accepted: ['Đã đồng ý', 'green', true], declined: ['Đã từ chối', 'gray', false], returned: ['Leader trả về', 'red', false]};
+  accepted: ['Đã đồng ý', 'green', true], declined: ['Đã từ chối', 'gray', false], returned: ['Trả về', 'red', false]};
 // what the lock of the month made of an ASIN (vm_deal_asins.final): label, badge. From then on the leader holds all of them
 const FINAL = {run: ['Sẽ chạy', 'green'], skip: ['Không chạy', 'gray'], wait: ['Manual PO, chờ giá VM', 'amber']}, LABELS = {...STATUS, ...FINAL};
 const DECISIONS = ['accept', 'counter', 'decline'];   // decide_vm_deal()

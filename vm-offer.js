@@ -63,7 +63,7 @@ function movedText(a, b){
   const days = v => v.start ? `${dm(v.start)}–${dmy(v.end)}` : 'chưa có ngày', cm3 = v => v.cm3 === undefined ? 'thiếu cost' : usd2(v.cm3), units = v => v.units === undefined ? 'chưa có' : int(v.units), total = v => v.total_funding === undefined ? 'chưa có' : '$' + int(v.total_funding);
   return [['giá', v => usd2(v.price)], ['funding', v => usd2(v.funding)], ['ngày chạy', days], ['event', v => esc(v.event || 'không có')], ['CM3', cm3], ['unit', units], ['tổng funding', total], ['lý do CM3 âm', v => esc(v.reason || 'không có')]].map(([label, f]) => [label, f(a), f(b)]).filter(([, x, y]) => x !== y).map(([label, x, y]) => `${label} ${x} → <b>${y}</b>`).join(', ');
 }
-const DID = {accept: v => `Đồng ý: ${dealText(v)}`, counter: v => `Trả giá: ${dealText(v)}`, decline: v => `Từ chối: ${dealText(v)}`, return: v => `<b>Leader trả về</b>. Lý do: ${esc(v.return_reason)}`, dates: v => `Đổi ngày, số tính lại: ${dealText(v)}`,
+const DID = {accept: v => `Đồng ý: ${dealText(v)}`, counter: v => `Trả giá: ${dealText(v)}`, decline: v => `Từ chối: ${dealText(v)}`, return: v => `<b>Trả về</b>. Lý do: ${esc(v.return_reason)}`, dates: v => `Đổi ngày, số tính lại: ${dealText(v)}`,
   fill: v => esc(WD.lateText(v)),
   lock: v => `<b>Khóa kỳ</b>: ${finalText(v)}`, late: v => `<b>Nhập giá VM</b>: ${finalText(v)}`, drop: v => `<b>Leader không cho chạy</b>: ${finalText(v)}`,
   edit: (v, old) => `<b>Leader sửa sau khi khóa</b>: ${movedText(old, v)}. Lý do sửa: ${esc(v.why)}`, rerun: v => `<b>Leader cho chạy lại</b>: ${finalText(v)}. Lý do cho chạy lại: ${esc(v.why)}`, reason: v => `Lý do CM3 âm: ${esc(v.reason)}`};
@@ -122,7 +122,7 @@ function verdict(r, offer, trying){
 const issuesHtml = (r, line) => r.issues.length || (line && line.over) ? `<ul class="vo-issues">${[...r.issues, ...(line && line.over ? [line] : [])].map(i => `<li class="${i.stop ? 'stop' : ''}"><span class="badge ${i.stop ? 'red' : 'amber'}">${i.stop ? 'Phải xử lý' : 'Lưu ý'}</span><span>${esc(i.text)}${i.text.startsWith('Thiếu cost') ? ` · ${COST_LINK}` : ''}</span></li>`).join('')}</ul>`
   : '<p class="vo-fine"><span class="badge green">Ổn</span> Không vướng gì.</p>';
 // what the leader wants done, before anything else, and the price of the VM when it changed since
-const returnedHtml = row => row.status !== 'returned' ? '' : `<div class="notice"><span><b>Leader trả về: ${esc(row.returnReason)}</b><br>${esc(row.returnedBy)}, ${clock(row.returnedAt)}. ${row.po ? 'Đồng ý lại hoặc trả giá.' : 'Đồng ý lại, trả giá hoặc từ chối.'}${row.newPrice ? `<br><b>VM đã đổi giá</b>: ${usd(row.before.price)} / ${usd(row.before.funding)} → ${usd(row.price)} / ${usd(row.funding)}` : ''}</span></div>`;
+const returnedHtml = row => row.status !== 'returned' ? '' : `<div class="notice"><span><b>Trả về: ${esc(row.returnReason)}</b><br>${esc(row.returnedBy)}, ${clock(row.returnedAt)}. ${row.po ? 'Đồng ý lại hoặc trả giá.' : 'Đồng ý lại, trả giá hoặc từ chối.'}${row.newPrice ? `<br><b>VM đã đổi giá</b>: ${usd(row.before.price)} / ${usd(row.before.funding)} → ${usd(row.price)} / ${usd(row.funding)}` : ''}</span></div>`;
 // the decision as it was stored
 function decisionHtml(row){
   if(!WD.decided(row)) return row.needsReason ? '<div class="notice"><span><b>CM3 âm, cần lý do</b>: đồng ý lại kèm lý do, trả giá hoặc từ chối.</span></div>' : '';
