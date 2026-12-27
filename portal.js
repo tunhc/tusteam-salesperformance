@@ -11,7 +11,7 @@ const SUPABASE_URL = 'https://zlksfonvnxqxdumwlysf.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inpsa3Nmb252bnhxeGR1bXdseXNmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU5ODYxOTUsImV4cCI6MjEwMTU2MjE5NX0.3cYQh3YudltZwyeawJPH7Oj8v-Qt48Eqnu2vWARIiio';
 // Each dashboard tab is its own page (dash-shell.js has the same list)
 const DASH_PAGE = {sales:'tracking-target.html', btr:'btr-tracking.html', inv:'inventory-tracking.html',
-  wr:'weekly-review.html', ads:'ads-performance.html', perf:'product-performance.html', mk:'market.html', projects:'projects.html'};
+  wr:'weekly-review.html', ads:'ads-performance.html', perf:'product-performance.html', mk:'market.html', projects:'projects.html', up:'target-upload.html', pic:'pic-list.html', sku:'sku-list.html', vm:'vm-deal.html', plan:'deal-plan.html'};
 const DASH = DASH_PAGE.sales;
 const isDash = href => Object.values(DASH_PAGE).includes(href);
 
@@ -19,6 +19,7 @@ const isDash = href => Object.values(DASH_PAGE).includes(href);
 const I = {
   home:'<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
   sales:'<path d="M4 19V5"/><path d="M4 19h16"/><path d="m7 15 4-4 3 3 5-6"/>',
+  deal:'<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3"/>',
   market:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
   team:'<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17.5" cy="9" r="2.5"/><path d="M16 14.2c2.9.2 5 2.5 5 5.8"/>',
   book:'<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/><path d="M8 7h7"/>',
@@ -42,6 +43,9 @@ Object.assign(I, {
   sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   moon:'<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
   layers:'<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
+  up:'<path d="M12 15V4"/><path d="m7 9 5-5 5 5"/><path d="M5 20h14"/>',
+  person:'<circle cx="10" cy="8" r="3.5"/><path d="M3.5 20a6.5 6.5 0 0 1 11-4.7"/><path d="m13.5 20 .5-2.5 5-5 2 2-5 5z"/>',
+  table:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M4 15h16M10 10v10"/>',
   dl:'<path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/>',
   pdf:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>',
 });
@@ -52,6 +56,7 @@ const fmtN = v => Math.round(v).toLocaleString('en-US');
 const pct = (v, d=1) => (v*100).toFixed(d) + '%';
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
+// lines of a PIC: not here, loadLines() reads them from the SKUs they own now
 const PEOPLE = [
   {id:'tu', name:'Nguyễn Hoàng Cẩm Tú', short:'Cẩm Tú', role:'E-Commerce Manager', grade:'G7', unit:'Management', c:['#002859','#2A5A99'],
    lines:['Dumbbells For Women','Kettlebells For Women','Cable Attachments','Balance Training'],
@@ -61,13 +66,16 @@ const PEOPLE = [
      ['Frameworks', ['NPD','Ads','Listings','…']], ['Sales performance', ['Product PnL']],
      ['Kênh', ['Seller Central','Vendor Central']], ['Projects', ['KOL / KOC','B2B']]]},
   {id:'qa', name:'Trịnh Quế Anh', short:'Quế Anh', role:'E-commerce Leader', grade:'G5', unit:'Sales', c:['#C85400','#FF8A2B'], lines:['Điều phối 4 group'], focus:['Weekly review','Kế hoạch promotion','Coaching team'], user:'anhtq1', reports:'tu'},
-  {id:'nhu', name:'Bùi Lâm Tố Như', short:'Tố Như', role:'Senior E-commerce Specialist', grade:'G4', unit:'Sales', c:['#00806A','#00B894'], lines:['Balance'], extra:'Content management', focus:['Balance boards & pads','Listing content','A+ / Brand Store'], user:'nhublt', pic:'Như Bùi', reports:'qa'},
-  {id:'nhi', name:'Diệp Tuyết Nhi', short:'Tuyết Nhi', role:'E-commerce Specialist', grade:'G3', unit:'Sales', c:['#1B5FB8','#4C9AF0'], lines:['Dumbbells'], focus:['Standard / Neoprene Dumbbells','Deal planning','Inventory health'], user:'nhidt', pic:'Nhi Diệp', reports:'qa'},
-  {id:'thu', name:'Lâm Anh Thư', short:'Anh Thư', role:'E-commerce Specialist', grade:'G3', unit:'Sales', c:['#6A4CE2','#9887EF'], lines:['Kettlebells'], extra:'Advertising management', focus:['Kettlebells','Sponsored Products / Brands','Ads playbook'], user:'thula', pic:'Thư Lâm', reports:'qa'},
-  {id:'khang', name:'Trương Bảo Khang', short:'Bảo Khang', role:'E-commerce Fresher', grade:'Intern', unit:'Sales', c:['#B04A7A','#EE7FAC'], lines:['Cable – Attachments'], extra:'Dashboard / AI', focus:['Cable attachments, D-handles','Dashboard & automation','AI assistant'], user:'khangtb', pic:'Khang Trương', reports:'qa'},
-  {id:'an', name:'Trịnh Thanh An', short:'Thanh An', role:'E-commerce Fresher', grade:'Intern', unit:'Projects', c:['#A06A00','#F2A600'], lines:['Ankle'], extra:'Social Branding', focus:['Ankle weights','Social branding','Creator content'], user:'antt1', pic:'An Trịnh', reports:'tu'},
+  {id:'nhu', name:'Bùi Lâm Tố Như', short:'Tố Như', role:'Senior E-commerce Specialist', grade:'G4', unit:'Sales', c:['#00806A','#00B894'], extra:'Content management', focus:['Listing content','A+ / Brand Store'], user:'nhublt', pic:'Như Bùi', reports:'qa'},
+  {id:'nhi', name:'Diệp Tuyết Nhi', short:'Tuyết Nhi', role:'E-commerce Specialist', grade:'G3', unit:'Sales', c:['#1B5FB8','#4C9AF0'], focus:['Deal planning','Inventory health'], user:'nhidt', pic:'Nhi Diệp', reports:'qa'},
+  {id:'thu', name:'Lâm Anh Thư', short:'Anh Thư', role:'E-commerce Specialist', grade:'G3', unit:'Sales', c:['#6A4CE2','#9887EF'], extra:'Advertising management', focus:['Sponsored Products / Brands','Ads playbook'], user:'thula', pic:'Thư Lâm', reports:'qa'},
+  {id:'khang', name:'Trương Bảo Khang', short:'Bảo Khang', role:'E-commerce Fresher', grade:'Intern', unit:'Sales', c:['#B04A7A','#EE7FAC'], extra:'Dashboard / AI', focus:['Dashboard & automation','AI assistant'], user:'khangtb', pic:'Khang Trương', reports:'qa'},
+  {id:'an', name:'Trịnh Thanh An', short:'Thanh An', role:'E-commerce Fresher', grade:'Intern', unit:'Projects', c:['#A06A00','#F2A600'], extra:'Social Branding', focus:['Social branding','Creator content'], user:'antt1', pic:'An Trịnh', reports:'tu'},
 ];
+PEOPLE.forEach(p => { p.lines = p.lines || []; p.pls = []; });
 const P = Object.fromEntries(PEOPLE.map(p => [p.id, p]));
+// product groups of a person, short: the first ones and how many more
+const linesText = (p, n = 3) => p.lines.slice(0, n).map(esc).join(', ') + (p.lines.length > n ? ` +${p.lines.length - n}` : '');
 const initials = n => { const w = n.split(' '); return (w[w.length-2][0] + w[w.length-1][0]).toUpperCase(); };
 // Photos are team-avatars/<id>.jpg in Supabase Storage (square, face in the upper middle). The initials stay underneath: they show while the photo loads
 // and when a person has none (or the file is not deployed), so nothing jumps or breaks.
@@ -76,16 +84,6 @@ const photoOf = p => PHOTO_IDS.has(p.id) ? p.id : '';
 // no src here: auth.js fills data-ph with a signed URL of the private bucket team-avatars once signed in
 const photoImg = (p, size) => photoOf(p) ? `<img data-ph="${p.id}" alt="" width="${size}" height="${size}" decoding="async">` : '';
 const avatar = (p, size=40) => `<div class="av" style="width:${size}px;height:${size}px;font-size:${Math.round(size*.36)}px;background:linear-gradient(135deg,${p.c[0]},${p.c[1]})">${initials(p.name)}${photoImg(p, size)}</div>`;
-
-const PLS = [
-  {pl:'Standard Dumbbells', pic:'nhi'},
-  {pl:'Neoprene Dumbbells', pic:'nhi'},
-  {pl:'Balance Boards', pic:'nhu'},
-  {pl:'Standard Kettlebells', pic:'thu'},
-  {pl:'Combo Cable Attachments', pic:'khang'},
-  {pl:'Double D Handles', pic:'khang'},
-  {pl:'Ankle Weights', pic:'an'},
-];
 
 /* ---------- Navigation ----------
    Sales / Market items open the dashboard pages (tracking-target.html, …),
@@ -98,9 +96,15 @@ const DASH_TABS = [
   {tab:'wr', label:'Weekly Review', d:'PIC cập nhật thị trường hằng tuần', icon:'edit'},
   {tab:'ads', label:'Ads Performance', d:'Chi tiêu, ACOS, khuyến nghị', icon:'ads'},
 ];
+const DEAL_TABS = [
+  {tab:'vm', label:'VM deal', d:'Danh sách ASIN hỏi VM mỗi tháng', icon:'table'},
+  {tab:'plan', label:'Kế hoạch deal', d:'Deal Vendor Central của cả team, CM3 và chi phí dự kiến', icon:'table'},
+];
+const dashKids = tabs => tabs.map(t => ({id:'dash-' + t.tab, label:t.label, href:DASH_PAGE[t.tab]}));
 const NAV = [
   {id:'home', label:'Trang chủ', icon:'home', href:'index.html'},
-  {id:'sales', label:'Sales Performance', icon:'sales', kids:DASH_TABS.map(t => ({id:'dash-' + t.tab, label:t.label, href:DASH_PAGE[t.tab]}))},
+  {id:'sales', label:'Sales Performance', icon:'sales', kids:dashKids(DASH_TABS)},
+  {id:'deal', label:'Deal', icon:'deal', kids:dashKids(DEAL_TABS)},
   {id:'market', label:'Market', icon:'market', kids:[{id:'mk-daily', label:'Daily · PIC view', href:DASH_PAGE.mk + '?view=daily'}, {id:'mk-mgr', label:'Managerial view', href:DASH_PAGE.mk + '?view=managerial'}]},
   {id:'team', label:'Team', icon:'team', kids:[{id:'org', label:'Org Chart', href:'org.html'}, {id:'people', label:'Portfolio nhân sự', href:'people.html'}]},
   {id:'kb', label:'Knowledge Hub', icon:'book', kids:[{id:'handbooks', label:'Handbooks', href:'handbooks.html'}, {id:'qa', label:'Q&A', href:'qa.html'}, {id:'glossary', label:'Từ điển', href:'glossary.html'}]},
@@ -145,7 +149,7 @@ function renderRail(){
   NAV.forEach((n, idx) => {
     if (idx === 1) h += `<div class="gl">Workspaces</div>`;
     if (!n.kids){ h += `<a class="nav ${cur.id === n.id ? 'on' : ''}" href="${n.href}">${svg(n.icon)}<span>${n.label}</span>${isDash(n.href) ? '<em class="ext">Dashboard</em>' : ''}</a>`; return; }
-    const open = (cur.parent && cur.parent.id === n.id) || n.id === 'sales';
+    const open = (cur.parent && cur.parent.id === n.id) || n.id === 'sales' || n.id === 'deal';
     h += `<div class="grp ${open ? 'open' : ''}"><button class="nav ${cur.parent && cur.parent.id === n.id ? 'on' : ''}" type="button" data-grp>${svg(n.icon)}<span>${n.label}</span><svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg></button><div class="sub">${n.kids.map(k => `<a class="nav ${cur.id === k.id ? 'on' : ''}" href="${k.href}"><span>${k.label}</span></a>`).join('')}</div></div>`;
   });
   h += `<div class="rail-foot"><span class="dot"></span>Đã đăng nhập<br><span id="railUser"></span></div>`;
@@ -161,6 +165,7 @@ function renderUser(){
   const mine = myPerson(); if (mine && photoOf(mine)) btn.insertAdjacentHTML('beforeend', photoImg(mine, 36));
   document.getElementById('railUser').textContent = n;
   menu.innerHTML = `<div class="who"><b>${esc(n)}</b><small>${esc(u)}${TT_AUTH && TT_AUTH.profile ? ' · ' + esc(TT_AUTH.profile.role) : TT_AUTH && TT_AUTH.guest ? ' · khách (chỉ xem)' : ''}</small></div>
+    ${ttIsLead() || ttMyPic() ? `<div class="setup">${ttIsLead() ? `<a href="${DASH_PAGE.up}">${svg('up')}Update target</a><a href="${DASH_PAGE.pic}">${svg('person')}Chỉnh PIC</a>` : ''}<a href="${DASH_PAGE.sku}">${svg('table')}Chỉnh SKU</a></div>` : ''}
     <button type="button" data-act="pass">${svg('key')}Đổi mật khẩu</button>
     <a href="${DASH}">${svg('sales')}Mở dashboard</a>
     <button type="button" data-act="out">${svg('logout')}Đăng xuất</button>`;
@@ -208,7 +213,7 @@ PAGES.home = () => {
     <div class="hero-l">
       <div class="eyebrow" style="color:#FFB077">TusTeam Portal · ${today}</div>
       <h1>${hi}${name ? ', ' + esc(name) : ''} <span class="wave" aria-hidden="true">👋</span></h1>
-      ${me ? `<p class="hero-role"><b>${esc(me.role)}</b>${(me.lines || []).map(l => `<span class="hero-pill">${esc(l)}</span>`).join('')}</p>` : ''}
+      ${me ? `<p class="hero-role"><b>${esc(me.role)}</b>${[...me.lines.slice(0, 4), ...(me.lines.length > 4 ? [`+${me.lines.length - 4}`] : [])].map(l => `<span class="hero-pill">${esc(l)}</span>`).join('')}</p>` : ''}
       <div class="acts">
         <a class="btn pri" href="${DASH_PAGE.sales}">${svg('target')}Mở Tracking Target</a>
         <a class="btn" href="${DASH_PAGE.wr}">${svg('edit')}Điền Weekly Review</a>
@@ -246,7 +251,7 @@ function nodeHTML(p){
   return `<div class="node ${isLead ? 'lead' : ''}" data-person="${p.id}" tabindex="0">
         <div class="hd2">${avatar(p, isLead ? 48 : 42)}<div><div class="nm">${p.name}</div><div class="role"><span class="gr">${p.grade}</span>${p.role}</div></div></div>
     ${p.scope ? `<div class="own own-scope">${p.scope.map(([k, v]) => `<div><span>${k}</span><b>${v.join(', ')}</b></div>`).join('')}</div>`
-      : `<div class="own">${p.id === 'qa' ? 'Leader · ' : 'Group: '}<b>${p.lines.join(', ')}</b>${p.extra ? `<br>+ ${p.extra}` : ''}</div>`}
+      : `<div class="own">${p.id === 'qa' ? 'Leader · ' : 'Group: '}<b title="${esc(p.lines.join(', '))}">${linesText(p) || '—'}</b>${p.extra ? `<br>+ ${p.extra}` : ''}</div>`}
     ${p.pic ? `<div class="org-pls" data-pls="${p.id}"></div>` : ''}
     ${kids.length ? `<span class="tog" data-tog="${p.id}" title="Thu gọn / mở rộng">${orgCollapsed.has(p.id) ? '+' : '−'}</span>` : ''}
   </div>`;
@@ -270,7 +275,7 @@ PAGES.org = () => header('Team', 'SSO ASC Team · Org chart', 'Kéo để di chu
 function drawOrg(view){
   const host = document.getElementById('orgHost');
   if (view === 'grid'){
-    host.innerHTML = `<div class="cards-grid">${PEOPLE.map(p => `<div class="pcard" data-person="${p.id}"><div class="cv" style="background:linear-gradient(120deg,${p.c[0]},${p.c[1]})"></div><div class="bd">${avatar(p, 60)}<div style="margin-top:8px;font-weight:700;font-size:15px">${p.name}</div><div style="color:var(--muted);font-size:12.5px">${p.role} · ${p.grade}</div><div class="tags">${[...p.lines, ...(p.extra ? [p.extra] : [])].map(t => `<span>${t}</span>`).join('')}</div></div></div>`).join('')}</div>`;
+    host.innerHTML = `<div class="cards-grid">${PEOPLE.map(p => `<div class="pcard" data-person="${p.id}"><div class="cv" style="background:linear-gradient(120deg,${p.c[0]},${p.c[1]})"></div><div class="bd">${avatar(p, 60)}<div style="margin-top:8px;font-weight:700;font-size:15px">${p.name}</div><div style="color:var(--muted);font-size:12.5px">${p.role} · ${p.grade}</div><div class="tags">${[...p.lines, ...(p.extra ? [p.extra] : [])].map(t => `<span>${esc(t)}</span>`).join('')}</div></div></div>`).join('')}</div>`;
     return;
   }
   host.innerHTML = `<div class="org-wrap" id="orgWrap"><div class="org-canvas" id="orgCanvas"><div class="tree">${subtree('tu')}</div></div>
@@ -294,7 +299,7 @@ function drawOrg(view){
 function highlightOrg(){
   const q = orgQuery.trim().toLowerCase();
   document.querySelectorAll('#orgHost .node[data-person], #orgHost .pcard').forEach(n => {
-    const p = P[n.dataset.person]; const hay = (p.name + ' ' + p.role + ' ' + p.lines.join(' ') + ' ' + (p.extra || '') + ' ' + p.focus.join(' ')).toLowerCase();
+    const p = P[n.dataset.person]; const hay = (p.name + ' ' + p.role + ' ' + [...p.lines, ...p.pls].join(' ') + ' ' + (p.extra || '') + ' ' + p.focus.join(' ')).toLowerCase();
     n.classList.toggle('dim', !!q && !hay.includes(q)); n.classList.toggle('hit', !!q && hay.includes(q)); });
 }
 PAGES.org.after = () => {
@@ -331,6 +336,20 @@ function infoHTML(p){
     ${row('Thâm niên', tenure(i.onboard_date))}</div>
     ${p.info ? '' : '<div class="hint" style="margin-top:6px">Chưa tải được thông tin cá nhân.</div>'}`;
 }
+// Hidden from the portal, as from the dashboard (isInactiveSku in dashboard.js)
+const hiddenSku = s => /^inactiv/i.test(String(s.lifecycle || '').trim()) && s.sku !== 'R9SH';
+// What each PIC runs now, the most SKUs first: product groups (skus.category) and Main PLs
+async function loadLines(sb, info){
+  try{
+    const [{data, error}] = await Promise.all([sb.from('skus').select('sku, pic, category, main_pl, lifecycle'), info]);   // info = loadTeamInfo: the PIC names
+    if (error || !data) return;
+    PEOPLE.filter(p => p.pic).forEach(p => {
+      const mine = data.filter(s => !hiddenSku(s) && s.pic && (s.pic === p.pic || s.pic === (p.info && p.info.pic_name)));
+      const names = f => { const n = {}; mine.forEach(s => { const v = f(s); if (v) n[v] = (n[v] || 0) + 1; }); return Object.keys(n).sort((a, b) => n[b] - n[a] || a.localeCompare(b)); };
+      p.lines = names(s => s.category || s.main_pl); p.pls = names(s => s.main_pl);
+    });
+  }catch(_){}
+}
 async function loadTeamInfo(sb){
   try{
     const {data, error} = await sb.from('team_members').select('username, display_name, pic_name, phone, birthday, onboard_date, avatar_url, role, active');
@@ -343,20 +362,20 @@ async function loadTeamInfo(sb){
 function openPerson(id){
   const p = P[id]; if (!p) return;
   const mgr = p.reports ? P[p.reports] : null, kids = PEOPLE.filter(c => c.reports === id);
-  const pls = PLS.filter(x => x.pic === id), livePls = window.TEAM && TEAM.ready ? TEAM.plsOf(id) : null;
+  const livePls = window.TEAM && TEAM.ready ? TEAM.plsOf(id) : null;
   const d = document.getElementById('drawer');
   d.innerHTML = `<div class="cv" style="background:linear-gradient(120deg,${p.c[0]},${p.c[1]})"><button class="ib x" data-close aria-label="Đóng">✕</button></div>
   <div class="bd">${avatar(p, 84)}
     <h2>${p.name}</h2><div style="color:var(--muted)">${p.role} · <b style="color:var(--ink)">${p.grade}</b> · ${p.unit}</div>
     <div style="display:flex;gap:8px;margin-top:12px"><a class="btn" href="mailto:${esc(loginEmail(p))}">✉ Email</a><a class="btn" href="${DASH_PAGE.sales}">Xem dashboard</a></div>
     ${livePls && livePls.length ? `<div class="sec"><h4>Product line · ${livePls.length}</h4><div class="tm-sks">${livePls.map(x => `<div class="tm-sk" data-pl="${esc(x.pl)}" style="cursor:pointer"><span class="tm-img sm">${x.img ? `<img src="${x.img}" alt="" width="46" height="46" loading="lazy" decoding="async" onerror="this.style.display='none'">` : ''}</span><div><b>${esc(x.pl)}</b><small>${x.n} SKU</small></div><em>${fmt$(x.g30)}</em></div>`).join('')}</div></div>`
-    : pls.length ? `<div class="sec"><h4>Product line</h4><div class="tags">${pls.map(x => `<span>${x.pl}</span>`).join('')}</div></div>` : ''}
+    : p.pls.length ? `<div class="sec"><h4>Product line · ${p.pls.length}</h4><div class="tags">${p.pls.map(x => `<span>${esc(x)}</span>`).join('')}</div></div>` : ''}
     <div class="sec"><h4>Phụ trách</h4>${p.scope ? `<div class="scope-list">${p.scope.map(([k, v]) => `<div><span>${k}</span><div class="tags">${v.map(t => `<span>${t}</span>`).join('')}</div></div>`).join('')}</div>`
-      : `<div class="tags">${[...p.lines, ...(p.extra ? [p.extra] : []), ...p.focus].map(t => `<span>${t}</span>`).join('')}</div>`}</div>
+      : `<div class="tags">${[...p.lines, ...(p.extra ? [p.extra] : []), ...p.focus].map(t => `<span>${esc(t)}</span>`).join('')}</div>`}</div>
     <div class="sec"><h4>Quan hệ báo cáo</h4>${mgr ? `<div class="person" data-person="${mgr.id}" style="display:inline-flex">${avatar(mgr, 28)}<div><b>${mgr.short}</b><small>Quản lý trực tiếp</small></div></div>` : '<span style="color:var(--muted)">—</span>'}
-      ${kids.length ? `<div class="people" style="margin-top:8px">${kids.map(k => `<div class="person" data-person="${k.id}">${avatar(k, 28)}<div><b>${k.short}</b><small>${k.lines[0]}</small></div></div>`).join('')}</div>` : ''}</div>
+      ${kids.length ? `<div class="people" style="margin-top:8px">${kids.map(k => `<div class="person" data-person="${k.id}">${avatar(k, 28)}<div><b>${k.short}</b><small>${linesText(k, 1) || esc(k.role)}</small></div></div>`).join('')}</div>` : ''}</div>
     <div class="sec"><h4>Thông tin</h4>${infoHTML(p)}</div>
-    <div class="sec"><h4>Dấu mốc</h4><div class="tl">${p.info && p.info.onboard_date ? `<div><b>Onboard Yes4All</b><small>${fmtDate(p.info.onboard_date)}</small></div>` : ''}<div><b>Phụ trách ${p.lines[0]}</b><small>Hiện tại</small></div>${p.extra ? `<div><b>Thêm: ${p.extra}</b><small>Hiện tại</small></div>` : ''}</div></div>
+    <div class="sec"><h4>Dấu mốc</h4><div class="tl">${p.info && p.info.onboard_date ? `<div><b>Onboard Yes4All</b><small>${fmtDate(p.info.onboard_date)}</small></div>` : ''}${p.lines.length ? `<div><b>Phụ trách ${linesText(p)}</b><small>Hiện tại</small></div>` : ''}${p.extra ? `<div><b>Thêm: ${p.extra}</b><small>Hiện tại</small></div>` : ''}</div></div>
   </div>`;
   d.classList.add('on'); d.setAttribute('aria-hidden', 'false'); document.getElementById('scrim').classList.add('on');
 }
@@ -516,7 +535,7 @@ const TERMS = [
   ['Lifecycle','Product Lifecycle','Trạng thái vòng đời sản phẩm, còn 5 loại: NPD, Normal, Decline, Withdrawal, Obsoleted. Quản lý theo cặp Country × Platform (VD: US _ Amazon).','',['NPD','Decline','Withdrawal','Obsoleted'],'Lifecycle'],
   ['LD','Lightning Deal','Deal ngắn (4–12 giờ), giới hạn số lượng.','',['BD'],'Promotion'],
   ['Lost sales','Doanh số mất','Units target không bán được vì tồn + hàng về không đủ.','',['OOS','ETA'],'Inventory'],
-  ['AMS','Average Monthly Sales','Số units bán trung bình 1 tháng. AMS 3M: lấy 90 ngày gần nhất có số bán, bỏ các ngày nghi hết hàng (dưới 15% trung vị của SKU), trung bình × 30.','',['MOC'],'Inventory'],
+  ['AMS','Average Monthly Sales','Số units bán trung bình 1 tháng. AMS 3M: lấy 90 ngày gần nhất có số bán, bỏ các ngày nghi hết hàng (dưới 15% trung vị của SKU), trung bình × 30. SKU mới bán thì tính từ ngày đầu tiên có bán.','',['MOC'],'Inventory'],
   ['MOC','Months of Cover','Số tháng tồn kho đủ bán: tồn (SALABLE Y4A + AMZ) ÷ AMS 3M. MOC < 1 = hết hàng trong khoảng 4 tuần.','Tồn 62, AMS 3M 93 → MOC 0.67 (≈ 20 ngày).',['AMS','OOS'],'Inventory'],
   ['MTD','Month to Date','Lũy kế từ đầu tháng tới hôm nay.','',['WoW'],'Sales'],
   ['NPD','New Product Development','Lifecycle của sản phẩm mới kinh doanh dưới 1 năm (thay cho Introduction và 1st year Growth).','',['Lifecycle'],'Lifecycle'],
@@ -627,7 +646,7 @@ PAGES.qa.after = () => {
 /* ---------- Command palette ---------- */
 const CMD = [
   {g:'Trang', t:'Trang chủ', s:'Portal', href:'index.html'},
-  ...DASH_TABS.map(t => ({g:'Dashboard', t:t.label, s:t.d, href:DASH_PAGE[t.tab]})),
+  ...DASH_TABS.concat(DEAL_TABS).map(t => ({g:'Dashboard', t:t.label, s:t.d, href:DASH_PAGE[t.tab]})),
   {g:'Dashboard', t:'Market', s:'Thị trường & đối thủ', href:DASH_PAGE.mk},
   ...FLAT.filter(f => !isDash(f.href) && f.id !== 'home').map(f => ({g:'Trang', t:f.label, s:f.parent ? f.parent.label : '', href:f.href})),
   ...PEOPLE.map(p => ({g:'Người', t:p.name, s:p.role, person:p.id})),
@@ -637,6 +656,13 @@ const CMD = [
   ...HANDBOOKS.flatMap(h => (h.docs || []).map(d => ({g:'Handbook', t:d.t, s:h.t + ' handbook', href:docUrl(h.id, d.id)}))),
   ...HANDBOOKS.flatMap(h => (h.cats || []).map(c => ({g:'Handbook', t:c.t, s:h.t + ' handbook · danh mục', href:`handbooks.html?id=${h.id}&cat=${c.id}`}))),
 ];
+// Update target, Chỉnh PIC (leader and manager) and Chỉnh SKU (they and the PICs) are in the account menu (renderUser) and, once the login says who this is, in Ctrl K
+function addSetupCmd(){
+  const add = [];
+  if (ttIsLead()) add.push({g:'Dashboard', t:'Update target', s:'Tải file mẫu, thay target tháng', href:DASH_PAGE.up}, {g:'Dashboard', t:'Chỉnh PIC', s:'Đổi PIC, thêm, gộp, xóa Product Line', href:DASH_PAGE.pic});
+  if (ttIsLead() || ttMyPic()) add.push({g:'Dashboard', t:'Chỉnh SKU', s:ttIsLead() ? 'Đổi lifecycle, tên, ASIN; thêm, xóa SKU' : 'Đổi lifecycle SKU của mình', href:DASH_PAGE.sku});
+  CMD.splice(CMD.findIndex(c => c.href === DASH_PAGE.mk), 0, ...add);
+}
 let cmdSel = 0, cmdList = [];
 function openCmd(){ document.getElementById('cmd').classList.add('on'); const i = document.getElementById('cmdIn'); i.value = ''; drawCmd(''); setTimeout(() => i.focus(), 10); }
 function closeCmd(){ document.getElementById('cmd').classList.remove('on'); }
@@ -689,5 +715,5 @@ function runCmd(c){ closeCmd(); if (!c) return;
   }
   // persistSession: logged in once per browser, shared with the dashboard pages, until "Đăng xuất"
   const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {auth:{persistSession:true, autoRefreshToken:true, storage:window.localStorage}});
-  ttRequireLogin(sb).then(async user => { if (!user) return; renderUser(); await loadTeamInfo(sb); render(); });
+  ttRequireLogin(sb).then(async user => { if (!user) return; addSetupCmd(); renderUser(); await loadLines(sb, loadTeamInfo(sb)); render(); });
 })();

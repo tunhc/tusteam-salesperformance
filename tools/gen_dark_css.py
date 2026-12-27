@@ -250,6 +250,7 @@ def inline_rules():
 DARK_HEAD = r""":root[data-theme="dark"]{
   --bg:#0B1320; --card:#121D2E; --surface:#121D2E; --surface-2:#172437; --ink:#E7EDF5; --muted:#9DAABB; --faint:#74839A; --line:#24334A; --grey:#24334A;
   --green:#3DB27A; --green-bg:#12301F; --red:#EB6263; --red-bg:#3A1B1B; --amber:#E0A63A; --amber-bg:#33270E;
+  --green-ink:#3DB27A; --red-ink:#F07F80; --amber-ink:#E0A63A;
   --orange-dark:#FF9A4D; --orange-ink:#FF9A4D; --orange-soft:#3A2412;
   --shadow:none; --shadow-lg:0 10px 30px rgba(0,0,0,.55); color-scheme:dark;
 }

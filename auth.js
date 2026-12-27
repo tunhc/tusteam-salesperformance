@@ -218,6 +218,40 @@
     }catch(_){}
   }
 
+  // The red number next to "Kế hoạch deal" in the left menu, on every page (portal and dashboard have the same menu markup): how many deals of this PIC
+  // the leader commented on and nobody has settled. Only for a "pic" account. Read after the login and again when the tab is looked at after 5 minutes;
+  // deal-plan.js sets it with ttDealNotes(n) as soon as something changes there.
+  const NOTES_AGAIN = 5 * 60 * 1000;
+  let notesAt = 0;
+  window.ttDealNotes = function(n){
+    notesAt = Date.now();
+    if(!document.getElementById('tt-notes-css')){
+      const st = document.createElement('style'); st.id = 'tt-notes-css';
+      st.textContent = `.nav .tt-nb{margin-left:auto;min-width:18px;padding:0 5px;border-radius:9px;background:#D92D20;color:#fff;font:700 11px/18px "Segoe UI",Roboto,Arial,sans-serif;text-align:center;box-sizing:border-box}
+.grp:not(.open)>.nav .tt-nb+.chev{margin-left:0}.grp.open>.nav .tt-nb{display:none}
+@media (min-width:861px){.collapsed .grp>.nav .tt-nb{display:block;position:absolute;top:2px;right:2px}}`;
+      document.head.appendChild(st);
+    }
+    document.querySelectorAll('.nav .tt-nb').forEach(b => b.remove());
+    if(!n) return;
+    const html = `<b class="tt-nb" title="${n} deal có góp ý, bạn chưa xử lý" aria-label="${n} deal có góp ý">${n > 99 ? '99+' : n}</b>`;
+    document.querySelectorAll('.sub a.nav[href="deal-plan.html"]').forEach(a => {
+      a.insertAdjacentHTML('beforeend', html);
+      const chev = a.closest('.grp').querySelector('[data-grp] .chev'); if(chev) chev.insertAdjacentHTML('beforebegin', html);   // seen while the group is folded
+    });
+  };
+  async function loadDealNotes(sb){
+    const pic = ttMyPic(); if(!pic) return;
+    notesAt = Date.now();
+    try{
+      const {data, error} = await sb.from('deal_plan').select('sku').is('removed_at', null).or('returned_at.not.is.null,request_at.not.is.null');
+      if(error) return;   // no number rather than a wrong one
+      const own = !data.length ? {data: []} : await sb.from('skus').select('sku').eq('pic', pic).in('sku', [...new Set(data.map(d => d.sku))]);
+      if(own.error) return;
+      const mine = new Set(own.data.map(s => s.sku)); ttDealNotes(data.filter(d => mine.has(d.sku)).length);
+    }catch(_){}
+  }
+
   window.ttRequireLogin = async function(sb){
     TT_AUTH.sb = sb;
     const {data: {session}} = await sb.auth.getSession();
@@ -241,7 +275,8 @@
     document.getElementById('tt-login')?.remove();
     if(TT_AUTH.guest) document.body.classList.add('tt-guest');
     TT_AUTH.ready = true;   // profile / guest known: TT_AUTH.user alone is set before that
-    ttLoadPhotos(sb);
+    ttLoadPhotos(sb); loadDealNotes(sb);
+    document.addEventListener('visibilitychange', () => { if(!document.hidden && Date.now() - notesAt > NOTES_AGAIN) loadDealNotes(sb); });
     sb.auth.onAuthStateChange(ev => { if(ev === 'SIGNED_OUT') showLogin(sb); });
     return u;
   };

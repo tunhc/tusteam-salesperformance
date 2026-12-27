@@ -33,6 +33,8 @@ let SKU_TABLE = [];   // raw skus rows of the last loadMonth, all columns (inact
 let HIDDEN_SKUS = new Set();
 // Inactived SKUs that still have a target and must stay on the dashboard (exception list).
 const SHOW_INACTIVE_SKUS = new Set(['R9SH']);
+// The one rule for a SKU hidden from the dashboard (sk = a skus row); also used by the Update target page
+function isInactiveSku(sk){ return /^inactiv/i.test(String(sk.lifecycle || '').trim()) && !SHOW_INACTIVE_SKUS.has(sk.sku); }
 
 function monthLabel(iso){
   const [y,m] = iso.split('-');
@@ -159,9 +161,8 @@ async function loadMonth(monthIso, raw){
   const daysElapsed = +asOfDate.slice(8,10);
   const daysInMonth = daysInMonthOf(monthIso);
 
-  const isInactive = sk => /^inactiv/i.test(String(sk.lifecycle || '').trim()) && !SHOW_INACTIVE_SKUS.has(sk.sku);
-  HIDDEN_SKUS = new Set((skus||[]).filter(isInactive).map(sk=>sk.sku));
-  const rows = (skus||[]).filter(sk=>!isInactive(sk)).map(sk=>{
+  HIDDEN_SKUS = new Set((skus||[]).filter(isInactiveSku).map(sk=>sk.sku));
+  const rows = (skus||[]).filter(sk=>!isInactiveSku(sk)).map(sk=>{
     const t = targetBySku[sk.sku] || {};
     const dailyRows = (salesBySku[sk.sku] || []).slice().sort((a,b)=>a.date.localeCompare(b.date));
     const daily = dailyRows.map(d=>({date:d.date, units:d.units, gmv:d.gmv, ads:d.ads, promo:d.promo, mkt:+(d.ads+d.promo).toFixed(2), adsGmv:d.ads_gmv||0, adsUnits:d.ads_units||0, clicks:d.total_clicks||0, impressions:d.total_impressions||0, glanceViews:d.glance_views||0, returns:d.customer_returns||0}));
@@ -1832,8 +1833,9 @@ document.getElementById('btnAddProj').addEventListener('click', async ()=>{
 // The rows a page load reads first (month list, skus, targets and sales of the month, and the
 // month-independent lookups of v2.js) are kept in this browser's IndexedDB. The next load, a reload,
 // another dashboard page or a visit from the portal, uses them instead of ~15 requests while
-//   · they are at most BOOT_CACHE_MS old (skus and targets are loaded by hand, not logged anywhere), and
-//   · no sales load has finished since (ingest_runs, written by every hourly load: one tiny request).
+//   · they are at most BOOT_CACHE_MS old (what the scripts load into skus and targets is not logged anywhere), and
+//   · no sales load, target upload or PIC / lifecycle change has finished since (ingest_runs, written by every hourly
+//     load and by the Update target, Chỉnh PIC and Chỉnh SKU pages: one tiny request).
 // One copy per browser, for the signed-in user only; signing out clears it.
 const BOOT_CACHE_MS = 30 * 60e3;
 const BOOT_CACHE_V = 'b1|' + SALES_DAILY_COLS;   // shape of what is stored; a change drops old copies

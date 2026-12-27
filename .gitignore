@@ -19,3 +19,19 @@ assets/team/
 
 # Supabase CLI scratch state
 supabase/.temp/
+
+# BMad tooling, installed per machine (bmad setup / npx skills); planning output may hold real figures
+.claude/skills/
+_bmad/
+_bmad-output/
+skills-lock.json
+.bmad-loop/runs/
+.bmad-loop/cache/
+.bmad-loop/policy.toml
+_bmad/render/
+
+# Hooks written by bmad-loop init: machine-specific paths
+.claude/settings.json
+
+# Personal editor settings
+.vscode/

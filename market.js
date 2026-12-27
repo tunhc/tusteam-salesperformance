@@ -145,19 +145,6 @@ css.textContent = `
 .mk-tagx span{margin-left:6px;opacity:.6}
 .mk-link{border:0;background:none;padding:0;color:var(--navy);font:700 11.5px inherit;font-family:inherit;text-decoration:underline;cursor:pointer}
 .mk-link.warn{color:var(--amber)}
-/* hover card of an ASIN (image, brand, title, price, rating), like the research reports */
-.mk-pid{position:fixed;z-index:999;display:none;gap:10px;max-width:320px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(16,24,40,.18);padding:10px;pointer-events:none}
-.mk-pid.show{display:flex}
-.mk-pid img{width:84px;height:84px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px;flex:none}
-.mk-pid .nb{width:84px;height:84px;flex:none;border:1px dashed var(--line);border-radius:8px;display:grid;place-items:center;font-size:10.5px;color:var(--muted);text-align:center}
-.mk-pid .bd{min-width:0}
-.mk-pid .br{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.3px;color:var(--navy)}
-.mk-pid .br.y{color:#C2540A}
-.mk-pid .tt{font-size:12px;color:var(--ink);line-height:1.32;margin:2px 0 6px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.mk-pid .mt{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;font-weight:800;color:var(--ink)}
-.mk-pid .mt span{font-weight:600;color:var(--muted)}
-.mk-amzb{display:inline-block;background:#CC0C39;color:#fff;font-size:11px;font-weight:700;line-height:1.3;padding:2px 7px;border-radius:4px;white-space:nowrap}
-.mk-pid .amzb{margin:0 0 6px}
 /* Daily: filter panel of the product line, grouped like the research reports (period, specs, market, Y4A SKU) */
 .mk-fpanel{margin-bottom:12px;padding:12px 14px}
 .mk-fpanel .ftop{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap;margin-bottom:10px}
@@ -248,10 +235,6 @@ css.textContent = `
 .mk-pill{display:inline-block;font-size:10.5px;font-weight:800;border-radius:6px;padding:1px 7px;white-space:nowrap}
 .mk-pill.pend{background:#EEF1F5;color:var(--muted);border:1px dashed #B9C2CE}
 .mk-pill.new{background:var(--green-bg);color:var(--green)} .mk-pill.act{background:#FFF0E2;color:#B84E00} .mk-pill.end{background:#EEF1F5;color:var(--muted)}
-/* deal colour groups, as on the Home card (dealKind): BD / Countdown red, Prime blue, other Amazon deal purple, seller cut amber, coupon green */
-.mk-dk{display:inline-block;padding:1px 8px;border-radius:999px;font-weight:700;white-space:nowrap;color:var(--dk);background:var(--dk-bg)}
-.mk-dk.k-bd{--dk:#C53030;--dk-bg:#FBE8E8} .mk-dk.k-prime{--dk:#1F5FA8;--dk-bg:#E3EEFB} .mk-dk.k-amz{--dk:#6B3FB5;--dk-bg:#EFE8FB} .mk-dk.k-drop{--dk:#A16700;--dk-bg:#FBF1DA} .mk-dk.k-cpn{--dk:#16804F;--dk-bg:#E4F4EB}
-:root[data-theme="dark"] .mk-dk.k-bd{--dk:#EB6263;--dk-bg:#3A1B1B} :root[data-theme="dark"] .mk-dk.k-prime{--dk:#6FA8E8;--dk-bg:#132A45} :root[data-theme="dark"] .mk-dk.k-amz{--dk:#B394EA;--dk-bg:#2A1F42} :root[data-theme="dark"] .mk-dk.k-drop{--dk:#E0A63A;--dk-bg:#33270E} :root[data-theme="dark"] .mk-dk.k-cpn{--dk:#3DB27A;--dk-bg:#12301F}
 .mk-legend{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;margin-top:4px}
 #mkBarLegend{justify-content:flex-start;margin:2px 0 0}
 .mk-lg{border:1px solid var(--line);border-left:5px solid;border-radius:5px;background:#fff;font:600 11.5px inherit;font-family:inherit;padding:2px 8px;cursor:pointer;color:var(--ink)}
@@ -730,7 +713,7 @@ async function loadKeepaApi(){
 function mergeKeepaProducts(){
   D.kx.prod.forEach(p => {
     const k = D.keepa.get(p.asin), at = p.keepa_last_update;
-    if(p.no_listing || (k && (!at || utcMs(k.keepa_updated_at) >= utcMs(at)))) return;
+    if(!root.V2.keepaApiNewer(p, k)) return;
     D.keepa.set(p.asin, {asin:p.asin, sku:k ? k.sku : null, buybox_current:p.buybox ?? null, buybox_30d:p.buybox_avg30 ?? null, buybox_90d:p.buybox_avg90 ?? null,
       buybox_seller: p.buybox == null ? null : p.buybox_is_amazon ? 'Amazon' : 'No Amazon', amazon_current:p.amazon ?? null, new_current:p.new ?? null,
       new_avg30:p.new_avg30 ?? null, new_avg90:p.new_avg90 ?? null,
@@ -1405,11 +1388,7 @@ function dealLabel(x){
   const t = DEAL_SHORT[x.deal_type] || x.badge || DEAL_KIND[x.deal_type] || String(x.deal_type || 'Amazon deal').replace(/_/g, ' ').toLowerCase().replace(/^./, c => c.toUpperCase());
   return /PRIME/.test(x.access_type || '') && !/prime/i.test(t) ? t + ' · Prime' : t;
 }
-function utcMs(s){
-  if(!s) return NaN;
-  const iso = String(s).replace(' ', 'T');
-  return Date.parse(/(?:Z|[+-]\d\d:?\d\d)$/i.test(iso) ? iso : iso + 'Z');
-}
+function utcMs(s){ return H().utcMs(s); }
 function dealSignals(items){
   const by = new Map(items.filter(it => !it.y4a).map(it => [it.asin, it])), now = Date.now();
   // a price drop / lightning deal overlapping an Amazon deal of the same ASIN is that deal: only the Amazon deal is shown
@@ -3041,33 +3020,10 @@ MKT.render = async function(){
 
 // ---------------------------------------------------------------- hover card of an ASIN link ([data-pid])
 // Keepa product (image, title, Buy Box, rating, bought in past month), else the row of the current line.
-// The row's own title tooltip is held back while the card shows, so the two do not stack.
-let PID = null;
-function pidCard(){ if(!PID){ PID = document.createElement('div'); PID.className = 'mk-pid'; PID.setAttribute('role', 'tooltip'); document.body.appendChild(PID); } return PID; }
-function pidShow(e){
-  const a = e.target.closest && e.target.closest('[data-pid]'); if(!a || a.contains(e.relatedTarget)) return;
-  const asin = a.dataset.pid, k = D.kx.prod.get(asin) || {}, l = lineBy(S.line), it = l && l.items ? l.items.find(x => x.asin === asin) : null;
-  const brand = k.brand || (it && it.brand) || '', title = k.title || (it && it.title) || '', y4 = it ? it.y4a : isY4A(brand);
-  const price = isNum(k.buybox) ? k.buybox : isNum(k.new) ? k.new : NaN, img = k.image ? `https://m.media-amazon.com/images/I/${encodeURIComponent(String(k.image).replace(/\.[a-z]+$/i, ''))}._SL200_.jpg` : '';
-  const meta = [isNum(price) ? `${f$2(price)}${isNum(k.buybox) ? '' : ' <span>New</span>'}` : '', isNum(k.rating) ? `★ ${(+k.rating).toFixed(1)} <span>(${fN(k.reviews || 0)})</span>` : '',
-    isNum(k.monthly_sold) && k.monthly_sold > 0 ? `${fN(k.monthly_sold)}+ <span>/ tháng</span>` : ''].filter(Boolean);
-  const tr = a.closest('[title]');
-  if(tr && tr !== a){ tr.dataset.ttl = tr.title; tr.removeAttribute('title'); }
-  const c = pidCard(), badge = amazonBadge((D.kx.deals || []).find(x => x.asin === asin && x.type === 'amazon_deal' && !x.end_utc));
-  c.innerHTML = `${img ? `<img src="${img}" alt="" referrerpolicy="no-referrer">` : '<div class="nb">Chưa có ảnh</div>'}<div class="bd"><div class="br${y4 ? ' y' : ''}">${esc(brand || '—')} · ${esc(asin)}</div><div class="tt">${esc(title || 'Chưa có tiêu đề')}</div>${badge ? `<div class="amzb"><span class="mk-amzb">${esc(badge)}</span></div>` : ''}
-    ${meta.length ? `<div class="mt">${meta.map(x => `<b>${x}</b>`).join('')}</div>` : ''}</div>`;
-  c.classList.add('show'); pidMove(e);
-}
-function pidMove(e){
-  if(!PID || !PID.classList.contains('show')) return;
-  const w = PID.offsetWidth, h = PID.offsetHeight; let x = e.clientX + 14, y = e.clientY + 16;
-  if(x + w > innerWidth - 8) x = e.clientX - w - 14; if(y + h > innerHeight - 8) y = e.clientY - h - 12;
-  PID.style.left = Math.max(8, x) + 'px'; PID.style.top = Math.max(8, y) + 'px';
-}
-function pidHide(e){
-  const a = e.target.closest && e.target.closest('[data-pid]'); if(!a || a.contains(e.relatedTarget)) return;
-  if(PID) PID.classList.remove('show');
-  const tr = a.closest('[data-ttl]'); if(tr){ tr.title = tr.dataset.ttl; delete tr.dataset.ttl; }
+// The card itself is V2.hoverCard (v2.js), shared with VM deal.
+function pidInfo(asin){
+  const k = D.kx.prod.get(asin) || {}, l = lineBy(S.line), it = l && l.items ? l.items.find(x => x.asin === asin) : null, brand = k.brand || (it && it.brand) || '';
+  return {...k, brand, title: k.title || (it && it.title) || '', y4a: it ? it.y4a : isY4A(brand), badge: amazonBadge((D.kx.deals || []).find(x => x.asin === asin && x.type === 'amazon_deal' && !x.end_utc))};
 }
 
 // ---------------------------------------------------------------- events (one delegate on the tab)
@@ -3194,7 +3150,7 @@ function bind(v){
     if(VIEWS[a.dataset.mkv]){ S.view = a.dataset.mkv; S.openDD = null; saveState(); }
     if(window.DashNav) window.DashNav('mk', true); else location.href = a.href;
   });
-  v.addEventListener('mouseover', pidShow); v.addEventListener('mouseout', pidHide); v.addEventListener('mousemove', pidMove); v.addEventListener('click', () => { if(PID) PID.classList.remove('show'); }, true); addEventListener('scroll', () => { if(PID) PID.classList.remove('show'); }, {passive:true});
+  window.V2.hoverCard(v, pidInfo);
   v.addEventListener('click', onClick); v.addEventListener('change', onChange); v.addEventListener('input', onInput); v.addEventListener('keydown', onKey);
   v.addEventListener('toggle', e => { const d = e.target; if(d.dataset && d.dataset.multi && !d.open && S.dr.openMulti === d.dataset.multi) S.dr.openMulti = null; }, true);
   document.addEventListener('click', e => { if(S.openDD && !e.target.closest('.mk-dd')){ S.openDD = null; v.querySelectorAll('.mk-dd.open').forEach(x => x.classList.remove('open')); } });

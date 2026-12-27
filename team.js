@@ -5,7 +5,8 @@
      keepa_products (image of the ASIN)  →  the picture of a Product Line is its key SKU: the best seller (GMV 30d) that has an image.
    Two views: "Theo người" (a card per person with their Product Line shelf) and "Theo Product Line" (a mosaic of
    pictures, the owner's photo on each tile). Choosing a person in the roster narrows the first view and dims the second.
-   Depends on portal.js (PEOPLE, P, avatar, photoImg, esc, svg, openPerson, closeDrawer) at call time only.
+   Inactived SKUs are left out, as on every dashboard tab.
+   Depends on portal.js (hiddenSku, PEOPLE, P, avatar, photoImg, esc, svg, openPerson, closeDrawer) at call time only.
 ===================================================================== */
 'use strict';
 window.TEAM = (function(){
@@ -37,7 +38,7 @@ window.TEAM = (function(){
     const d30 = ymd(new Date(now.getTime() - 30 * 864e5)), m0 = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`;
     const from = d30 < m0 ? d30 : m0;
     const [skus, sales, tgt, kp] = await Promise.all([
-      pageAll(sb, 'skus', 'sku,asin,pic,main_pl,asin_status,product_name', 'sku'),
+      pageAll(sb, 'skus', 'sku,asin,pic,main_pl,asin_status,product_name,lifecycle', 'sku'),
       pageAll(sb, 'sales_daily', 'id,sku,date,gmv', 'id', q => q.gte('date', from)),
       pageAll(sb, 'targets_monthly', 'id,sku,target_gmv', 'id', q => q.eq('month', m0)),
       pageAll(sb, 'keepa_products', 'asin,image', 'asin'),
@@ -47,7 +48,7 @@ window.TEAM = (function(){
     tgt.forEach(r => { tg[r.sku] = (tg[r.sku] || 0) + (+r.target_gmv || 0); });
     const img = new Map(kp.filter(k => k.image).map(k => [k.asin, k.image]));
     const whoOf = pic => { const p = PEOPLE.find(x => x.pic === pic || (x.info && x.info.pic_name === pic)); return p ? p.id : ''; };
-    const rows = skus.filter(s => s.main_pl).map(s => ({sku:s.sku, asin:s.asin, pl:s.main_pl, who:whoOf(s.pic), pic:s.pic || '', name:s.product_name || '',
+    const rows = skus.filter(s => s.main_pl && !hiddenSku(s)).map(s => ({sku:s.sku, asin:s.asin, pl:s.main_pl, who:whoOf(s.pic), pic:s.pic || '', name:s.product_name || '',
       active:!s.asin_status || /active/i.test(s.asin_status), g30:g30[s.sku] || 0, mtd:mtd[s.sku] || 0, tgt:tg[s.sku] || 0, img:img.get(s.asin) || ''}));
 
     const plMap = new Map();

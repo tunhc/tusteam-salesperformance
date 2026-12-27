@@ -3,7 +3,7 @@
 -- the glossary and the Q&A: do not edit by hand, re-run the script after editing a
 -- handbook. Run after supabase_kb.sql. Safe to re-run: rows are upserts, and rows
 -- of a handbook section that no longer exists are deleted.
--- 106 rows · 264,981 characters.
+-- 106 rows · 265,027 characters.
 -- ============================================================================
 
 insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('hb-avc-asc-tong-quan', 'Vendor Central (1P) vs Seller Central (3P) · Tóm tắt', 'Channels', 'Vendor Central (1P) vs Seller Central (3P)', 'Tóm tắt', 0, array['channels', 'vendor central', 'seller central', '1p', '3p', 'avc', 'asc', 'fba', 'fbm', 'di', 'df', 'avn', 'trade terms']::text[], 'handbooks.html?id=channels&doc=avc-asc#tong-quan', null, 'Knowledge Hub › Channels handbook › Vendor Central (1P) vs Seller Central (3P) (channel-vendor-vs-seller.html)',
@@ -1802,7 +1802,7 @@ insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, p
 $kb$# Listing Content Framework v2
 ## Black keywords · Thương hiệu, nền tảng
 Cụm từ không dùng trong title, bullet, backend, A+ (khớp không phân biệt hoa thường; 76 cụm trong nhóm "Thương hiệu, nền tảng"):
-AB Amigo · AB Mat · Ab Roller · ABMat · Amazon · Amazon.ae · Amazon.ca · Amazon.co.jp · Amazon.co.uk · Amazon.com.au · Amazon.com.mx · Amazon.de · Amazon.es · Amazon.fr · Amazon.it · Amazon.sg · App Store · Barbell Bomb · Bowflex · chattra · chirp · Cordura · Costway · Cowbell · Cowbells · Crash Cushion · CrossFit · CROSSFIT · Cube Master · Doodle Jump · ENDURANCE · ethos · Fat Grip · Fat Grips · Fat Gripz · FatGrip · FatGrips · FatGripz · fitbeast · flybird · gaiam · Golden Teak · GoldenTeak · Hammer · hugger mugger · hulkfit · Lexicon · manduka · marcy · Oblique · peloton · Pivot Pad · powetec · Preacher Pad · reebok · ritfit · rogue · rollga · Ruck Plate · Ruck Plates · runmax · Shake Weight · Spkieball · sportsroyals · Super Monkey Ball · THIGH MASTER · THIGHMASTER · Tiltmaster · Velcro · VELCRO · Walking Vibration Pad · weider · Xtreme Grip · XtremeGrip · YKK · Youtube$kb$)
+AB Amigo · AB Mat · Ab Roller · ABMat · Amazon · Amazon.ae · Amazon.ca · Amazon.co.jp · Amazon.co.uk · Amazon.com.au · Amazon.com.mx · Amazon.de · Amazon.es · Amazon.fr · Amazon.it · Amazon.sg · App Store · Barbell Bomb · Bowflex · chattra · chirp · Cordura · Costway · Cowbell · Cowbells · Crash Cushion · CROSSFIT · CrossFit · Cube Master · Doodle Jump · ENDURANCE · ethos · Fat Grip · Fat Grips · Fat Gripz · FatGrip · FatGrips · FatGripz · fitbeast · flybird · gaiam · Golden Teak · GoldenTeak · Hammer · hugger mugger · hulkfit · Lexicon · manduka · marcy · Oblique · peloton · Pivot Pad · powetec · Preacher Pad · reebok · ritfit · rogue · rollga · Ruck Plate · Ruck Plates · runmax · Shake Weight · Spkieball · sportsroyals · Super Monkey Ball · THIGH MASTER · THIGHMASTER · Tiltmaster · Velcro · VELCRO · Walking Vibration Pad · weider · Xtreme Grip · XtremeGrip · YKK · Youtube$kb$)
 on conflict (slug) do update set title = excluded.title, handbook = excluded.handbook, doc_title = excluded.doc_title, section = excluded.section,
   ord = excluded.ord, tags = excluded.tags, page_url = excluded.page_url, source_url = excluded.source_url, source_note = excluded.source_note,
   content = excluded.content, updated_at = now();
@@ -1848,7 +1848,7 @@ on conflict (slug) do update set title = excluded.title, handbook = excluded.han
   content = excluded.content, updated_at = now();
 insert into kb_articles (slug, title, handbook, doc_title, section, ord, tags, page_url, source_url, source_note, content) values ('glossary-inventory', 'Từ điển thuật ngữ · Inventory', 'Từ điển', 'Từ điển thuật ngữ', 'Inventory', 93, array['glossary', 'thuật ngữ', 'định nghĩa', 'inventory', 'doc', 'eta', 'lost sales', 'ams', 'moc', 'oos', 'sellable']::text[], 'glossary.html?term=DOC', null, 'Knowledge Hub › Từ điển (portal.js TERMS)',
 $kb$# Từ điển thuật ngữ · Inventory
-- **AMS** (Average Monthly Sales): Số units bán trung bình 1 tháng. AMS 3M: lấy 90 ngày gần nhất có số bán, bỏ các ngày nghi hết hàng (dưới 15% trung vị của SKU), trung bình × 30. Liên quan: MOC.
+- **AMS** (Average Monthly Sales): Số units bán trung bình 1 tháng. AMS 3M: lấy 90 ngày gần nhất có số bán, bỏ các ngày nghi hết hàng (dưới 15% trung vị của SKU), trung bình × 30. SKU mới bán thì tính từ ngày đầu tiên có bán. Liên quan: MOC.
 - **DOC** (Days of Cover): Số ngày tồn kho đủ bán theo tốc độ 7 ngày gần nhất. Ví dụ: Tồn 700, bán 50/ngày → DOC 14. Liên quan: OOS.
 - **ETA** (Estimated Time of Arrival): Ngày hàng dự kiến sellable. Logic 4 chặng: cảng → kho → Amazon → sellable. Liên quan: Sellable.
 - **Lost sales** (Doanh số mất): Units target không bán được vì tồn + hàng về không đủ. Liên quan: OOS, ETA.

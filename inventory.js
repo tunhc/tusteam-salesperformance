@@ -10,7 +10,7 @@
 //   amz_inventory_asin  04_AMZ_sellable details (Vendor Central per ASIN: sellable on-hand)
 //   incoming_eta_log    USA lines of every load → ETA history (cột Lịch sử ETA của danh sách lô)
 //   inventory_daily     one row per SKU per day (supabase_inventory_daily.sql, trigger on every load) → Lịch sử tồn kho
-// Sales: sales_daily (RPC sales_trend_by_sku, day + week grain).
+// Sales: sales_daily (RPC units_by_sku, day + week grain).
 // PIC / Main PL / SKU: follow-up (ROWS, table skus).
 //
 // Layout (top → bottom):
@@ -76,6 +76,7 @@ async function loadForecasts(){
 //   4) AMS = tổng units các ngày hợp lệ ÷ số ngày hợp lệ × 30.
 //   5) median = 0 → không xác định được OOS: AMS tính trên mọi ngày có dữ liệu,
 //      ghi "Không đủ baseline để xác định OOS".
+//   6) SKU mới bán trong kỳ (năm hoặc 3M) chỉ xét từ ngày đầu tiên có bán (INV.amsIn). Mới = 12 tháng trước kỳ không bán.
 const OOS_SHARE = 0.15;
 const median = a => { if(!a.length) return 0; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 INV.AMS_RULE = 'AMS = tổng units các ngày hợp lệ ÷ số ngày hợp lệ × 30.\n' +
@@ -83,6 +84,7 @@ INV.AMS_RULE = 'AMS = tổng units các ngày hợp lệ ÷ số ngày hợp l�
   '• Median daily sales của từng SKU trong kỳ, tính trước khi loại ngày.\n' +
   '• Ngày có sales < 15% × median = nghi OOS → loại khỏi AMS.\n' +
   '• Median = 0: tính trên mọi ngày có dữ liệu, ghi "Không đủ baseline để xác định OOS".\n' +
+  '• SKU mới bán trong kỳ (12 tháng trước đó không bán): tính từ ngày đầu tiên có bán.\n' +
   'MOC = SALABLE AMZ+Y4A ÷ AMS của kỳ tương ứng (— nếu AMS = 0 hoặc thiếu dữ liệu).';
 // series: Map date → units (only the SKU's rows), dataDays: sorted ISO dates of the period that have data,
 // calDays: calendar days of the period. Returns the AMS and how it was obtained.
@@ -95,10 +97,31 @@ INV.ams = function(series, dataDays, calDays){
   const valid = vals.filter(v => v >= OOS_SHARE * med);
   return {ams: valid.reduce((s, v) => s + v, 0) / valid.length * 30, median: med, nData, nValid: valid.length, nOos: nData - valid.length, nMissing, note: ''};
 };
+// AMS of a SKU in a period, 3M or the year. P: {from, days, cal, first: Map sku → its first day of sales, only of SKUs that began after `from` (newcomers)}
+INV.amsIn = function(sku, series, P){
+  const since = P.first && P.first.get(sku); if(!since) return INV.ams(series, P.days, P.cal);
+  return {...INV.ams(series, P.days.filter(d => d >= since), P.cal - daysBetween(P.from, since)), since};
+};
+// The other parts of MOC 3M. The VM deal page (vm-list.js) uses these same functions, so there is one formula.
+// Sellable stock of a SKU: s = its inventory_sellable row, As = its amz_inventory_asin rows.
+// SALABLE AMZ = Amazon sellable on-hand (AMZ sellable inv details col I, sum over the SKU's ASINs); SKU without ASIN rows → inv_amz of the file
+INV.stock = function(s, As){
+  const amzSrc = As.some(a => a.sellable_on_hand_units != null) ? 'asin' : 'file';
+  const amz = Math.max(0, amzSrc === 'asin' ? As.reduce((t, a) => t + (+a.sellable_on_hand_units || 0), 0) : +(s && s.inv_amz) || 0);
+  const y4a = Math.max(0, +(s && s.inv_y4a) || 0);
+  return {amzSrc, amz, y4a, tot: amz + y4a};
+};
+// "3M" = the 90 days up to the latest sales date; days: the ISO dates that have sales data
+INV.m3 = (days, max) => { const from = addD(max, -89); return {days: days.filter(d => d >= from && d <= max), cal: 90, from}; };
+// "năm" next to 3M on the VM deal page: this year. In its first 90 days it has less to say than 3M, so the whole year before stands there
+INV.yearOf = max => { const y = +max.slice(0, 4), year = String(addD(max, -89) < y + '-01-01' ? y - 1 : y); return {year, from: year + '-01-01', to: [year + '-12-31', max].sort()[0]}; };
+INV.moc = (tot, a) => a && a.ams > 0 ? tot / a.ams : null;
+// "ETA trong file": Current ETA, else Original ETA; null when the tracker has neither
+INV.etaFile = r => r.eta_salable_date || r.eta_salable_original || null;
 
 // ---------------------------------------------------------------- state
 const IV = {country: 'USA', pic: '', pl: '', spl: '', sku: '', src: '', risk: '', q: '', etaMode: 'file', gran: 'week', dwk: 0, mode: 'pl',
-  data: null, loadedFor: null, sales: null, daily: null, rows: [], sort: 'oosSort', dir: 1, sel: null,
+  data: null, newer: null, loadedFor: null, sales: null, daily: null, rows: [], sort: 'oosSort', dir: 1, sel: null,
   lf: null, ghost: false, view: 'chart', grid: 'inc', memo: {pl: new Map(), sku: new Map()}};
 const HZN = 16;   // weeks on the chart / projection
 // USA only; the SKU list, PIC, Main PL / Sub PL and lifecycle come from the follow-up (table skus)
@@ -159,10 +182,10 @@ function readSalesCache(key){
   try {
     const o = JSON.parse(localStorage.getItem(CACHE_K) || 'null');
     if(!o || o.key !== key || Date.now() - o.at > CACHE_H * 3600e3) return null;
-    const S = o.sales, D = o.daily;
+    const S = o.sales, D = o.daily; if(!D.first || !D.first3) return null;   // kept by an older version of the page
     const sales = {weeks: S.weeks, maxDate: S.maxDate, lastSat: S.lastSat, by: new Map(Object.entries(S.by))};
     const by = new Map(Object.entries(D.by).map(([k, [di, u]]) => [k, new Map(di.map((d, j) => [D.dataDays[d], u[j]]))]));
-    return {at: o.at, sales, daily: {from: D.from, maxDate: D.maxDate, year: D.year, dataDays: D.dataDays, by}};
+    return {at: o.at, sales, daily: {from: D.from, maxDate: D.maxDate, year: D.year, dataDays: D.dataDays, by, first: new Map(D.first), first3: new Map(D.first3)}};
   } catch(e){ return null; }
 }
 function writeSalesCache(key, sales, daily){
@@ -171,7 +194,7 @@ function writeSalesCache(key, sales, daily){
     daily.by.forEach((m, k) => { const a = [], u = []; m.forEach((v, d) => { if(di.has(d)){ a.push(di.get(d)); u.push(v); } }); by[k] = [a, u]; });
     localStorage.setItem(CACHE_K, JSON.stringify({key, at: Date.now(),
       sales: {weeks: sales.weeks, maxDate: sales.maxDate, lastSat: sales.lastSat, by: Object.fromEntries(sales.by)},
-      daily: {from: daily.from, maxDate: daily.maxDate, year: daily.year, dataDays: daily.dataDays, by}}));
+      daily: {from: daily.from, maxDate: daily.maxDate, year: daily.year, dataDays: daily.dataDays, by, first: [...daily.first], first3: [...daily.first3]}}));
   } catch(e){ try { localStorage.removeItem(CACHE_K); } catch(_){} }   // quota / private mode: just don't cache
 }
 // only the follow-up SKUs (the tab never shows others); empty follow-up → every SKU
@@ -182,28 +205,88 @@ async function loadSales(max){
   try {
     const lastSat = dow(max) === 6 ? max : addD(sunday(max), -1);
     const from = addD(sunday(lastSat), -77 * 7);
-    // 13-week chunks fetched in parallel: one 78-week request meant ~12 pages one after another
-    const ch = []; for(let a = from; a <= lastSat; a = addD(a, 13 * 7)){ const b = addD(a, 13 * 7 - 1); ch.push([a, b < lastSat ? b : lastSat]); }
-    const rows = (await Promise.all(ch.map(([p, q]) => h.rpcAll('sales_trend_by_sku', {p_from: p, p_to: q, p_grain: 'week', p_skus: skuScope()})))).flat();
+    const rows = await unitsOf(from, lastSat, 'week', skuScope());
     const weeks = []; for(let w = from; w <= lastSat; w = addD(w, 7)) weeks.push(w);
     const idx = new Map(weeks.map((w, i) => [w, i])), by = new Map();
-    rows.forEach(r => { const i = idx.get(String(r.period).slice(0, 10)); if(i == null) return; if(!by.has(r.sku)) by.set(r.sku, Array(weeks.length).fill(0)); by.get(r.sku)[i] += +r.units || 0; });
+    rows.forEach((m, sku) => { const a = Array(weeks.length).fill(0); m.forEach((u, w) => { if(idx.has(w)) a[idx.get(w)] += u; }); by.set(sku, a); });
     return {weeks, by, maxDate: max, lastSat};
   } catch(e){ console.warn(e); return null; }
 }
 // daily units per SKU from Jan 1 of the latest sales year (or 90 days back, whichever is earlier)
-// to the latest sales date — AMS <năm> / AMS 3M / MTD. Fetched half a month per request, in parallel.
+// to the latest sales date — AMS <năm> / AMS 3M / MTD.
 async function loadDaily(max){
-  const h = H();
   try {
     const yStart = max.slice(0, 4) + '-01-01', from = [yStart, addD(max, -89)].sort()[0];
-    const chunks = []; let a = from;
-    while(a <= max){ const nx = a.slice(8) < '16' ? a.slice(0, 8) + '16' : addD(a.slice(0, 8) + '28', 4).slice(0, 8) + '01'; const b = addD(nx, -1) < max ? addD(nx, -1) : max; chunks.push([a, b]); a = nx; }
-    const parts = await Promise.all(chunks.map(([p, q]) => h.rpcAll('sales_trend_by_sku', {p_from: p, p_to: q, p_grain: 'day', p_skus: skuScope()})));
-    const by = new Map(), days = new Set();
-    parts.flat().forEach(r => { const d = String(r.period).slice(0, 10); days.add(d); if(!by.has(r.sku)) by.set(r.sku, new Map()); const m = by.get(r.sku); m.set(d, (m.get(d) || 0) + (+r.units || 0)); });
-    return {from, maxDate: max, year: max.slice(0, 4), dataDays: [...days].sort(), by};
+    const [by, prior, prior3] = await Promise.all([unitsOf(from, max, 'day', skuScope()), yearBefore(yStart, skuScope()), yearBefore(addD(max, -89), skuScope())]);
+    const dataDays = daysOf([...by.values()]), first = newcomers(by, dataDays.filter(d => d >= yStart), prior), first3 = newcomers(by, INV.m3(dataDays, max).days, prior3);
+    return {from, maxDate: max, year: max.slice(0, 4), dataDays, by, first, first3};
   } catch(e){ console.warn(e); return null; }
+}
+// units per SKU and day, week (its Sunday) or month (its 1st): Map sku → Map date → units (skus null = every SKU). A failed read rejects.
+// units_by_sku() (supabase_units_by_sku.sql) answers half a year of days at once, weeks and months whole; a date without a row for the SKU is not in its Map
+async function unitsOf(from, max, grain, skus){
+  const n = grain === 'day' ? 182 : 3650, parts = []; for(let a = from; a <= max; a = addD(a, n)){ const b = addD(a, n - 1); parts.push(H().rpcJson('units_by_sku', {p_from: a, p_to: b < max ? b : max, p_grain: grain, p_skus: skus})); }
+  const by = new Map();
+  (await Promise.all(parts)).forEach(({periods, units}) => Object.entries(units).forEach(([sku, list]) => {
+    if(!by.has(sku)) by.set(sku, new Map()); const m = by.get(sku);
+    list.forEach((u, i) => { if(u !== null) m.set(periods[i], (m.get(periods[i]) || 0) + (+u || 0)); }); }));
+  return by;
+}
+// The SKUs that began to sell inside a period (days: its days with data) → Map sku → first day with units.
+// One that sold in the 12 months before the period is not new: its days of 0 at the start count
+// (before: yearBefore(from), asked together with the period itself)
+const yearBefore = (from, skus) => unitsOf(addD(from, -365), addD(from, -1), 'month', skus);
+function newcomers(by, days, before){
+  const first = new Map();
+  if(days.length) by.forEach((m, sku) => { const d = days.find(x => m.get(x) > 0); if(d && d > days[0]) first.set(sku, d); });
+  before.forEach((m, sku) => { if([...m.values()].some(u => u > 0)) first.delete(sku); });
+  return first;
+}
+const daysOf = series => [...new Set(series.flatMap(m => [...m.keys()]))].sort();
+// ---- the numbers behind MOC 3M and the arrivals, read again for the VM deal page (vm-deal.js), hidden SKUs included.
+// skus: every SKU to read; shown: those the dashboard shows, whose sales days are the "ngày có dữ liệu" of AMS, as on this tab.
+// Unlike load() above, a read that fails or comes back empty rejects, with .what = what is missing: nothing may be suggested from it.
+INV.fresh = async function(skus, shown){
+  if(V2.clearMemo) V2.clearMemo();
+  const h = H(), c = 'USA';
+  const need = (what, p, some) => Promise.resolve(p).then(v => { if(some && !v.length) throw new Error('chưa có dữ liệu'); return v; }).catch(e => { throw Object.assign(new Error(String((e && e.message) || e)), {what}); });
+  const sales = (async () => {
+    const {data, error} = await sb.rpc('sales_date_bounds'); if(error) throw error;
+    const max = data && data[0] && data[0].max_date; if(!max) throw new Error('chưa có dữ liệu');
+    const [by, prior] = await Promise.all([unitsOf(addD(max, -89), max, 'day', skus), yearBefore(addD(max, -89), skus)]), days = daysOf(shown.map(s => by.get(s)).filter(Boolean));
+    if(!days.length) throw new Error('chưa có dữ liệu');
+    return {max, by, days, first: newcomers(by, days, prior)};
+  })();
+  const [inc, sell, asin, sold] = await Promise.all([
+    need('hàng về', h.selectPar('incoming_detail', q => q.eq('country', c), ['id']), true),
+    need('tồn kho', h.selectPar('inventory_sellable', q => q.eq('country', c), ['sku']), true),
+    need('tồn kho', h.selectPar('amz_inventory_asin', q => q.eq('country', c), ['asin'])),
+    need('số bán', sales)]);
+  const kept = readSalesCache(cacheKey(c, sold.max));
+  if(!kept || !sameSales(kept.daily, sold, shown)) try { localStorage.removeItem(CACHE_K); } catch(e){}
+  IV.newer = {sold, shown};
+  return {inc, sell, asin, ...sold};
+};
+// the sales of the year for INV.ams(), next to `sold`, what INV.fresh gave: only the days before its 3 months are read.
+// → {year, from, days, cal, by, first} for INV.amsIn(); as on this tab, the days with data are those of the SKUs the dashboard shows
+INV.year = async function(skus, shown, sold){
+  const {year, from, to} = INV.yearOf(sold.max), [old, prior] = await Promise.all([unitsOf(from, [to, addD(sold.max, -90)].sort()[0], 'day', [...new Set([...skus, ...shown])]), yearBefore(from, skus)]);
+  const days = [...daysOf(shown.map(s => old.get(s)).filter(Boolean)), ...sold.days.filter(d => d >= from && d <= to)];
+  const by = new Map(skus.map(s => [s, new Map([...(old.get(s) || []), ...(sold.by.get(s) || [])])]));
+  return {year, from, days, cal: daysBetween(from, to) + 1, by, first: newcomers(by, days, prior)};
+};
+// are the 3 months of sales in D (IV.daily) the ones INV.fresh just read?
+function sameSales(D, sold, shown){
+  if(!D || D.maxDate !== sold.max) return false;
+  const m3 = INV.m3(D.dataDays, D.maxDate).days;
+  return m3.join() === sold.days.join() && shown.every(s => { const a = D.by.get(s), b = sold.by.get(s); return m3.every(d => ((a && a.get(d)) || 0) === ((b && b.get(d)) || 0)); });
+}
+// The Inventory tab must show the same MOC as the VM deal page: after an INV.fresh it reads its stock again when it opens next, and its
+// sales history only when that differs. Only INV.render calls this: INV.fresh may end while this tab is open or loading, and must not empty it.
+function dropOlder(){
+  if(!IV.newer) return;
+  const {sold, shown} = IV.newer; IV.newer = null; IV.data = null;
+  if(IV.daily && !sameSales(IV.daily, sold, shown)) IV.sales = IV.daily = null;
 }
 // ---------------------------------------------------------------- compute
 // expected extra delay per source × physical status, learned from the file itself:
@@ -243,7 +326,7 @@ function compute(){
   const sell = new Map(D.sell.map(r => [r.sku, r]));
   const asinBy = new Map(); D.asin.forEach(r => { if(!r.sku) return; if(!asinBy.has(r.sku)) asinBy.set(r.sku, []); asinBy.get(r.sku).push(r); });
   const lines = D.inc.map(r => {
-    const qty = +r.qty || 0, cur = r.eta_salable_date || r.eta_salable_original || r.log_date;   // no Current ETA in the tracker: Original ETA, else the file date
+    const qty = +r.qty || 0, cur = INV.etaFile(r) || r.log_date;   // no Current ETA in the tracker: Original ETA, else the file date
     // lot without an Original ETA in the tracker: treated as on time (Original ETA = Current ETA)
     const orig0 = r.eta_salable_original || cur || null;
     const slip = orig0 && cur ? daysBetween(orig0, cur) : null;   // Delay Days
@@ -267,19 +350,16 @@ function compute(){
   const DD = IV.daily, S = IV.sales;
   let per = null;
   if(DD){
-    const yStart = DD.year + '-01-01', m3 = addD(DD.maxDate, -89), mStart = DD.maxDate.slice(0, 8) + '01';
-    per = {ytd: {days: DD.dataDays.filter(d => d >= yStart), cal: daysBetween(yStart, DD.maxDate) + 1, from: yStart},
-           m3: {days: DD.dataDays.filter(d => d >= m3), cal: 90, from: m3}, mStart};
+    const yStart = DD.year + '-01-01', mStart = DD.maxDate.slice(0, 8) + '01';
+    per = {ytd: {days: DD.dataDays.filter(d => d >= yStart), cal: daysBetween(yStart, DD.maxDate) + 1, from: yStart, first: DD.first},
+           m3: {...INV.m3(DD.dataDays, DD.maxDate), first: DD.first3}, mStart};
     IV.per = per;
   }
   const skus = new Set(followUp().map(r => r.sku));   // every SKU of the follow-up, also those without stock or incoming
   const rows = [];
   for(const sku of skus){
     const k = info.get(sku) || {}, s = sell.get(sku) || {}, L = bySku.get(sku) || [], As = asinBy.get(sku) || [];
-    // SALABLE AMZ = Amazon sellable on-hand (AMZ sellable inv details col I, sum over the SKU's ASINs); SKU without ASIN rows → inv_amz of the file
-    const amzSrc = As.some(a => a.sellable_on_hand_units != null) ? 'asin' : 'file';
-    const amz = Math.max(0, amzSrc === 'asin' ? As.reduce((t, a) => t + (+a.sellable_on_hand_units || 0), 0) : +s.inv_amz || 0);
-    const y4a = Math.max(0, +s.inv_y4a || 0), tot = amz + y4a;
+    const {amz, amzSrc, y4a, tot} = INV.stock(s, As);
     // Amazon sellable IN-TRANSIT (col M of "AMZ sellable inv details"), shown apart from on-hand; the part the incoming
     // tracker does not list as shipped is already an incoming line "AMZ in-transit (VC)" (arrives this week)
     const amzIt = Math.max(0, As.some(a => a.sellable_in_transit_units != null) ? As.reduce((t, a) => t + (+a.sellable_in_transit_units || 0), 0) : +s.amz_in_transit || 0);
@@ -314,10 +394,9 @@ function compute(){
     const woc = fc4 > 0 ? amz / fc4 : null, wocT = fc4 > 0 ? tot / fc4 : null;
     // AMS / MOC / MTD
     const ser = DD ? DD.by.get(sku) || new Map() : null;
-    const a26 = per ? INV.ams(ser, per.ytd.days, per.ytd.cal) : null, a3 = per ? INV.ams(ser, per.m3.days, per.m3.cal) : null;
+    const a26 = per ? INV.amsIn(sku, ser, per.ytd) : null, a3 = per ? INV.amsIn(sku, ser, per.m3) : null;
     let mtd = null; if(DD){ mtd = 0; ser.forEach((v, d) => { if(d >= per.mStart && d <= DD.maxDate) mtd += v; }); }
-    const mocOf = a => a && a.ams > 0 ? tot / a.ams : null;
-    const moc26 = mocOf(a26), moc3 = mocOf(a3);
+    const moc26 = INV.moc(tot, a26), moc3 = INV.moc(tot, a3);
     // risk + suggestion (forecast based; bộ lọc Rủi ro). OOS = tồn AMZ + Y4A cộng mọi hàng về (cả 2 kho) không đủ forecast;
     // AMZ-only shortage (hàng còn ở Y4A) is a transfer action, not an OOS.
     let risk = 'OK', why = [], rank = 5;
@@ -416,6 +495,7 @@ INV.render = async function(){
   const host = document.getElementById('view-inv'); if(!host) return;
   const h = H();
   if(!host.dataset.built){ build(host); host.dataset.built = '1'; }
+  dropOlder();
   if(!IV.data || IV.loadedFor !== IV.country){
     host.querySelector('#ivBody').innerHTML = '<tr><td colspan="14" style="padding:18px;color:var(--muted)">Đang tải tồn kho, incoming và số bán…</td></tr>';
     try { await load(); }
@@ -844,7 +924,7 @@ function paintGrid(rows, lines){
 const IVB = {el: {}, st: {h: 12, sel: null, closed: new Set()}, skuLink: s => link(s), picker: true, fit: t => fitTable(t),
   scope: () => { const keep = new Set(filtered().map(r => r.sku)); return followUp().filter(k => keep.has(k.sku)); },
   flat: () => !!(IV.pl || IV.spl || IV.sku),
-  // units sold per week, the 16 last complete weeks (sales_trend_by_sku), summed over the SKUs of the line
+  // units sold per week, the 16 last complete weeks (loadSales), summed over the SKUs of the line
   history: skus => { const S = IV.sales; if(!S || !S.weeks) return null; const by = new Map(IV.rows.map(r => [r.sku, r])), n = Math.min(16, S.weeks.length);
     const y = new Array(n).fill(0); let any = false;
     skus.forEach(k => { const r = by.get(k); if(r && r.hist){ any = true; r.hist.slice(-n).forEach((v, i) => y[i] += Math.max(0, +v || 0)); } });
@@ -928,10 +1008,11 @@ function paintTable(rows){
   const val = (r, k) => r[k];
   const tr = [...rows].sort((a, b) => { const va = val(a, IV.sort), vb = val(b, IV.sort); const c = typeof va === 'string' || typeof vb === 'string' ? String(va ?? '').localeCompare(String(vb ?? '')) : (va ?? -1e18) - (vb ?? -1e18); return IV.dir * c || a.sku.localeCompare(b.sku); });
   IV.sorted = tr;
-  const amsTip = (a, label) => !a ? 'Chưa có số bán theo ngày' : `${label}: ${a.ams == null ? '—' : a.ams.toFixed(1) + ' u/tháng'}\n` +
+  const dmyOf = d => d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4);
+  const amsTip = (a, label) => !a ? 'Chưa có số bán theo ngày' : `${label}: ${a.ams == null ? '—' : a.ams.toFixed(1) + ' u/tháng'}\n` + (a.since ? `SKU mới: tính từ ${dmyOf(a.since)}, ngày đầu tiên có bán\n` : '') +
     `${a.nData} ngày có dữ liệu · ${a.nMissing} ngày thiếu dữ liệu (bỏ qua)\n` +
     (a.note ? a.note : `Median ${a.median.toFixed(2)} u/ngày → ngưỡng OOS ${(a.median * OOS_SHARE).toFixed(2)} · loại ${a.nOos} ngày nghi OOS · còn ${a.nValid} ngày hợp lệ`) + '\n\n' + INV.AMS_RULE;
-  const amsCell = (a, label, bg) => `<td class="num"${bg || ''} title="${h.esc(amsTip(a, label))}">${a && a.ams != null ? a.ams.toFixed(1) : '—'}${a && a.note === 'Không đủ baseline để xác định OOS' ? '<span class="vs">không đủ baseline</span>' : a && a.nOos ? `<span class="vs">loại ${a.nOos} ngày OOS</span>` : ''}</td>`;
+  const amsCell = (a, label, bg) => `<td class="num"${bg || ''} title="${h.esc(amsTip(a, label))}">${a && a.ams != null ? a.ams.toFixed(1) : '—'}${a && a.note === 'Không đủ baseline để xác định OOS' ? '<span class="vs">không đủ baseline</span>' : a && a.nOos ? `<span class="vs">loại ${a.nOos} ngày OOS</span>` : ''}${a && a.since ? `<span class="vs">từ ${dmyOf(a.since).slice(0, 5)}</span>` : ''}</td>`;
   const mocCell = (m, a, color) => `<td class="num"${color ? heat(m, SC_MOC) : ''} title="${m == null ? (a && a.ams === 0 ? 'AMS = 0' : 'Thiếu dữ liệu') : (color ? 'Đỏ &lt; 1 tháng · xanh 2–4 · cam ≥ 8 (tồn cao)' : '')}">${m == null ? '—' : f1(m)}</td>`;
   const stockHeat = r => r.ams3 > 0 ? heat(r.tot / r.ams3, SC_STOCK) : '';
   // OOS AMZ: since which week, for how long, units lost (16-week projection, same as the old dashboard)
@@ -1144,7 +1225,7 @@ function exportXlsx(){
   const a = rows.map(r => ({'PIC': r.pic, 'Main PL': r.pl, 'Old Product Line': r.subPl, 'SKU': r.sku, 'Product': r.name, 'Lifecycle': r.lifecycle,
     'SALABLE AMZ+Y4A': r.tot, 'SALABLE Y4A': r.y4a, 'SALABLE AMZ (on-hand)': r.amz, 'AMZ in-transit': r.amzIt, 'AMZ in-transit not in incoming': r.amzItNew, 'SALABLE AMZ source': r.amzSrc === 'asin' ? 'AMZ sellable inv details' : 'Sellable INV',
     'Incoming 4W': r.inc4, ['MOC ' + yr]: n1(r.moc26), ['AMS ' + yr]: n1(r.ams26), 'MOC 3M': n1(r.moc3), 'AMS 3M': n1(r.ams3), 'MTD Sale': r.mtd == null ? '' : r.mtd,
-    ['AMS ' + yr + ' note']: r.a26 ? r.a26.note || `loại ${r.a26.nOos} ngày nghi OOS / ${r.a26.nData} ngày có dữ liệu` : '', 'AMS 3M note': r.a3 ? r.a3.note || `loại ${r.a3.nOos} ngày nghi OOS / ${r.a3.nData} ngày có dữ liệu` : '',
+    ['AMS ' + yr + ' note']: r.a26 ? (r.a26.since ? `SKU mới, tính từ ${r.a26.since} · ` : '') + (r.a26.note || `loại ${r.a26.nOos} ngày nghi OOS / ${r.a26.nData} ngày có dữ liệu`) : '', 'AMS 3M note': r.a3 ? (r.a3.since ? `SKU mới, tính từ ${r.a3.since} · ` : '') + (r.a3.note || `loại ${r.a3.nOos} ngày nghi OOS / ${r.a3.nData} ngày có dữ liệu`) : '',
     'Flag': r.flags.map(f => f.t).join(' · '),
     'Sales / week (4w)': n1(r.act4), 'Forecast / week (4w)': n1(r.fc4), 'Model': r.model, 'Backtest accuracy': r.acc == null ? '' : +r.acc.toFixed(3), 'Backtest WAPE': r.wape == null ? '' : +r.wape.toFixed(3), 'Backtest MAPE': r.mape == null ? '' : +r.mape.toFixed(3), 'Backtest bias': r.bias == null ? '' : +r.bias.toFixed(3),
     'WOC AMZ': n1(r.woc), 'WOC total': n1(r.wocT), 'OOS week (AMZ+Y4A)': r.oosWk === null ? '' : IV.weeks[r.oosWk], 'Lost units (16w)': Math.round(r.lost), 'OOS week (AMZ only)': r.oosWkAmz === null ? '' : IV.weeks[r.oosWkAmz], 'Lost units AMZ only (16w)': Math.round(r.lostAmz),
@@ -1598,5 +1679,5 @@ if(typeof document !== 'undefined'){
 @media (max-width:1100px){.iv-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.iv-late-grid{grid-template-columns:1fr}}`;
   document.head.appendChild(css);
 }
-INV._state = IV; INV._compute = compute;
+INV._state = IV; INV._load = load; INV._dropOlder = dropOlder; INV._compute = compute;
 })();

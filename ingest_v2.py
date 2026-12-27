@@ -10,8 +10,8 @@ Builds numbered SQL files you paste into Supabase → SQL Editor, in order:
   02_targets_<yyyy_mm>.sql    monthly target (team rows, final columns AD..AH)
   03_inventory_incoming.sql   salable snapshot + weekly incoming (Y4A + AMZ)
   04_demand_forecast.sql      6-month demand (units, GMV) by SKU
-  06_cm3.sql                  CM3 per unit before marketing (optional --cm3-html)
   08_cm3_cost_stack.sql       CM3 calculator inputs per SKU (optional --cm3-html; needs schema v3)
+  06_cm3.sql                  CM3 per unit before marketing (optional --cm3-html; always after 08)
   07_weekly_notes.sql         PIC notes from the Excel KPI tracker Week tabs (optional --kpi-tracker)
   05_market.sql               market research extracts (variation × brand,
                               brand monthly, ASIN weekly price/units)
@@ -67,14 +67,14 @@ def lit(v):
     return "'" + str(v).replace("'", "''") + "'"
 
 
-def upsert_sql(table, cols, rows, conflict, update=None, batch=1000):
+def upsert_sql(table, cols, rows, conflict, update=None, batch=1000, where=None):
     update = [c for c in (update or cols) if c not in conflict]
     out = []
     for i in range(0, len(rows), batch):
         chunk = rows[i:i + batch]
         values = ",\n".join("(" + ",".join(lit(r.get(c)) for c in cols) + ")" for r in chunk)
         sets = ", ".join(f"{c} = excluded.{c}" for c in update)
-        action = f"do update set {sets}" if sets else "do nothing"
+        action = f"do update set {sets}" + (f" where {where}" if where else "") if sets else "do nothing"
         out.append(f"insert into {table} ({', '.join(cols)}) values\n{values}\non conflict ({', '.join(conflict)}) {action};")
     return "\n\n".join(out)
 
@@ -1025,6 +1025,14 @@ def lane_of(channel, canonical):
     return "SPT" if "SPT" in cur else "DS" if "DS" in cur else "DI"
 
 
+def stack_lane(channel, canonical):
+    """Lane written to cm3_cost_stack: lane_of, but none where it falls back to DI and neither the channel nor the file
+    names a lane. The Market calculator opens a row without a lane on DI, so it shows the same either way."""
+    lane = lane_of(channel, canonical)
+    named = (channel or "").upper().strip().startswith("DI") or "DI" in (canonical or "").upper()
+    return lane if lane != "DI" or named else None
+
+
 def cm3_unit_base(p, lane):
     if not p.get("ok"):
         return None
@@ -1058,27 +1066,63 @@ def cm3_unit_base(p, lane):
     return round(pre_tu - true_up, 4)
 
 
-def cm3_stack_sql(html_path, sku_rows):
-    html = open(html_path, encoding="utf-8").read()
+# cm3_cost_stack.source of a cost typed on the page Chỉnh SKU (supabase_sku_cost.sql). Only a complete row of the file
+# replaces such a cost; 06 and 08 follow the same rule (cost_complete). Run 08 first: from then on the page refuses to edit a
+# complete cost, so no save between the two can leave the cost of the file next to the CM3 of a typed one.
+COST_PAGE = "page"
+
+
+def cm3_payload(html_path):
+    """The data block of the CM3 file: (products by SKU, source text)."""
+    with open(html_path, encoding="utf-8") as fh:
+        html = fh.read()
     payload = json.loads(re.search(r'<script id="DATA" type="application/json">(.*?)</script>', html, re.S).group(1))
-    products = {str(p["s"]).strip(): p for p in payload["products"]}
-    src = f"{payload.get('v')} · {payload.get('canon')} · built {payload.get('built')}"
-    rows = []
+    return {str(p["s"]).strip(): p for p in payload["products"]}, f"{payload.get('v')} · {payload.get('canon')} · built {payload.get('built')}"
+
+
+def stack_row(r, p, src):
+    """Row of cm3_cost_stack for one SKU. A blank cost is None, never 0: the deal calculator (deal-calc.js) names what is missing."""
+    return {"sku": r["sku"], "lane": stack_lane(r.get("channel"), p.get("cur")), "fob": num(p.get("fob"), None), "duty": num(p.get("duty"), None),
+            "weight_lb": num(p.get("wt"), None), "cbm": num(p.get("cbm"), None), "asp_canon": num(p.get("gmv"), None), "rev_di": num(p.get("rdi"), None),
+            "rev_ds": num(p.get("rds"), None), "rev_spt": num(p.get("sptp"), None), "source": src}
+
+
+def cost_complete(row, channel):
+    """Does a stack_row hold all its CM3 needs, as it will be stored (lit: 4 decimals)? The rule of sku_cost_complete
+    (supabase_sku_cost.sql) and DealCalc.missingCost (deal-calc.js); channel = that of the SKU row of this load."""
+    c = (channel or "").upper().strip()
+    if row["lane"] is None or not (c in ("", "N/A") or c.startswith(("DI", "DS", "SPT"))):
+        return False
+    stored = {k: None if lit(v) == "null" else float(lit(v)) for k, v in row.items() if k not in ("sku", "lane", "source")}
+    needed = ["fob", "weight_lb", "cbm", "asp_canon", {"DI": "rev_di", "DS": "rev_ds", "SPT": "rev_spt"}[row["lane"]]]
+    return all((stored[k] or 0) > 0 for k in needed) and stored["duty"] is not None and stored["duty"] >= 0
+
+
+def cm3_stack_sql(html_path, sku_rows):
+    products, src = cm3_payload(html_path)
+    full, part = [], []
     for r in sku_rows:
         p = products.get(r["sku"])
         if not p or not p.get("ok"):
             continue
-        rows.append({"sku": r["sku"], "lane": lane_of(r.get("channel"), p.get("cur")), "fob": num(p.get("fob")), "duty": num(p.get("duty")),
-                     "weight_lb": num(p.get("wt")), "cbm": num(p.get("cbm")), "asp_canon": num(p.get("gmv")), "rev_di": num(p.get("rdi")),
-                     "rev_ds": num(p.get("rds")), "rev_spt": num(p.get("sptp")), "source": src})
-    return upsert_sql("cm3_cost_stack", ["sku", "lane", "fob", "duty", "weight_lb", "cbm", "asp_canon", "rev_di", "rev_ds", "rev_spt", "source"], rows, ["sku"])
+        row = stack_row(r, p, src)
+        (full if cost_complete(row, r.get("channel")) else part).append(row)
+    cols = ["sku", "lane", "fob", "duty", "weight_lb", "cbm", "asp_canon", "rev_di", "rev_ds", "rev_spt", "source"]
+    return "\n\n".join(filter(None, [
+        upsert_sql("cm3_cost_stack", cols, full, ["sku"]),
+        upsert_sql("cm3_cost_stack", cols, part, ["sku"], where=f"cm3_cost_stack.source is distinct from {lit(COST_PAGE)}")]))
+
+
+def cm3_base_sql(rows):
+    """rows of build_cm3 → 06_cm3.sql"""
+    return "\n".join(
+        f"update skus set cm3_unit_base = {lit(r['cm3_unit_base'])}, cm3_lane = {lit(r['cm3_lane'])}, cm3_source = {lit(r['cm3_source'])} where sku = {lit(r['sku'])}"
+        + ("" if r["complete"] else f" and not exists (select 1 from cm3_cost_stack c where c.sku = skus.sku and c.source = {lit(COST_PAGE)})") + ";"
+        for r in rows)
 
 
 def build_cm3(html_path, sku_rows):
-    html = open(html_path, encoding="utf-8").read()
-    m = re.search(r'<script id="DATA" type="application/json">(.*?)</script>', html, re.S)
-    payload = json.loads(m.group(1))
-    products = {str(p["s"]).strip(): p for p in payload["products"]}
+    products, src = cm3_payload(html_path)
     out = []
     for r in sku_rows:
         p = products.get(r["sku"])
@@ -1087,8 +1131,8 @@ def build_cm3(html_path, sku_rows):
         lane = lane_of(r.get("channel"), p.get("cur"))
         base = cm3_unit_base(p, lane)
         if base is not None:
-            out.append({"sku": r["sku"], "cm3_unit_base": base, "cm3_lane": lane,
-                        "cm3_source": f"{payload.get('v')} · {payload.get('canon')} · built {payload.get('built')}"})
+            out.append({"sku": r["sku"], "cm3_unit_base": base, "cm3_lane": lane, "cm3_source": src,
+                        "complete": cost_complete(stack_row(r, p, src), r.get("channel"))})
     return out
 
 
@@ -1312,10 +1356,11 @@ def main():
 
     if a.cm3_html:
         rows = build_cm3(a.cm3_html, skus)
-        write(a.out, "08_cm3_cost_stack.sql", cm3_stack_sql(a.cm3_html, skus), header="-- CM3 calculator inputs (V9.8). Readable only through the cm3_inputs() RPC.")
-        write(a.out, "06_cm3.sql", "\n".join(
-            f"update skus set cm3_unit_base = {lit(r['cm3_unit_base'])}, cm3_lane = {lit(r['cm3_lane'])}, cm3_source = {lit(r['cm3_source'])} where sku = {lit(r['sku'])};"
-            for r in rows), header=f"-- CM3 base per unit for {len(rows)} SKUs")
+        write(a.out, "08_cm3_cost_stack.sql", cm3_stack_sql(a.cm3_html, skus), header="-- CM3 calculator inputs (V9.8). Run this BEFORE 06_cm3.sql.\n"
+              "-- Read through cm3_inputs() (one SKU) and sku_costs() (every cost, for a PIC, leader or manager);\n"
+              "-- sku_changes keeps the old and new cost of each save on the page Chỉnh SKU (leader and manager).")
+        write(a.out, "06_cm3.sql", cm3_base_sql(rows), header=f"-- CM3 base per unit for {len(rows)} SKUs. Run this AFTER 08_cm3_cost_stack.sql:\n"
+              "-- the other way round, a cost saved on the page Chỉnh SKU in between leaves a CM3 that does not belong to the cost.")
 
     print("targets")
     tm = a.target_month

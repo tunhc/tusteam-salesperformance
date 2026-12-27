@@ -76,6 +76,17 @@ async function rpcAll(name, params){
   }
   return (await m.p).map(r => ({...r}));
 }
+// a sales RPC that answers with one JSON value instead of rows, kept as long as the ones above. The value is shared: read it, do not change it
+function rpcJson(name, params){
+  const key = name + ' ' + JSON.stringify(params || {});
+  let m = RPC_MEMO.get(key);
+  if(!m || Date.now() - m.at > RPC_MEMO_MS){
+    const e = m = {at: Date.now(), p: Promise.resolve(sb.rpc(name, params)).then(({data, error}) => { if(error) throw error; return data; })};
+    RPC_MEMO.set(key, e);
+    e.p.catch(() => { if(RPC_MEMO.get(key) === e) RPC_MEMO.delete(key); });
+  }
+  return m.p;
+}
 // "↻ Tải lại" buttons: read everything again
 V2.clearMemo = () => { RPC_MEMO.clear(); CORE = null; };
 // All rows of a query (cols: the columns to read, all by default). The first page also returns
@@ -147,7 +158,7 @@ function matchGS(r){
   if(GS.text) return gsHay(r).includes(GS.text.toLowerCase());
   return true;
 }
-V2.matchGS = matchGS;
+V2.matchGS = matchGS; V2.setGS = setGS;
 
 // ---------------------------------------------------------------- Plotly
 const PAL = { s1:'#E86A10', s2:'#2a78d6', s3:'#1baf7a', other:'#A3ACB8', ink:'#1B2733', muted:'#66707C', line:'#E4E5E6', navy:'#002859', good:'#1E8E5A', warn:'#B8860B', crit:'#D64545', neg:'#D64545', mid:'#E9EBEE', pos:'#2a78d6' };
@@ -427,7 +438,7 @@ function rerenderAllTabs(){
   try { renderAll(); } catch(e){ console.warn(e); }
   try { renderAdsTab(); } catch(e){ console.warn(e); }
   SPdirty = true; WRdirty = true; ADSdirty = true;
-  V2.onTab(V2.activeTab);
+  V2.onTab(V2.activeTab, true);
 }
 
 // =====================================================================
@@ -459,13 +470,15 @@ function skuLink(sku, asin){ const a = asin || (skuInfo(sku) || {}).asin; return
 V2.skuLink = skuLink;
 async function lsLoad(month){
   const asOf = V2.state.maxDate || todayISO(), mEnd = monthEndOf(month);
-  const [bases, dates, tw, lines, prices, keepa] = await Promise.all([
+  const [bases, dates, tw, lines, prices, keepa, keepaApi] = await Promise.all([
     rpcAll('forecast_baseline_months', {}).catch(() => []),
     rpcAll('inventory_snapshot_dates', {}).catch(() => []),
     selectAll('targets_weekly', q => q.gte('week_start', addDaysIso(month, -6)).lte('week_start', mEnd)).catch(() => []),
     selectAll('incoming_detail', q => q.eq('country', 'USA'), 'sku,qty,eta_salable_date,eta_salable_original,on_time_status').catch(() => []),   // the 5 of ~30 columns used below
     selectAll('price_reference', null, 'sku,rrp_ref').catch(() => []),
     selectAll('keepa_prices', null, 'asin,sku,buybox_current,keepa_updated_at').catch(() => []),   // priceNow / issue monitor read only these
+    // ordered: pull-keepa rewrites rows all the time, and unordered pages could miss some. A failed read leaves the prices of keepa_prices
+    selectAll('keepa_products', q => q.order('asin'), 'asin,buybox,keepa_last_update,no_listing').catch(e => { console.warn('keepa_products', e); return []; }),
   ]);
   // baseline options: the forecast file of the month first, then inventory snapshots
   const opts = [];
@@ -487,8 +500,8 @@ async function lsLoad(month){
   const group = a => { const m = new Map(); a.forEach(x => { if(!m.has(x.sku)) m.set(x.sku, []); m.get(x.sku).push(x); }); return m; };
   // current price vs the fixed reference price (Optimal Pricing col U), Buy Box from Keepa (col Z)
   const ref = new Map(prices.map(p => [p.sku, p]));
-  const kByAsin = new Map(keepa.map(k => [k.asin, k])), kBySku = new Map(); keepa.forEach(k => { if(k.sku && k.buybox_current != null && !kBySku.has(k.sku)) kBySku.set(k.sku, k); });
-  V2.state.priceCheck = {ref, kByAsin, kBySku, loaded: true, keepaAt: keepa.reduce((m, k) => k.keepa_updated_at > m ? k.keepa_updated_at : m, '')};
+  const maps = priceMaps(keepa, keepaApi);
+  V2.state.priceCheck = {ref, ...maps, loaded: true, keepaAt: [...maps.kByAsin.values()].reduce((m, k) => k.keepa_updated_at > m ? k.keepa_updated_at : m, '')};
   return {opts, base, month, mEnd, asOf, bStock, bInc: group(bInc), tw: group(tw.map(x => ({...x, week_start: String(x.week_start).slice(0, 10), period_start: String(x.period_start || x.week_start).slice(0, 10), period_end: String(x.period_end || addDaysIso(String(x.week_start).slice(0, 10), 6)).slice(0, 10)}))),
     sold: by(soldSince, x => +x.units || 0),
     slipOut: by(lines.filter(l => l.eta_salable_original && l.eta_salable_original <= mEnd && l.eta_salable_date > mEnd), x => +x.qty || 0),
@@ -652,14 +665,36 @@ function notesMentions(){
   if(R && R.size) Object.keys(wk).forEach(k => wk[k].forEach((w, s) => { const x = R.get(k + '|' + s); if(x && String(x.seen_week).slice(0, 10) >= w) out[k].delete(s); }));
   return out;
 }
+// a timestamp in ms; one without a time zone is UTC (keepa_prices.keepa_updated_at)
+function utcMs(s){
+  if(!s) return NaN;
+  const iso = String(s).replace(' ', 'T');
+  return Date.parse(/(?:Z|[+-]\d\d:?\d\d)$/i.test(iso) ? iso : iso + 'Z');
+}
+// Keepa reaches the database twice: the Excel export (keepa_prices) and the hourly API pull (keepa_products). Per ASIN the newer
+// snapshot counts, as a whole: true = use the API row p, false = stay with the export row k (undefined = none). The Market tab asks this too.
+function keepaApiNewer(p, k){
+  const at = p.keepa_last_update;
+  return !(p.no_listing || (k && (!at || utcMs(k.keepa_updated_at) >= utcMs(at))));
+}
+// keepa_prices and keepa_products rows → the two maps priceNow reads. A newer row without a Buy Box stays without one: the older price is not used
+function priceMaps(keepa, api){
+  const kByAsin = new Map(keepa.map(k => [k.asin, k])), kBySku = new Map();
+  (api || []).forEach(p => { const k = kByAsin.get(p.asin); if(keepaApiNewer(p, k)) kByAsin.set(p.asin, {asin: p.asin, sku: k ? k.sku : null, buybox_current: p.buybox ?? null, keepa_updated_at: p.keepa_last_update}); });
+  kByAsin.forEach(k => { if(k.sku && k.buybox_current != null && !kBySku.has(k.sku)) kBySku.set(k.sku, k); });
+  return {kByAsin, kBySku};
+}
 // Buy Box now (Keepa col Z) vs reference RRP (Optimal Pricing col U); fallback: ASP 7 days / RRP of the target file
-function priceNow(r){
-  const P = V2.state.priceCheck || {}, ref = P.ref && P.ref.get(r.sku);
+// P: the maps to look the prices up in; default = those Tracking Target has loaded
+function priceNow(r, P){
+  P = P || V2.state.priceCheck || {};
+  const ref = P.ref && P.ref.get(r.sku);
   const k = (P.kByAsin && r.asin && P.kByAsin.get(r.asin)) || (P.kBySku && P.kBySku.get(r.sku));
   const refPrice = ref && ref.rrp_ref > 0 ? +ref.rrp_ref : (r.rrp > 0 ? r.rrp : null);
   const cur = k && k.buybox_current > 0 ? +k.buybox_current : (r.sig && r.sig.units7 >= 3 && isNum(r.sig.asp7) ? r.sig.asp7 : null);
   return {cur, ref: refPrice, curSrc: k && k.buybox_current > 0 ? 'Buy Box (Keepa)' : 'ASP 7 ngày', refSrc: ref && ref.rrp_ref > 0 ? 'RRP tham chiếu (Optimal Pricing)' : 'RRP target file'};
 }
+V2.priceNow = priceNow; V2.priceMaps = priceMaps; V2.keepaApiNewer = keepaApiNewer;
 function issueDefs(){
   const nm = notesMentions();
   return [
@@ -1201,9 +1236,9 @@ function spLcUi(){
 function spJumpUi(){ if(!$('#spJump').children.length) $('#spJump').innerHTML = JUMPS.map(([id, l]) => `<a href="#${id}">${l}</a>`).join(''); }
 // the two 7-day windows of the old Product Performance trend rule, ending on the latest data date
 function spWin(){ const mx = V2.state.maxDate || todayISO(); return {f1: addDaysIso(mx, -6), t1: mx, f2: addDaysIso(mx, -13), t2: addDaysIso(mx, -7)}; }
-function spComparePeriod(){
-  if(SP.compare === 'yoy') return [addMonths(SP.from, -12), addMonths(SP.to, -12)];
-  const n = daysBetweenInclusive(SP.from, SP.to); return [addDaysIso(SP.from, -n), addDaysIso(SP.from, -1)];
+function spComparePeriod(S = SP){
+  if(S.compare === 'yoy') return [addMonths(S.from, -12), addMonths(S.to, -12)];
+  const n = daysBetweenInclusive(S.from, S.to); return [addDaysIso(S.from, -n), addDaysIso(S.from, -1)];
 }
 function spScope(ignore){
   return ROWS.filter(r => (!SP.pic || r.pic === SP.pic) && (ignore === 'mpl' || !SP.mpl || r.mainPL === SP.mpl) && (ignore === 'spl' || ignore === 'mpl' || !SP.spl || r.subPL === SP.spl) && (!SP.ch || r.channel === SP.ch) && !SP.lcOff.has(r.lifecycle || '')
@@ -1449,38 +1484,42 @@ function spWhy(scope){
   drawWf('spWf', D.g0, D.g1, D, SP.compare === 'yoy' ? 'GMV năm trước' : 'GMV kỳ trước', 'GMV kỳ này');
 }
 
-function spGrain(){
-  if(SP.grain !== 'auto') return SP.grain;
-  const n = daysBetweenInclusive(SP.from, SP.to);
+function spGrain(S = SP){
+  if(S.grain !== 'auto') return S.grain;
+  const n = daysBetweenInclusive(S.from, S.to);
   return n <= 62 ? 'day' : n <= 400 ? 'week' : 'month';
 }
-async function spTrend(){
-  $$('#spGrain .cv-btn').forEach(b => b.classList.toggle('active', b.dataset.g === SP.grain));
+// S: the choices (period, comparison, grain, metrics); at: where it is drawn, for which SKUs and how CM3 is worked out.
+// Product Performance draws it with its own scope, the pop-up of one SKU (V2.openTrend) with its own S and at
+const TREND_AT = {id:'sp', skus:() => skuParam(spScope()), cm3:() => { const scope = spScope(); return r => withCm3Trend(r, scope); }};
+async function spTrend(S = SP, at = TREND_AT){
+  const el = k => '#' + at.id + k, again = () => spTrend(S, at);
+  $$(el('Grain') + ' .cv-btn').forEach(b => b.classList.toggle('active', b.dataset.g === S.grain));
   const rateColors = CAT5.slice(0, 3);
-  chipRow($('#spAbs'), ABS_KEYS.map(k => ({k, l:M[k].l})), m => m.k === SP.abs, m => { SP.abs = m.k; spTrend(); });
-  chipRow($('#spRates'), RATE_KEYS.map(k => ({k, l:M[k].l})), m => SP.rates.includes(m.k), m => { if(SP.rates.includes(m.k)) SP.rates = SP.rates.filter(x => x !== m.k); else { SP.rates.push(m.k); if(SP.rates.length > 3) SP.rates.shift(); } spTrend(); }, m => rateColors[SP.rates.indexOf(m.k)]);
-  const scope = spScope(); const g = spGrain();
-  const skus = skuParam(scope);
-  const [pf, pt] = spComparePeriod();
-  let cur, prev; const tt = SP.trTok = (SP.trTok || 0) + 1;
-  try { [cur, prev] = await Promise.all([rpcAll('sales_trend', {p_from: SP.from, p_to: SP.to, p_grain: g, p_skus: skus}), rpcAll('sales_trend', {p_from: pf, p_to: pt, p_grain: g, p_skus: skus})]); }
-  catch(e){ if(tt === SP.trTok) $('#spTrend').innerHTML = '<div class="notice">Không tải được trend: ' + esc(e.message || e) + '</div>'; return; }
-  if(tt !== SP.trTok) return;   // a newer request (grain, chip, scope) is on its way
-  const shift = SP.compare === 'yoy' ? (g === 'month' ? (iso => addMonths(iso, 12)) : (iso => addDaysIso(iso, 364))) : (iso => addDaysIso(iso, daysBetweenInclusive(SP.from, SP.to)));
-  const prevBy = new Map(prev.map(r => [ g === 'month' ? shift(r.period) : (g === 'week' ? sundayOf(shift(r.period)) : shift(r.period)), derive(addInto(emptyAgg(), withCm3Trend(r, scope)))]));
-  const cA = cur.map(r => derive(addInto(emptyAgg(), withCm3Trend(r, scope))));
+  chipRow($(el('Abs')), ABS_KEYS.map(k => ({k, l:M[k].l})), m => m.k === S.abs, m => { S.abs = m.k; again(); });
+  chipRow($(el('Rates')), RATE_KEYS.map(k => ({k, l:M[k].l})), m => S.rates.includes(m.k), m => { if(S.rates.includes(m.k)) S.rates = S.rates.filter(x => x !== m.k); else { S.rates.push(m.k); if(S.rates.length > 3) S.rates.shift(); } again(); }, m => rateColors[S.rates.indexOf(m.k)]);
+  const cm3 = at.cm3(), g = spGrain(S), skus = at.skus();
+  const [pf, pt] = spComparePeriod(S);
+  let cur, prev; const tt = S.trTok = (S.trTok || 0) + 1;
+  try { [cur, prev] = await Promise.all([rpcAll('sales_trend', {p_from: S.from, p_to: S.to, p_grain: g, p_skus: skus}), rpcAll('sales_trend', {p_from: pf, p_to: pt, p_grain: g, p_skus: skus})]); }
+  catch(e){ if(tt === S.trTok && $(el('Trend'))){ if(at.none) at.none(null); $(el('Trend')).innerHTML = '<div class="notice">Không tải được trend: ' + esc(e.message || e) + '</div>'; } return; }
+  if(tt !== S.trTok || !$(el('Trend'))) return;   // a newer request (grain, chip, scope) is on its way, or the pop-up is closed
+  if(at.none && at.none(cur, prev)) return;
+  const shift = S.compare === 'yoy' ? (g === 'month' ? (iso => addMonths(iso, 12)) : (iso => addDaysIso(iso, 364))) : (iso => addDaysIso(iso, daysBetweenInclusive(S.from, S.to)));
+  const prevBy = new Map(prev.map(r => [ g === 'month' ? shift(r.period) : (g === 'week' ? sundayOf(shift(r.period)) : shift(r.period)), derive(addInto(emptyAgg(), cm3(r)))]));
+  const cA = cur.map(r => derive(addInto(emptyAgg(), cm3(r))));
   const x = cur.map(r => r.period);
-  const am = M[SP.abs]; const money = ['gmv','mkt','ads','promo','cm3','asp'].includes(SP.abs);
+  const am = M[S.abs]; const money = ['gmv','mkt','ads','promo','cm3','asp'].includes(S.abs);
   const fmtX = g === 'month' ? '%b-%y' : '%d/%m';
   const data = [
-    {type:'bar', x, y:cA.map(a => a[SP.abs]), name:am.l + ' kỳ này', marker:{color:'#2a78d6'}, xaxis:'x', yaxis:'y', hovertemplate:`%{x|${g === 'month' ? '%b-%Y' : '%d/%m/%Y'}}<br>${am.l}: ${money ? '$' : ''}%{y:,.${SP.abs === 'asp' ? 2 : 0}f}<extra></extra>`},
-    {type:'scatter', mode:'lines+markers', x, y:x.map(p => { const a = prevBy.get(p); return a ? a[SP.abs] : null; }), name:am.l + (SP.compare === 'yoy' ? ' năm trước' : ' kỳ trước'), line:{color:'#8A94A3', width:1.6, dash:'dot'}, marker:{size:4, color:'#8A94A3'}, xaxis:'x', yaxis:'y', hovertemplate:`${SP.compare === 'yoy' ? 'LY' : 'Kỳ trước'}: ${money ? '$' : ''}%{y:,.${SP.abs === 'asp' ? 2 : 0}f}<extra></extra>`},
+    {type:'bar', x, y:cA.map(a => a[S.abs]), name:am.l + ' kỳ này', marker:{color:'#2a78d6'}, xaxis:'x', yaxis:'y', hovertemplate:`%{x|${g === 'month' ? '%b-%Y' : '%d/%m/%Y'}}<br>${am.l}: ${money ? '$' : ''}%{y:,.${S.abs === 'asp' ? 2 : 0}f}<extra></extra>`},
+    {type:'scatter', mode:'lines+markers', x, y:x.map(p => { const a = prevBy.get(p); return a ? a[S.abs] : null; }), name:am.l + (S.compare === 'yoy' ? ' năm trước' : ' kỳ trước'), line:{color:'#8A94A3', width:1.6, dash:'dot'}, marker:{size:4, color:'#8A94A3'}, xaxis:'x', yaxis:'y', hovertemplate:`${S.compare === 'yoy' ? 'LY' : 'Kỳ trước'}: ${money ? '$' : ''}%{y:,.${S.abs === 'asp' ? 2 : 0}f}<extra></extra>`},
   ];
-  SP.rates.forEach((k, i) => data.push({type:'scatter', mode:'lines+markers', x, y:cA.map(a => a[k]), name:M[k].l, line:{color:rateColors[i], width:2}, marker:{size:6, color:rateColors[i], line:{width:1.5, color:'#fff'}}, xaxis:'x', yaxis:'y2', hovertemplate:`${M[k].l}: %{y:.${k === 'cr' || k === 'ctr' ? 2 : 1}%}<extra></extra>`}));
-  const pb = V2.periodBar('spTrend', {x, grain:g, full:true});   // thin slider under the chart: narrow / slide the window live
-  draw('spTrend', data, lay({
+  S.rates.forEach((k, i) => data.push({type:'scatter', mode:'lines+markers', x, y:cA.map(a => a[k]), name:M[k].l, line:{color:rateColors[i], width:2}, marker:{size:6, color:rateColors[i], line:{width:1.5, color:'#fff'}}, xaxis:'x', yaxis:'y2', hovertemplate:`${M[k].l}: %{y:.${k === 'cr' || k === 'ctr' ? 2 : 1}%}<extra></extra>`}));
+  const pb = V2.periodBar(at.id + 'Trend', {x, grain:g, full:true});   // thin slider under the chart: narrow / slide the window live
+  draw(at.id + 'Trend', data, lay({
     grid:{rows:2, columns:1, subplots:[['xy'],['xy2']], roworder:'top to bottom'}, dragmode:'pan',
-    xaxis:ax({anchor:'y2', type:'date', tickformat:fmtX, range: pb ? pb.range : undefined}), yaxis:ax({domain:[.44, 1], title:{text:am.l, font:{color:PAL.muted, size:11}}, tickprefix:money ? '$' : '', tickformat:SP.abs === 'asp' ? ',.0f' : '~s', rangemode:'tozero', fixedrange:true}),
+    xaxis:ax({anchor:'y2', type:'date', tickformat:fmtX, range: pb ? pb.range : undefined}), yaxis:ax({domain:[.44, 1], title:{text:am.l, font:{color:PAL.muted, size:11}}, tickprefix:money ? '$' : '', tickformat:S.abs === 'asp' ? ',.0f' : '~s', rangemode:'tozero', fixedrange:true}),
     yaxis2:ax({domain:[0, .36], title:{text:'Tỷ lệ', font:{color:PAL.muted, size:11}}, tickformat:'.0%', rangemode:'tozero', fixedrange:true}),
     hovermode:'x unified', bargap:.3, margin:{l:62, r:16, t:30, b:40}, legend:{orientation:'h', y:1.02, yanchor:'bottom', x:0, font:{color:PAL.muted, size:11}},
   }));
@@ -2105,6 +2144,72 @@ async function openSkuDetail(sku){
 const pick = a => { const o = {}; ['gmv','units','asp','ads','promo','ads_gmv','ads_units','glance_views','clicks','impressions','acos','tacos','cr','ctr','acr','mktGmv','cm3Pct'].forEach(k => { if(isNum(a[k])) o[k] = +(+a[k]).toFixed(4); }); return o; };
 V2.openSkuDetail = openSkuDetail;
 
+// ---- Sức bán của một SKU: the same Xu hướng chart in a pop-up, for one SKU. The deal pages open it (button data-trend);
+//      the period, comparison and metrics chosen are kept until the page is left, so several SKUs are looked at the same way ----
+const TR = {period:'30', from:null, to:null, compare:'yoy', grain:'auto', abs:'gmv', rates:['mktGmv','tacos','cr']};
+const ICON_TREND = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 2v11.5H14"/><path d="m5 10 3-3.5 2 2L13.5 4"/></svg>';
+// the button: an icon next to a SKU in a table, or with its text (label) in a dialog
+V2.trendButton = (sku, label) => !sku ? '' : `<button type="button" class="${label ? 'btn small tr-open' : 'tr-icon'}" data-trend="${esc(sku)}"${label ? '' : ` title="Xem sức bán" aria-label="Xem sức bán của ${esc(sku)}"`}>${ICON_TREND}${label ? `<span>${esc(label)}</span>` : ''}</button>`;
+V2.openTrend = function(sku){
+  if($('#trTrend')) return;
+  const k = skuInfo(sku) || {}, tog = (id, items, attr) => `<div class="cv-toggle" id="${id}">${items.map(([v, l]) => `<button class="cv-btn" data-${attr}="${v}" type="button">${l}</button>`).join('')}</div>`;
+  const d = document.createElement('dialog'); d.className = 'dpw-box tr-dlg'; d.setAttribute('aria-label', 'Sức bán của ' + sku);
+  d.innerHTML = `<div class="tr-top"><div><h3>Sức bán của ${esc(sku)}</h3><p>${[esc(k.productName || ''), k.pic && 'PIC ' + esc(k.pic), esc(k.mainPL || ''), k.asin && `<a href="https://www.amazon.com/dp/${encodeURIComponent(k.asin)}" target="_blank" rel="noopener noreferrer">${esc(k.asin)}</a>`].filter(Boolean).join(' · ')}</p></div><button type="button" class="tr-x" aria-label="Đóng">×</button></div>
+    <div class="pp-time"><div class="fld"><label>Kỳ phân tích</label>${tog('trPresets', PERIODS, 'p')}</div>
+      <div class="fld"><label for="trFrom">Từ – đến</label><div class="pp-dates"><input type="date" id="trFrom" aria-label="Từ ngày"><span aria-hidden="true">–</span><input type="date" id="trTo" aria-label="Đến ngày"></div></div>
+      <div class="fld"><label for="trCompare">So với</label><select id="trCompare"><option value="yoy">Cùng kỳ năm trước</option><option value="pop">Kỳ liền trước</option></select></div></div>
+    <div class="pp-h"><div class="pp-ht"><h2>Xu hướng</h2><span class="pp-q">Chỉ số chính và tỷ lệ thay đổi thế nào theo thời gian?</span></div><div class="pp-h-ctl">${tog('trGrain', [['auto','Tự động'],['day','Ngày'],['week','Tuần'],['month','Tháng']], 'g')}</div></div>
+    <div class="card"><div class="pp-chips"><div class="chipbar" id="trAbs"><span class="lbl2">Chỉ số chính</span></div><div class="chipbar" id="trRates"><span class="lbl2">Tỷ lệ (≤3)</span></div></div>
+      <div id="trNone" class="v2-note pp-empty" role="status">Đang tải số bán…</div><div id="trTrend" class="plot xl"></div></div>`;
+  const at = {id:'tr', skus:() => [sku], cm3:() => r => withCm3(sku, r), none:(cur, prev) => { const no = !!cur && !cur.length;   // null: the read failed, the chart's own place says so
+    $('#trNone').textContent = no ? `${sku} không có số bán từ ${dmy(TR.from)} đến ${dmy(TR.to)}${prev.length ? ', kỳ so sánh thì có' : ''}. Chọn kỳ dài hơn để xem.` : ''; d.classList.toggle('none', no); return no; }};
+  const go = () => {
+    if(TR.period !== 'custom') [TR.from, TR.to] = periodRange(TR.period);
+    $$('#trPresets .cv-btn').forEach(b => { const on = b.dataset.p === TR.period; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); });
+    $('#trFrom').value = TR.from; $('#trTo').value = TR.to; $('#trCompare').value = TR.compare; ['#trFrom', '#trTo'].forEach(i => { $(i).max = V2.state.maxDate || ''; });
+    spTrend(TR, at);
+  };
+  d.onclose = () => { const g = $('#trTrend'); if(window.Plotly && g && g._fullLayout) Plotly.purge(g); d.remove(); };
+  d.onclick = e => { if(e.target === d) d.close(); };   // the grey around it
+  document.body.appendChild(d); d.showModal();
+  d.querySelector('.tr-x').onclick = () => d.close();
+  $('#trPresets').onclick = e => { const b = e.target.closest('[data-p]'); if(b){ TR.period = b.dataset.p; go(); } };
+  $('#trGrain').onclick = e => { const b = e.target.closest('[data-g]'); if(b){ TR.grain = b.dataset.g; go(); } };
+  $('#trCompare').onchange = e => { TR.compare = e.target.value; go(); };
+  $('#trFrom').onchange = $('#trTo').onchange = () => { TR.period = 'custom'; TR.from = $('#trFrom').value || TR.from; TR.to = $('#trTo').value || TR.to; if(TR.from > TR.to) [TR.from, TR.to] = [TR.to, TR.from]; go(); };
+  go();
+};
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-trend]'); if(b) V2.openTrend(b.dataset.trend); });
+
+// ---- Hover card of an ASIN ([data-pid]): picture, title, price now, rating, sold in a month. Market, VM deal and Kế hoạch deal.
+//      of(asin, element) → a row of keepa_products, plus y4a (our own brand), badge (deal on Amazon) with kind (its colour, .k-*) and deal (html: our deal); what is missing is left out.
+//      The title tooltip under it is held back while the card shows, so the two do not stack ----
+let pidBox = null;
+V2.hoverCard = function(view, of){
+  const at = e => e.target.closest && e.target.closest('[data-pid]'), hide = () => { if(pidBox) pidBox.classList.remove('show'); };
+  const place = (x, y, up) => { const w = pidBox.offsetWidth, h = pidBox.offsetHeight;
+    pidBox.style.left = Math.max(8, x + 14 + w > innerWidth - 8 ? x - w - 14 : x + 14) + 'px'; pidBox.style.top = Math.max(8, y + 16 + h > innerHeight - 8 ? up - h - 12 : y + 16) + 'px'; };
+  const show = a => {
+    const asin = a.dataset.pid, k = of(asin, a) || {}, price = isNum(k.buybox) ? k.buybox : k.new;
+    const img = k.image ? `https://m.media-amazon.com/images/I/${encodeURIComponent(String(k.image).replace(/\.[a-z]+$/i, ''))}._SL200_.jpg` : '';
+    const meta = [isNum(price) ? `${f$2(price)}${isNum(k.buybox) ? '' : ' <span>New</span>'}` : '', isNum(k.rating) ? `★ ${(+k.rating).toFixed(1)} <span>(${fN(k.reviews || 0)})</span>` : '',
+      isNum(k.monthly_sold) && k.monthly_sold > 0 ? `${fN(k.monthly_sold)}+ <span>/ tháng</span>` : ''].filter(Boolean);
+    const tip = a.closest('[title]'); if(tip){ tip.dataset.ttl = tip.title; tip.removeAttribute('title'); }
+    if(!pidBox){ pidBox = document.createElement('div'); pidBox.className = 'mk-pid'; pidBox.setAttribute('role', 'tooltip'); addEventListener('scroll', hide, {passive: true, capture: true}); }
+    const host = a.closest('dialog') || document.body; if(pidBox.parentNode !== host) host.appendChild(pidBox);   // an open dialog lies above everything outside it
+    pidBox.innerHTML = `${img ? `<img src="${img}" alt="" referrerpolicy="no-referrer">` : '<div class="nb">Chưa có ảnh</div>'}<div class="bd"><div class="br${k.y4a ? ' y' : ''}">${esc(k.brand || '—')} · ${esc(asin)}</div><div class="tt">${esc(k.title || 'Chưa có tiêu đề')}</div>${k.badge ? `<div class="amzb"><span class="mk-amzb ${k.kind || ''}">${esc(k.badge)}</span></div>` : ''}
+      ${meta.length ? `<div class="mt">${meta.map(x => `<b>${x}</b>`).join('')}</div>` : ''}${k.deal ? `<div class="own">${k.deal}</div>` : ''}</div>`;
+    pidBox.classList.add('show');
+  };
+  const back = a => { hide(); const t = a.closest('[data-ttl]'); if(t){ t.title = t.dataset.ttl; delete t.dataset.ttl; } };
+  view.addEventListener('mouseover', e => { const a = at(e); if(a && !a.contains(e.relatedTarget)){ show(a); place(e.clientX, e.clientY, e.clientY); } });
+  view.addEventListener('mouseout', e => { const a = at(e); if(a && !a.contains(e.relatedTarget)) back(a); });
+  view.addEventListener('mousemove', e => { if(!pidBox || !pidBox.classList.contains('show')) return; if(at(e)) place(e.clientX, e.clientY, e.clientY); else hide(); });   // else: the table was drawn again under the pointer
+  view.addEventListener('focusin', e => { const a = at(e); if(a && a === e.target && a.matches(':focus-visible')){ show(a); const r = a.getBoundingClientRect(); place(r.left, r.bottom - 8, r.top); } });
+  view.addEventListener('focusout', e => { const a = at(e); if(a && a === e.target) back(a); });
+  view.addEventListener('click', hide, true);
+};
+
 // =====================================================================
 // WEEKLY REVIEW tab
 // =====================================================================
@@ -2174,7 +2279,7 @@ function wrBuild(){
   sel.onchange = () => { WR.ws = sel.value; WR.pl = null; WR.open.clear(); renderWR(); };
   $('#wrPic').onchange = () => { WR.pl = null; wrTable(); wrPlSelect(); wrEditor(); wrPanels(); wrTargetsDraw(); };
   $('#wrPlSel').onchange = () => { WR.pl = $('#wrPlSel').value || null; wrTable(); wrEditor(); const ed = $('#wrEditor'); if(ed) ed.scrollIntoView({behavior:'smooth', block:'nearest'}); };
-  $('#wrFreeze').onclick = async () => { try { const {data, error} = await sb.rpc('freeze_review_week', {p_week_start: WR.ws}); if(error) throw error; toast(data ? `Đã chụp snapshot ${data} SKU` : 'Tuần này đã khóa hoặc chưa kết thúc'); renderWR(); } catch(e){ toast('Không chụp được: ' + (e.message || e)); } };
+  $('#wrFreeze').onclick = async () => { try { const {data, error} = await sb.rpc('freeze_review_week', {p_week_start: WR.ws}); if(error) throw error; if(data) WR.tw = null; toast(data ? `Đã chụp snapshot ${data} SKU` : 'Tuần này đã khóa hoặc chưa kết thúc'); renderWR(); } catch(e){ toast('Không chụp được: ' + (e.message || e)); } };
   WRbuilt = true;
 }
 function activeWeek(){ const last = addDaysIso(sundayOf(todayISO()), -7); return new Date() < dueOf(last) ? last : sundayOf(todayISO()); }
@@ -2207,7 +2312,7 @@ async function loadWeek(ws){
   try { const {data} = await sb.from('review_weeks').select('*').eq('week_start', ws); frozen = data && data[0] && data[0].frozen_at ? data[0] : null; } catch(e){}
   // auto-freeze once Monday after the week has data (weekend numbers have settled)
   if(!frozen && (weekDone(ws) || new Date() >= snapOf(ws))){
-    try { const {data} = await sb.rpc('freeze_review_week', {p_week_start: ws}); if(data){ const r = await sb.from('review_weeks').select('*').eq('week_start', ws); frozen = r.data && r.data[0]; } } catch(e){}
+    try { const {data} = await sb.rpc('freeze_review_week', {p_week_start: ws}); if(data){ WR.tw = null; const r = await sb.from('review_weeks').select('*').eq('week_start', ws); frozen = r.data && r.data[0]; } } catch(e){}
   }
   const bySku = new Map();
   if(frozen){
@@ -2228,31 +2333,43 @@ async function loadWeek(ws){
       p:{units:+p.units||0, gmv:+p.gmv||0, ads:+p.ads||0, promo:+p.promo||0, ads_gmv:+p.ads_gmv||0, glance_views:+p.glance_views||0, clicks:+p.clicks||0}, t:tBy.get(sku) || {units:0, gmv:0, ads:0, promo:0}, stock: k ? stockOf(k) : 0}); });
   return {frozen:null, bySku, live:true, liveTo:to};
 }
-// Targets of the review week ws..we per SKU: the weekly split of the target file (targets_weekly)
-// when this week has one, else the monthly target prorated per day.
+// Targets of the review week ws..we per SKU: the weekly split of the target file (targets_weekly), and for a
+// month of the week without one, that month's target per day (review_week_pieces in supabase_target_upload.sql).
 async function weekTargets(ws, we, wf){
   wf = wf || ws;
   const tBy = new Map(); const put = (sku, o) => tBy.set(sku, o);
   let wk = [];
   try { wk = await selectAll('targets_weekly', q => q.eq('week_start', ws)); } catch(e){ wk = []; }
-  if(wk.length){ wk.forEach(t => { const o = tBy.get(t.sku) || {units:0, gmv:0, ads:0, promo:0}; o.units += +t.target_units||0; o.gmv += +t.target_gmv||0; o.ads += +t.ads_target||0; o.promo += +t.promo_target||0; put(t.sku, o); }); return tBy; }
-  const months = [...new Set([wf.slice(0, 7), we.slice(0, 7)])].map(m => m + '-01');
+  if(wk.length){ wk.forEach(t => { const o = tBy.get(t.sku) || {units:0, gmv:0, ads:0, promo:0}; o.units += +t.target_units||0; o.gmv += +t.target_gmv||0; o.ads += +t.ads_target||0; o.promo += +t.promo_target||0; put(t.sku, o); }); }
+  const months = [...new Set([wf.slice(0, 7), we.slice(0, 7)])].filter(m => !wk.some(t => t.period_start.slice(0, 7) === m)).map(m => m + '-01');
+  if(!months.length) return tBy;
   let tg = [];
   try { tg = await selectAll('targets_monthly', q => q.in('month', months)); } catch(e){}
   const nd = Math.round((new Date(we + 'T00:00:00') - new Date(wf + 'T00:00:00')) / 864e5) + 1;
   tg.forEach(t => { let f = 0; for(let i = 0; i < nd; i++){ const d = addDaysIso(wf, i); if(d.slice(0, 7) === t.month.slice(0, 7)) f += 1 / daysIn(d); } const o = tBy.get(t.sku) || {units:0, gmv:0, ads:0, promo:0}; o.units += (+t.target_units||0) * f; o.gmv += (+t.target_gmv||0) * f; o.ads += (+t.ads_target||0) * f; o.promo += (+t.promo_target||0) * f; tBy.set(t.sku, o); });
   return tBy;
 }
-// Weeks whose weekly targets end before Saturday (cut at the month end): {week_start: period_end}
+// Locked weeks with their days (supabase_target_upload.sql); none when that record cannot be read
+const lockedWeeks = build => selectAll('review_weeks', q => build(q.not('frozen_at', 'is', null).not('week_from', 'is', null)), 'week_start,week_from,week_end').catch(() => []);
+// Days of the review weeks that are not Sunday → Saturday: cut {week_start: last day}, from {week_start: first day}.
+// Same rule as freeze_review_week (supabase_target_upload.sql): a weekly target may make its week longer (last week of a
+// month) and the next week then starts the day after; one that covers fewer days does not cut the week. A locked week
+// keeps the days it was locked with, whatever was loaded since. Tested in tests/target-file.test.mjs.
+function reviewWeekDays(rows, locks){
+  const end = {}, beg = {}, locked = new Set(locks.map(l => l.week_start)), cut = {}, from = {};
+  rows.forEach(r => { if(!(end[r.week_start] >= r.period_end)) end[r.week_start] = r.period_end; if(!(beg[r.week_start] <= r.period_start)) beg[r.week_start] = r.period_start; });
+  locks.forEach(l => { end[l.week_start] = l.week_end; if(l.week_from > l.week_start) from[l.week_start] = l.week_from; });
+  Object.entries(end).forEach(([w, e]) => {
+    const sat = addDaysIso(w, 6), next = addDaysIso(w, 7), free = addDaysIso(e, 1);
+    if(e > sat || (locked.has(w) && e !== sat)) cut[w] = e;
+    if(e > sat && !locked.has(next)){ const f = beg[next] < free ? beg[next] : free; if(f > next) from[next] = f; }
+  });
+  return {cut, from};
+}
 async function loadCuts(){
-  WR.cut = WR.cut || {};
   try {
     const rows = await selectAll('targets_weekly', q => q.gte('week_start', addDaysIso(WR.weeks[WR.weeks.length - 1], -7)).lte('week_start', addDaysIso(WR.weeks[0], 35)));
-    WR.from = WR.from || {};
-    const end = {}, beg = {};
-    rows.forEach(r => { if(!end[r.week_start] || r.period_end > end[r.week_start]) end[r.week_start] = r.period_end; if(!beg[r.week_start] || r.period_start < beg[r.week_start]) beg[r.week_start] = r.period_start; });
-    Object.entries(end).forEach(([w, e]) => { if(e !== addDaysIso(w, 6)) WR.cut[w] = e; if(e > addDaysIso(w, 6) && !beg[addDaysIso(w, 7)]) WR.from[addDaysIso(w, 7)] = addDaysIso(e, 1); });
-    Object.entries(beg).forEach(([w, b]) => { if(b > w) WR.from[w] = b; });
+    Object.assign(WR, reviewWeekDays(rows, await lockedWeeks(q => q.gte('week_start', addDaysIso(WR.weeks[WR.weeks.length - 1], -7)).lte('week_start', addDaysIso(WR.weeks[0], 35)))));
   } catch(e){}
   const act = activeWeek(); [...$('#wrWeek').options].forEach(o => o.textContent = wrWeekLabel(o.value, act));
   WR.ws = act; $('#wrWeek').value = act;   // the default week depends on the week ends
@@ -2272,9 +2389,25 @@ async function renderWR(){
   wrLock(); wrTable(); wrPlSelect(); wrEditor(); wrHub(); wrPanels(); WRdirty = false;
   wrTargets().catch(e => console.warn(e));
 }
+// The weeks of the month with the locked ones in place: a locked week takes its days, and what is left of another
+// week keeps a share of that week's target (src = the week it is part of). Tested in tests/target-file.test.mjs.
+function mergeLockedWeeks(weeks, locks){
+  if(!locks.length) return weeks;
+  const open = weeks.flatMap(w => {
+    const runs = [];
+    for(let d = w.ps, run = null; d <= w.pe; d = addDaysIso(d, 1)){
+      if(locks.some(l => l.ps <= d && d <= l.pe)) run = null;
+      else if(run) run.pe = d;
+      else runs.push(run = {ws:d === w.ps ? w.ws : sundayOf(d), ps:d, pe:d, src:w});
+    }
+    return runs;
+  });
+  return open.concat(locks).sort((a, b) => a.ps < b.ps ? -1 : 1);
+}
 // Weekly targets of the month of the selected week: one row per calendar week (Sunday → Saturday,
 // cut at the month ends), targets from targets_weekly or the monthly target prorated per day,
-// actuals from sales_daily for the same days. Follows the PIC filter and the global search.
+// actuals from sales_daily for the same days. A locked week shows the target it was locked with
+// (review_week_targets). Follows the PIC filter and the global search.
 async function wrTargets(){
   const m0 = WR.ws.slice(0, 8) + '01';
   if(!WR.tw || WR.tw.month !== m0){
@@ -2287,18 +2420,23 @@ async function wrTargets(){
       weeks.length = 0; [...per.values()].sort((a, b) => a.ps < b.ps ? -1 : 1).forEach(w => weeks.push(w));
     }
     try { mt = await selectAll('targets_monthly', q => q.eq('month', m0)); } catch(e){ mt = []; }
-    const dim = daysIn(m0), mx = V2.state.maxDate || todayISO();
-    for(const w of weeks){
-      const rows = wk.filter(t => t.period_start === w.ps);
-      const days = Math.round((new Date(w.pe + 'T00:00:00') - new Date(w.ps + 'T00:00:00')) / 864e5) + 1;
-      w.weekly = rows.length > 0;
-      w.t = new Map((rows.length ? rows.map(t => [t.sku, {gmv:+t.target_gmv||0, ads:+t.ads_target||0, promo:+t.promo_target||0, units:+t.target_units||0}])
+    const locks = await lockedWeeks(q => q.lte('week_from', mEnd).gte('week_end', m0)).then(async ls => {
+      const rows = ls.length ? await selectPar('review_week_targets', q => q.gte('period_start', m0).lte('period_start', mEnd), ['week_start', 'period_start', 'sku']) : [];
+      return ls.map(l => ({ws:l.week_start, ps:l.week_from < m0 ? m0 : l.week_from, pe:l.week_end > mEnd ? mEnd : l.week_end, locked:rows.filter(r => r.week_start === l.week_start)}));
+    }).catch(() => []);
+    const dim = daysIn(m0), mx = V2.state.maxDate || todayISO(), daysOf = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 864e5) + 1;
+    const all = mergeLockedWeeks(weeks, locks);
+    for(const w of all){
+      const src = w.src || w, rows = w.locked || wk.filter(t => t.period_start === src.ps);
+      const days = daysOf(w.ps, w.pe), part = w.locked ? 1 : days / daysOf(src.ps, src.pe);
+      w.weekly = w.locked ? wk.some(t => t.period_start === w.ps) : rows.length > 0;
+      w.t = new Map((rows.length || w.locked ? rows.map(t => [t.sku, {gmv:(+t.target_gmv||0) * part, ads:(+t.ads_target||0) * part, promo:(+t.promo_target||0) * part, units:(+t.target_units||0) * part}])
         : mt.map(t => [t.sku, {gmv:(+t.target_gmv||0) * days / dim, ads:(+t.ads_target||0) * days / dim, promo:(+t.promo_target||0) * days / dim, units:(+t.target_units||0) * days / dim}])));
       w.to = w.pe < mx ? w.pe : mx;
       w.started = w.ps <= mx;
       w.a = w.started ? new Map((await rpcAll('sales_by_sku', {p_from:w.ps, p_to:w.to})).map(r => [r.sku, r])) : new Map();
     }
-    WR.tw = {month:m0, weeks, weeklyFile: weeks.some(w => w.weekly)};
+    WR.tw = {month:m0, weeks:all, weeklyFile: all.some(w => w.weekly)};
   }
   wrTargetsDraw();
 }
@@ -2322,10 +2460,10 @@ function wrTargetsDraw(){
     ['gmv','ads','promo','units'].forEach(k => { tot.t[k] += t[k]; tot.a[k] += a[k]; });
     const partial = w.started && w.to < w.pe ? ` <span class="v2-note">(số tới ${dm(w.to)})</span>` : '';
     return line(`data-ws="${w.ws}" class="clickable${w.ws === WR.ws ? ' sel' : ''}"`, 'W' + String(weekNo(w.ws)).padStart(2, '0'),
-      `${dm(w.ps)} → ${dm(w.pe)}${partial}${w.weekly ? '' : ' <span class="v2-note">· chia theo ngày</span>'}`, t, a, w.started);
+      `${dm(w.ps)} → ${dm(w.pe)}${partial}${w.weekly ? '' : ' <span class="v2-note">· chia theo ngày</span>'}${w.locked ? ' <span class="v2-note">· đã khóa</span>' : ''}`, t, a, w.started);
   }).join('');
   const mLbl = WR.tw.month.slice(5, 7) + '/' + WR.tw.month.slice(0, 4);
-  $('#wrTargetTitle').innerHTML = `Target theo tuần · tháng ${mLbl}${pic ? ' · ' + esc(pic) : ''}` + tipI((WR.tw.weeklyFile ? 'Target tuần = phân bổ theo tuần trong file target tháng (GMV = units × RRP)' : 'Tháng này chưa có target tuần: lấy target tháng chia theo số ngày') + '.<br>Tuần cuối kéo tới cuối tháng. Thực tế = số bán đúng các ngày đó.<br>MKT = Ads + Promo; Ads / Promo / MKT dưới 100% budget là xanh.<br>Bấm một dòng để mở tuần đó bên dưới.');
+  $('#wrTargetTitle').innerHTML = `Target theo tuần · tháng ${mLbl}${pic ? ' · ' + esc(pic) : ''}` + tipI((WR.tw.weeklyFile ? 'Target tuần = phân bổ theo tuần trong file target tháng (GMV theo units của tuần)' : 'Tháng này chưa có target tuần: lấy target tháng chia theo số ngày') + '.<br>Tuần đã khóa giữ target lúc khóa.<br>Tuần cuối kéo tới cuối tháng. Thực tế = số bán đúng các ngày đó.<br>MKT = Ads + Promo; Ads / Promo / MKT dưới 100% budget là xanh.<br>Bấm một dòng để mở tuần đó bên dưới.');
   $('#wrTarget').innerHTML = `<thead><tr><th>Tuần</th><th>Ngày</th><th class="num g1">Target GMV</th><th class="num">GMV</th><th class="num">%</th><th class="num g1">Ads budget</th><th class="num">Ads</th><th class="num">%</th><th class="num g1">Promo budget</th><th class="num">Promo</th><th class="num">%</th><th class="num g1">MKT budget</th><th class="num">MKT</th><th class="num">%</th><th class="num g1">Target units</th><th class="num">Units</th><th class="num">%</th></tr></thead><tbody>`
     + body + line('class="total" style="border-top:2px solid var(--navy)"', 'Tổng tháng', '', tot.t, tot.a, true) + '</tbody>';
   $$('#wrTarget tr[data-ws]').forEach(tr => tr.onclick = () => { const ws = tr.dataset.ws; const sel = $('#wrWeek');
@@ -2420,7 +2558,7 @@ function wrEditor(){
     const btn = $('#edSave'); btn.disabled = true; btn.textContent = 'Đang lưu…';
     try {
       // make sure the week row exists (due time) before saving so the Late flag is right
-      try { await sb.rpc('freeze_review_week', {p_week_start: WR.ws}); } catch(_){ }
+      try { const {data: n} = await sb.rpc('freeze_review_week', {p_week_start: WR.ws}); if(n){ WR.tw = null; wrTargets().catch(e => console.warn(e)); } } catch(_){ }
       const {data, error} = await sb.from('weekly_reviews').upsert({week_start: WR.ws, main_pl: e.pl, owner: $('#edOw').value, status: $('#edSt').value, issue_text: issue, action_text: action}, {onConflict: 'week_start,main_pl'}).select().single();
       if(error) throw error;
       const acts = parseActions(action, WR.ws);
@@ -2698,8 +2836,65 @@ function loadMarket(){
     .then(() => { if(V2.activeTab === 'mk' && window.MKT) MKT.render(); },
           () => { MKTload = null; if(v) v.innerHTML = '<div class="notice">Không tải được market.js. Tải lại trang để thử lại.</div>'; });
 }
-V2.onTab = function(tab){
+// Update target: target-file.js (the rules) then target-upload.js (window.UPT), fetched the first time the tab opens.
+const addScript = f => new Promise((ok, fail) => { const s = document.createElement('script'); s.src = f + '?v=' + (window.DASH_V || Date.now()); s.onload = ok; s.onerror = fail; document.head.appendChild(s); });
+let UPTload = null;
+function loadUpTarget(){
+  if(UPTload) return;
+  const v = document.getElementById('view-up'); if(v) v.innerHTML = '<div class="v2-note" style="padding:14px 4px">Đang tải trang Update target…</div>';
+  UPTload = Promise.all([addScript('target-file.js'), addScript('file-steps.js')]).then(() => addScript('target-upload.js'))
+    .then(() => { if(V2.activeTab === 'up') UPT.render(); })
+    .catch(e => { console.error(e); UPTload = null; if(v) v.innerHTML = '<div class="notice">Không tải được trang Update target. Tải lại trang để thử lại.</div>'; });
+}
+// Chỉnh PIC and Chỉnh SKU: target-file.js (reads the file), sku-file.js (the rules), sku-list.js (window.SKUP), the same way.
+// Two pages, one script and one section (#view-sku): a change not saved yet stays when going from one to the other
+let SKUPload = null;
+const isSkuTab = t => t === 'pic' || t === 'sku';
+function loadSkuList(){
+  if(SKUPload) return;
+  const v = document.getElementById('view-sku'); if(v) v.innerHTML = '<div class="v2-note" style="padding:14px 4px">Đang tải…</div>';
+  SKUPload = Promise.all([addScript('target-file.js'), addScript('file-steps.js')]).then(() => addScript('sku-file.js')).then(() => addScript('sku-list.js')).then(() => { if(isSkuTab(V2.activeTab)) SKUP.render(); })
+    .catch(e => { console.error(e); SKUPload = null; if(v) v.innerHTML = '<div class="notice">Không tải được trang này. Tải lại trang để thử lại.</div>'; });
+}
+// VM deal: vm-list.js, vm-quote.js, deal-rules.js and vm-decide.js (the rules; the quote file is read with target-file.js), deal-actual.js (the last deal), deal-charts.js (the ASINs through every step), event-pick.js and filter-pick.js (the filter boxes), then vm-budget.js (the budget of the PL), vm-offer.js (one ASIN), vm-final.js and vm-lock.js (locking the month), vm-locked.js (a deal after the lock) and vm-deal.js (window.VMD), the same way
+let VMload = null;
+function loadVmDeal(){
+  if(VMload) return;
+  const v = document.getElementById('view-vm'); if(v) v.innerHTML = '<div class="v2-note" style="padding:14px 4px">Đang tải trang VM deal…</div>';
+  VMload = Promise.all(['vm-list.js', 'event-pick.js', 'target-file.js', 'file-steps.js', 'deal-rules.js', 'deal-actual.js', 'deal-charts.js', 'filter-pick.js'].map(addScript)).then(() => Promise.all(['vm-quote.js', 'vm-decide.js', 'vm-budget.js'].map(addScript))).then(() => Promise.all(['vm-offer.js', 'vm-final.js'].map(addScript))).then(() => Promise.all(['vm-lock.js', 'vm-locked.js'].map(addScript))).then(() => addScript('vm-deal.js')).then(() => { if(V2.activeTab === 'vm') VMD.render(); })
+    .catch(e => { console.error(e); VMload = null; if(v) v.innerHTML = '<div class="notice">Không tải được trang VM deal. Tải lại trang để thử lại.</div>'; });
+}
+// Kế hoạch deal: deal-rules.js (the rules), deal-actual.js (sold against planned), deal-amazon.js (badge, coupon, price and BSR on Amazon), event-pick.js and filter-pick.js, then vm-budget.js (the VM deals in the budget) and deal-plan.js (window.DPL), with deal-calendar.js (the calendar), and deal-charts.js (CM3 with and without the deals), the same way.
+// The locked VM deals in it are opened and changed with the scripts of VM deal: vm-list.js, vm-quote.js, vm-decide.js, vm-offer.js and vm-locked.js
+let DPLload = null;
+function loadDealPlan(){
+  if(DPLload) return;
+  const v = document.getElementById('view-plan'); if(v) v.innerHTML = '<div class="v2-note" style="padding:14px 4px">Đang tải trang Kế hoạch deal…</div>';
+  DPLload = Promise.all(['deal-rules.js', 'deal-actual.js', 'deal-amazon.js', 'deal-calendar.js', 'deal-charts.js', 'event-pick.js', 'vm-list.js', 'filter-pick.js'].map(addScript)).then(() => Promise.all(['vm-budget.js', 'vm-quote.js', 'vm-decide.js'].map(addScript))).then(() => addScript('vm-offer.js')).then(() => addScript('vm-locked.js')).then(() => addScript('deal-plan.js')).then(() => { if(V2.activeTab === 'plan') DPL.render(); })
+    .catch(e => { console.error(e); DPLload = null; if(v) v.innerHTML = '<div class="notice">Không tải được trang Kế hoạch deal. Tải lại trang để thử lại.</div>'; });
+}
+// Deal calculator: a promise of DealCalc (deal-calc.js), fetched on the first call; after a failure the next call tries again
+let DEALload = null;
+V2.dealCalc = function(){
+  if(!DEALload) DEALload = addScript('deal-calc.js').then(() => { if(!window.DealCalc) throw new Error('deal-calc.js'); return window.DealCalc; })
+    .catch(e => { console.error(e); DEALload = null; throw new Error('Không tải được bộ tính giá deal (deal-calc.js).'); });
+  return DEALload;
+};
+// After a save on Update target, Chỉnh PIC or Chỉnh SKU: the rows this page loaded are from before it, so the next tab opens as a new page
+// instead of switching inside this one (DashNav in dashboard.js). On Back / Forward the address has already changed.
+V2.staleData = function(){
+  window.DashNav = (tab, push) => {
+    if(!DASH_PAGES[tab] || tab === DASH_TAB) return;
+    if(push) location.href = DASH_PAGES[tab]; else location.reload();
+  };
+};
+// again: the tab is on screen already and only the quick search changed
+V2.onTab = function(tab, again){
   V2.activeTab = tab;
+  if(tab === 'up'){ if(window.UPT) UPT.render(); else loadUpTarget(); return; }   // reads its own data, needs no ROWS
+  if(isSkuTab(tab)){ if(window.SKUP) SKUP.render(); else loadSkuList(); return; }   // same
+  if(tab === 'vm'){ if(window.VMD) VMD.render(again); else loadVmDeal(); return; }   // same
+  if(tab === 'plan'){ if(window.DPL) DPL.render(again); else loadDealPlan(); return; }   // same
   if(!ROWS.length) return;
   if(tab === 'perf'){ if(SPdirty || !SPbuilt) renderSP(!SPbuilt); }
   else if(tab === 'wr'){ if(WRdirty || !WRbuilt) renderWR(); }
@@ -2708,7 +2903,7 @@ V2.onTab = function(tab){
   if(window.V3 && V3.onTab) V3.onTab(tab);
   setTimeout(() => $$('#view-' + tab + ' .js-plotly-plot').forEach(p => { try { Plotly.Plots.resize(p); } catch(_){ } }), 60);
 };
-V2.h = { $, $$, esc, div, isNum, f$, f$2, fN, fP, dm, mLabel, sundayOf, addMonths, daysIn, rpcAll, selectAll, selectPar, missingSchema, draw, lay, ax, PAL, CAT5, divScale, deltaHtml, toast, skuInfo, stockOf, matchGS, derive, emptyAgg, addInto, withCm3, recsFor, pearson, ols, strength };
+V2.h = { $, $$, esc, div, isNum, f$, f$2, fN, fP, dm, mLabel, sundayOf, addMonths, daysIn, rpcAll, rpcJson, selectAll, selectPar, missingSchema, draw, lay, ax, PAL, CAT5, divScale, deltaHtml, toast, skuInfo, stockOf, matchGS, derive, emptyAgg, addInto, withCm3, recsFor, pearson, ols, strength, utcMs };
 V2.onMonthChange = function(){ SPdirty = true; WRdirty = true; ADSdirty = true; V2.onTab(V2.activeTab); };
 V2.onAdsFilter = function(){ ADSdirty = true; if(V2.activeTab === 'ads') renderAdsV2(); };
 })();
