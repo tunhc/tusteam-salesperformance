@@ -8,7 +8,7 @@ globalThis.DealRules = (function(){
 const TYPES = ['Best Deal', 'Lightning Deal', 'Price Discount', 'Coupon', 'VPC', 'PED'];   // the VM Deal of the calculator is no Vendor Central deal
 const STATUSES = ['New', 'Submitted', 'Live', 'Completed', 'Cancelled', 'Rejected'], OFF = ['Cancelled', 'Rejected'];
 const INPUTS = ['sku', 'type', 'start_date', 'end_date', 'price', 'funding'];   // what the numbers depend on
-const NO_PRICE = 'thiếu giá đang bán', NO_REASON = 'còn thiếu lý do', COST = 'thiếu cost', RETURNED = 'Leader trả về', ASKED = 'Có yêu cầu';
+const NO_PRICE = 'thiếu giá đang bán', NO_REASON = 'còn thiếu lý do', COST = 'thiếu cost', SAID = 'Leader góp ý';   // SAID: sent back before its first day, or asked for something from then on
 
 // ---------------- days: deals run on US Pacific days, written yyyy-mm-dd ----------------
 const today = now => new Intl.DateTimeFormat('en-CA', {timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit'}).format(now);
@@ -54,15 +54,7 @@ function keepFacts(facts, saved, deal){
 // facts → the numbers of a deal. saved = the stored row the facts must keep to (a deal that runs already), with the type and price it was worked out at, or null
 function work(facts, deal, saved, DC, cm3Calc){
   const r = DC.compute(saved ? keepFacts(facts, saved, deal) : facts, input(deal), cm3Calc);
-  return r.ok ? {ok: true, numbers: numbers(r), how: r.how || null} : r;   // how: shown while a deal is typed, not stored
-}
-// how the formula came to the uplift of a deal (how of DealCalc.compute) in words → {uplift: '×2.41', range: 'thường từ 45 đến 190 unit' or '', parts: '…', weak: [why it may be far off]}; null = the two tables
-function howText(how, perDay){
-  if(!how) return null;
-  const p = how.parts, x = v => '×' + v.toFixed(2), n = v => v.toLocaleString('en-US'), own = p.pl * p.sku, all = Object.values(p).reduce((a, b) => a * b, 1);
-  const parts = [`loại deal, mức bán và số ngày ${x(p.type * p.level * p.days * p.trend)}`, `giảm giá ${x(p.discount)}`, ...(Math.abs(p.sale - 1) > 1e-9 ? [`ngày sale lớn ${x(p.sale)}`] : []), `riêng SKU này ${x(own)} (${how.deals ? how.deals + ' deal đã chạy' : 'chưa có deal nào, lấy theo Product Line'})`];
-  return {uplift: x(how.uplift), range: how.unitsLow === null ? '' : `thường từ ${n(how.unitsLow)} đến ${n(how.unitsHigh)} unit`, parts: parts.join(' · ') + (Math.abs(all / how.uplift - 1) > .01 ? `, chặn ở ${x(how.uplift)}` : ''),
-    weak: [...(p.sale > 1 + 1e-9 ? ['deal trùng ngày sale lớn'] : []), ...(how.deep ? ['giảm trên 40%, trước giờ gần như chưa có deal nào như vậy'] : []), ...(perDay < 3 ? ['SKU bán dưới 3 unit mỗi ngày'] : []), ...(how.deals ? [] : ['SKU chưa có deal nào để học'])]};
+  return r.ok ? {ok: true, numbers: numbers(r)} : r;
 }
 const lacks = d => d.missing.length > 0;
 // a stored deal that lacks numbers, with those that can be worked out now. What is stored stays.
@@ -81,7 +73,7 @@ function money(d){
   return {...d, days, gmv: d.units === null ? null : d.units * d.price, cost: d.units === null ? null : d.units * d.funding};
 }
 const needsReason = d => d.cm3_deal !== null && d.cm3_deal < 0 && !trim(d.reason);
-const labels = d => [...(d.returned_at ? [RETURNED] : []), ...(d.request_at ? [ASKED] : []), ...d.missing, ...(needsReason(d) ? [NO_REASON] : [])];
+const labels = d => [...(d.returned_at || d.request_at ? [SAID] : []), ...d.missing, ...(needsReason(d) ? [NO_REASON] : [])];
 const labelKind = l => l.startsWith(COST) ? COST : l;   // for the filter: whatever cost it is
 
 // ---------------- other deals of the SKU ----------------
@@ -108,7 +100,7 @@ const settles = (old, deal) => !sameInputs(old, deal) || (old.reason || null) !=
 //     ads, promo, mkt = {spent, left, expected, target, diff}, diff > 0 = over; deals = [{deal, days, cost}], out = [{deal, why}] not counted
 const LEVEL_KIND = ['red', 'amber', 'amber', 'green', 'gray'];   // the badge of each
 const LEVELS = ['Vượt cả hai', 'Vượt promo, còn trong MKT', 'Vượt MKT do ads', 'Trong ngân sách', 'Chưa có target, chưa so được'];
-const OUT_UNITS = 'chưa có unit dự kiến', OUT_RETURNED = 'leader trả về', OUT_HIDDEN = 'SKU đang ẩn', OUT_PRICE = 'chưa có giá VM', OUT_DATES = 'chưa có ngày chạy';
+const OUT_UNITS = 'chưa có unit dự kiến', OUT_RETURNED = 'leader góp ý, chờ PIC sửa', OUT_HIDDEN = 'SKU đang ẩn', OUT_PRICE = 'chưa có giá VM', OUT_DATES = 'chưa có ngày chạy';
 const isSpt = sku => /spt/i.test(sku.channel || '');
 const dayNo = iso => Date.parse(iso) / 864e5, isoOf = n => new Date(n * 864e5).toISOString().slice(0, 10), later = (a, b) => a > b ? a : b;
 const cents = v => Math.round(v * 100);   // compared in cents: 450 + 500.0000001 is not over 950
@@ -191,8 +183,8 @@ const lacking = p => ({vc: p.out.filter(o => !o.deal.vm && o.why === OUT_UNITS).
 const waits = p => p.out.filter(o => o.deal.final === 'wait' && o.why !== OUT_HIDDEN).length;
 
 // ---------------- history ----------------
-const LABEL = {sku: 'SKU', type: 'Loại deal', start_date: 'Ngày bắt đầu', end_date: 'Ngày kết thúc', price: 'Giá deal', funding: 'Funding', event: 'Event', status: 'Trạng thái', promo_link: 'Link promo', promo_code: 'Mã promotion', note: 'Ghi chú', reason: 'Lý do', return_reason: RETURNED, request_text: 'Yêu cầu của leader',
-  cm3_deal: 'CM3 tại giá deal', cm3_normal: 'CM3 thường', units: 'Unit', gmv: 'GMV', cost: 'Chi phí', max_funding: 'Funding tối đa', uplift_discount: 'Uplift giảm giá', uplift_type: 'Uplift ngoài giảm giá', units_per_day: 'Unit mỗi ngày', price_now: 'Giá đang bán', ads_rate: 'Ads %', missing: 'Đang thiếu'};
+const LABEL = {sku: 'SKU', type: 'Loại deal', start_date: 'Ngày bắt đầu', end_date: 'Ngày kết thúc', price: 'Giá deal', funding: 'Funding', event: 'Event', status: 'Trạng thái', promo_link: 'Link promo', promo_code: 'Mã promotion', note: 'Ghi chú', reason: 'Lý do', return_reason: 'Góp ý của leader', request_text: 'Góp ý của leader',
+  cm3_deal: 'CM3 tại giá deal', cm3_normal: 'CM3 thường', units: 'Unit', gmv: 'GMV', cost: 'Chi phí', max_funding: 'Funding tối đa', uplift_discount: 'Uplift giảm giá', uplift_type: 'Uplift loại deal', units_per_day: 'Unit mỗi ngày', price_now: 'Giá đang bán', ads_rate: 'Ads %', missing: 'Đang thiếu'};
 // [field, old, new] of what differs between two values of the history; old or new null = all blank
 function diff(a, b){
   const v = (o, f) => { const x = o ? o[f] ?? null : null; return Array.isArray(x) ? x.join('; ') || null : x; };
@@ -213,5 +205,5 @@ function readEvent(form, events, id){
   return {event, errors};
 }
 
-return {TYPES, STATUSES, LABEL, NO_REASON, RETURNED, ASKED, LEVELS, LEVEL_KIND, OUT_UNITS, runs, toHandle, settles, budget, promoUsed, vmBudget, vmShown, vmId, vmRow, VM_LOCKED, sameVm, around, aroundText, lacking, waits, months, today, started, month, loadAt, read, input, sameInputs, work, howText, fill, money, lacks, needsReason, labels, labelKind, overlaps, vmClash, lastEnd, diff, readEvent};
+return {TYPES, STATUSES, LABEL, NO_REASON, SAID, LEVELS, LEVEL_KIND, OUT_UNITS, runs, toHandle, settles, budget, promoUsed, vmBudget, vmShown, vmId, vmRow, VM_LOCKED, sameVm, around, aroundText, lacking, waits, months, today, started, month, loadAt, read, input, sameInputs, work, fill, money, lacks, needsReason, labels, labelKind, overlaps, vmClash, lastEnd, diff, readEvent};
 })();

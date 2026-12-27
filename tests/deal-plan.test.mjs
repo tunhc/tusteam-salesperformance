@@ -171,7 +171,7 @@ test('E03-REQ-34, 35: which deals count', () => {
     deal({id: 5, returned_at: 'x', start_date: '2027-01-12', end_date: '2027-01-13', cost: 7}), deal({id: 6, returned_at: 'x', start_date: '2027-01-11', end_date: '2027-01-20', cost: 200}), deal({id: 7, units: null, cost: null})];
   const p = lineA([{}], all);
   near(p.promo.left, 700, 1e-9); assert.deepEqual(p.deals.map(x => x.deal.id), [1, 6]);
-  assert.deepEqual(p.out.map(x => [x.deal.id, x.why]), [[5, 'leader trả về'], [7, 'chưa có unit dự kiến']]);
+  assert.deepEqual(p.out.map(x => [x.deal.id, x.why]), [[5, 'leader góp ý, chờ PIC sửa'], [7, 'chưa có unit dự kiến']]);
 });
 test('E03-REQ-56: a deal of an SPT SKU is left out', () => {
   const p = lineA([{}], [deal(), deal({id: 2, sku: 'SPT1'}), deal({id: 3, sku: 'BBB1'})]);
@@ -190,7 +190,7 @@ test('E03-REQ-37: the parts add up, the worst PL first', () => {
 });
 test('E03-REQ-41, 42: what waits for the PIC, and what settles it', () => {
   const back = {...stored(), returned_at: '2027-01-02T00:00:00Z', return_reason: 'x'};
-  assert.deepEqual(R.labels(back), ['Leader trả về']); assert.equal(R.toHandle(back), true); assert.equal(R.toHandle({...back, removed_at: 'x'}), false);
+  assert.deepEqual(R.labels(back), ['Leader góp ý']); assert.equal(R.toHandle(back), true); assert.equal(R.toHandle({...back, removed_at: 'x'}), false);
   assert.equal(R.toHandle({...stored(), request_at: 'x'}), true); assert.equal(R.toHandle(stored()), false);
   for(const o of [{note: 'n'}, {status: 'Live'}, {promo_link: 'https://a.b'}, {promo_code: 'P'}, {event_id: 3}]) assert.equal(R.settles(back, {...back, ...o}), false, JSON.stringify(o));
   for(const o of [{type: 'Coupon'}, {start_date: '2027-01-06'}, {end_date: '2027-01-16'}, {price: 24}, {funding: 1}, {sku: 'X'}, {reason: 'r'}]) assert.equal(R.settles(back, {...back, ...o}), true, JSON.stringify(o));
