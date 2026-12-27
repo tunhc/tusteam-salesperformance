@@ -1,4 +1,4 @@
--- Tests of the PIC's decision in supabase_vm_quote.sql (decide_vm_deal, fill_vm_cm3, dates of quoted ASINs, no VC deal on the same days). TEST DATABASE ONLY.
+-- Tests of the PIC's decision in supabase_vm_quote.sql (decide_vm_deal, answer_vm_deal, fill_vm_cm3, dates of quoted ASINs, no VC deal on the same days). TEST DATABASE ONLY.
 -- Run supabase_deal_plan.sql, supabase_vm_list.sql and supabase_vm_quote.sql on it first.
 --   supabase db query --remote=<test project ref> -f tests/vm-decide.test.sql --yes
 -- Exit 0 = all passed; the first failure raises and names the check. One transaction that ends in rollback, on invented people, SKUs, numbers and the month 01/2038.
@@ -41,6 +41,10 @@ create function pg_temp.decide(p_who text, i int, p_action text, p_nums jsonb de
 create function pg_temp.dates(p_who text, i int, p_from text, p_to text, p_nums jsonb default '{}', p_reason text default null, p_version int default null) returns text language sql volatile as $$
   select pg_temp.try(p_who, format('select save_vm_items(''2038-01-01'', ''dates'', %L, %L, %L)', jsonb_build_array(jsonb_build_object('sku', 'ZD' || lpad(i::text, 2, '0'), 'rev', pg_temp.rev(i), 'reason', p_reason,
     'deals', jsonb_build_array(jsonb_build_object('asin', pg_temp.a(i), 'version', coalesce(p_version, (pg_temp.d(i)).version), 'numbers', pg_temp.nums(p_nums), 'warnings', '[]'::jsonb)))), p_from, p_to)) $$;
+-- the answer with the dates in one save
+create function pg_temp.answer(p_who text, i int, p_action text, p_from date, p_to date, p_nums jsonb default '{}', p_price numeric default null, p_funding numeric default null, p_version int default null) returns text language sql volatile as $$
+  select pg_temp.try(p_who, format('select answer_vm_deal(''2038-01-01'', %L, %s, %L, %L, ''[]'', null, %L, %L, %L, true, %L, %L)', pg_temp.a(i), coalesce(p_version, (pg_temp.d(i)).version), p_action, pg_temp.nums(p_nums), p_price, p_funding,
+    jsonb_build_object('sku', 'ZD' || lpad(i::text, 2, '0'), 'rev', pg_temp.rev(i), 'deals', jsonb_build_array(jsonb_build_object('asin', pg_temp.a(i), 'version', coalesce(p_version, (pg_temp.d(i)).version), 'numbers', pg_temp.nums(p_nums), 'warnings', '[]'::jsonb))), p_from, p_to)) $$;
 create function pg_temp.vc(p_who text, p_id bigint, i int, p_from text, p_to text, p_status text default 'New') returns text language sql volatile as $$
   select pg_temp.try(p_who, format('select save_deal(%L, %L, %L, %L)', p_id, (select version from deal_plan where id = p_id), jsonb_build_object('sku', 'ZD' || lpad(i::text, 2, '0'), 'type', 'Best Deal', 'start_date', p_from, 'end_date', p_to, 'price', 25, 'funding', 1, 'status', p_status), pg_temp.nums('{}'))) $$;
 create function pg_temp.quote(p_lines jsonb) returns text language sql volatile as $$
@@ -178,6 +182,18 @@ begin
   perform pg_temp.is(pg_temp.try(lead, format('select delete_deal_event(%s, 1)', ev)), '22023 Còn 1 ASIN VM tự thêm%', 'its event cannot be deleted'); perform pg_temp.is(pg_temp.dates(one, 9, '2038-01-06', '2038-01-10', '{"cm3_deal": 2}'), 'ok', 'it can have dates');
   perform pg_temp.ok((select not removed and start_date = '2038-01-06' from vm_list_items where month = '2038-01-01' and sku = 'ZD09'), 'stored');
   update vm_list_items set event_id = null where event_id = ev; perform pg_temp.is(pg_temp.try(lead, format('select delete_deal_event(%s, 1)', ev)), 'ok', 'free');
+
+  -- one save for the dates, the event and the answer
+  update deal_plan set removed_at = now() where sku = 'ZD03' and removed_at is null;
+  update vm_list_items set start_date = null, end_date = null, removed = false where month = '2038-01-01' and sku = 'ZD03'; update vm_deal_asins set status = 'pending', decided_at = null, numbers = null, start_date = null, end_date = null where month = '2038-01-01' and asin = pg_temp.a(3);
+  perform pg_temp.is(pg_temp.answer(one, 3, 'accept', '2038-01-05', '2038-01-10', p_version => 1), 'PT409%Mở lại ASIN%', 'an old version'); perform pg_temp.is(pg_temp.answer('zd.two@yes4all.com', 3, 'accept', '2038-01-05', '2038-01-10'), '42501%', 'not of this PIC');
+  perform pg_temp.is(pg_temp.answer(one, 3, 'accept', '2038-01-05', '2038-01-10', '{"cm3_deal": -1}'), '22023 Lý do:%', 'the answer is refused'); perform pg_temp.ok((select start_date is null from vm_list_items where month = '2038-01-01' and sku = 'ZD03') and (pg_temp.d(3)).status = 'pending', 'so the dates are not stored either');
+  perform pg_temp.is(pg_temp.answer(one, 3, 'accept', '2038-01-05', '2038-01-10'), 'ok', 'dates and yes in one save'); perform pg_temp.ok(((pg_temp.d(3)).status, (pg_temp.d(3)).start_date, (pg_temp.d(3)).units) = ('accepted', '2038-01-05'::date, 100) and (select start_date = '2038-01-05' from vm_list_items where month = '2038-01-01' and sku = 'ZD03'), 'both are stored');
+  perform pg_temp.is(pg_temp.answer(one, 3, 'accept', '2038-01-06', '2038-01-12', '{"units": 80}'), 'ok', 'accepted already, other dates'); perform pg_temp.ok(((pg_temp.d(3)).start_date, (pg_temp.d(3)).units) = ('2038-01-06'::date, 80), 'the numbers of the new dates');
+  perform pg_temp.is(pg_temp.answer(one, 3, 'accept', null, null, '{"units": null}'), '22023 Ngày chạy: %', 'accepted needs its dates');
+  perform pg_temp.is(pg_temp.answer(one, 3, 'counter', null, null, '{"units": null}', 24, 4), 'ok', 'a counter may drop them'); perform pg_temp.ok(((pg_temp.d(3)).status, (pg_temp.d(3)).ask_price, (pg_temp.d(3)).start_date is null, (pg_temp.d(3)).units is null) = ('counter', 24, true, true), 'counter, no dates');
+  perform pg_temp.is(pg_temp.try(one, format('select answer_vm_deal(''2038-01-01'', %L, %s, ''decline'', %L)', pg_temp.a(3), (pg_temp.d(3)).version, pg_temp.nums('{"units": null}'))), 'ok', 'no item: only the answer'); perform pg_temp.ok((pg_temp.d(3)).status = 'declined', 'declined');
+  perform pg_temp.is(pg_temp.try(one, format('select answer_vm_deal(''2038-01-01'', %L, %s, ''accept'', %L, p_item => ''{"sku": "ZD02", "rev": 1}'')', pg_temp.a(3), (pg_temp.d(3)).version, pg_temp.nums('{}'))), '22023 Yêu cầu%', 'the item of another SKU');
 
   -- nobody goes around the functions
   foreach r in array array['update vm_deal_asins set status = ''accepted''', 'select vm_deal_store(null)', 'select vm_deal_moved(''2038-01-01'', ''ZD01'', null, null, ''{}'')', 'select decided_by from vm_deal_asins'] loop perform pg_temp.is(pg_temp.try(lead, r), '42501%', r); end loop;

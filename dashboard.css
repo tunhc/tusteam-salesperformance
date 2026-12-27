@@ -1139,6 +1139,23 @@ button.dp-tile{cursor:pointer;transition:border-color .15s,box-shadow .15s}butto
 @media (max-width:1000px){#vmFlow{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 0}}
 @media (max-width:760px){.vm-month{flex:1 1 100%}.vm-month select{flex:1;height:44px;font-size:16px}#vmTop .sk-tools{flex:1 1 auto}#vmTop .sk-tools .btn{flex:1 1 auto}#vmFlow{grid-template-columns:minmax(0,1fr);gap:10px}#vmEv .btn{margin-left:0;flex:1 0 100%}
   .vm-more-g{grid-template-columns:minmax(0,1fr)}.vm-box{margin:-12px -4px -12px -2px;padding:0 8px 0 2px}.vm-box input{width:20px;height:20px}.ev-range{grid-template-columns:1fr 1fr}.ev-range>b{grid-column:1/-1;padding:0}.ev-range .btn{grid-column:1/-1;margin:0}}
+/* VM deal: the answer to the VM (.vo) in two steps, and the one list of a PIC */
+.vo .vo-tags{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}.vo .vo-tags button{margin-left:0}.vo-head>div{min-width:0}.vo-head>div>b{font-size:15px}
+.vo-q{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.vo-q>div{display:grid;gap:2px;align-content:start;padding:12px 14px;border-radius:10px;background:#EEF3F9}.vo-q span{font-size:12.5px;color:#4A5663}.vo-q strong{font-size:22px;line-height:1.25;color:var(--navy);font-variant-numeric:tabular-nums}.vo-q small{font-size:12px;color:#4A5663}
+.vo-q .ok{background:var(--green-bg)}.vo-q .bad{background:var(--red-bg)}.vo-q .ok strong{color:var(--green-ink)}.vo-q .bad strong{color:var(--red-ink)}
+.vo-notes{margin:10px 0 0;padding-left:18px;font-size:13px;color:#4A5663;display:grid;gap:3px}.vo-notes li::marker{color:var(--amber-ink)}.vo-notes .stop,.vo-notes .stop::marker{color:var(--red-ink)}
+.vo-step{border-top:1px solid var(--line);padding-top:14px;display:grid;gap:12px;min-width:0}.vo-step h4{margin:0;display:flex;align-items:center;gap:8px;font-size:15px;color:var(--navy)}.vo-step h4 i{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--navy);color:#fff;font-size:13px;font-style:normal}
+.vo-quick{display:flex;flex-wrap:wrap;gap:8px}.vo-days,.vo-ask{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:10px 14px}.vo-days label,.vo-ask label{align-content:start}.vo-ask{grid-template-columns:1fr 1fr}.vo-ask[hidden],.vo-form[hidden]{display:none}.vo-ask small{grid-column:1/-1;color:#4A5663;font-size:12.5px;font-weight:400}.vo-ask small:empty{display:none}
+.vo .vo-step :is(input:not([type=radio]),select,textarea){width:100%;box-sizing:border-box;min-height:40px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;font-weight:400;background:#fff;color:var(--ink)}.vo .vo-step textarea:focus{outline:2px solid var(--orange)}
+.vo-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.vo .vo-opt{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#fff;cursor:pointer}.vo-opt b{display:block;font-size:14px;color:var(--navy)}.vo-opt small{display:block;margin-top:2px;font-size:12.5px;font-weight:400;color:#4A5663}
+.vo .vo-opt input{margin:2px 0 0;width:18px;height:18px;flex:none;accent-color:var(--orange)}.vo-opt:hover{border-color:#9DB2CC;background:#F6F9FD}.vo-opt:has(:checked){border-color:var(--orange);background:#FFF3EA;box-shadow:inset 0 0 0 1px var(--orange)}.vo-opt:has(:focus-visible){outline:2px solid var(--orange);outline-offset:2px}.vo-opt.off{opacity:.55;cursor:not-allowed}
+.vo-form{display:grid;gap:12px}.vo-all{border-top:1px solid var(--line);padding-top:4px;min-width:0}.vo-all>summary{padding:10px 0;font-weight:700;font-size:13.5px;color:var(--navy);cursor:pointer}.vo-all>summary:focus-visible{outline:2px solid var(--orange);outline-offset:2px;border-radius:4px}.vo-all>*+*{margin-top:12px}.vo-all>section:first-of-type{margin-top:0}
+.sk-dlg.vo-end{width:min(480px,calc(100vw - 32px))}.vo-ok{display:grid;justify-items:center;gap:8px;padding:14px 0 6px;text-align:center}.vo-ok>i,.vm-tick{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:var(--green-bg);color:var(--green-ink)}.vo-ok>i svg{width:28px;height:28px}.vo-ok h3{font-size:19px}.vo-ok p{font-size:13.5px;color:var(--ink);line-height:1.55}
+.vo-prog{display:grid;gap:7px;min-width:min(300px,100%);font-size:14px;color:var(--ink)}.vo-ok .vo-prog{margin-top:10px;font-size:13px}.vo-bar{height:8px;border-radius:99px;background:#E3E9F1;overflow:hidden}.vo-bar i{display:block;height:100%;border-radius:99px;background:var(--green)}
+.vm-tick{width:32px;height:32px;flex:none}.vm-todo.end{border-left-color:var(--green)}
+.vm-said{display:inline-flex;align-items:center;gap:6px;font-weight:700;color:var(--green-ink)}.vm-said svg{flex:none}.vm-said.ask{color:var(--amber-ink)}.vm-said.no{color:#4A5663}
+.dp-short .vm-sec.todo .dp-plh{background:#FFF3EA}.dp-short .vm-sec.did .dp-plh{background:var(--green-bg)}
+@media (max-width:760px){.vo-q,.vo-days,.vo-ask{grid-template-columns:1fr 1fr}.vo-days label:last-child{grid-column:1/-1}.vo-opts{grid-template-columns:minmax(0,1fr)}.vo .vo-step :is(input:not([type=radio]),select,textarea){min-height:44px;font-size:16px}.vo-q strong{font-size:19px}.vm-todo .btn{flex:1 0 100%}}
 
 /* ==== DARK THEME (generated by tools/gen_dark_css.py, do not edit by hand) ==== */
 :root[data-theme="dark"]{
@@ -1901,6 +1918,43 @@ button.dp-tile{cursor:pointer;transition:border-color .15s,box-shadow .15s}butto
 :root[data-theme="dark"] .ev-box{border-top:1px solid var(--line)}
 :root[data-theme="dark"] .ev-range>b{color:var(--ink)}
 :root[data-theme="dark"] .ev-range label{color:var(--muted)}
+:root[data-theme="dark"] .vo-q>div{border-radius:10px;background:#222C37}
+:root[data-theme="dark"] .vo-q span{color:#9FABBC}
+:root[data-theme="dark"] .vo-q strong{color:#C9DCF5}
+:root[data-theme="dark"] .vo-q small{color:#9FABBC}
+:root[data-theme="dark"] .vo-q .ok{background:var(--green-bg)}
+:root[data-theme="dark"] .vo-q .bad{background:var(--red-bg)}
+:root[data-theme="dark"] .vo-q .ok strong{color:var(--green-ink)}
+:root[data-theme="dark"] .vo-q .bad strong{color:var(--red-ink)}
+:root[data-theme="dark"] .vo-notes{color:#9FABBC}
+:root[data-theme="dark"] .vo-notes li::marker{color:var(--amber-ink)}
+:root[data-theme="dark"] .vo-notes .stop,:root[data-theme="dark"] .vo-notes .stop::marker{color:var(--red-ink)}
+:root[data-theme="dark"] .vo-step{border-top:1px solid var(--line)}
+:root[data-theme="dark"] .vo-step h4{color:#C9DCF5}
+:root[data-theme="dark"] .vo-step h4 i{border-radius:50%;background:var(--navy);color:#fff}
+:root[data-theme="dark"] .vo-ask small{color:#9FABBC}
+:root[data-theme="dark"] .vo .vo-step :is(input:not([type=radio]),:root[data-theme="dark"] select,:root[data-theme="dark"] textarea){border:1px solid var(--line);border-radius:8px;background:#121E2E;color:var(--ink)}
+:root[data-theme="dark"] .vo .vo-step textarea:focus{outline:2px solid var(--orange)}
+:root[data-theme="dark"] .vo .vo-opt{border:1px solid var(--line);border-radius:10px;background:#121E2E}
+:root[data-theme="dark"] .vo-opt b{color:#C9DCF5}
+:root[data-theme="dark"] .vo-opt small{color:#9FABBC}
+:root[data-theme="dark"] .vo-opt:hover{border-color:#3E4B5B;background:#1F252D}
+:root[data-theme="dark"] .vo-opt:has(:checked){border-color:var(--orange);background:#3A291C}
+:root[data-theme="dark"] .vo-opt:has(:focus-visible){outline:2px solid var(--orange);outline-offset:2px}
+:root[data-theme="dark"] .vo-all{border-top:1px solid var(--line)}
+:root[data-theme="dark"] .vo-all>summary{color:#C9DCF5}
+:root[data-theme="dark"] .vo-all>summary:focus-visible{outline:2px solid var(--orange);outline-offset:2px;border-radius:4px}
+:root[data-theme="dark"] .vo-ok>i,:root[data-theme="dark"] .vm-tick{border-radius:50%;background:var(--green-bg);color:var(--green-ink)}
+:root[data-theme="dark"] .vo-ok p{color:var(--ink)}
+:root[data-theme="dark"] .vo-prog{color:var(--ink)}
+:root[data-theme="dark"] .vo-bar{border-radius:99px;background:#2C3542}
+:root[data-theme="dark"] .vo-bar i{border-radius:99px;background:var(--green)}
+:root[data-theme="dark"] .vm-todo.end{border-left-color:var(--green)}
+:root[data-theme="dark"] .vm-said{color:var(--green-ink)}
+:root[data-theme="dark"] .vm-said.ask{color:var(--amber-ink)}
+:root[data-theme="dark"] .vm-said.no{color:#9FABBC}
+:root[data-theme="dark"] .dp-short .vm-sec.todo .dp-plh{background:#3A291C}
+:root[data-theme="dark"] .dp-short .vm-sec.did .dp-plh{background:var(--green-bg)}
 /* v3.js */
 :root[data-theme="dark"] .typing{color:var(--muted)}
 :root[data-theme="dark"] .wf-note{color:var(--muted)}

@@ -340,7 +340,12 @@ test('a quoted month: under the status of each ASIN who it waits for, and the fi
   const f = $('vmHolder').innerHTML; for(const v of ['Pic A', 'VM', 'Không chờ ai']) assert.ok(f.includes(`>${v}<`), v);
   $('vmHolder').onchange({target: {value: '-'}}); assert.deepEqual([...$('vmTable').innerHTML.matchAll(/data-row="([^"]+)"/g)].map(m => m[1]), ['SK02']);
   $('vmHolder').onchange({target: {value: 'VM'}}); assert.match($('vmTable').innerHTML, /data-row="SK03"/);
-  assert.match((await at('Pic A'))('vmTable').innerHTML, /Đang chờ bạn/);
+  // a PIC has one list, without parts: what waits for them, what they answered, what waits for the VM; the numbers of the closing under each ASIN and the filter "Lý do" with them
+  const own = await at('Pic A'), sections = get => [...get('vmTable').innerHTML.matchAll(/data-shut="part (\w+)"[^]*?<b>([^<]*)<\/b>/g)].map(m => m.slice(1)); assert.equal(own('vmGroups').innerHTML, ''); assert.deepEqual(sections(own), [['todo', 'Cần bạn quyết định · 1'], ['did', 'Đã quyết định · 1'], ['vm', 'Chờ VM báo giá · 1']]);
+  assert.match(own('vmTable').innerHTML, /data-row="SK02"[^]*?vm-said no[^]*?Từ chối/); assert.match(own('vmTodo').innerHTML, /Bạn đã quyết định <b>1\/2<\/b> ASIN[^]*data-next/); assert.equal(own('vmWhy').disabled, false);
+  own('vmHolder').onchange({target: {value: 'VM'}}); assert.deepEqual(sections(own), [['vm', 'Chờ VM báo giá · 1']]);
+  const end = await at('Pic A', () => { db.vm_deal_asins = [of('SK01', 'counter', {ask_price: 19, ask_funding: 2, decided_at: '2026-12-24T02:00:00Z', decided_by_name: 'A'}), of('SK02', 'declined')]; }); assert.match(end('vmTodo').innerHTML, /xong cả 2 ASIN[^]*1 ASIN trả giá đang chờ VM/); assert.doesNotMatch(end('vmTodo').innerHTML, /data-next/); assert.match(end('vmTable').innerHTML, /Trả giá \$19\.00 \/ \$2\.00/);
+  assert.match((await at(''))('vmTable').innerHTML, /Chờ PIC quyết định · 1/, 'who only looks has the same list');
   // one line a PIC, by who has the SKU today; and the round the month is in
   const all = await at('lead');
   const nums = get => [...get('vmPics').innerHTML.matchAll(/<t[dh] class="num[^>]*>(?:<i[^>]*><\/i>)?([^<]*)/g)].map(m => m[1]); assert.deepEqual(nums(all).slice(0, 14), ['Check', 'Đồng ý', 'Trả giá', 'Từ chối', 'Chờ quyết định', 'Chờ giá VM', 'Thiếu ngày', '3', '0', '0', '1', '1', '1', '3']);

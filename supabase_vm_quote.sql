@@ -6,6 +6,7 @@
 --   vm_deal_asins    one row per ASIN of a month that has a quote: its status, the latest price, funding and Manual PO, the PIC's decision with its numbers
 --   save_vm_quote()  leader / manager: one file = one round, all of it or nothing
 --   decide_vm_deal() leader / manager; a PIC for their own SKUs: accept, counter (another price or funding) or decline one ASIN
+--   answer_vm_deal() the same with the dates and the event of the ASIN in one save: what the page calls
 --   return_vm_deal() leader / manager: an accepted ASIN goes back to its PIC, with the reason
 --   take_vm_counters()  leader / manager: the prices the PICs ask for, for the file to the VM; who took them, when and which numbers is in the history
 --   fill_vm_cm3()    same people: the CM3 of accepted ASINs whose SKU had no cost when they were accepted
@@ -311,6 +312,26 @@ begin
   return jsonb_build_object('status', d.status, 'version', d.version + 1);
 end $$;
 
+-- One press on the page: the dates and the event of an ASIN together with the answer to the VM, all or nothing. The checks are those of the two functions it calls.
+-- p_item: the item of the SKU for save_vm_items(), its versions as the page showed them, without numbers for this ASIN; null = dates and event stay.
+-- p_dates: true = the dates too (p_start and p_end, both null = none), false = only the event.
+-- The dates go first. Meanwhile this ASIN has no decision: the one it had gets no numbers on the new dates, the answer brings its own
+create or replace function answer_vm_deal(p_month date, p_asin text, p_version int, p_action text, p_numbers jsonb, p_warnings jsonb default '[]', p_note text default null, p_price numeric default null, p_funding numeric default null,
+  p_item jsonb default null, p_dates boolean default false, p_start date default null, p_end date default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_old vm_deal_asins; v_version int;
+begin
+  if not is_lead() and my_pic() is null then raise exception using errcode = '42501', message = 'Bạn không có quyền quyết định VM deal.'; end if;
+  perform 1 from vm_lists where month = p_month for update;
+  select * into v_old from vm_deal_asins where month = p_month and asin = p_asin for update;
+  if p_item is null or v_old.version is distinct from p_version then return decide_vm_deal(p_month, p_asin, p_version, p_action, p_numbers, p_warnings, p_note, p_price, p_funding); end if;   -- an old version: refused there
+  if v_old.sku is distinct from p_item ->> 'sku' then raise exception using errcode = '22023', message = 'Yêu cầu không hợp lệ.'; end if;
+  update vm_deal_asins set status = 'pending', decided_at = null where month = p_month and asin = p_asin and status <> 'waiting';
+  perform save_vm_items(p_month, case when p_dates then 'dates' else 'event' end, jsonb_build_array(p_item), p_start, p_end);
+  update vm_deal_asins set status = v_old.status, decided_at = v_old.decided_at where month = p_month and asin = p_asin returning version into v_version;
+  return decide_vm_deal(p_month, p_asin, v_version, p_action, p_numbers, p_warnings, p_note, p_price, p_funding);
+end $$;
+
 -- New dates of a SKU in a month with quotes (both null = none). The decision stays; one that is there gets the numbers of the new dates.
 -- p_item: {deals: [{asin, version, numbers, warnings}], reason}, numbers only for an ASIN with a decision. → what the history adds
 create or replace function vm_deal_moved(p_month date, p_sku text, p_start date, p_end date, p_item jsonb) returns jsonb
@@ -454,7 +475,7 @@ begin
       execute format('create policy %I on %I for select to ai_reader using (true)', 'ai_reader read ' || t, t);
     end if;
   end loop;
-  foreach f in array array['save_vm_quote(date, int, int, text, jsonb)', 'decide_vm_deal(date, text, int, text, jsonb, jsonb, text, numeric, numeric)', 'fill_vm_cm3(date, jsonb)', 'return_vm_deal(date, text, int, text)', 'take_vm_counters(date)'] loop
+  foreach f in array array['save_vm_quote(date, int, int, text, jsonb)', 'decide_vm_deal(date, text, int, text, jsonb, jsonb, text, numeric, numeric)', 'answer_vm_deal(date, text, int, text, jsonb, jsonb, text, numeric, numeric, jsonb, boolean, date, date)', 'fill_vm_cm3(date, jsonb)', 'return_vm_deal(date, text, int, text)', 'take_vm_counters(date)'] loop
     execute format('revoke all on function %s from public, anon', f);
     execute format('grant execute on function %s to authenticated, service_role', f);
   end loop;
