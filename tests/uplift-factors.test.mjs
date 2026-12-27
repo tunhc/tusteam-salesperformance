@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { UPLIFT } from './uplift-start.mjs';
+import * as ENGINE from '../supabase/functions/_shared/uplift_engine.mjs';
 
 const source = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8'), run = code => (0, eval)(code);
 globalThis.window = globalThis;
@@ -62,7 +63,7 @@ test('E08-REQ-18: without factors there are no units and nothing to save; the CM
 test('E08-REQ-18: factors() takes the newest set, and throws rather than guess', async () => {
   let reply; const asked = [];
   globalThis.sb = {from: t => { const q = {select: c => { asked.push(t, c); return q; }, order: (c, o) => { asked.push(c, o.ascending); return q; }, limit: async () => { if(reply instanceof Error) throw reply; return reply; }}; return q; }};
-  reply = {data: [NEW], error: null}; assert.deepEqual(await DC.factors(), NEW); assert.deepEqual(asked, ['uplift_factor_sets', 'id,type,discount', 'id', false]);
+  reply = {data: [NEW], error: null}; assert.deepEqual(await DC.factors(), {...NEW, modelId: null}); assert.deepEqual(asked, ['uplift_factor_sets', 'id,type,discount,model_id', 'id', false]);
   reply = {data: [{...NEW, type: Object.fromEntries(Object.entries(NEW.type).reverse())}], error: null}; assert.deepEqual(Object.keys((await DC.factors()).type), DC.TYPES, 'the database has its own order');
   const {VPC, ...lacks} = UPLIFT.type;
   for(const bad of [{data: null, error: {code: '42P01', message: 'x'}}, new Error('offline'), {data: [], error: null}, {data: [{...UPLIFT, type: lacks}], error: null}, {data: [{...UPLIFT, discount: {...UPLIFT.discount, 20: '1.3'}}], error: null}, {data: [{id: 1, type: null, discount: null}], error: null}]){
@@ -106,4 +107,47 @@ test('E08-REQ-15: the history: what each change replaced, newest first; an old s
 });
 test('the lines of the page are those of the calculator', () => {
   assert.deepEqual(DF.ORDER.type, DC.TYPES); assert.deepEqual(DF.ORDER.discount, DC.DISCOUNTS);
+});
+
+// ---------------- the formula learned from past deals ----------------
+const MODEL = {v: 1, start: .3, coef: {off: 2, deal: .2, discount: .1, level: -.1, days: .1, trend: .4, prime: 1, bfcm: .5}, pl: {'Line A': .1}, sku: {AAA1: [.05, 4]}, n: 90, range: [.5, 2]};
+const LEARNED = {...UPLIFT, modelId: 7, model: MODEL, engine: ENGINE, prime: [['2027-07-13', '2027-07-16']]}, WITH = {...FACTS, uplift: LEARNED, pl: 'Line A', unitsClean: FACTS.unitsPerDay};
+test('formula: the product of the two stored factors is the uplift of the engine, and the units follow from them', () => {
+  const r = R.work(WITH, DEAL, null, DC, cm3Calc), n = r.numbers, days = (Date.parse(DEAL.end_date) - Date.parse(DEAL.start_date)) / 864e5 + 1;
+  const p = ENGINE.predict(MODEL, {kind: ENGINE.KIND[DEAL.type], off: 1 - DEAL.price / FACTS.priceNow, base: FACTS.unitsPerDay, base60: FACTS.unitsPerDay, days, prime: 0, bfcm: 0, sku: 'AAA1', pl: 'Line A'});
+  assert.ok(Math.abs(n.uplift_discount * n.uplift_type - p.uplift) < 5e-4); assert.equal(n.units, Math.round(FACTS.unitsPerDay * days * n.uplift_discount * n.uplift_type + 1e-6));
+  assert.deepEqual([r.how.deals, r.how.unitsLow, r.how.unitsHigh], [4, Math.round(n.units * .5), n.units * 2]);
+  const before = R.work(FACTS, DEAL, null, DC, cm3Calc); assert.equal(before.how, null); assert.notEqual(before.numbers.units, n.units);
+  ['cm3_deal', 'cm3_normal', 'max_funding', 'units_per_day'].forEach(f => assert.equal(n[f], before.numbers[f], f));   // only the units change
+});
+test('formula: Prime days of an event count, a price at or above the selling price is no discount', () => {
+  const at = (more, o = WITH) => R.work(o, {...DEAL, ...more}, null, DC, cm3Calc).numbers;
+  assert.ok(at({start_date: '2027-07-13', end_date: '2027-07-16'}).uplift_type / at({start_date: '2027-08-13', end_date: '2027-08-16'}).uplift_type > 2.7);
+  assert.equal(at({price: FACTS.priceNow}).uplift_discount, 1); assert.equal(at({price: FACTS.priceNow + 5}).uplift_discount, 1);
+  const none = R.work({...WITH, priceNow: null}, DEAL, null, DC, cm3Calc); assert.deepEqual([none.numbers.units, none.numbers.uplift_discount, none.how, none.numbers.uplift_type > 0], [null, null, null, true]);   // the database wants the second factor also without a price
+});
+test('formula: a stored deal keeps its factors, without dates there is no uplift', () => {
+  const saved = {...DEAL, ...R.work(FACTS, DEAL, null, DC, cm3Calc).numbers}, r = R.work(WITH, DEAL, saved, DC, cm3Calc);
+  assert.deepEqual([r.numbers.uplift_type, r.numbers.uplift_discount, r.numbers.units, r.how], [saved.uplift_type, saved.uplift_discount, saved.units, null]);
+  const c = DC.compute(WITH, {sku: 'AAA1', price: 25, funding: 1, type: 'VM Deal', start: null, end: null}, cm3Calc); assert.deepEqual([c.ok, c.units, c.upliftType, c.upliftDiscount], [true, null, null, null]);
+});
+test('formula: factors() brings the model with it, and throws when any part of it cannot be read', async () => {
+  let models = {data: [{id: 7, model: MODEL, sales_to: '2026-12-26', deals: 90, skus: 20, created_at: 'x'}], error: null}, events = {data: [{start_date: '2027-07-13', end_date: '2027-07-16'}], error: null}, load = async () => ENGINE;
+  const q = v => { const o = {select: () => o, eq: () => o, order: () => o, ilike: () => o, limit: () => o, then: (a, b) => Promise.resolve(v).then(a, b)}; return o; };
+  globalThis.sb = {from: t => q(t === 'uplift_models' ? models : t === 'deal_events' ? events : {data: [{...UPLIFT, model_id: 7}], error: null})};
+  const real = DC.importEngine; DC.importEngine = () => load();
+  const bad = () => assert.rejects(DC.factors(), e => e.message === DC.NO_FACTORS && !!e.cause);
+  load = async () => { throw new Error('offline'); }; await bad();
+  load = async () => ENGINE; const f = await DC.factors(); assert.deepEqual([f.modelId, f.model, f.prime, f.about.deals], [7, MODEL, [['2027-07-13', '2027-07-16']], 90]);
+  const good = models; for(models of [{data: [], error: null}, {data: [{id: 7, model: {...MODEL, coef: {}}}], error: null}, {data: null, error: {message: 'x'}}]) await bad();
+  models = good; events = {data: null, error: {message: 'x'}}; await bad();
+  DC.importEngine = real;
+});
+test('formula in words: the parts, the range, and why it may be far off', () => {
+  const h = R.howText(R.work(WITH, DEAL, null, DC, cm3Calc).how, 10); assert.match(h.range, /^thường từ [\d,]+ đến [\d,]+ unit$/); assert.match(h.parts, /giảm giá ×.* · riêng SKU này ×1\.16 \(4 deal đã chạy\)$/); assert.deepEqual(h.weak, []);
+  const w = R.howText(R.work({...WITH, sku: 'NEW'}, {...DEAL, start_date: '2027-07-13', end_date: '2027-07-16'}, null, DC, cm3Calc).how, 1.2); assert.equal(w.weak.length, 3); assert.match(w.parts, /ngày sale lớn ×2\.72.*chưa có deal nào/); assert.equal(R.howText(null, 1), null);
+});
+test('history: a formula in use counts as a change, also with the same two tables', () => {
+  assert.ok(DF.same({...UPLIFT, modelId: null}, {...UPLIFT, model_id: null}) && !DF.same({...UPLIFT, modelId: null}, {...UPLIFT, model_id: 7}) && DF.same({...UPLIFT, modelId: 7}, {...UPLIFT, model_id: 7}));
+  const parts = Object.fromEntries(DF.partsOf(MODEL).map(x => [x[0], x[1]])); assert.ok(Math.abs(parts['Giảm 20%'] - Math.exp(.4)) < 1e-9 && parts['Best Deal, chưa giảm giá'] > parts['Coupon, chưa giảm giá']);
 });

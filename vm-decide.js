@@ -78,7 +78,7 @@ function assess({row, offer, facts, lowest, stock, deals, today}, DC, cm3Calc){
   const have = stock ? Math.floor(stock.tot + stock.inc + EPS) : null;
   if(have === null) add('Chưa có số tồn kho, chưa biết có đủ hàng không');
   else if(n.units > have) add(`Thiếu ${int(n.units - have)} unit hàng: dự kiến bán ${int(n.units)}, có ${int(have)} (tồn và hàng về trước ngày deal)`);
-  return {ok: true, numbers: n, gmv: n.units === null ? null : n.units * offer.price, total: n.units === null ? null : n.units * offer.funding, marks: checks, clash, issues, needsReason: n.cm3_deal !== null && n.cm3_deal < 0 && !row.po};
+  return {ok: true, numbers: n, how: r.how, gmv: n.units === null ? null : n.units * offer.price, total: n.units === null ? null : n.units * offer.funding, marks: checks, clash, issues, needsReason: n.cm3_deal !== null && n.cm3_deal < 0 && !row.po};
 }
 
 // an accepted ASIN, or one that runs after the lock, that had no cost: the numbers stored with it and the CM3 of now; null = still none

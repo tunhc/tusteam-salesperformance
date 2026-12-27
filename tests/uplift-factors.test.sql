@@ -1,4 +1,4 @@
--- Tests of supabase_uplift_factors.sql: who may change the factors, what is refused, what is kept. TEST DATABASE ONLY.
+-- Tests of supabase_uplift_factors.sql and supabase_uplift_monthly.sql: who may change the factors, what is refused, what is kept. TEST DATABASE ONLY.
 --   supabase db query --remote=<test project ref> -f tests/uplift-factors.test.sql --yes
 -- Exit 0 = all passed; the first failure raises and names the check. One transaction that ends in rollback, on invented people.
 do $$ begin
@@ -33,7 +33,7 @@ insert into team_members (username, display_name, pic_name, role) values ('zu.le
 insert into guest_accounts (email) values ('zu.guest@example.com');
 
 do $$
-declare lead text := 'zu.lead@yes4all.com'; mgr text := 'zu.mgr@yes4all.com'; who text; r text; x record; v uplift_factor_sets; v_first uplift_factor_sets; n int; v_rows int; deals jsonb;
+declare lead text := 'zu.lead@yes4all.com'; mgr text := 'zu.mgr@yes4all.com'; who text; r text; x record; v uplift_factor_sets; v_first uplift_factor_sets; n int; v_rows int; deals jsonb; m1 bigint; m2 bigint; v_model bigint; v_day date; h jsonb; one jsonb;
 begin
   -- the change of the leader starts from the factors of the BRD, whatever is on the test database
   insert into uplift_factor_sets (type, discount, changed) values ('{"Price Discount": 1, "Coupon": 1.15, "VPC": 1.15, "VM Deal": 1.2, "PED": 1.2, "Best Deal": 1.25, "Lightning Deal": 1.5}', '{"0": 1.05, "10": 1.1, "20": 1.3, "30": 1.5, "40": 2.5}', 'start') returning * into v_first;
@@ -85,6 +85,49 @@ begin
   perform pg_temp.ok((v.type, v.discount, v.changed, v.restored_id, v.reason, v.changed_by_name) = (v_first.type, v_first.discount, 'restore', v_first.id, 'Về lại', 'Zu Mgr'), 'both tables as they were');
   perform pg_temp.is(pg_temp.try(mgr, format('select restore_uplift_factors(%s, %s, ''x'')', pg_temp.top(), v_first.id)), '22023 Bộ này giống%', 'the one in use already');
   select count(*) into n from uplift_factor_sets where id > v_first.id; perform pg_temp.ok(n = 3, 'three lines of history');
+
+  -- the formula learned from past deals: a run changes nothing by itself, a leader or manager takes it into use and can go back
+  insert into uplift_models (sales_from, sales_to, deals, skus, model, scores) values ('2026-01-01', '2026-11-30', 80, 20, '{"v": 1, "start": 0.1, "coef": {}, "pl": {}, "sku": {}}', '{}') returning id into m1;
+  insert into uplift_models (sales_from, sales_to, deals, skus, model, scores) values ('2026-01-01', '2026-12-31', 90, 21, '{"v": 1, "start": 0.2, "coef": {}, "pl": {}, "sku": {}}', '{}') returning id into m2;
+  perform pg_temp.ok((select model_id is null from uplift_factor_sets where id = pg_temp.top()), 'a run changes nothing');
+  foreach who in array array[lead, 'zu.pic@yes4all.com', 'zu.view@yes4all.com'] loop
+    perform pg_temp.is(pg_temp.try(who, format('select deals from uplift_models where id = %s', m1)), 'ok 80', 'reads the formula: ' || who);
+    perform pg_temp.is(pg_temp.try(who, 'update uplift_models set deals = 1'), '42501%', 'no write: ' || who);
+    perform pg_temp.is(pg_temp.try(who, 'insert into uplift_models (sales_from, sales_to, deals, skus, model, scores) values (''2026-01-01'', ''2026-11-30'', 1, 1, ''{"start": 1, "coef": {}}'', ''{}'')'), '42501%', 'no insert: ' || who);
+    perform pg_temp.is(pg_temp.try(who, 'select uplift_history(''2026-01-01'')'), '42501%', 'no history: ' || who);
+    perform pg_temp.is(pg_temp.try(who, 'select uplift_monthly_secret()'), '42501%', 'no secret: ' || who);
+    perform pg_temp.is(pg_temp.try(who, 'select uplift_monthly_enqueue()'), '42501%', 'cannot start a run: ' || who);
+  end loop;
+  perform pg_temp.is(pg_temp.try('nobody@example.com', 'select count(*) from uplift_models'), 'ok 0', 'no member: no formula');
+  perform pg_temp.is(pg_temp.try('anon', 'select id from uplift_models limit 1'), '42501%', 'not signed in: no formula');
+  foreach who in array array['zu.pic@yes4all.com', 'zu.view@yes4all.com', 'zu.guest@example.com', 'nobody@example.com', 'anon'] loop
+    perform pg_temp.is(pg_temp.try(who, format('select use_uplift_model(%s, %s, ''x'')', pg_temp.top(), m1)), '42501%', 'cannot take it into use: ' || who);
+  end loop;
+  perform pg_temp.is(pg_temp.try(lead, format('select use_uplift_model(%s, 0, ''x'')', pg_temp.top())), '22023 Không có công thức%', 'no such formula');
+  perform pg_temp.is(pg_temp.try(lead, format('select use_uplift_model(%s, null, ''x'')', pg_temp.top())), '22023 Đang dùng hai bảng%', 'the tables are in use already');
+  perform pg_temp.is(pg_temp.try(lead, format('select use_uplift_model(%s, %s, '' '')', pg_temp.top(), m1)), '22023 Lý do%', 'a reason here too');
+  perform pg_temp.is(pg_temp.try(lead, format('select use_uplift_model(%s, %s, ''x'')', v_first.id, m1)), 'PT409%', 'nor over the change of somebody else');
+  perform pg_temp.is(pg_temp.try(lead, format('select use_uplift_model(%s, %s, ''Sát hơn'')', pg_temp.top(), m1)), 'ok %', 'the leader takes it into use');
+  select * into v from uplift_factor_sets where id = pg_temp.top(); v_model := v.id;
+  perform pg_temp.ok((v.model_id, v.changed, v.reason, v.changed_by_name, v.type, v.discount) = (m1, 'model', 'Sát hơn', 'Zu Lead', v_first.type, v_first.discount), 'who, why, and the two tables stay for later');
+  perform pg_temp.is(pg_temp.try(lead, format('select use_uplift_model(%s, %s, ''x'')', pg_temp.top(), m1)), '22023 Đang dùng công thức này%', 'the one in use already');
+  perform pg_temp.is(pg_temp.save(lead, 'type', '{"Best Deal": 1.1}'), '22023 Đang dùng công thức mới%', 'a table that is not in use is not changed');
+  perform pg_temp.is(pg_temp.try(mgr, format('select use_uplift_model(%s, %s, ''Bản tháng 12'')', pg_temp.top(), m2)), 'ok %', 'the next formula');
+  perform pg_temp.is(pg_temp.try(mgr, format('select restore_uplift_factors(%s, %s, ''Về bản trước'')', pg_temp.top(), v_model)), 'ok %', 'an old set brings its formula back');
+  perform pg_temp.ok((select (model_id, changed) = (m1, 'restore') from uplift_factor_sets where id = pg_temp.top()), 'the formula of that set');
+  perform pg_temp.is(pg_temp.try(mgr, format('select use_uplift_model(%s, null, ''Về hai bảng'')', pg_temp.top())), 'ok %', 'the two tables again');
+  perform pg_temp.ok((select model_id is null and changed = 'tables' and type = v_first.type from uplift_factor_sets where id = pg_temp.top()), 'no formula in use');
+  perform pg_temp.is(pg_temp.save(lead, 'type', '{"Best Deal": 1.1}'), 'ok %', 'and they can be changed again');
+
+  -- what a run learns from: one number a day per SKU, 0 for a day without a row, never the day that is still running
+  v_day := (now() at time zone 'America/Los_Angeles')::date;
+  insert into skus (sku, asin, main_pl) values ('ZU01', 'ZUASIN0001', ' Zu Line ');
+  insert into sales_daily (sku, date, units, gmv, promo, promo_deal) values ('ZU01', v_day - 3, 5, 100, 12.345, 12.345), ('ZU01', v_day - 1, 7, 140, 0, 0), ('ZU01', v_day, 99, 99, 99, 99);
+  insert into keepa_daily (asin, day, buybox) values ('ZUASIN0001', v_day - 3, 19.99), ('ZUASIN0001', v_day - 2, 20.5);
+  h := uplift_history(v_day - 3); select e into one from jsonb_array_elements(h -> 'skus') e where e ->> 'sku' = 'ZU01';
+  perform pg_temp.ok(h ->> 'from' = (v_day - 3)::text and h ->> 'to' = (v_day - 1)::text and h ->> 'days' = '3', 'the days');
+  perform pg_temp.ok(one = '{"sku": "ZU01", "pl": "Zu Line", "units": [5, 0, 7], "gmv": [100, 0, 140], "promo": [12.35, 0, 0], "deal": [12.35, 0, 0], "coupon": [0, 0, 0], "discount": [0, 0, 0], "price": [19.99, 20.5, 0]}'::jsonb, 'the numbers of a SKU: ' || one::text);
+  begin perform uplift_monthly_enqueue(); raise exception 'FAILED: the test database calls production'; exception when others then perform pg_temp.is(sqlerrm, 'Test database:%', 'no call to production from here'); end;
 
   -- E08-REQ-14: no deal was touched
   perform pg_temp.ok(deals is not distinct from (select jsonb_agg(to_jsonb(d) order by id) from deal_plan d), 'every deal as it was');

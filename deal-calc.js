@@ -9,6 +9,9 @@
 // The CM3 formula is V3.cm3Calc (v3.js) and the selling price is V2.priceNow (v2.js); neither is repeated here.
 // The uplift factors come from the database (uplift_factor_sets, supabase_uplift_factors.sql), read by every load(): there are none in the code, and without them
 // load() fails, so nobody gets units and nothing is saved. A leader changes them on Kế hoạch deal (deal-factors.js).
+// The set in use may name a model (uplift_models, learned every month from the deals of the past): the uplift is then the formula of
+// supabase/functions/_shared/uplift_engine.mjs and not the two tables. upliftDiscount is its part for the discount, upliftType all the rest, so that their product
+// is the uplift as before; how = the parts, the range and how many deals of the SKU are behind it (null = the two tables, or factors stored with the deal).
 // Several prices for one SKU: facts = await DC.load(sku) once, then DC.compute(facts, input, V3.cm3Calc) per price (null facts = unknown SKU, which compute refuses).
 // cm3At is the CM3 at any price, Ads and promo rate, for what a deal really brought (deal-actual.js).
 // check, missingCost, cm3At, discountUplift and compute are pure; load, facts and factors read Supabase. Tests: node --test tests/deal-calc.test.mjs
@@ -21,6 +24,8 @@ const DISCOUNTS = ['0', '10', '20', '30', '40'];   // from this % off on; '0' = 
 const NO_FACTORS = 'Chưa tải được hệ số uplift';
 const PAGE = 'page';       // source of a cost typed on the page Chỉnh SKU (sku_cost_page in supabase_sku_cost.sql, COST_PAGE in ingest_v2.py)
 const ADS_DEFAULT = .07;   // no GMV in 90 days: the same 7% as the Market calculator
+const ENGINE = 'supabase/functions/_shared/uplift_engine.mjs';
+const CLEAN = 60, PAID = .03, MIN_CLEAN = 10;   // units a day without promo: of the 60 days before, a day with promo up to 3% of its GMV; the same as RULE in the engine
 const EPS = 1e-9;          // 1 − 27/30 is 0.0999…, and must count as 10%
 
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
@@ -71,6 +76,7 @@ function missingCost(cost, channel){
   return out;
 }
 
+const fine = v => Math.round(v * 1e4) / 1e4;   // as stored with the deal: the units are worked out from the rounded factors, so anybody can check them
 // the step of a discount (0.15 = 15% off) in a table of the factors: its key, null = no discount
 function discountStep(off, table){
   return off <= EPS ? null : Object.keys(table).map(Number).filter(from => off >= from / 100 - EPS).reduce((a, b) => Math.max(a, b));
@@ -107,12 +113,15 @@ function compute(facts, input, cm3Calc){
   if(!errors.length && !facts.uplift && input.start !== null) errors.push(NO_FACTORS);
   if(errors.length) return {ok: false, errors};
   const {price, funding, type, start, end} = input, {cost, channel, adsRate, unitsPerDay, unitsFrom, unitsTo, priceNow, priceSource, uplift, kept} = facts;
+  const model = uplift && uplift.model, days = start === null ? null : dayNo(end) - dayNo(start) + 1, off = priceNow > 0 ? 1 - price / priceNow : 0;
+  const learned = model && days !== null ? uplift.engine.predict(model, {kind: uplift.engine.KIND[type], off: off > EPS ? off : 0, base: unitsPerDay, base60: facts.unitsClean ?? null, days, ...uplift.engine.saleShare(start, end, uplift.prime), sku: facts.sku, pl: facts.pl}) : null;
+  const typeNow = !uplift ? null : model ? learned && fine(learned.other) : uplift.type[type], discountNow = !uplift ? null : model ? learned && fine(learned.discount) : discountUplift(off, uplift.discount);
   const missing = [], noCost = missingCost(cost, channel), lane = laneOf(cost, channel), hasPrice = priceNow > 0;
   const out = {ok: true, missing, lane, adsRate,
     normalPrice: null, cm3Normal: null, cm3NormalPct: null, cm3Deal: null, cm3DealPct: null, maxFunding: null,
     funding, fundingPct: funding / price, priceNow: hasPrice ? priceNow : null, priceSource: hasPrice ? priceSource : null,
-    days: start === null ? null : dayNo(end) - dayNo(start) + 1, unitsPerDay, unitsFrom, unitsTo, upliftDiscount: null, upliftType: (kept && kept.type) ?? (uplift ? uplift.type[type] : null),
-    units: null, gmv: null, totalFunding: null};
+    days, unitsPerDay, unitsFrom, unitsTo, upliftDiscount: null, upliftType: (kept && kept.type) ?? typeNow,
+    units: null, gmv: null, totalFunding: null, how: null};
   if(noCost.length) missing.push('thiếu cost: ' + noCost.join(', '));
   else {
     const at = cm3At(cost, channel, cm3Calc), cm3 = (p, fund) => at(p, adsRate, fund / p), rrp = +cost.asp_canon;
@@ -122,10 +131,12 @@ function compute(facts, input, cm3Calc){
   }
   if(!hasPrice) missing.push('thiếu giá đang bán');
   else {
-    out.upliftDiscount = (kept && kept.discount) ?? (uplift ? discountUplift(1 - price / priceNow, uplift.discount) : null);
+    out.upliftDiscount = (kept && kept.discount) ?? discountNow;
     if(out.days !== null){
       out.units = Math.round(unitsPerDay * out.days * out.upliftDiscount * out.upliftType + 1e-6);
       out.gmv = out.units * price; out.totalFunding = out.units * funding;
+      if(learned && !(kept && (kept.type ?? kept.discount ?? null) !== null)) out.how = {parts: learned.parts, deals: learned.n, deep: learned.deep, uplift: learned.uplift, low: learned.low, high: learned.high,
+        unitsLow: learned.low === null ? null : Math.round(out.units * learned.low), unitsHigh: learned.high === null ? null : Math.round(out.units * learned.high)};
     }
   }
   return out;
@@ -136,15 +147,27 @@ function compute(facts, input, cm3Calc){
 // cannot be read, are not there yet or lack one. `cause` = what the database said
 // a row of uplift_factor_sets → {id, type, discount} with the lines in the order of the page (the database has its own), or null when a factor is missing
 function factorsOf(row){
-  const part = (table, keys) => Object.fromEntries(keys.map(k => [k, (table || {})[k]])), out = row && {id: row.id, type: part(row.type, TYPES), discount: part(row.discount, DISCOUNTS)};
+  const part = (table, keys) => Object.fromEntries(keys.map(k => [k, (table || {})[k]])), out = row && {id: row.id, type: part(row.type, TYPES), discount: part(row.discount, DISCOUNTS), modelId: row.model_id ?? null};
   return out && [...Object.values(out.type), ...Object.values(out.discount)].every(v => isNum(v) && v > 0) ? out : null;
 }
 async function factors(){
   const fail = cause => { throw new Error(NO_FACTORS, {cause}); };
   let r;
-  try { r = await sb.from('uplift_factor_sets').select('id,type,discount').order('id', {ascending: false}).limit(1); } catch(e){ fail(e); }
+  try { r = await sb.from('uplift_factor_sets').select('id,type,discount,model_id').order('id', {ascending: false}).limit(1); } catch(e){ fail(e); }
   if(r.error) fail(r.error);
-  return factorsOf((r.data || [])[0]) || fail(new Error('uplift_factor_sets: no complete set'));
+  const set = factorsOf((r.data || [])[0]) || fail(new Error('uplift_factor_sets: no complete set'));
+  if(set.modelId === null) return set;
+  try { return await withModel(set); } catch(e){ return fail(e); }
+}
+// a set that names a model → the same with {model, engine, prime: the days of the events with "Prime" in their name}. Throws when any of it cannot be read: never the two tables in its place
+let engineLoad = null;
+const engine = () => engineLoad || (engineLoad = DealCalc.importEngine().catch(e => { engineLoad = null; throw e; }));
+async function withModel(set){
+  const rows = r => { if(r.error) throw r.error; return r.data || []; };
+  const [E, models, events] = await Promise.all([engine(), sb.from('uplift_models').select('id,model,sales_to,deals,skus,created_at').eq('id', set.modelId).then(rows), sb.from('deal_events').select('start_date,end_date').ilike('name', '%prime%').then(rows)]);
+  if(!models[0] || !E.usable(models[0].model)) throw new Error('uplift_models: no usable model ' + set.modelId);
+  const {model, ...about} = models[0];
+  return {...set, model, about, engine: E, prime: events.map(e => [e.start_date, e.end_date])};
 }
 // the Keepa rows V2.priceMaps needs for one SKU: the export by ASIN and by SKU, then the API rows of every ASIN found
 async function keepaMaps(sku, asin){
@@ -168,7 +191,7 @@ async function facts(sku, now = new Date()){
   sku = String(sku).trim();
   const h = V2.h, rows = r => { if(r.error) throw r.error; return r.data || []; };
   const [skus, cost, bounds, soldDays] = await Promise.all([
-    h.selectAll('skus', q => q.eq('sku', sku), 'sku,asin,channel'),
+    h.selectAll('skus', q => q.eq('sku', sku), 'sku,asin,channel,main_pl'),
     sb.rpc('cm3_inputs', {p_sku: sku}).then(rows),
     // not V2.maxDateP(): it answers null when its read fails, and keeps that for 10 minutes
     sb.rpc('sales_date_bounds').then(rows),
@@ -180,13 +203,16 @@ async function facts(sku, now = new Date()){
   if(!maxDate || !soldDays.length) throw new Error('Dashboard chưa có ngày bán nào.');   // empty sales_daily; a failed read has thrown above
   const last = dayNo(String(soldDays[0].date).slice(0, 10)), to = Math.max(dayNo(String(maxDate).slice(0, 10)), last), {asin, channel} = skus[0];
   const [daily, maps] = await Promise.all([
-    h.rpcAll('sales_trend', {p_from: isoOf(Math.min(to - 89, last - 14)), p_to: isoOf(to), p_grain: 'day', p_skus: [sku]}),
+    h.rpcAll('sales_trend', {p_from: isoOf(Math.min(to - 89, last - CLEAN + 1)), p_to: isoOf(to), p_grain: 'day', p_skus: [sku]}),
     keepaMaps(sku, asin),
   ]);
   const total = (field, from, upTo) => daily.reduce((t, r) => { const d = dayNo(String(r.period).slice(0, 10)); return d >= from && d <= upTo ? t + (+r[field] || 0) : t; }, 0);
   const gmv90 = total('gmv', to - 89, to), units7 = total('units', to - 6, to);
+  // a day without a row had neither sales nor promo
+  const paid = new Set(daily.filter(r => (+r.promo || 0) > PAID * Math.max(+r.gmv || 0, 1)).map(r => dayNo(String(r.period).slice(0, 10)))), clean = Array.from({length: CLEAN}, (_, i) => last - i).filter(d => !paid.has(d)), cleanSet = new Set(clean);
+  const unitsClean = clean.length < MIN_CLEAN ? null : Math.max(0, daily.reduce((t, r) => cleanSet.has(dayNo(String(r.period).slice(0, 10))) ? t + (+r.units || 0) : t, 0) / clean.length);
   const p = V2.priceNow({sku, asin, sig: {units7, asp7: total('gmv', to - 6, to) / units7}}, maps);
-  return {sku, channel, cost: cost[0] || null, adsRate: gmv90 > 0 ? total('ads', to - 89, to) / gmv90 : ADS_DEFAULT,
+  return {sku, channel, pl: (skus[0].main_pl || '').trim(), unitsClean, cost: cost[0] || null, adsRate: gmv90 > 0 ? total('ads', to - 89, to) / gmv90 : ADS_DEFAULT,
     unitsPerDay: Math.max(0, total('units', last - 14, last) / 15),   // returns can outweigh sales
     unitsFrom: isoOf(last - 14), unitsTo: isoOf(last), priceNow: p.cur, priceSource: p.cur > 0 ? p.curSrc : null};
 }
@@ -197,5 +223,5 @@ async function quote(input){
   return compute(await load(input.sku), input, V3.cm3Calc);
 }
 
-return {TYPES, DISCOUNTS, NO_FACTORS, LANES, REV, PAGE, check, laneOf, missingCost, cm3At, discountStep, discountUplift, compute, factorsOf, factors, facts, load, quote};
+return {importEngine: () => import(new URL(ENGINE, document.baseURI).href), TYPES, DISCOUNTS, NO_FACTORS, LANES, REV, PAGE, check, laneOf, missingCost, cm3At, discountStep, discountUplift, compute, factorsOf, withModel, factors, facts, load, quote};
 })();
