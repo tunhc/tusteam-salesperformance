@@ -675,16 +675,18 @@ async function openQuote(file){
   } catch(e){ console.error(e); problem = 'Chưa đọc được file: ' + ((e && e.message) || e); }
   busy = false; draw();
   if(problem) return say(problem);
-  const l = listOf(m), no = l.round_no + 1, names = a => a.map(esc).join(', '), li = (n, label, a) => n ? `<li><b>${n}</b> ${label}${a ? `: ${names(a)}` : ''}</li>` : '';
+  const l = listOf(m), no = l.round_no + 1, names = a => a.map(esc).join(', '), some = a => a.length > 5 ? `<details><summary>Xem ${a.length} ASIN</summary>${names(a)}</details>` : `<br><b>${names(a)}</b>`;
+  const li = (a, label) => a.length ? `<li><b>${a.length}</b> ${label}${some(a)}</li>` : '', priced = q.lines.length - q.noPrice.length, skipped = why => q.excluded.filter(e => e.reason === why).map(e => e.asin);
   const table = (heads, body) => `<div class="tablewrap"><table><thead><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${body.map(r => `<tr>${r.map(v => `<td class="sk-why">${esc(v ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
-  const body = `<p>File <b>${esc(file.name)}</b>, tháng ${my(m)}. Chưa lưu gì.</p>`
-    + (q.errors.length ? notice(`<span><b>${q.errors.length} lỗi</b>. Sửa trong file rồi chọn lại.</span>`) + table(['Dòng', 'ASIN', 'Cột', 'Lỗi'], q.errors.map(e => [e.row, e.asin, e.col, e.reason])) : '')
-    + `<ul class="fs-tips"><li><b>${q.lines.length}</b> ASIN được nhận</li>${li(q.extra.length, 'trong số đó là VM tự thêm, không có trong danh sách đã chốt', q.extra)}${li(q.noPrice.length, 'trong số đó chưa có giá', q.noPrice)}
-      ${li(q.absent.length, 'ASIN của kỳ không có trong file, trạng thái giữ nguyên', q.absent)}<li><b>${q.excluded.length}</b> ASIN bị loại</li></ul>`
-    + (q.excluded.length ? table(['ASIN bị loại', 'Lý do'], q.excluded.map(e => [e.asin, e.reason])) : '')
-    + (q.high.length ? notice(`<span>Funding cao hơn giá deal, vẫn nhận. Nên hỏi lại VM nếu thấy lạ: <b>${names(q.high)}</b></span>`) : '')
-    + (q.qtyOnly.length ? notice(`<span>Có số lượng nhưng cột Manual PO để trống, nên chưa tính là có Manual PO: <b>${names(q.qtyOnly)}</b></span>`) : '')
-    + (q.unread.length ? notice(`<span>Cột không có trong file mẫu nên không đọc: <b>${names(q.unread)}</b></span>`) : '');
+  const body = `<p>File <b>${esc(file.name)}</b> cho tháng ${my(m)}. ${q.errors.length ? 'Chưa lưu gì.' : 'Trang chưa lưu gì, bạn xem lại rồi xác nhận.'}</p>`
+    + (q.errors.length ? notice(`<span>Có <b>${q.errors.length} ô</b> cần sửa. Sửa trong file rồi chọn lại file.</span>`) + table(['Dòng', 'ASIN', 'Cột', 'Cần sửa gì'], q.errors.map(e => [e.row, e.asin, e.col, e.reason])) : '')
+    + `<ul class="fs-tips">${priced ? `<li><b>${priced}</b> ASIN đã có giá của VM.</li>` : ''}${li(q.noPrice, 'ASIN VM chưa báo giá trong file này.')}
+      ${li(q.extra, 'ASIN không có trong danh sách check giá nhưng VM vẫn gửi. Trang vẫn đưa vào bảng cho PIC của SKU đó xem, có nhãn "VM tự thêm".')}
+      ${li(q.absent, 'ASIN có trong danh sách nhưng không thấy trong file. Trang giữ nguyên như trước.')}
+      ${li(skipped('Không có trên dashboard'), 'ASIN trang bỏ qua vì không có trên dashboard.')}${li(skipped('Chỉ thuộc SKU kênh SPT'), 'ASIN trang bỏ qua vì chỉ bán ở kênh SPT.')}</ul>`
+    + (q.high.length ? notice(`<span>VM ghi funding cao hơn cả giá deal, có thể là ghi nhầm. Bạn nên hỏi lại VM. Nếu xác nhận, trang lưu đúng số trong file.${some(q.high)}</span>`) : '')
+    + (q.qtyOnly.length ? notice(`<span>Các ASIN này có số lượng Manual PO nhưng cột "Manual PO" chưa ghi "có", nên trang chưa coi là có Manual PO.${some(q.qtyOnly)}</span>`) : '')
+    + (q.unread.length ? notice(`<span>Trang không dùng tới các cột này trong file: <b>${names(q.unread)}</b></span>`) : '');
   if(q.errors.length || !q.lines.length) return dialog(q.errors.length ? 'File báo giá có lỗi' : 'File không có ASIN nào của team', body, [['Đóng', close]]);
   ask(`Báo giá VM vòng ${no}`, body, `Xác nhận vòng ${no}`, 'save_vm_quote', {p_month: m, p_close_no: l.close_no, p_round: l.round_no, p_file: file.name.slice(-255), p_lines: q.lines},
     () => { restore(); group = 'quoted'; draw(); toast(`Đã lưu báo giá vòng ${no}`); });
