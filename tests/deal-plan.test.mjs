@@ -203,3 +203,15 @@ test('promo already spent this month: all PLs together, as a part of the target'
   assert.deepEqual(used([{promo_spent: 40, promo_target: 0}]), {spent: 40, target: 0, share: null, over: false});
   assert.deepEqual(used([]), {spent: 0, target: 0, share: null, over: false});
 });
+test('a row of the old Excel plan as a row of the plan', () => {
+  const cells = {asin: 'B000000001', type: 'VM Deal (Vendor Manager)', start_date: '2026-11-19', end_date: '2026-11-30', price: 20, price_now: 25, funding: 5, units: 0, gmv: 0, cost: 0, promo: 'BFCM 26', pic: 'A', inv_amz: 0};
+  const row = (over, no = 7) => R.oldRow({row_no: no, sku: 'AAA1', cells: {...cells, ...over}}), d = row({});
+  assert.deepEqual([d.id, d.sku, d.type, d.days, d.price, d.funding, d.units, d.cost, d.cm3_deal, d.promo_link, d.status], ['old 7', 'AAA1', 'VM Deal', 12, 20, 5, null, null, null, 'BFCM 26', null]);
+  assert.deepEqual(d.old, {...cells, row_no: 7}); assert.deepEqual(R.labels(d), []); assert.ok(R.runs(d)); assert.equal(R.lacks(d), false);
+  assert.equal(row({type: 'Coupon (ASC)'}).type, 'Coupon'); assert.equal(row({type: 'VPC - Vendor Powered Coupon'}).type, 'VPC'); assert.equal(row({type: 'Best Deal'}).type, 'Best Deal');
+  assert.equal(R.runs(row({status: 'Rejected'})), false);
+  assert.equal(row({end_date: '2026-11-31'}).end_date, '2026-11-30');   // a day November does not have
+  [{start_date: undefined}, {end_date: '#VALUE!'}, {end_date: '2026-11-01'}, {start_date: '2026-13-01'}].forEach(over => assert.equal(row(over), null, JSON.stringify(over)));
+  const bad = row({price: -5, price_now: 0, funding: '#VALUE!'}); assert.deepEqual([bad.price, bad.price_now, bad.funding, bad.old.price], [null, null, null, -5]);
+  assert.deepEqual(R.overlaps([d], {...DEAL, start_date: '2026-11-30', end_date: '2026-12-02'}, null), [d]);
+});

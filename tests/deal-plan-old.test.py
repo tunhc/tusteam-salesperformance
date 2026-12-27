@@ -115,8 +115,9 @@ class File(unittest.TestCase):
 
     def test_the_page_shows_every_column(self):   # E03-REQ-46
         with open(os.path.join(REPO, "deal-plan.js"), encoding="utf-8") as f:
-            block = re.search(r"const OLD_COLS = (.*?)\nconst OLD_FILTERS", f.read(), re.S).group(1)
-        self.assertEqual(set(re.findall(r"\['(\w+)', '", block)), set(deal_plan_old.COLUMNS.values()) | {"row_no"})
+            block = re.search(r"const FILE_COLS = (.*?)\nconst fileHtml", f.read(), re.S).group(1)
+        line = {"sku", "asin", "name", "pl", "type", "days", "funding_kind"}   # on the line of the deal itself, or next to the funding as typed
+        self.assertEqual(set(re.findall(r"\['(\w+)', '", block)) | line, set(deal_plan_old.COLUMNS.values()) | {"row_no"})
 
     def test_load_twice(self):   # E03-REQ-47, 49
         if not REF:

@@ -170,6 +170,18 @@ const VM_LOCKED = 'VM đã khóa, sẽ chạy';
 const vmId = (month, asin) => `vm ${month.slice(0, 7)} ${asin}`;
 const vmRow = (t, late) => money({...(late || t.numbers), id: vmId(t.month, t.asin), vm: true, final: t.final, locked: t, asin: t.asin, sku: t.sku, type: 'VM Deal', start_date: t.start, end_date: t.end, price: t.price, funding: t.funding, event_id: t.event, event_name: t.eventName, status: VM_LOCKED,
   promo_link: null, promo_code: null, note: null, reason: t.reason || (late && late.cm3_deal < 0 && t.po ? 'Manual PO' : null), removed_at: null, returned_at: null, request_at: null, version: t.version});
+// ---------------- the old Excel plan ----------------
+// A row of deal_plan_old ({row_no, sku, cells}) as a row of the plan: old = its cells, id a text, type in the words of the plan. null = without its days it is no deal yet.
+// Expected numbers and CM3 are blank: the file has 0 units for every deal. A price that is not above 0 is no price (the file took the funding off a price it did not have)
+const OLD = 'File cũ', OLD_TYPE = [[/^VM Deal/i, 'VM Deal'], [/^Coupon/i, 'Coupon'], [/^VPC/i, 'VPC']];
+// a day the month does not have ('2026-11-31') is its last one
+const oldDay = v => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(v || ''); if(!m || +m[2] < 1 || +m[2] > 12 || +m[3] < 1) return null; return `${m[1]}-${m[2]}-${String(Math.min(+m[3], new Date(Date.UTC(+m[1], +m[2], 0)).getUTCDate())).padStart(2, '0')}`; };
+function oldRow({row_no, sku, cells: c}){
+  const start = oldDay(c.start_date), end = oldDay(c.end_date), above = v => typeof v === 'number' && v > 0 ? v : null;
+  if(!start || !end || end < start) return null;
+  return money({id: 'old ' + row_no, old: {...c, row_no}, sku, asin: c.asin || null, type: (OLD_TYPE.find(([is]) => is.test(c.type || '')) || [0, c.type || 'Chưa có loại'])[1], start_date: start, end_date: end, price: above(c.price), price_now: above(c.price_now), funding: typeof c.funding === 'number' && c.funding >= 0 ? c.funding : null,
+    event_id: null, event_name: null, status: c.status || null, promo_link: c.promo_url || c.promo || null, promo_code: null, note: c.note === undefined || c.note === null ? null : String(c.note), reason: null, units: null, cm3_deal: null, cm3_normal: null, normal_price: null, max_funding: null, uplift_discount: null, uplift_type: null, missing: [], removed_at: null, returned_at: null, request_at: null, version: 0});
+}
 const sameVm = (a, b) => !!a.vm && a.month === b.month && a.asin === b.asin;
 // one deal of vmBudget() → the budget of its PL in the month of each sums, without and with it: it counts once, also when it is in deals already.
 // null = its SKU is in no budget (hidden, SPT); why = it cannot be counted itself
@@ -213,5 +225,5 @@ function readEvent(form, events, id){
   return {event, errors};
 }
 
-return {TYPES, STATUSES, LABEL, NO_REASON, SAID, LEVELS, LEVEL_KIND, OUT_UNITS, runs, toHandle, settles, budget, promoUsed, vmBudget, vmShown, vmId, vmRow, VM_LOCKED, sameVm, around, aroundText, lacking, waits, months, today, started, month, loadAt, read, input, sameInputs, work, howText, fill, money, lacks, needsReason, labels, labelKind, overlaps, vmClash, lastEnd, diff, readEvent};
+return {TYPES, STATUSES, LABEL, NO_REASON, SAID, LEVELS, LEVEL_KIND, OUT_UNITS, runs, toHandle, settles, budget, promoUsed, vmBudget, vmShown, vmId, vmRow, VM_LOCKED, oldRow, OLD, sameVm, around, aroundText, lacking, waits, months, today, started, month, loadAt, read, input, sameInputs, work, howText, fill, money, lacks, needsReason, labels, labelKind, overlaps, vmClash, lastEnd, diff, readEvent};
 })();
