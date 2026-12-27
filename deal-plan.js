@@ -5,7 +5,7 @@
 // "Kế hoạch cũ" shows the rows of the old Excel plan (supabase_deal_plan_old.sql), to look up only: nothing else on the page uses them, except "Dự báo đúng tới đâu".
 // What the deals really sold, their uplift against BAU and what they brought comes from deal_sales() every time the page opens and is stored nowhere; the comparison is in deal-actual.js.
 // What Amazon shows for them (badge, coupon, price, BSR) comes from deal_amazon() the same way; what it means is in deal-amazon.js (DealAmazon).
-// The calendar above the table shows the plan of one month as bars by Main PL, with the accepted VM deals, to look at only: deal-calendar.js (DealCalendar). "Uplift và lời theo PL" opens below it the uplift of every PL and the CM3 of every deal without and with the deal: deal-charts.js (DealCharts).
+// The calendar above the table shows the plan of one month as bars by Main PL, with the accepted VM deals, to look at only: deal-calendar.js (DealCalendar). Below it the uplift of every PL and the CM3 of every deal without and with the deal: deal-charts.js (DealCharts).
 // "Dự báo đúng tới đâu" compares expected with real units by month, and shows what the uplift factors should be, going by the finished deals of the dashboard and of the old plan: deal-forecast.js (DealForecast).
 // There a leader or manager changes the factors: deal-factors.js (DealFactors). Without the factors no units are worked out and no new deal is saved.
 // The rules are in deal-rules.js (DealRules), the tables and the only way to write them in supabase_deal_plan.sql.
@@ -43,14 +43,14 @@ const reason = e => esc(String((e && e.message) || e).replace(/\.?$/, '.'));
 let deals = null, vmDeals = [], events = [], skus = new Map(), DC = null, run = 0, saving = false, group = 'plan', lateError = '';
 let live = new Map();   // id → a deal that lacks numbers, with those found now that are not stored
 let editing = null, late = false; const storing = new Map();   // the deal in the open form; were its numbers left for later; id → the numbers of a deal on their way to the database
-let sums = null, sumsError = '', budgetMonth = '', budgetRun = 0;   // the answer of deal_budget(); the month chosen for it
+let sums = null, nowSums = null, sumsError = '', budgetMonth = '', budgetRun = 0;   // the answer of deal_budget() for the chosen month, and for this month (the promo tile)
 let locked = [], vmLate = new Map(), vmNums = null, vmReading = null;   // VmQuote.term() of what runs or waits for a price in every locked month, with its month; the CM3 found for those locked without cost; stock and arrivals, read when the first VM deal is opened
 let vmBudget = null, vmError = false;   // the VM deals of the budget, null = not read yet; true = they could not be read
 let factors = null, factorsError = '', factorsRun = 0;   // DealCalc.factors(), to show, compare and change them: every calculation of a deal reads them itself
 const F = {month: '', pl: '', pic: null, type: '', event: '', status: '', label: '', q: '', phase: '', mine: false, lost: false}, sort = {key: 'start_date', dir: -1};   // pic null = not chosen yet; mine = only the deals this PIC has to handle, short = only those that sell too little, lost = only those without their badge or coupon
 let sales = null, salesError = '', salesRun = 0, salesFor = '', seenActual = new WeakMap(), seenRise = new WeakMap(), seenResult = new WeakMap(), seenDay = '';   // what the deals sold (DealActual.read); the deals it was asked for last; the comparisons and results worked out so far, on that US day
 let amz = null, amzError = '', amzRun = 0, amzFor = '', seenAmz = new WeakMap(), seenAmzDay = '';   // the same for what Amazon shows (DealAmazon.read)
-let view = 'table', calMonth = '', vmEvents = null; let cm3All = false, calShut = false, charts = false; try { calShut = localStorage.getItem('dp-cal') === 'shut'; charts = localStorage.getItem('dp-charts') === 'open'; } catch(e){} const opened = new Set();   // the plan (calendar and table) or the forecast; the month of the calendar; event of a VM deal by month and SKU, null = not read; every deal in the CM3 chart, or the first ones; the PLs that show their SKUs
+let view = 'table', calMonth = '', vmEvents = null; let cm3All = false, calShut = false; try { calShut = localStorage.getItem('dp-cal') === 'shut'; } catch(e){} const opened = new Set();   // the plan (calendar and table) or the forecast; the month of the calendar; event of a VM deal by month and SKU, null = not read; every deal in the CM3 chart, or the first ones; the PLs that show their SKUs
 let oldPlan = null, oldError = '', oldRun = 0, oldMissing = false;   // the old plan; its own filters, so that it opens with every row and the plan keeps those chosen for it
 let oldSales = null, oldSalesError = '', oldSalesRun = 0, oldSalesFor = null, noPeak = false;   // of "Dự báo đúng tới đâu": what the old deals sold, the plan and day it was asked for; without the deals of November and December
 const OF = {month: '', pl: '', pic: '', type: '', status: '', q: ''}, oldSort = {key: 'row_no', dir: 1};
@@ -535,14 +535,14 @@ function cm3Chart(list){
 function drawCalendar(){
   $('dpCalCard').hidden = inFc(); if(inFc()) return;
   const box = $('dpCal'), day = R.today(new Date()), had = box.querySelector('.dc-cal'), at = had && had.dataset.month === calMonth ? had.scrollLeft : null, on = document.activeElement;
-  const key = on && box.contains(on) ? ['deal', 'open', 'step', 'now', 'cm3', 'cm3all', 'charts', 'cal'].map(k => on.dataset[k] !== undefined && `[data-${k}="${CSS.escape(on.dataset[k])}"]`).find(Boolean) : '';
-  const list = onCalendar(), rows = C.rows(list, calMonth, day), sum = charts ? C.compare(list, calMonth) : [], fold = (id, on, label) => `<button type="button" class="btn small" data-${id} aria-expanded="${on}">${label}</button>`;
+  const key = on && box.contains(on) ? ['deal', 'open', 'step', 'now', 'cm3', 'cm3all', 'cal'].map(k => on.dataset[k] !== undefined && `[data-${k}="${CSS.escape(on.dataset[k])}"]`).find(Boolean) : '';
+  const list = onCalendar(), rows = C.rows(list, calMonth, day), sum = calShut ? [] : C.compare(list, calMonth);
   const wait = [!sales && !salesError && everyDeal().some(d => A.tracked(d, day)) && 'số bán thật', !vmBudget && 'VM deal'].filter(Boolean);
   const html = `<div class="dc-bar-top"><h3>Lịch deal</h3><div class="dc-nav" role="group" aria-label="Chọn tháng"><button type="button" class="btn small" data-step="-1" aria-label="Tháng trước">‹</button><b role="status">Tháng ${my(calMonth)}</b><button type="button" class="btn small" data-step="1" aria-label="Tháng sau">›</button>${calMonth === day.slice(0, 7) ? '' : '<button type="button" class="btn small" data-now="">Tháng này</button>'}</div>
-      <small>${[wait.length && `Đang tải ${wait.join(' và ')}…`, filtered() && 'Đang lọc như bảng bên dưới'].filter(Boolean).join(' ')}</small><div class="dc-fold">${calShut || !rows.length ? '' : fold('charts', charts, charts ? 'Ẩn uplift và lời theo PL' : 'Uplift và lời theo PL')}${fold('cal', !calShut, calShut ? 'Mở lịch' : 'Thu gọn')}</div></div>
+      <small>${[wait.length && `Đang tải ${wait.join(' và ')}…`, filtered() && 'Đang lọc như bảng bên dưới'].filter(Boolean).join(' ')}</small><div class="dc-fold"><button type="button" class="btn small" data-cal="" aria-expanded="${!calShut}">${calShut ? 'Mở lịch' : 'Thu gọn'}</button></div></div>
     ${calShut ? '' : `    ${vmError ? notice('Chưa đọc được VM deal của kỳ chưa khóa nên lịch <b>còn thiếu các deal đó</b>. Bấm Tải lại để thử lại.') : vmBudget && !vmEvents && F.event ? notice('Chưa đọc được event của VM deal nên bộ lọc Event có thể thiếu VM deal. Bấm Tải lại để thử lại.') : ''}
     ${rows.length ? C.legendHtml() + C.calendarHtml(rows, calMonth, day, opened, sku => pic({sku}, 'sm')) : '<div class="empty">Không có deal nào trong tháng này</div>'}
-    ${rows.length && charts ? `<h4 class="dc-h">Uplift so với BAU, theo Main PL</h4><div class="hint">PL tăng nhiều nhất nằm trên cùng. BAU = trung bình những ngày không có funding và còn hàng, trong 30 ngày trước deal.</div>${sum.length ? C.chartHtml(sum) : `<div class="empty">${salesError ? 'Chưa đọc được số bán thật.' : wait.length ? 'Đang tải số bán thật…' : 'Chưa có deal nào có số bán trong tháng này.'}</div>`}
+    ${rows.length ? `<h4 class="dc-h">Uplift so với BAU, theo Main PL</h4><div class="hint">PL tăng nhiều nhất nằm trên cùng. BAU = trung bình những ngày không có funding và còn hàng, trong 30 ngày trước deal.</div>${sum.length ? C.chartHtml(sum) : `<div class="empty">${salesError ? 'Chưa đọc được số bán thật.' : wait.length ? 'Đang tải số bán thật…' : 'Chưa có deal nào có số bán trong tháng này.'}</div>`}
       <h4 class="dc-h">Lời mỗi unit: giá thường và khi chạy deal</h4><div class="hint">Theo từng Main PL, deal lời ít nhất hoặc lỗ nằm trên cùng. Chỉ gồm deal bắt đầu trong tháng này, theo số dự kiến đã lưu. Bấm một dòng để xem deal.</div>${CH.cm3Html(cm3Chart(list), cm3All, d => pic(d, 'sm'))}` : ''}`}`;
   if(box.was === html) return;   // one that is open or in the hand stays as it is
   box.innerHTML = box.was = html;
@@ -625,9 +625,10 @@ async function loadBudget(){
   const me = ++budgetRun;
   if(!budgetMonth) budgetMonth = R.today(new Date()).slice(0, 7);
   $('dpBudget').inert = true;
-  let r;
-  try { r = await sb.rpc('deal_budget', {p_month: budgetMonth + '-01'}).abortSignal(AbortSignal.timeout(SAVE_WAIT)); } catch(e){ r = {error: e}; }
+  const now = R.today(new Date()).slice(0, 7), ask = async m => { try { return await sb.rpc('deal_budget', {p_month: m + '-01'}).abortSignal(AbortSignal.timeout(SAVE_WAIT)); } catch(e){ return {error: e}; } };
+  const [r, n] = await Promise.all([ask(budgetMonth), budgetMonth !== now && ask(now)]);
   if(me !== budgetRun) return;
+  nowSums = (n || r).error ? null : (n || r).data; drawPromo();
   $('dpBudget').inert = false;
   if(r.error) console.error(r.error);
   sums = r.error ? null : r.data;
@@ -638,6 +639,14 @@ const levelBadge = p => `<span class="badge ${R.LEVEL_KIND[R.LEVELS.indexOf(p.le
 const plName = p => esc(p.pl) || 'Chưa có Main PL', over = (p, v) => p.level === R.LEVELS[4] ? '—' : v > 0 ? `<b class="dp-bad">+${money(v)}</b>` : money(v);
 const budget = () => R.budget(sums, [...deals.map(shown), ...vmBudget], skuOf, R.today(new Date()));
 const lackHtml = p => { const n = R.lacking(p), wait = R.waits(p); return (n.vc ? `<small> ${n.vc} deal chưa được tính (${R.OUT_UNITS})</small>` : '') + (n.vm ? `<small> VM deal: ${n.vm} ASIN chưa tính</small>` : '') + (wait ? `<small> Manual PO: ${wait} ASIN chờ giá VM</small>` : ''); };
+// the tile of the promo this month already spent, against its target: the whole team, whatever the filters and the month of the budget say
+function drawPromo(){
+  const month = R.today(new Date()).slice(0, 7), u = nowSums && R.promoUsed(nowSums), upTo = nowSums && nowSums.through >= month + '-01' ? nowSums.through : '';
+  $('dpPromo').className = 'dp-tile' + (u && u.over ? ' warn' : '');
+  $('dpPromo').innerHTML = `<span class="dp-t">Promo đã xài ${my(month)}</span><b class="dp-n">${!u ? '!' : upTo ? '$' + Math.round(u.spent).toLocaleString('en-US') : '—'}</b><span class="dp-s">${!u ? 'chưa đọc được' : !upTo ? 'tháng này chưa có số'
+    : u.share === null ? 'chưa có target' : `<b>${Math.round(u.share * 100)}%</b> target $${Math.round(u.target).toLocaleString('en-US')}<span class="dp-bar"><i style="width:${Math.min(100, u.share * 100).toFixed(1)}%"></i></span>`}</span>`;
+  $('dpPromo').title = upTo ? `Cả team, không tính SPT, đến hết ${dmy(upTo)}` : '';
+}
 // the tile that opens the budget of every PL
 function budTile(title, n, text, cls){ $('dpBudFold').className = 'dp-tile bud ' + cls; $('dpBudFold').innerHTML = `<span class="dp-t">${title}</span><b class="dp-n">${n}</b><span class="dp-s">${text}</span><span class="dp-go">${$('dpBudCard').hidden ? 'Xem từng PL' : 'Đóng'}</span>`; }
 function drawBudget(){
@@ -981,7 +990,7 @@ function build(page){
   const box = ([, id, label]) => `<div class="fld"><label for="${id}">${label}</label><select id="${id}"><option value="">Tất cả</option></select></div>`;
   page.innerHTML = `<div class="dp-top"><div class="cv-toggle seg" id="dpView" role="group" aria-label="Cách xem"></div><div class="dp-top-act">${lead() ? '<button class="btn" type="button" id="dpEvents">Event</button>' : ''}${canAdd() ? '<button class="btn primary" type="button" id="dpAdd">+ Thêm deal</button>' : ''}</div></div>
     <div id="dpNoFactors" role="status"></div><div id="dpOwes" role="status"></div>
-    <div class="dp-tiles"><div id="dpPhases" role="group" aria-label="Lọc theo giai đoạn"></div><div id="dpTodo" class="dp-tile" role="status"></div><button type="button" id="dpBudFold" class="dp-tile bud" aria-controls="dpBudCard"></button></div>
+    <div class="dp-tiles"><div id="dpPhases" role="group" aria-label="Lọc theo giai đoạn"></div><div id="dpTodo" class="dp-tile" role="status"></div><div id="dpPromo" class="dp-tile"><span class="dp-t">Promo đã xài</span><b class="dp-n">…</b></div><button type="button" id="dpBudFold" class="dp-tile bud" aria-controls="dpBudCard"></button></div>
     <div class="card" id="dpBudCard" hidden><div class="sk-head"><h3>Ngân sách theo Main PL ${window.tipI ? tipI(BUDGET) : ''}</h3><div class="sk-tools"><div class="fld"><label for="dpBudMonth">Tháng ngân sách</label><select class="sk-sel" id="dpBudMonth"></select></div></div></div>
       <div id="dpBudget"><div class="empty">Đang tính ngân sách…</div></div></div>
     <div class="card" id="dpCalCard" hidden><div id="dpCal"></div></div>
@@ -1026,7 +1035,6 @@ function build(page){
     if(c3) return showDeal(c3.dataset.cm3);
     if(op){ const pl = op.dataset.open; if(!opened.delete(pl)) opened.add(pl); }
     else if(at('cm3all')) cm3All = !cm3All;
-    else if(at('charts')){ charts = !charts; keep('dp-charts', charts ? 'open' : 'shut'); }
     else if(at('cal')){ calShut = !calShut; keep('dp-cal', calShut ? 'shut' : 'open'); }
     else if(mv){ cm3All = false; calMonth = mv.dataset.step ? C.step(calMonth, +mv.dataset.step) : R.today(new Date()).slice(0, 7); }
     else return;

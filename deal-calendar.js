@@ -92,7 +92,7 @@ function calendarHtml(list, month, today, open, pic = () => ''){
   const next = step(month, 1);
   return `<div class="dc-cal" style="--dc-n:${all}"><div class="dc-in"><div class="dc-days">${days.map(i => `<span class="${i + 1 === now ? 'now' : weekend(i) ? 'we' : ''}"${i + 1 === now ? ' title="Hôm nay"><small>Hôm nay</small' : ''}><b>${i + 1}</b></span>`).join('')}<span class="dc-next" style="grid-column:span ${OUT}">T${+next.slice(5)} »</span></div>
     ${list.map(p => { const on = open.has(p.pl), by = PHASE.map(([k, t, of]) => [k, t, p.items.filter(i => of.includes(i.status)).length]).filter(x => x[2]);
-      return `<div class="dc-pl"><div class="dp-plh"><button type="button" class="dp-plb" data-open="${esc(p.pl)}" aria-expanded="${on}">${CHEV}<b>${esc(name(p.pl))}</b></button><span class="dp-plc">${by.map(([k, t, c]) => `<span class="dp-st ${k}">${c} ${t}</span>`).join('')}</span></div></div>
+      return `<div class="dc-pl"><div class="dp-plh"><div class="dc-stick"><button type="button" class="dp-plb" data-open="${esc(p.pl)}" aria-expanded="${on}">${CHEV}<b>${esc(name(p.pl))}</b></button><span class="dp-plc">${by.map(([k, t, c]) => `<span class="dp-st ${k}">${c} ${t}</span>`).join('')}</span></div></div></div>
       ${on ? p.skus.map(s => track(s.items)).join('') : track(p.items)}`; }).join('')}</div></div>`;
 }
 const TYPES = [['bd', 'Best Deal, Lightning Deal'], ['prime', 'PED'], ['amz', 'VM Deal'], ['drop', 'Price Discount'], ['cpn', 'Coupon, VPC']];

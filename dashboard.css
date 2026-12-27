@@ -760,7 +760,7 @@ nav.tabs .dme-menu a[aria-current]{background:rgba(255,112,0,.1);font-weight:700
 .dc-days,.dc-track{display:grid;grid-template-columns:repeat(var(--dc-n),minmax(0,1fr))}
 .dc-days span{position:relative;display:grid;justify-items:center;align-content:end;height:44px;padding-bottom:4px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}.dc-days b{display:grid;place-items:center;min-width:24px;height:24px;border-radius:99px;font-weight:600}.dc-days .we b{opacity:.75;font-weight:400}
 .dc-days small{position:absolute;top:0;left:50%;transform:translateX(-50%);font-size:10.5px;font-weight:700;color:var(--orange-dark);white-space:nowrap}.dc-days .now b{background:var(--orange-dark);color:var(--card);font-weight:700}.dc-days .dc-next{align-content:center;padding-top:18px;font-size:11.5px}
-.dc-pl .dp-plh{margin-top:6px}.dc-pl .dp-plb{position:sticky;left:14px}
+.dc-pl .dp-plh{margin-top:6px}.dc-stick{position:sticky;left:14px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px}
 .dc-track{position:relative;grid-auto-rows:32px;row-gap:6px;padding:10px 0}.dc-track+.dc-track{border-top:1px dashed var(--line)}
 .dc-we,.dc-out{position:absolute;top:0;bottom:0;background:var(--bg);opacity:.55}.dc-out{right:0;opacity:.9}.dc-now{position:absolute;top:0;bottom:0;border-left:2px solid var(--orange);opacity:.5}
 /* a deal: .dc-b = its days, in the colour of its type; the words go on after a short one */
@@ -1030,7 +1030,7 @@ button.ch-step{cursor:pointer}button.ch-step:hover,.ch-step[aria-pressed="true"]
 /* Kế hoạch deal: how it is shown and what can be added, the counts (each one a filter), then one card with the filters and the deals */
 .dp-top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px}.dp-top-act{display:flex;gap:8px}
 .dp-top .seg .cv-btn{font-size:13px;min-height:32px;padding:5px 16px}
-.dp-tiles{display:grid;grid-template-columns:3fr 1.25fr 1fr;gap:12px;margin-bottom:14px}.dp-tiles:has(#dpPhases[hidden]){grid-template-columns:1.25fr 1fr}
+.dp-tiles{display:grid;grid-template-columns:2.7fr 1.25fr 1.15fr 1.15fr;gap:12px;margin-bottom:14px}.dp-tiles:has(#dpPhases[hidden]){grid-template-columns:1.25fr 1fr 1fr}#dpPromo .dp-bar{max-width:none}#dpPromo.warn .dp-bar i{background:var(--red-ink)}
 #dpPhases{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}#dpPhases[hidden]{display:none}
 .dp-tile{position:relative;display:grid;grid-template-rows:auto auto 1fr;gap:2px;align-content:start;min-width:0;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font:inherit;text-align:left;box-shadow:0 1px 2px rgba(0,40,89,.05)}
 button.dp-tile{cursor:pointer;transition:border-color .15s,box-shadow .15s}button.dp-tile:hover{border-color:#9DB2CC;box-shadow:0 4px 14px rgba(0,40,89,.1)}
@@ -1082,8 +1082,8 @@ button.dp-tile{cursor:pointer;transition:border-color .15s,box-shadow .15s}butto
 .dp-more dd :is(.dp-real,.dp-text,.name-cell){min-width:0;max-width:none;white-space:normal;max-height:none}
 @media (min-width:761px) and (max-width:1260px){.dp-short{overflow-x:auto}.dp-short thead th{top:0}}
 @media (min-width:761px) and (max-width:1340px){.dp-deal{gap:8px;min-width:190px}.dp-short :is(td,th){padding-left:6px;padding-right:6px}}
-@media (max-width:1180px){.dp-tiles{grid-template-columns:1fr 1fr}.dp-tiles #dpPhases{grid-column:1/-1}.dp-more-g{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:760px){.dp-tiles{gap:8px}#dpPhases{gap:8px}.dp-tile{padding:10px 12px}.dp-n{font-size:22px}.dp-go{position:static}.dp-chip{min-height:36px}.dp-chev{width:40px;height:40px}.dp-more-g{grid-template-columns:minmax(0,1fr)}
+@media (max-width:1180px){.dp-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}.dp-tiles #dpPhases{grid-column:1/-1}.dp-more-g{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:760px){.dp-tiles,.dp-tiles:has(#dpPhases[hidden]){gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}.dp-tiles #dpTodo{grid-column:1/-1}#dpPhases{gap:8px}.dp-tile{padding:10px 12px}.dp-n{font-size:22px}.dp-go{position:static}.dp-chip{min-height:36px}.dp-chev{width:40px;height:40px}.dp-more-g{grid-template-columns:minmax(0,1fr)}
   :is(#view-vm,#view-plan) .dp-main .filterbar .fld{flex:1 1 130px}:is(#view-vm,#view-plan) .dp-main .filterbar .fld.dp-find{flex:1 0 100%}.dp-fbtn{flex:1 0 100%;flex-wrap:wrap}
   .dp-short table,.dp-short tbody,.dp-short td{display:block}.dp-short thead{display:none}.dp-short .dp-sec,.dp-short .dp-sec th{display:block}.dp-lv{margin-left:0}
   .dp-short .dp-row{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;padding:12px 2px;border-bottom:1px solid var(--line)}.dp-short .dp-row.on{border-bottom:0}.dp-short .dp-row td{padding:0;border:0}.dp-short .dp-row td:first-child,.dp-short .dp-row td:last-child{grid-column:1/-1}
@@ -1807,6 +1807,7 @@ button.dp-tile{cursor:pointer;transition:border-color .15s,box-shadow .15s}butto
 :root[data-theme="dark"] .vm-note i{border-radius:999px;background:#212D3B;color:#C9DCF5}
 :root[data-theme="dark"] .deal-ui .sk-dlg a,:root[data-theme="dark"] .deal-ui .sk-was a{color:#C9DCF5}
 :root[data-theme="dark"] .date-read{color:#C9DCF5}
+:root[data-theme="dark"] #dpPromo.warn .dp-bar i{background:var(--red-ink)}
 :root[data-theme="dark"] .dp-tile{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink)}
 :root[data-theme="dark"] button.dp-tile:hover{border-color:#3E4B5B}
 :root[data-theme="dark"] .dp-tile:focus-visible,:root[data-theme="dark"] .dp-chip:focus-visible,:root[data-theme="dark"] .dp-chev:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
