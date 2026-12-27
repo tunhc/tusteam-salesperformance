@@ -205,7 +205,7 @@ async function open(row, page){
   const d = page.dialog(asks ? `${WD.decided(row) && row.status !== 'returned' ? 'Đổi quyết định' : 'Quyết định'} ${row.sku}` : `${row.sku} · ${VQ.LABELS[row.state][0]}`, `<div id="voHead">${head(row, null)}</div>
     ${asks ? '' : `<p class="vo-day">Ngày chạy: <b>${row.start ? `${dmy(row.start)} – ${dmy(row.end)}` : 'chưa chọn'}</b> · Event: <b>${esc(page.eventName(row)) || 'không có'}</b></p>`}
     ${row.final ? finalHtml(row) + (row.final === 'skip' && row.status !== 'returned' ? decisionHtml({...row, needsReason: false}) : '') : priced ? returnedHtml(row) + decisionHtml(row) : '<div class="notice"><span><b>Chờ giá VM.</b> Có giá rồi mới quyết định được, giờ chỉ chọn ngày và event.</span></div>'}
-    <div id="voSum" role="status"><p>Đang lấy giá, cost, tồn kho và số bán…</p></div>${steps}
+    <div id="voSum" role="status"><p>Đang lấy giá, cost, tồn kho và số bán…</p></div><div id="voNotes"></div>${steps}
     <details class="vo-all"${asks ? '' : ' open'}><summary>Xem thêm số liệu</summary><section id="voMoney" class="vo-bud" aria-live="polite"></section><div id="voMore" class="vo-more"></div>${priced || row.final ? '<div id="voPast" class="vo-more"></div>' : ''}</details>`, buttons);
   d.classList.add('vo');
   const val = id => $(id).value, days = () => asks ? {start: val('voFrom'), end: val('voTo'), event: val('voEvent') ? +val('voEvent') : null} : had;
@@ -242,10 +242,11 @@ async function open(row, page){
     const q = days(), lost = r && r.ok && r.needsReason, n = r && r.ok ? r.numbers.max_funding : null;
     d.querySelectorAll('.ev-chip').forEach(c => c.setAttribute('aria-pressed', String(c.dataset.a === q.start && c.dataset.b === q.end && +c.dataset.ev === q.event)));
     if(q.start) $('voTo').min = q.start;
+    d.classList.toggle('try', pick === 'counter');   // the figures stay in sight while a price is typed
     $('voForm').hidden = !pick; $('voTry').hidden = pick !== 'counter';
     $('voTip').textContent = n === null ? '' : n > 0 ? `Ở giá VM ${usd(row.price)}, funding từ ${usd(n)} trở xuống thì không lỗ.` : `Ở giá VM ${usd(row.price)} thì không có funding vẫn lỗ, nên xin giá cao hơn.`;
     $('voNoteLabel').textContent = pick === 'return' ? 'Lý do trả về (bắt buộc)' : pick === 'accept' && lost ? 'Vì sao vẫn chạy dù lỗ? (bắt buộc)' : pick === 'decline' ? 'Lý do (không bắt buộc)' : 'Ghi chú (không bắt buộc)';
-    if(!working) ok.textContent = {accept: `Đồng ý giá ${usd(row.price)}`, counter: 'Lưu trả giá', decline: 'Từ chối', return: 'Trả về PIC'}[pick] || 'Lưu quyết định';
+    if(!working) ok.textContent = {accept: `Đồng ý funding ${usd(row.funding)}`, counter: 'Lưu trả giá', decline: 'Từ chối', return: 'Trả về PIC'}[pick] || 'Lưu quyết định';
   }
   const mark = r => r && r.ok ? JSON.stringify([r.numbers.cm3_deal, r.numbers.units, r.issues]) : '';
   function draw(){
@@ -254,8 +255,9 @@ async function open(row, page){
     $('voHead').innerHTML = head(row, x);
     drawMoney(r, t); drawSteps(!priced ? null : t.same && r ? r : assess(c, row, b, page));
     seen = mark(r);
-    if(r && !r.ok){ $('voSum').innerHTML = `<p>${r.errors.map(esc).join('<br>')}</p>`; return; }
-    $('voSum').innerHTML = !priced ? '' : t.errors.length ? `<p class="dp-bad">${t.errors.map(esc).join('<br>')}</p>` : quoteHtml(row, r, t, now, !t.same, !!c.start) + notesHtml(r, money === undefined ? null : lineOf(r, t));
+    if(r && !r.ok){ $('voSum').innerHTML = `<p>${r.errors.map(esc).join('<br>')}</p>`; $('voNotes').innerHTML = ''; return; }
+    $('voSum').innerHTML = !priced ? '' : t.errors.length ? `<p class="dp-bad">${t.errors.map(esc).join('<br>')}</p>` : quoteHtml(row, r, t, now, !t.same, !!c.start);
+    $('voNotes').innerHTML = r ? notesHtml(r, money === undefined ? null : lineOf(r, t)) : '';
     $('voMore').innerHTML = groups(c, t.errors.length ? row : t, b, r, stock, x, today, lane);
   }
   const readBudget = async () => { const c = cur(), m = priced && c.start ? await readMoney(c.start, c.end, moved(days()) ? {month, skus: new Set([row.sku]), start: c.start, end: c.end} : undefined) : undefined; return () => { money = m; }; };
