@@ -263,6 +263,7 @@ function drawTodo(){
   const every = everyDeal(), list = deals.filter(handle), gone = every.filter(lost).length;
   const n = new Set([...list.map(d => d.id), ...every.filter(lost).map(d => d.id)]).size, day = R.today(new Date()), reading = !amz && !amzError && every.some(d => A.tracked(d, day));
   const chip = (k, count, label, tip) => !count ? '' : `<button type="button" class="dp-chip" data-${k} aria-pressed="${F[k]}" title="${tip}">${count} ${label}</button>`;
+  if(mine() && window.ttDealNotes) ttDealNotes(list.length);   // the red number in the menu
   $('dpTodo').className = 'dp-tile' + (n ? ' warn' : '');
   $('dpTodo').innerHTML = `<span class="dp-t">Cần xem lại</span><b class="dp-n">${reading && !n ? '…' : n}</b><span class="dp-chips">${chip('mine', list.length, 'leader góp ý', 'Deal của bạn mà leader góp ý, bạn chưa xử lý')}${chip('lost', gone, 'mất badge, coupon', 'Hai lần đọc gần nhất không thấy trên Amazon')}${n ? '' : reading ? 'đang đọc Amazon' : amzError ? 'chưa đọc được badge' : 'không có deal nào'}</span>`;
   const owes = lead() ? locked.filter(d => d.final === 'run' && d.needs_reason) : [];
