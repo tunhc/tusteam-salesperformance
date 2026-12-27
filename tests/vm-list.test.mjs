@@ -314,14 +314,11 @@ test('4.2 the page: who gets which buttons, before and after the closing', async
   try {
     const c = await as('lead', shut); assert.equal(c.$('vmBody').hidden, false); assert.equal(count(c.table, /data-row=/g), 2); assert.doesNotMatch(c.table, /data-op=/); assert.equal(count(c.table, /data-dates=/g), 2);
     assert.match(c.acts, /data-act="file"/); assert.match(c.acts, /data-act="reopen"/); assert.doesNotMatch(c.acts, /data-act="close"/); assert.doesNotMatch(c.pics, /data-done=/); assert.match(c.$('vmInfo').innerHTML, /đã chốt/);
-    // the PIC of today chooses the dates, not the one of the closing (SK01 has moved to Pic B)
-    const p = await as('Pic B', shut), todo = p.$('vmTodo'), table = () => p.$('vmTable').innerHTML, press = () => todo.onclick({target: {closest: s => s === '[data-early]' ? {} : null}});
-    p.$('vmBody').scrollIntoView = () => {};
-    // before the VM's first quote a PIC has nothing to do: a card says so and the table is only to be read, until they want to choose dates ahead
-    assert.equal(todo.hidden, false); assert.match(todo.innerHTML, /Đang chờ VM báo giá, bạn chưa cần làm gì/); assert.match(todo.innerHTML, /1 ASIN của bạn/); assert.match(todo.innerHTML, /1 ASIN chưa có ngày chạy/);
+    // the ASIN is with the PIC of today, not with the one of the closing (SK01 has moved to Pic B)
+    const p = await as('Pic B', shut), todo = p.$('vmTodo'); assert.doesNotMatch(p.acts, /data-act="(file|reopen)"/);
+    // before the VM's first quote a PIC has nothing to do: a card says so and the table is only to be read
+    assert.equal(todo.hidden, false); assert.match(todo.innerHTML, /Đang chờ VM báo giá, bạn chưa cần làm gì/); assert.match(todo.innerHTML, /1 ASIN của bạn/); assert.doesNotMatch(todo.innerHTML, /<button/);
     assert.equal(count(p.table, /data-row=/g) > 0, true); assert.doesNotMatch(p.table, /data-dates=|data-pick=/); assert.match(p.table, /Chưa chọn/); assert.equal(c.$('vmTodo').hidden, true, 'the leader has the file to send');
-    press(); assert.match(table(), /data-dates="SK01"/); assert.match(table(), /data-pick="SK01"[^>]* checked/); assert.doesNotMatch(table(), /data-dates="SK02"/); assert.match(p.$('vmBar').innerHTML, /Đã chọn 1 ASIN/); assert.match(todo.innerHTML, /Đóng chọn ngày/);
-    press(); assert.doesNotMatch(table(), /data-dates=|data-pick=/); assert.doesNotMatch(p.$('vmBar').innerHTML, /Đã chọn/); assert.doesNotMatch(p.acts, /data-act="(file|reopen)"/);
   } finally { fail = null; }
 });
 test('the page: a month without an ASIN of the PIC does not cost them their own filter; one they clear stays cleared', async () => {
