@@ -1049,7 +1049,8 @@ button.dp-tile{cursor:pointer;transition:border-color .15s,box-shadow .15s}butto
 .deal-ui .dp-main .filterbar{padding:0;border:0;box-shadow:none;background:transparent;margin-bottom:12px;gap:10px}
 :is(#view-vm,#view-plan) .dp-main .filterbar .fld{flex:1 1 150px}:is(#view-vm,#view-plan) .dp-main .filterbar .fld.dp-find{flex:1.4 1 220px}
 .dp-row:has(.dp-do [data-edit])+.dp-open .dp-more-act [data-edit]{display:none}
-.dp-fbtn{display:flex;gap:8px;align-items:center}:is(#dpMore,#vmMore){flex:1 0 100%;display:flex;flex-wrap:wrap;gap:10px}:is(#dpMore,#vmMore)[hidden]{display:none}
+.dp-fbtn{display:flex;gap:8px;align-items:center}#dpMore{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:10px}#dpMore[hidden]{display:none}#view-vm .dp-fbtn:has(#vmClear[hidden]){display:none}
+@media (min-width:761px){#view-vm .dp-main .filterbar .fld{flex:1 1 112px}#view-vm .dp-main .filterbar .fld.dp-find{flex:1.5 1 170px}}
 .dp-count{display:inline-grid;place-items:center;min-width:18px;height:18px;border-radius:9px;background:var(--navy);color:#fff;font-size:11px}
 .dp-main .dp-notes{margin:10px 0 0}
 .dp-short{max-height:none;overflow:visible;border:0}.dp-short table{font-size:13px}

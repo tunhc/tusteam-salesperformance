@@ -406,15 +406,12 @@ function drawFilters(){
   fill('vmLc', 'lc', values('lifecycle'));
   fill('vmSt', 'st', Object.keys(VQ.LABELS).filter(k => deals.some(r => r.state === k)), k => VQ.LABELS[k][0]);
   fill('vmHolder', 'holder', values('holder', deals));
-  drawMore(); markPic();
+  drawClear(); markPic();
   fill('vmWhy', 'why', Object.keys(VL.REASON).filter(k => rows.some(r => r.reasons.includes(k))), k => VL.REASON[k]);
 }
-// how many of the folded filters are on, and the button that clears them all
+// the button that clears the filters is there while one is on
 const filtered = () => ['pic', 'pl', 'lc', 'why', 'st', 'holder', 'q'].some(k => F[k] && !(k === 'pic' && solo()));
-function drawMore(){
-  const n = ['holder', 'lc', 'why'].filter(k => F[k]).length;
-  $('vmMoreBtn').innerHTML = `Bộ lọc khác${n ? ` <b class="dp-count">${n}</b>` : ''}`; $('vmClear').hidden = !filtered();
-}
+const drawClear = () => { $('vmClear').hidden = !filtered(); };
 // the button of a row: what this person can do with it, or why nobody can
 function action(r){
   const b = (op, label, pri) => `<button class="btn small${pri ? ' primary' : ''}" type="button" data-op="${op}" data-sku="${esc(r.sku)}" aria-label="${label} ${esc(r.sku)}">${label}</button>`;
@@ -739,9 +736,8 @@ function build(page){
     <div class="card" id="vmQuote" hidden><div class="sk-head"><h3>Báo giá của VM</h3></div>${FileSteps.html('vq', {down: 'Tải file mẫu', button: 'Tải Excel', downNote: 'Vòng đầu có sẵn mọi ASIN của kỳ. Từ vòng 2 chỉ có ASIN PIC trả giá và ASIN chờ giá VM, thêm dòng khác được. Dán thẳng được bảy cột trong file của VM.',
       up: 'Kéo file đã điền vào đây', upNote: 'File .xlsx hoặc .csv. Funding là $ mỗi unit. Xem trước rồi mới lưu.'})}</div>
     <div class="card dp-main" id="vmBody" hidden><div class="dp-main-h"><h3><span id="vmTitle">ASIN hỏi VM</span> ${window.tipI ? tipI(RULES) : ''}</h3><div class="cv-toggle" id="vmGroups" role="group" aria-label="Phần của danh sách"></div></div>
-      <div class="filterbar"><div class="fld dp-find"><label for="vmQ">Tìm SKU</label><input type="text" id="vmQ" placeholder="SKU, ASIN hoặc tên" autocomplete="off"></div>${fld('vmSt', 'Trạng thái')}${fld('vmPic', 'PIC')}${fld('vmPl', 'Main PL')}
-        <div class="dp-fbtn"><button class="btn small" id="vmMoreBtn" type="button" aria-expanded="false" aria-controls="vmMore">Bộ lọc khác</button><button class="btn small" id="vmClear" type="button" hidden>Xóa lọc</button></div>
-        <div id="vmMore" hidden>${fld('vmHolder', 'Người giữ')}${fld('vmLc', 'Lifecycle')}${fld('vmWhy', 'Lý do')}</div></div>
+      <div class="filterbar"><div class="fld dp-find"><label for="vmQ">Tìm SKU</label><input type="text" id="vmQ" placeholder="SKU, ASIN hoặc tên" autocomplete="off"></div>${fld('vmSt', 'Trạng thái')}${fld('vmPic', 'PIC')}${fld('vmPl', 'Main PL')}${fld('vmHolder', 'Người giữ')}${fld('vmLc', 'Lifecycle')}${fld('vmWhy', 'Lý do')}
+        <div class="dp-fbtn"><button class="btn small" id="vmClear" type="button" hidden>Xóa lọc</button></div></div>
       <div class="hint" id="vmHint"></div><div id="vmWarn"></div><div id="vmBar"></div><div id="vmTable"></div><div class="btr-src" id="vmInfo"></div></div>
     <div class="card" id="vmChart" hidden><div class="sk-head"><h3>ASIN qua từng bước</h3></div><div id="vmSteps"></div></div>
     <div id="vmProgEnd"><section id="vmProg" aria-labelledby="vmProgT" hidden><div class="vm-prog-h"><h3 id="vmProgT">Tiến độ từng PIC</h3><span id="vmProgSum"></span></div><div id="vmPics"></div></section></div>`;
@@ -760,7 +756,6 @@ function build(page){
   $('vmState').onclick = e => { if(e.target.closest('#vmOpen')) openList(); };
   // a PIC of the progress: only their ASINs, once more = everybody
   $('vmProg').onclick = e => { const b = e.target.closest('[data-who]'); if(!b || busy) return; const who = b.dataset.who; touch('pic', F.pic === who ? '' : who); again(); const now = $('vmPics').querySelector(`[data-who="${CSS.escape(who)}"]`); if(now) now.focus({preventScroll: true}); };
-  $('vmMoreBtn').onclick = () => { const on = $('vmMore').hidden; $('vmMore').hidden = !on; $('vmMoreBtn').setAttribute('aria-expanded', String(on)); };
   $('vmClear').onclick = () => { ['pic', 'pl', 'lc', 'why', 'st', 'holder', 'q'].forEach(k => touch(k, '')); $('vmQ').value = ''; again(); $('vmQ').focus(); };
   $('vmTop').onclick = e => { const b = e.target.closest('[data-act],[data-done]'); if(!b) return;
     if(b.dataset.done) reportDone(b.dataset.done); else ({close: closeList, file: () => downloadFile(), asks: downloadAsks, final: downloadFinal, lock: () => VmLock.open(offerPage), reopen, history: openHistory, events: () => detail.events.length ? eventBox.list() : eventBox.edit(null)})[b.dataset.act](); };
