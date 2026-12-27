@@ -34,9 +34,9 @@ async function recount(row, start, end, page){
 // The Vendor Central deals of the SKU that ended and its VM deals of locked months, with what was really sold and the cost, for "Deal gần nhất". A VM deal that still runs
 // is read too: its cost is not that of a Vendor Central deal on the same days
 async function pastDeals(sku, today){
-  const [plan, locked] = await Promise.all([selectAll('deal_plan', q => q.eq('sku', sku).lt('end_date', today), 'id,sku,type,start_date,end_date,status,removed_at,units,cost,uplift_discount,uplift_type'),
-    selectAll('vm_deal_asins', q => q.eq('sku', sku).eq('final', 'run').lt('start_date', today), 'month,asin,sku,final,start_date,end_date,funding,units,total_funding,numbers')]);
-  const deals = [...plan.filter(DR.runs), ...locked.map(({numbers, total_funding, ...d}) => ({...d, id: DR.vmId(d.month, d.asin), vm: true, type: 'VM Deal', cost: total_funding, uplift_discount: (numbers || {}).uplift_discount ?? null, uplift_type: (numbers || {}).uplift_type ?? null}))];
+  const [plan, locked] = await Promise.all([selectAll('deal_plan', q => q.eq('sku', sku).lt('end_date', today), 'id,sku,type,start_date,end_date,status,removed_at,units,cost'),
+    selectAll('vm_deal_asins', q => q.eq('sku', sku).eq('final', 'run').lt('start_date', today), 'month,asin,sku,final,start_date,end_date,funding,units,total_funding')]);
+  const deals = [...plan.filter(DR.runs), ...locked.map(({total_funding, ...d}) => ({...d, id: DR.vmId(d.month, d.asin), vm: true, type: 'VM Deal', cost: total_funding}))];
   if(!deals.length) return {deals, sales: null};
   const {data, error} = await sb.rpc('deal_sales', {p_deals: DA.ask(deals)});
   if(error) throw error;
@@ -162,12 +162,12 @@ function groups(row, offer, b, r, stock, x, today, lane){
 }
 // the latest finished deal and what it brought, as on Kế hoạch deal. ended = the last day of the latest deal, VM deals too: named when it is a later one
 function lastItems(x, f, ended, today){
-  if(!x.past) return [item('Deal', UNREAD), item('Uplift thật', UNREAD), item('CM3 thật', UNREAD)];
-  const {deals, sales} = x.past, d = sales && DA.lastDone(deals, sales, today), r = d && DA.result(d, DA.compute(d, sales, today), sales, f && f.channel, window.DealCalc, V3.cm3Calc);
+  if(!x.past) return [item('Deal', UNREAD), item('Uplift so với BAU', UNREAD), item('CM3 thật', UNREAD)];
+  const {deals, sales} = x.past, d = sales && DA.lastDone(deals, sales, today), a = d && DA.compute(d, sales, today), u = d && DA.uplift(d, a, sales), r = d && DA.result(d, a, sales, f && f.channel, window.DealCalc, V3.cm3Calc);
   const later = !x.before ? [item('Kết thúc', UNREAD)] : ended && !(d && d.end_date >= ended) ? [item('Deal kết thúc sau cùng', dmy(ended), 'chưa có kết quả thật')] : [];
   if(!r) return [item('Deal', 'chưa có'), ...later];
-  const up = v => '×' + (v + 1e-9).toLocaleString('en-US', {minimumFractionDigits: 1, maximumFractionDigits: 2});
-  return [item('Deal', esc(d.type), `${dm(d.start_date)}–${dmy(d.end_date)}`), item('Uplift thật', r.uplift === null ? 'Không tính được' : up(r.uplift), r.uplift === null ? r.noUplift : r.planned === null ? '' : `dự kiến ${up(r.planned)}`),
+  const up = v => '×' + (v + 1e-9).toFixed(2);
+  return [item('Deal', esc(d.type), `${dm(d.start_date)}–${dmy(d.end_date)}`), item('Uplift so với BAU', !u || u.units === null ? 'Không tính được' : `Unit ${up(u.units)}`, !u ? DA.NO_SALES.toLowerCase() : u.why || [u.gv !== null && `GV ${up(u.gv)}`, u.cr !== null && `CR ${up(u.cr)}`].filter(Boolean).join(', ')),
     item('CM3 thật mỗi unit', r.cm3 === null ? esc(r.noCm3) : `<span class="${r.loss ? 'dp-bad' : 'dp-good'}">${r.loss ? 'Lỗ' : 'Lời'} ${usd(Math.abs(r.cm3))}</span>`), ...later];
 }
 

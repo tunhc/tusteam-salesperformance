@@ -11,8 +11,8 @@ const expects = deal => WITH_BADGE.includes(deal.type) ? 'badge' : WITH_COUPON.i
 const dayNo = iso => Date.parse(iso) / 864e5, isoOf = n => new Date(n * 864e5).toISOString().slice(0, 10), least = (a, b) => a < b ? a : b;
 const usDay = at => DealRules.today(new Date(at));
 
-// deals → what to ask deal_amazon() for: the days of DealActual.ask, so 15 days before each too. asinOf(deal) = its ASIN, '' = none
-const ask = (deals, asinOf) => DealActual.ask(deals).map((d, i) => ({asin: asinOf(deals[i]), start_date: d.start_date, end_date: d.end_date})).filter(d => d.asin);
+// deals → what to ask deal_amazon() for: their days and the 15 days before each. asinOf(deal) = its ASIN, '' = none
+const ask = (deals, asinOf) => DealActual.ask(deals, DealActual.BEFORE).map((d, i) => ({asin: asinOf(deals[i]), start_date: d.start_date, end_date: d.end_date})).filter(d => d.asin);
 
 const badgeName = (type, text) => text || (type && type !== 'UNKNOWN' ? type[0] + type.slice(1).toLowerCase().replaceAll('_', ' ') : type ? 'Có badge' : '');
 const couponName = (pct, usd) => pct ? pct + '%' : usd ? '$' + Number(usd).toFixed(2) : '';

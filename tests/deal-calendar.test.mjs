@@ -9,17 +9,17 @@ const A = globalThis.DealActual, C = globalThis.DealCalendar, TODAY = '2026-12-0
 const d = n => '2026-12-' + String(n).padStart(2, '0');
 let id = 0;
 const deal = (sku, from, to, over = {}) => ({id: ++id, sku, type: 'Coupon', start_date: from, end_date: to, units: 100, cost: 100, status: 'Live', removed_at: null, ...over});
-// sold: [[sku, day, units]]; the team has sales on every day of 20/11 to 08/12
-const team = Object.fromEntries(Array.from({length: 19}, (_, i) => [new Date(Date.UTC(2026, 10, 20 + i)).toISOString().slice(0, 10), false]));
+// sold: [[sku, day, units]]; the team has sales on every day of 01/11 to 08/12
+const team = Object.fromEntries(Array.from({length: 38}, (_, i) => [new Date(Date.UTC(2026, 10, 1 + i)).toISOString().slice(0, 10), false]));
 const entries = (deals, sold = [], pl = {}) => { const sales = A.read({through: d(8), days: team, sales: sold.map(([s, day, u]) => [s, day, u, u * 20, 0, 0, 0, 0, 0])}, deals);
-  return deals.map(x => ({deal: x, vm: false, sku: x.sku, pl: pl[x.sku] || 'PL A', a: A.compute(x, sales, TODAY), r: null})); };
+  return deals.map(x => ({deal: x, vm: false, sku: x.sku, pl: pl[x.sku] || 'PL A', a: A.compute(x, sales, TODAY), r: null})).map(e => ({...e, u: A.uplift(e.deal, e.a, sales)})); };
 const bars = (deals, month = M) => C.rows(entries(deals), month, TODAY);
 
 test('E07-REQ-27, 28, 33: a row per PL, every deal under one SKU, first and last day both count', () => {
   const list = [deal('A1', d(1), d(5)), deal('A1', d(20), d(20)), deal('A2', d(7), d(31)), deal('B1', d(5), d(14)), deal('B1', d(28), d(30))];
   const r = C.rows(entries(list, [['B1', d(5), 5], ['A2', d(7), 10]], {B1: 'PL B'}), M, TODAY);
-  assert.deepEqual(r.map(p => [p.pl, p.count, p.short, p.skus.map(s => [s.sku, s.items.length])]), [['PL B', 2, 1, [['B1', 2]]], ['PL A', 3, 0, [['A1', 2], ['A2', 1]]]]);   // PL B sells too little: first
-  const a1 = r[1].skus[0].items; assert.deepEqual(a1.map(i => [i.from, i.to]), [[1, 5], [20, 20]]);
+  assert.deepEqual(r.map(p => [p.pl, p.count, p.skus.map(s => [s.sku, s.items.length])]), [['PL A', 3, [['A1', 2], ['A2', 1]]], ['PL B', 2, [['B1', 2]]]]);
+  const a1 = r[0].skus[0].items; assert.deepEqual(a1.map(i => [i.from, i.to]), [[1, 5], [20, 20]]);
   assert.equal((C.calendarHtml(r, M, TODAY, new Set(['PL A', 'PL B'])).match(/data-deal=/g) || []).length, 5);   // open or closed, every deal is one bar
   assert.equal((C.calendarHtml(r, M, TODAY, new Set()).match(/data-deal=/g) || []).length, 5);
 });
@@ -45,40 +45,31 @@ test('E07-REQ-31: every state has its own symbol and words, today is marked in i
   assert.equal(of(deal('A1', d(10), d(12))), 'next');
   assert.equal(of(deal('A1', d(9), d(12))), 'run');   // starts today, no sales yet
   assert.equal(of(deal('A1', d(5), d(14)), [['A1', d(5), 40]]), 'run');
-  assert.equal(of(deal('A1', d(5), d(14)), [['A1', d(5), 31]]), 'short');
   assert.equal(of(deal('A1', d(1), d(5)), [['A1', d(2), 80]]), 'done');
-  assert.equal(of(deal('A1', d(1), d(5)), [['A1', d(2), 79]]), 'late');
   assert.equal(of(deal('A1', d(1), d(5)), [['A1', d(2), 79]], {loss: true}), 'loss');
   assert.deepEqual([d(1), d(9), d(10)].map((x, i) => C.status({deal: deal('A1', x, [d(8), d(9), d(12)][i]), a: null, r: null}, TODAY)), ['done', 'run', 'next']);   // a VM deal: by its days
-  assert.equal(new Set(Object.values(C.STATUS).map(s => s[0])).size, 6);
+  assert.equal(new Set(Object.values(C.STATUS).map(s => s[0])).size, 4);
   const html = m => C.calendarHtml(bars([deal('A1', d(1), '2027-01-05')], m), m, TODAY, new Set());
   assert.match(html(M), /Hôm nay/); assert.doesNotMatch(html('2027-01'), /Hôm nay/);
 });
-test('E07-REQ-34, 36: the PL that lacks most first; a deal without expected units is counted apart', () => {
-  // 4 of 10 days ran: 100 planned = 40, 125 planned = 50
-  const list = [deal('B1', d(5), d(14), {units: 125}), deal('A1', d(5), d(14)), deal('A2', d(5), d(14), {units: null, cost: null}), deal('C1', d(12), d(14))], pl = {B1: 'PL B', C1: 'PL C'};
-  const sum = C.compare(entries(list, [['A1', d(5), 20], ['A1', d(8), 11], ['A2', d(6), 9], ['B1', d(7), 60]], pl), M);
-  assert.deepEqual(sum.map(p => [p.pl, p.units, p.expected, p.ratio, p.short, p.deals, p.noPlan, p.shared]), [['PL A', 31, 40, .775, true, 1, 1, 0], ['PL B', 60, 50, 1.2, false, 1, 0, 0]]);
-  const html = C.chartHtml(sum); assert.match(html, /31 \/ 40/); assert.match(html, /77\.5%/); assert.match(html, /1 deal chưa có unit dự kiến/);
-  const only = C.compare(entries([list[2], list[0]], [['A2', d(6), 9]], pl), M); assert.deepEqual(only.map(p => [p.pl, p.ratio]), [['PL B', 0], ['PL A', null]]);   // nothing to compare: last
-  assert.equal(C.compare(entries([deal('A1', d(5), d(14), {units: 100})], [['A1', d(5), 32]]), M)[0].short, false);   // 80% is not short
+// base: units a day in November
+const usual = (sku, base) => Array.from({length: 30}, (_, i) => [sku, '2026-11-' + String(i + 1).padStart(2, '0'), base]);
+test('E07-REQ-34, 36: uplift of every PL against BAU, the highest first; a deal without BAU is counted apart', () => {
+  const list = [deal('B1', d(1), d(14)), deal('A1', d(1), d(14)), deal('A2', d(1), d(14)), deal('C1', d(12), d(14)), deal('D1', d(1), d(14))], pl = {B1: 'PL B', C1: 'PL C', D1: 'PL D'};
+  const sum = C.compare(entries(list, [...usual('A1', 2), ['A1', d(2), 24], ...usual('B1', 5), ['B1', d(3), 120], ['A2', d(4), 9]], pl), M);   // 8 days ran: 24 of 16, 120 of 40
+  assert.deepEqual(sum.map(p => [p.pl, p.units, p.deals, p.none]), [['PL B', 3, 1, 0], ['PL A', 1.5, 1, 1], ['PL D', null, 0, 1]]);
+  const html = C.chartHtml(sum); assert.match(html, /Unit <b>×3\.00<\/b>/); assert.match(html, /1 deal chưa có BAU/); assert.match(html, /Chưa có BAU để so/); assert.doesNotMatch(html, /hụt|đáng lẽ/);
 });
 test('E07-REQ-34: the whole deal counts, in a month in which it ran', () => {
-  const list = entries([deal('A1', '2026-11-29', d(8), {units: 100})], [['A1', '2026-11-29', 10], ['A1', d(2), 70]]);
-  [M, '2026-11'].forEach(m => assert.deepEqual(C.compare(list, m).map(p => [p.units, p.expected]), [[80, 100]]));
+  const list = entries([deal('A1', '2026-11-29', d(8))], [...usual('A1', 1).slice(0, 28), ['A1', '2026-11-29', 10], ['A1', d(2), 10]]);
+  [M, '2026-11'].forEach(m => assert.deepEqual(C.compare(list, m).map(p => +p.units.toFixed(4)), [+(2 / (28 / 28)).toFixed(4)]));
   assert.deepEqual(C.compare(entries([deal('A1', d(5), '2027-01-05')], [['A1', d(5), 1]]), '2027-01'), []);   // no day of January has sales yet
 });
-test('E07-REQ-51: a VM deal of a locked month has the states of the others and is in the sums, once', () => {
-  const vm = deal('A2', d(5), d(14), {vm: true, final: 'run', funding: 3}), list = entries([deal('A1', d(5), d(14)), vm], [['A1', d(5), 40], ['A2', d(6), 31]]); list[1].vm = true;
-  assert.deepEqual(C.compare(list, M).map(p => [p.pl, p.deals, p.units, p.expected]), [['PL A', 2, 71, 80]]);
-  assert.deepEqual(list.map(e => C.status(e, TODAY)), ['run', 'short']);
-  assert.deepEqual(C.compare([{...list[1], a: null}], M), []);   // of a month that is not locked
-});
-test('E07-REQ-35: a day of two deals of a SKU counts once', () => {
-  const two = [deal('A1', d(5), d(7), {units: 10}), deal('A1', d(7), d(8), {units: 4})];
-  const [p] = C.compare(entries(two, [['A1', d(7), 7]]), M); assert.deepEqual([p.units, p.expected, p.shared], [7, 14, 1]);
-  assert.match(C.chartHtml([p]), /tính chung/);
-  const [q] = C.compare(entries([two[0], {...two[1], sku: 'A2'}], [['A1', d(7), 7], ['A2', d(7), 7]]), M); assert.deepEqual([q.units, q.shared], [14, 0]);   // two SKUs: both
+test('E07-REQ-51: a VM deal of a locked month has the states of the others and is in the uplift', () => {
+  const vm = deal('A2', d(1), d(14), {vm: true, final: 'run', funding: 3}), list = entries([deal('A1', d(1), d(14)), vm], [...usual('A1', 1), ['A1', d(5), 8], ...usual('A2', 1), ['A2', d(6), 24]]); list[1].vm = true;
+  assert.deepEqual(C.compare(list, M).map(p => [p.pl, p.deals, p.units]), [['PL A', 2, 2]]);
+  assert.deepEqual(list.map(e => C.status(e, TODAY)), ['run', 'run']);
+  assert.deepEqual(C.compare([{...list[1], a: null, u: null}], M), []);   // of a month that is not locked
 });
 test('text of the plan is no html', () => {
   const e = {...entries([deal('A1', d(1), d(3))])[0], pl: '<img src=x>', sku: '"><b>'}, r = C.rows([e], M, TODAY);
@@ -92,7 +83,7 @@ test('a bar says picture, SKU and type in the colour of the type, with the ASIN 
   globalThis.DealRules.TYPES.forEach(t => assert.ok(C.KIND[t], t)); assert.equal(C.kind('VM Deal'), 'k-amz');
   assert.deepEqual([['Coupon', 32, 40], ['Lightning Deal', 30, 40], ['PED', 40, 40], ['PED', 45, 40], ['VPC', null, 40], ['VM Deal', 32, null]].map(([type, price, price_now]) => C.called({type, price, price_now})), ['Cpn 20%', 'Lightning −25%', 'PED', 'PED', 'VPC', 'VM']);
   // a trouble is written out next to them, a deal that is over has a tick
-  const [late, done] = entries([deal('A1', d(1), d(5)), deal('A2', d(1), d(5))], [['A1', d(2), 10], ['A2', d(2), 90]]); assert.match(html([late]), /<small>▼ bán hụt<\/small>/); assert.match(html([done]), /<small>✓<\/small>/);
+  const [loss, done] = entries([deal('A1', d(1), d(5)), deal('A2', d(1), d(5))], [['A1', d(2), 10], ['A2', d(2), 90]]); assert.match(html([{...loss, r: {loss: true}}]), /<small>✕ lỗ thật<\/small>/); assert.match(html([done]), /<small>✓<\/small>/);
 });
 test('the words always begin where the bar begins; after the end of the month there is room for them, and a deal that goes on runs through it', () => {
   [d(4), d(16), d(26), d(31)].forEach(from => { const i = bars([deal('A1-LONG-SKU-NAME-1', from, from, {type: 'Lightning Deal'})])[0].items[0]; assert.ok(i.a === i.from && i.b > i.to && i.b <= 31 + C.OUT, from); });

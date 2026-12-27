@@ -1,15 +1,15 @@
-// The calendar of Kế hoạch deal (DealCalendar): the deals of one month as bars by Main PL, a PL opens into a row per SKU, and below it what every PL
-// sold against what it should have. No DOM, no Supabase, no formula for units: deal-plan.js picks the deals and hands in what deal-actual.js worked out.
-// An entry is {deal, vm, pl, sku, asin, a, r}: deal = {id, type, start_date, end_date}, vm = a VM deal (own look), pl = '' without one, asin = for the card of the product on hover,
-// a = DealActual.compute(), r = DealActual.result(); both null for a VM deal of a month that is not locked, and undefined or null while there is nothing to go by.
+// The calendar of Kế hoạch deal (DealCalendar): the deals of one month as bars by Main PL, a PL opens into a row per SKU, and below it the uplift of
+// every PL against BAU. No DOM, no Supabase, no formula: deal-plan.js picks the deals and hands in what deal-actual.js (DealActual) worked out, which also sums the uplifts.
+// An entry is {deal, vm, pl, sku, asin, a, u, r}: deal = {id, type, start_date, end_date}, vm = a VM deal (own look), pl = '' without one, asin = for the card of the product on hover,
+// a = DealActual.compute(), u = DealActual.uplift(), r = DealActual.result(); all null for a VM deal of a month that is not locked, and undefined or null while there is nothing to go by.
 // Tests: node --test tests/deal-calendar.test.mjs
 globalThis.DealCalendar = (function(){
 'use strict';
 
 const DAY = 26;   // px, the narrowest a day gets (--dc-day in dashboard.css)
 const OUT = 4;   // days of room after the end of the month, for the words of a deal that begins there; a deal that goes on runs through it
-const LIMIT = 1.5;   // the scale of the comparison ends at 150% of what should have been sold
-const STATUS = {next: ['○', 'Chưa chạy'], run: ['●', 'Đang chạy'], short: ['▼', 'Đang hụt'], done: ['✓', 'Đã xong'], late: ['▽', 'Xong, bán hụt'], loss: ['✕', 'Lỗ thật']};
+const LIMIT = 5;   // the scale of the uplift goes to the highest one, at least ×2 and at most this
+const STATUS = {next: ['○', 'Chưa chạy'], run: ['●', 'Đang chạy'], done: ['✓', 'Đã xong'], loss: ['✕', 'Lỗ thật']};
 // The colour of a type, and its short name on the hover card, are those of the Deals alert on Home (dwKind, DW_SHORT in home.js; .k-* in dashboard.css)
 const KIND = {'Best Deal': 'bd', 'Lightning Deal': 'bd', PED: 'prime', 'Price Discount': 'drop', Coupon: 'cpn', VPC: 'cpn'}, NAME = {'Best Deal': 'BD', 'Lightning Deal': 'Lightning', Coupon: 'Cpn', 'VM Deal': 'VM'};
 const kind = type => 'k-' + (KIND[type] || 'amz');
@@ -28,7 +28,7 @@ function status({deal, a, r}, today){
   if(today < deal.start_date) return 'next';
   if(!a) return deal.end_date < today ? 'done' : 'run';
   if(r && r.loss) return 'loss';
-  return a.left ? a.short ? 'short' : 'run' : a.short ? 'late' : 'done';
+  return a.left ? 'run' : 'done';
 }
 
 // ---------------- bars ----------------
@@ -38,7 +38,7 @@ function place(deal, month){
   return to < 1 || from > n ? null : {from: Math.max(1, from), to: Math.min(n, to), before: from < 1, after: to > n};
 }
 // A bar says picture, SKU and type, in full; how deep the deal is stands on the hover card. A trouble is written out, a deal that is over has a tick
-const TROUBLE = {short: '▼ đang hụt', late: '▼ bán hụt', loss: '✕ lỗ thật'}, after = i => TROUBLE[i.status] || (i.status === 'done' ? '✓' : '');
+const after = i => i.status === 'loss' ? '✕ lỗ thật' : i.status === 'done' ? '✓' : '';
 // px: the picture and the edges, the SKU, the type, the state
 const width = i => 44 + i.sku.length * 7.6 + 14 + i.deal.type.length * 6.6 + (after(i) ? after(i).length * 6.2 + 8 : 0);
 // the words always begin where the bar begins and go on after a short one. a, b = first and last day the bar takes with its words
@@ -48,7 +48,7 @@ function lanes(items){
   const ends = [];
   return [...items].sort((x, y) => x.from - y.from || y.to - x.to).map(i => { let lane = ends.findIndex(e => e < i.a); if(lane < 0) lane = ends.length; ends[lane] = i.b; return {...i, lane}; }).sort((x, y) => x.from - y.from || x.lane - y.lane);
 }
-// → [{pl, count, short, items, skus: [{sku, items}]}], the PL with the most deals that sell too little first
+// → [{pl, count, items, skus: [{sku, items}]}]
 function rows(entries, month, today){
   const n = size(month), pls = new Map();
   entries.forEach(e => {
@@ -57,26 +57,19 @@ function rows(entries, month, today){
     if(!pls.has(e.pl)) pls.set(e.pl, {pl: e.pl, all: []});
     pls.get(e.pl).all.push(room({...e, ...at, status: status(e, today)}, n));
   });
-  return [...pls.values()].map(({pl, all}) => ({pl, count: all.length, short: all.filter(i => i.status === 'short').length, items: lanes(all),
+  return [...pls.values()].map(({pl, all}) => ({pl, count: all.length, items: lanes(all),
     skus: [...new Set(all.map(i => i.sku))].sort((a, b) => a.localeCompare(b, 'vi')).map(sku => ({sku, items: lanes(all.filter(i => i.sku === sku))}))}))
-    .sort((a, b) => b.short - a.short || byName(a, b));
+    .sort(byName);
 }
 
-// ---------------- sold against what should have been sold ----------------
-// The deals with a day of sales in this month, each with all its numbers as in the table: also the part of it in the other month.
-// → [{pl, units, expected, ratio, short, deals, noPlan, shared}], the lowest ratio first
-//   units: a day on which two of these deals of a SKU ran counts once (shared = days like that); noPlan = deals without expected units, not in the sums; ratio null = nothing to compare
+// ---------------- uplift against BAU ----------------
+// The deals with a day of sales in this month, each whole: also the part of it in the other month.
+// → [{pl, units, gv, cr, deals, none}], the highest uplift in units first. units, gv, cr = times BAU of all of them together, null = cannot be said; none = deals without BAU, not in them
 function compare(entries, month){
   const pls = new Map();
-  entries.filter(e => e.a && e.a.days.some(d => !d.missing && d.date.slice(0, 7) === month)).forEach(e => {
-    if(!pls.has(e.pl)) pls.set(e.pl, {pl: e.pl, units: 0, expected: 0, deals: 0, noPlan: 0, shared: 0, seen: new Set()});
-    const p = pls.get(e.pl);
-    if(e.a.expected === null) return void p.noPlan++;
-    p.deals++; p.expected += e.a.expected;
-    e.a.days.forEach(d => { const key = e.sku + ' ' + d.date; if(!p.seen.has(key)){ p.seen.add(key); p.units += d.units; } else if(!d.missing) p.shared++; });
-  });
-  return [...pls.values()].map(({seen, ...p}) => { const ratio = p.expected > 0 ? p.units / p.expected : null; return {...p, ratio, short: ratio !== null && ratio < .8 - 1e-9}; })
-    .sort((a, b) => (a.ratio === null) - (b.ratio === null) || a.ratio - b.ratio || byName(a, b));
+  entries.filter(e => e.u && e.a.days.some(d => !d.missing && d.date.slice(0, 7) === month)).forEach(e => { if(!pls.has(e.pl)) pls.set(e.pl, []); pls.get(e.pl).push(e.u); });
+  return [...pls].map(([pl, all]) => { const on = all.filter(u => u.units !== null); return {pl, ...globalThis.DealActual.together(on), deals: on.length, none: all.length - on.length}; })
+    .sort((a, b) => (a.units === null) - (b.units === null) || b.units - a.units || byName(a, b));
 }
 
 // ---------------- html ----------------
@@ -90,7 +83,7 @@ function bar(i, month, pic){
 // open = the PLs that show a row per SKU, else the deals of the PL stand as close as they can. Every deal is there once
 // pic(sku) = html of its picture
 const CHEV = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>';
-const PHASE = [['now', 'đang chạy', ['run', 'short']], ['next', 'sắp chạy', ['next']], ['done', 'đã xong', ['done', 'late', 'loss']]];
+const PHASE = [['now', 'đang chạy', ['run']], ['next', 'sắp chạy', ['next']], ['done', 'đã xong', ['done', 'loss']]];
 function calendarHtml(list, month, today, open, pic = () => ''){
   const n = size(month), all = n + OUT, now = today.slice(0, 7) === month ? +today.slice(8) : 0, part = v => +(v / all * 100).toFixed(3) + '%', first = (new Date(month + '-01T00:00:00Z').getUTCDay() + 6) % 7;   // 0 = Monday
   const weekend = i => (first + i) % 7 > 4, days = Array.from({length: n}, (_, i) => i);
@@ -99,17 +92,17 @@ function calendarHtml(list, month, today, open, pic = () => ''){
   const next = step(month, 1);
   return `<div class="dc-cal" style="--dc-n:${all}"><div class="dc-in"><div class="dc-days">${days.map(i => `<span class="${i + 1 === now ? 'now' : weekend(i) ? 'we' : ''}"${i + 1 === now ? ' title="Hôm nay"><small>Hôm nay</small' : ''}><b>${i + 1}</b></span>`).join('')}<span class="dc-next" style="grid-column:span ${OUT}">T${+next.slice(5)} »</span></div>
     ${list.map(p => { const on = open.has(p.pl), by = PHASE.map(([k, t, of]) => [k, t, p.items.filter(i => of.includes(i.status)).length]).filter(x => x[2]);
-      return `<div class="dc-pl"><div class="dp-plh"><button type="button" class="dp-plb" data-open="${esc(p.pl)}" aria-expanded="${on}">${CHEV}<b>${esc(name(p.pl))}</b></button><span class="dp-plc">${by.map(([k, t, c]) => `<span class="dp-st ${k}">${c} ${t}</span>`).join('')}${p.short ? `<span class="dp-bad">${STATUS.short[0]} ${p.short} đang hụt</span>` : ''}</span></div></div>
+      return `<div class="dc-pl"><div class="dp-plh"><button type="button" class="dp-plb" data-open="${esc(p.pl)}" aria-expanded="${on}">${CHEV}<b>${esc(name(p.pl))}</b></button><span class="dp-plc">${by.map(([k, t, c]) => `<span class="dp-st ${k}">${c} ${t}</span>`).join('')}</span></div></div>
       ${on ? p.skus.map(s => track(s.items)).join('') : track(p.items)}`; }).join('')}</div></div>`;
 }
 const TYPES = [['bd', 'Best Deal, Lightning Deal'], ['prime', 'PED'], ['amz', 'VM Deal'], ['drop', 'Price Discount'], ['cpn', 'Coupon, VPC']];
-const legendHtml = () => `<div class="dc-legend dc-lg">${TYPES.map(([k, t]) => `<span class="k-${k}"><i class="dc-sq"></i>${t}</span>`).join('')}<span class="dc-sep"></span><span><i class="dc-k run"></i>Đang chạy</span><span><i class="dc-k"></i>Chưa chạy</span><span>✓ Đã xong</span><span class="dp-bad">▼ Bán hụt trên 20%</span><span class="dp-bad">✕ Lỗ thật</span></div>`;
+const legendHtml = () => `<div class="dc-legend dc-lg">${TYPES.map(([k, t]) => `<span class="k-${k}"><i class="dc-sq"></i>${t}</span>`).join('')}<span class="dc-sep"></span><span><i class="dc-k run"></i>Đang chạy</span><span><i class="dc-k"></i>Chưa chạy</span><span>✓ Đã xong</span><span class="dp-bad">✕ Lỗ thật</span></div>`;
+const times = v => '×' + (v + 1e-9).toFixed(2);
 function chartHtml(list){
-  const wide = r => Math.min(r, LIMIT) / LIMIT * 100;
-  return `<div class="dc-legend"><span><span class="dc-key plan"></span>Đáng lẽ đã bán (100%)</span><span><span class="dc-key sold"></span>Bán thật</span><span><span class="dc-key bad"></span>Bán thật, ${STATUS.short[0]} hụt trên 20%</span></div>
-    <div class="dc-chart">${list.map(p => { const pct = p.ratio === null ? '' : (p.ratio * 100).toFixed(1).replace('-', '−') + '%', notes = [p.noPlan && `${p.noPlan} deal chưa có unit dự kiến, chưa so được`, p.shared && 'Có ngày hai deal tính chung số bán, chỉ cộng một lần'].filter(Boolean);
-      return `<div class="dc-line"><b class="dc-pn">${esc(name(p.pl))}</b>${p.ratio === null ? '<span class="dc-plot none"></span>' : `<span class="dc-plot" aria-hidden="true" title="Bán thật ${int(p.units)}, đáng lẽ ${int(p.expected)}"><span class="plan" style="width:${wide(1).toFixed(2)}%"></span><span class="sold${p.short ? ' bad' : ''}" style="width:${Math.max(0, wide(p.ratio)).toFixed(2)}%"></span>${p.ratio > LIMIT ? '<i>»</i>' : ''}</span>`}
-        <span class="dc-val">${p.deals ? `<b>${int(p.units)} / ${int(p.expected)}</b> unit${pct ? ` · <b>${pct}</b>` : ''}${p.short ? ` <span class="dp-bad">${STATUS.short[0]} hụt</span>` : ''}` : 'Chưa so được'}</span>${notes.length ? `<small>${notes.join('. ')}.</small>` : ''}</div>`; }).join('')}</div>`;
+  const top = Math.min(LIMIT, Math.max(2, ...list.map(p => p.units || 0))), wide = v => (Math.min(v, top) / top * 100).toFixed(2) + '%';
+  return `<div class="dc-legend"><span><span class="dc-key sold"></span>Unit mỗi ngày trong deal</span><span><i class="dc-bau" aria-hidden="true"></i>BAU (×1)</span></div>
+    <div class="dc-chart">${list.map(p => `<div class="dc-line"><b class="dc-pn">${esc(name(p.pl))}</b>${p.units === null ? '<span class="dc-plot none"></span>' : `<span class="dc-plot" aria-hidden="true"><span class="sold" style="width:${wide(p.units)}"></span><span class="bau" style="left:${wide(1)}"></span>${p.units > top ? '<i>»</i>' : ''}</span>`}
+        <span class="dc-val">${p.units === null ? 'Chưa có BAU để so' : `Unit <b>${times(p.units)}</b>${p.gv === null ? '' : ` · GV <b>${times(p.gv)}</b>`}${p.cr === null ? '' : ` · CR <b>${times(p.cr)}</b>`}`}</span>${p.none && p.deals ? `<small>${p.none} deal chưa có BAU, không tính vào đây.</small>` : ''}</div>`).join('')}</div>`;
 }
 
 return {DAY, OUT, STATUS, KIND, kind, called, depth, size, step, status, place, room, lanes, rows, compare, calendarHtml, legendHtml, chartHtml};
