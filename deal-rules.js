@@ -140,6 +140,11 @@ function budget(sums, deals, skuOf, today){
   list.sort((a, b) => LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level) || a.pl.localeCompare(b.pl, 'vi'));
   return {from: daysLeft ? from : null, to, daysLeft, pls: list};
 }
+// what the month of sums already spent on promo, all PLs together: share = part of the target, null = no target
+function promoUsed(sums){
+  const add = k => sums.pls.reduce((t, p) => t + p[k], 0), spent = add('promo_spent'), target = add('promo_target');
+  return {spent, target, share: target > 0 ? spent / target : null, over: target > 0 && cents(spent) > cents(target)};
+}
 // the months a deal costs money in
 function months(d){
   const out = []; let [y, m] = d.start_date.split('-').map(Number);
@@ -208,5 +213,5 @@ function readEvent(form, events, id){
   return {event, errors};
 }
 
-return {TYPES, STATUSES, LABEL, NO_REASON, RETURNED, ASKED, LEVELS, LEVEL_KIND, OUT_UNITS, runs, toHandle, settles, budget, vmBudget, vmShown, vmId, vmRow, VM_LOCKED, sameVm, around, aroundText, lacking, waits, months, today, started, month, loadAt, read, input, sameInputs, work, howText, fill, money, lacks, needsReason, labels, labelKind, overlaps, vmClash, lastEnd, diff, readEvent};
+return {TYPES, STATUSES, LABEL, NO_REASON, RETURNED, ASKED, LEVELS, LEVEL_KIND, OUT_UNITS, runs, toHandle, settles, budget, promoUsed, vmBudget, vmShown, vmId, vmRow, VM_LOCKED, sameVm, around, aroundText, lacking, waits, months, today, started, month, loadAt, read, input, sameInputs, work, howText, fill, money, lacks, needsReason, labels, labelKind, overlaps, vmClash, lastEnd, diff, readEvent};
 })();

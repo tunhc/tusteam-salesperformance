@@ -195,3 +195,11 @@ test('E03-REQ-41, 42: what waits for the PIC, and what settles it', () => {
   for(const o of [{note: 'n'}, {status: 'Live'}, {promo_link: 'https://a.b'}, {promo_code: 'P'}, {event_id: 3}]) assert.equal(R.settles(back, {...back, ...o}), false, JSON.stringify(o));
   for(const o of [{type: 'Coupon'}, {start_date: '2027-01-06'}, {end_date: '2027-01-16'}, {price: 24}, {funding: 1}, {sku: 'X'}, {reason: 'r'}]) assert.equal(R.settles(back, {...back, ...o}), true, JSON.stringify(o));
 });
+
+test('promo already spent this month: all PLs together, as a part of the target', () => {
+  const used = pls => R.promoUsed({pls: pls.map(p => ({...PL, ...p}))});
+  assert.deepEqual(used([{promo_spent: 250}, {pl: 'Line B', promo_spent: 500, promo_target: 500}]), {spent: 750, target: 1500, share: .5, over: false});
+  assert.equal(used([{promo_spent: 1000}]).over, false); assert.equal(used([{promo_spent: 1000.01}]).over, true);
+  assert.deepEqual(used([{promo_spent: 40, promo_target: 0}]), {spent: 40, target: 0, share: null, over: false});
+  assert.deepEqual(used([]), {spent: 0, target: 0, share: null, over: false});
+});
