@@ -341,6 +341,12 @@ test('a quoted month: under the status of each ASIN who it waits for, and the fi
   $('vmHolder').onchange({target: {value: '-'}}); assert.deepEqual([...$('vmTable').innerHTML.matchAll(/data-row="([^"]+)"/g)].map(m => m[1]), ['SK02']);
   $('vmHolder').onchange({target: {value: 'VM'}}); assert.match($('vmTable').innerHTML, /data-row="SK03"/);
   assert.match((await at('Pic A'))('vmTable').innerHTML, /Đang chờ bạn/);
+  // one line a PIC, by who has the SKU today; and the round the month is in
+  const all = await at('lead');
+  const nums = get => [...get('vmPics').innerHTML.matchAll(/<t[dh] class="num[^>]*>(?:<i[^>]*><\/i>)?([^<]*)/g)].map(m => m[1]); assert.deepEqual(nums(all).slice(0, 14), ['Check', 'Đồng ý', 'Trả giá', 'Từ chối', 'Chờ quyết định', 'Chờ giá VM', 'Thiếu ngày', '3', '0', '0', '1', '1', '1', '3']);
+  assert.match(all('vmFlow').innerHTML, /PIC quyết định <span class="vm-round">Vòng 1<\/span>/); const again = await at('lead', () => { db.vm_deal_asins = [of('SK01', 'counter', {ask_price: 19, ask_funding: 2}), of('SK02', 'declined')]; });
+  const moved = await at('lead', () => { db.skus.find(k => k.sku === 'SK01').pic = 'Pic Mới'; }); assert.match(moved('vmPics').innerHTML, /data-who="Pic Mới"/); assert.match(moved('vmProgSum').innerHTML, /1\/2 PIC<\/b> còn ASIN chờ quyết định/); assert.match(moved('vmPics').innerHTML, /Cả team/);
+  assert.match(again('vmFlow').innerHTML, /Hỏi giá VM <span class="vm-round">Vòng 2<\/span><\/b><small>1 ASIN trả giá: gửi file/, 'every PIC has answered: the next round'); assert.match(again('vmActs').innerHTML, /Chỉ tải ASIN trả giá \(1\)/);
 });
 test('every row has the button for how the SKU sells, also for somebody who can change nothing', async () => {
   db = sample(); const table = (await open(''))('vmTable').innerHTML, n = r => (table.match(r) || []).length; assert.ok(n(/data-row=/g) > 3); assert.equal(n(/data-trend=/g), n(/data-row=/g));

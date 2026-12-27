@@ -730,7 +730,7 @@ nav.tabs .dme-menu a[aria-current]{background:rgba(255,112,0,.1);font-weight:700
 .vo .dpw-foot{position:sticky;bottom:-20px;margin:0 -22px -20px;padding:10px 22px;background:#fff;border-top:1px solid var(--line)}.vo .dpw-act{flex-wrap:wrap}
 .vo-bud{min-width:0;border-top:1px solid var(--line);padding-top:8px}.vo-bud h4{margin:0 0 6px;font-size:13px;color:var(--navy)}.vo-bud p{margin:0 0 6px}.vo-bud .hint{margin:6px 0 0;font-size:11.5px;color:var(--muted)}.vo-bud td small{display:block;color:var(--muted)}.vo-bud .now td{font-weight:700}.vo-bud .now small{font-weight:400}
 .dp-wide h4{margin:0;font-size:13px;color:var(--navy)}
-#vmPics td{white-space:normal}#vmWhy{max-width:190px}
+#vmWhy{max-width:190px}
 :is(#vmTodo,#vmTop,#vmProg,#vmBody)[inert]{opacity:.6}
 /* Kế hoạch deal: a wide table and a long form, on the parts of Chỉnh SKU */
 .dp-act{display:flex;gap:6px}.dp-wrap td small{color:var(--muted)}.dp-bad{color:var(--red)}.dp-good{color:var(--green)}
@@ -1120,9 +1120,12 @@ button.dp-tile{cursor:pointer;transition:border-color .15s,box-shadow .15s}butto
 #vmEv{order:5;flex:1 0 100%;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding-top:12px;border-top:1px solid var(--line);font-size:13px;color:var(--ink)}#vmEv[hidden]{display:none}#vmEv .hint{margin:0}#vmEv .btn{margin-left:auto}
 .ev-tag{display:inline-flex;gap:6px;align-items:center;padding:4px 12px;border-radius:20px;background:#E8F0FB;color:var(--navy);font-size:12.5px}
 .vm-prog-h{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline;margin:4px 2px 10px;font-size:12.5px;color:var(--muted)}.vm-prog-h h3{margin:0;font-size:16px;color:var(--navy)}
-#vmProg{margin-bottom:16px}#vmProg[hidden]{display:none}#vmPics{display:grid;grid-template-columns:repeat(auto-fit,minmax(216px,1fr));gap:12px}
-.vm-pt{display:flex;flex-direction:column;gap:4px}.vm-pt-h{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:14px;color:var(--ink)}.vm-pt-h b{overflow-wrap:anywhere}.vm-pt-n{font-size:13px;color:var(--muted)}.vm-pt .dp-n{font-size:24px}
-.vm-pt .dp-bar{max-width:none;margin:2px 0 4px}
+#vmProg{margin-bottom:16px}#vmProg[hidden]{display:none}#vmPics{margin:0;padding:10px 8px 6px;overflow-x:auto}
+.vm-pg{width:100%;border-collapse:collapse;font-size:13px}.vm-pg th{padding:4px 12px 8px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--muted);font-size:12px;font-weight:600;text-align:left;white-space:nowrap}.vm-pg td{padding:9px 12px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink)}
+.vm-pg .num{text-align:right;font-variant-numeric:tabular-nums}.vm-pg td.num{font-size:15px;font-weight:600}.vm-pg td.nil{color:#8A94A3;font-weight:400}.vm-pg td.all{font-weight:800;color:var(--navy)}.vm-pg td.due{color:var(--orange-ink,#B34700);font-weight:800}.vm-pg td small{display:block;margin-top:2px;color:var(--muted);font-size:12px}
+.vm-pg button{border:0;padding:0;background:none;color:inherit;font:inherit;font-size:14px;font-weight:700;text-align:left;cursor:pointer}.vm-pg button:focus-visible{outline:2px solid var(--orange);outline-offset:3px;border-radius:4px}.vm-pg tbody tr{cursor:pointer}.vm-pg tbody tr:hover td{background:#F5F8FC}.vm-pg tbody tr:has([aria-pressed="true"]) td{background:#EAF1FA}.vm-pg tbody tr:has([aria-pressed="true"]) td:first-child{box-shadow:inset 3px 0 0 var(--orange)}.vm-pg tfoot td{border-bottom:0;font-weight:700}
+.vm-pg .vm-pg-bar{width:34%;min-width:120px}.vm-pg-bar span{display:flex;gap:2px;height:12px;border-radius:6px;overflow:hidden;background:var(--line)}.vm-pg-bar i{flex:1 1 0;min-width:4px}.vm-pg th i{display:inline-block;width:9px;height:9px;margin-right:6px;border-radius:3px}.vm-pg i.ok{background:var(--green)}.vm-pg i.ask{background:var(--amber)}.vm-pg i.no{background:#7A8798}.vm-pg i.todo{background:#C9DCF5}.vm-pg i.vm{background:#E3E8EF}
+@media (max-width:760px){.vm-pg .vm-pg-bar{display:none}.vm-pg th{white-space:normal;vertical-align:bottom;font-size:11px}.vm-pg th i{display:block;margin:0 0 3px auto}.vm-pg th,.vm-pg td{padding-left:4px;padding-right:4px}}
 #vmGroups{flex-wrap:wrap}#vmGroups:empty{display:none}#vmHint:empty{display:none}#vmInfo{margin:14px 0 0;padding-top:10px;border-top:1px solid var(--line)}#vmInfo:empty{display:none}
 .vm-who .vm-sku{display:flex;align-items:center;gap:2px;min-height:26px;flex-wrap:wrap}.vm-box{flex:none;display:grid;place-items:center;align-self:flex-start;height:80px;margin:-12px -4px -12px -14px;padding:0 4px 0 14px;cursor:pointer}.vm-box input{width:16px;height:16px;margin:0;accent-color:var(--orange);cursor:pointer}
 .vm-short thead th:first-child #vmAll{margin-right:14px}.vm-short .btn[data-op]:not(.primary){color:var(--muted)}.vm-short .btn[data-op]:not(.primary):hover{color:var(--red-ink)}
@@ -1134,7 +1137,7 @@ button.dp-tile{cursor:pointer;transition:border-color .15s,box-shadow .15s}butto
 .ev-box{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.ev-box p{margin:0 0 10px}#dpeRanges{display:grid;gap:8px;margin-bottom:10px}
 .ev-range{display:grid;grid-template-columns:64px 1fr 1fr auto;gap:10px;align-items:start}.ev-range>b{padding-top:28px;font-size:13px;color:var(--ink)}.ev-range label{display:grid;gap:4px;font-size:12px;font-weight:600;color:var(--muted)}.ev-range input{width:100%;box-sizing:border-box}.ev-range .btn{margin-top:20px;height:34px}
 @media (max-width:1000px){#vmFlow{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 0}}
-@media (max-width:760px){.vm-month{flex:1 1 100%}.vm-month select{flex:1;height:44px;font-size:16px}#vmTop .sk-tools{flex:1 1 auto}#vmTop .sk-tools .btn{flex:1 1 auto}#vmFlow{grid-template-columns:minmax(0,1fr);gap:10px}#vmPics{grid-template-columns:minmax(0,1fr);gap:8px}#vmEv .btn{margin-left:0;flex:1 0 100%}
+@media (max-width:760px){.vm-month{flex:1 1 100%}.vm-month select{flex:1;height:44px;font-size:16px}#vmTop .sk-tools{flex:1 1 auto}#vmTop .sk-tools .btn{flex:1 1 auto}#vmFlow{grid-template-columns:minmax(0,1fr);gap:10px}#vmEv .btn{margin-left:0;flex:1 0 100%}
   .vm-more-g{grid-template-columns:minmax(0,1fr)}.vm-box{margin:-12px -4px -12px -2px;padding:0 8px 0 2px}.vm-box input{width:20px;height:20px}.ev-range{grid-template-columns:1fr 1fr}.ev-range>b{grid-column:1/-1;padding:0}.ev-range .btn{grid-column:1/-1;margin:0}}
 
 /* ==== DARK THEME (generated by tools/gen_dark_css.py, do not edit by hand) ==== */
@@ -1865,8 +1868,25 @@ button.dp-tile{cursor:pointer;transition:border-color .15s,box-shadow .15s}butto
 :root[data-theme="dark"] .ev-tag{border-radius:20px;background:#202C3E;color:#C9DCF5}
 :root[data-theme="dark"] .vm-prog-h{color:var(--muted)}
 :root[data-theme="dark"] .vm-prog-h h3{color:#C9DCF5}
-:root[data-theme="dark"] .vm-pt-h{color:var(--ink)}
-:root[data-theme="dark"] .vm-pt-n{color:var(--muted)}
+:root[data-theme="dark"] .vm-pg{border-collapse:collapse}
+:root[data-theme="dark"] .vm-pg th{border:0;border-bottom:1px solid var(--line);background:none;color:var(--muted)}
+:root[data-theme="dark"] .vm-pg td{border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink)}
+:root[data-theme="dark"] .vm-pg td.nil{color:#9FABBC}
+:root[data-theme="dark"] .vm-pg td.all{color:#C9DCF5}
+:root[data-theme="dark"] .vm-pg td.due{color:var(--orange-ink,#FF6F10)}
+:root[data-theme="dark"] .vm-pg td small{color:var(--muted)}
+:root[data-theme="dark"] .vm-pg button{border:0;background:none;color:inherit}
+:root[data-theme="dark"] .vm-pg button:focus-visible{outline:2px solid var(--orange);outline-offset:3px;border-radius:4px}
+:root[data-theme="dark"] .vm-pg tbody tr:hover td{background:#20262E}
+:root[data-theme="dark"] .vm-pg tbody tr:has([aria-pressed="true"]) td{background:#212D3B}
+:root[data-theme="dark"] .vm-pg tfoot td{border-bottom:0}
+:root[data-theme="dark"] .vm-pg-bar span{border-radius:6px;background:var(--line)}
+:root[data-theme="dark"] .vm-pg th i{border-radius:3px}
+:root[data-theme="dark"] .vm-pg i.ok{background:var(--green)}
+:root[data-theme="dark"] .vm-pg i.ask{background:var(--amber)}
+:root[data-theme="dark"] .vm-pg i.no{background:#7A8798}
+:root[data-theme="dark"] .vm-pg i.todo{background:#273F5F}
+:root[data-theme="dark"] .vm-pg i.vm{background:#2F3741}
 :root[data-theme="dark"] #vmInfo{border-top:1px solid var(--line)}
 :root[data-theme="dark"] .vm-short .btn[data-op]:not(.primary){color:var(--muted)}
 :root[data-theme="dark"] .vm-short .btn[data-op]:not(.primary):hover{color:var(--red-ink)}

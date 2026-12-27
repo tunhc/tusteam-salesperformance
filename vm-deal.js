@@ -341,20 +341,23 @@ function drawProgress(){
   $('vmActs').innerHTML = (own && !own.done && !closed ? b(`data-done="${esc(me)}"`, 'Xong', 1) : '') + (!lead() ? '' : locked ? count(deals, r => r.final === 'run') ? b('data-act="final"', 'Tải danh sách cuối', !file || off) : '' : closed ? b('data-act="file"', 'Tải file gửi VM', !quoted) + (quoted ? asking.length ? b('data-act="asks"', `Chỉ tải ASIN trả giá (${asking.length})`, 1) : '' : b('data-act="reopen"', 'Mở lại')) + (quoted ? b('data-act="lock"', 'Khóa kỳ', !asking.length) : '') : b('data-act="close"', 'Chốt danh sách', 1)) + b('data-act="history"', 'Lịch sử');
   // first of all for the leader and the manager, last for viewers and guests; a PIC has their own part in the line on top
   const slot = $(lead() ? 'vmProgTop' : 'vmProgEnd'); if(!slot.contains($('vmProg'))) slot.append($('vmProg')); $('vmProg').hidden = solo() || unquoted();   // nor while everybody waits for the VM: no PIC has anything to do
-  const people = list.filter(p => p.pic !== VL.NOBODY), left = quoted ? people.filter(p => deals.some(r => WD.waits(r, p.pic, false))).length : 0;
-  $('vmProgSum').innerHTML = !people.length ? '' : (locked ? '' : quoted ? left ? `<b>${left}/${people.length} PIC</b> còn ASIN chờ quyết định. ` : 'Mọi PIC đã quyết định xong. ' : `<b>${people.filter(p => p.done).length}/${people.length} PIC</b> đã xong. `) + 'Bấm một PIC để chỉ xem ASIN của người đó.';
-  $('vmPics').innerHTML = !list.length ? '<div class="empty">Chưa có ASIN nào trong danh sách.</div>' : list.map(p => picTile(p, {quoted, locked, closed, state, note})).join('');
+  const people = list.filter(p => p.pic !== VL.NOBODY), now = quoted ? [...new Set(deals.map(r => r.pic))].filter(p => p !== VL.NOBODY) : [], left = now.filter(p => deals.some(r => WD.waits(r, p, false))).length;   // now: who has the SKU today, not at the closing
+  $('vmProgSum').innerHTML = !people.length ? '' : (locked ? '' : quoted ? left ? `<b>${left}/${now.length} PIC</b> còn ASIN chờ quyết định. ` : 'Mọi PIC đã quyết định xong. ' : `<b>${people.filter(p => p.done).length}/${people.length} PIC</b> đã xong. `) + 'Bấm một PIC để chỉ xem ASIN của người đó.';
+  $('vmPics').innerHTML = !list.length ? '<div class="empty">Chưa có ASIN nào trong danh sách.</div>' : picTable(list, {quoted, locked, closed, state, note});
   drawFlow({quoted, people}); drawRanges();
 }
-// One PIC: how many ASINs, how far, and a press shows only theirs. Open: the ASINs with dates; with the VM's prices: those decided; locked: those that run
-function picTile(p, {quoted, locked, closed, state, note}){
-  const own = quoted ? deals.filter(r => r.pic === p.pic) : [], n = f => own.filter(f).length, all = quoted ? own.length : p.skus.length, nobody = p.pic === VL.NOBODY;
-  const waits = n(r => WD.waits(r, p.pic, nobody)), noPrice = n(r => r.status === 'waiting' && !r.final), runs = n(r => r.final === 'run'), skips = n(r => r.final === 'skip'), late = n(r => r.final === 'wait');
-  const good = locked ? runs : quoted ? all - waits - noPrice : all - p.nodate, badgeHtml = locked ? '' : quoted ? waits ? `<span class="badge amber">${waits} chờ quyết định</span>` : noPrice ? '<span class="badge gray">Chờ giá VM</span>' : '<span class="badge green">Đã quyết định</span>' : nobody ? '<span class="badge amber">Cần gán PIC</span>' : state(p);
-  const says = locked ? [`${runs} sẽ chạy`, `${skips} không chạy`, late && `${late} chờ giá VM`] : quoted ? [`${good}/${all} đã quyết định`, noPrice && `${noPrice} chờ giá VM`] : [];
-  if(!locked && all) says.push(p.nodate ? `${p.nodate} chưa có ngày` : 'Đủ ngày chạy');
-  const when = [closed && !nobody ? p.done ? 'Đã báo xong danh sách:' : 'Chưa báo xong lúc chốt danh sách' : '', note(p)].filter(Boolean).join(' ');
-  return `<button type="button" class="dp-tile vm-pt" data-who="${esc(p.pic)}" aria-pressed="${F.pic === p.pic}"><span class="vm-pt-h"><b>${esc(picName(p.pic))}</b>${badgeHtml}</span><span class="vm-pt-n"><b class="dp-n">${all}</b> ASIN</span><span class="dp-bar" aria-hidden="true"><i class="${all && good === all ? 'good' : ''}" style="width:${all ? Math.round(good / all * 100) : 0}%"></i></span><span class="dp-s">${says.filter(Boolean).join(' · ')}</span>${when ? `<span class="dp-s">${when}</span>` : ''}</button>`;
+// One line a PIC: how many ASINs and what became of them, as a bar and in numbers; a press on the line shows only theirs. [label, colour of the bar, is it this one?]
+// Open: with or without dates; with the prices of the VM: the answers; locked: what runs. "Chờ" stays pale in the bar: the bar fills up as the answers come
+const PARTS = {open: [['Có ngày chạy', 'ok', r => !!r.start], ['Chưa có ngày', 'todo', r => !r.start]],
+  quoted: [['Đồng ý', 'ok', r => r.status === 'accepted'], ['Trả giá', 'ask', r => r.status === 'counter'], ['Từ chối', 'no', r => r.status === 'declined'], ['Chờ quyết định', 'todo', r => r.status === 'pending' || r.status === 'returned'], ['Chờ giá VM', 'vm', r => r.status === 'waiting', 1]],
+  locked: [['Sẽ chạy', 'ok', r => r.final === 'run'], ['Không chạy', 'no', r => r.final === 'skip'], ['Chờ giá VM', 'vm', r => r.final === 'wait', 1]]};
+function picTable(list, {quoted, locked, closed, state, note}){
+  const of = quoted ? deals : rows.filter(r => r.group === 'list'), who = quoted ? [...new Set(of.map(r => r.pic))].sort((a, b) => a.localeCompare(b, 'vi')).map(pic => list.find(p => p.pic === pic) || {pic}) : list;   // with prices: who has the SKU today, also one the VM added
+  const parts = PARTS[locked ? 'locked' : quoted ? 'quoted' : 'open'].filter(([, , is, rare]) => !rare || of.some(is)), noDate = quoted && !locked && of.some(r => !r.start);
+  const line = (own, head, last) => { const n = parts.map(([, , is]) => own.filter(is).length), all = own.length, num = (v, cls = '') => `<td class="num${v ? '' : ' nil'}${cls}">${v}</td>`;
+    return `${head}<td class="vm-pg-bar"><span aria-hidden="true">${parts.map(([, cls], i) => n[i] ? `<i class="${cls}" style="flex-grow:${n[i]}"></i>` : '').join('')}</span></td>${num(all, ' all')}${n.map((v, i) => num(v, parts[i][1] === 'todo' && v ? ' due' : '')).join('')}${noDate ? num(own.filter(r => !r.start).length) : ''}${closed ? '' : `<td>${last}</td>`}</tr>`; };
+  return `<table class="vm-pg"><thead><tr><th>PIC</th><th class="vm-pg-bar"></th><th class="num">Check</th>${parts.map(([label, cls]) => `<th class="num"><i class="${cls}" aria-hidden="true"></i>${label}</th>`).join('')}${noDate ? '<th class="num">Thiếu ngày</th>' : ''}${closed ? '' : '<th>Báo xong</th>'}</tr></thead><tbody>${who.map(p => { const nobody = p.pic === VL.NOBODY, when = nobody || !p.mark ? '' : note(p);
+      return line(of.filter(r => r.pic === p.pic), `<tr${when && closed ? ` title="Báo xong danh sách: ${esc(when)}"` : ''}><td><button type="button" data-who="${esc(p.pic)}" aria-pressed="${F.pic === p.pic}">${esc(picName(p.pic))}</button></td>`, nobody ? '<span class="badge amber">Cần gán PIC</span>' : `${state(p)}${when ? `<small>${when}</small>` : ''}`); }).join('')}</tbody>${who.length > 1 ? `<tfoot>${line(of, '<tr><td>Cả team</td>', '')}</tfoot>` : ''}</table>`;
 }
 // The four steps of a month, and in which one it is. Under each: who did it and when, or what is to be done.
 // A round is for the whole month. Once every PIC has answered and somebody asks for another price, the month is back at "Hỏi giá VM", with the next round
@@ -755,7 +758,7 @@ function build(page){
         <div class="dp-fbtn"><button class="btn small" id="vmClear" type="button" hidden>Xóa lọc</button></div></div>
       <div class="hint" id="vmHint"></div><div id="vmWarn"></div><div id="vmBar"></div><div id="vmTable"></div><div class="btr-src" id="vmInfo"></div></div>
     <div class="card" id="vmChart" hidden><div class="sk-head"><h3>ASIN qua từng bước</h3></div><div id="vmSteps"></div></div>
-    <div id="vmProgEnd"><section id="vmProg" aria-labelledby="vmProgT" hidden><div class="vm-prog-h"><h3 id="vmProgT">Tiến độ từng PIC</h3><span id="vmProgSum"></span></div><div id="vmPics"></div></section></div>`;
+    <div id="vmProgEnd"><section id="vmProg" aria-labelledby="vmProgT" hidden><div class="vm-prog-h"><h3 id="vmProgT">Tiến độ từng PIC</h3><span id="vmProgSum"></span></div><div class="card" id="vmPics"></div></section></div>`;
   const show = (m, part = '') => { restore(); month = m; detail = null; group = part; F.todo = false; picked.clear(); say(''); draw(); refreshList(); };
   $('vmMonth').onchange = e => show(e.target.value);
   $('vmLeft').onclick = e => { const b = e.target.closest('[data-left]'); if(!b || busy) return; restore(); F.own = false; ['pic', 'pl', 'lc', 'why', 'st', 'holder', 'q'].forEach(k => { F[k] = ''; }); $('vmQ').value = ''; show(b.dataset.left, b.dataset.part || 'late'); };
@@ -770,7 +773,7 @@ function build(page){
   $('vmReload').onclick = () => { if(!busy) load(); };
   $('vmState').onclick = e => { if(e.target.closest('#vmOpen')) openList(); };
   // a PIC of the progress: only their ASINs, once more = everybody
-  $('vmProg').onclick = e => { const b = e.target.closest('[data-who]'); if(!b || busy) return; const who = b.dataset.who; touch('pic', F.pic === who ? '' : who); again(); const now = $('vmPics').querySelector(`[data-who="${CSS.escape(who)}"]`); if(now) now.focus({preventScroll: true}); };
+  $('vmProg').onclick = e => { const tr = e.target.closest('tr'), b = tr && tr.querySelector('[data-who]'); if(!b || busy) return; const who = b.dataset.who; touch('pic', F.pic === who ? '' : who); again(); const now = $('vmPics').querySelector(`[data-who="${CSS.escape(who)}"]`); if(now) now.focus({preventScroll: true}); };
   $('vmClear').onclick = () => { ['pic', 'pl', 'lc', 'why', 'st', 'holder', 'q'].forEach(k => touch(k, '')); $('vmQ').value = ''; again(); $('vmQ').focus(); };
   $('vmTop').onclick = e => { const b = e.target.closest('[data-act],[data-done]'); if(!b) return;
     if(b.dataset.done) reportDone(b.dataset.done); else ({close: closeList, file: () => downloadFile(), asks: downloadAsks, final: downloadFinal, lock: () => VmLock.open(offerPage), reopen, history: openHistory, events: () => detail.events.length ? eventBox.list() : eventBox.edit(null)})[b.dataset.act](); };
