@@ -74,9 +74,36 @@ const statusBadge = r => `<span class="badge ${VQ.LABELS[r.state][1]}">${VQ.LABE
 const SAID = {accepted: ['ok', () => 'Đồng ý'], counter: ['ask', r => `Trả giá ${usd(r.askPrice)} / ${usd(r.askFunding)}`], declined: ['no', () => 'Từ chối']};
 const answerCell = r => r.final || !SAID[r.status] ? (r.status === 'pending' && !r.final ? `<span class="vm-none">${solo() ? 'Chưa quyết định' : `Chờ ${esc(r.awaits)}`}</span>` : statusBadge(r)) + statusNotes(r)
   : `<span class="vm-said ${SAID[r.status][0]}">${VmOffer.TICK}${SAID[r.status][1](r)}</span>${small(r.decidedAt && `${solo() ? '' : esc(r.decidedBy) + ' '}${clock(r.decidedAt)}`, r.status === 'counter' && 'chờ VM trả lời')}${statusNotes(r)}`;
+// The numbers of now next to a quote. live: what was asked for them, undefined = not asked, null = on its way, false = could not be read. stockNow: VL.now()
+let live = {}, stockNow = null;
+const WAIT = '<span class="vm-none" title="Đang tải">…</span>', yearNow = () => live.year ? live.year.year : INV.yearOf(nums ? nums.max : today()).year;
+const ask1 = (k, read) => { if(live[k] !== undefined) return; const me = live; me[k] = null; read().catch(e => { console.error(e); return false; }).then(v => { me[k] = v; if(me === live && deals.length) drawTable(); }); };
+function readNow(){
+  const asins = deals.map(r => r.asin).sort(), get = (t, cols) => V2.h.selectAll(t, q => q.in('asin', asins), cols);
+  live.ask = 'price ' + asins.join();   // other ASINs, other prices
+  ask1(live.ask, () => Promise.all([get('keepa_prices', 'asin,sku,buybox_current,keepa_updated_at'), get('keepa_products', 'asin,buybox,keepa_last_update,no_listing')]).then(x => V2.priceMaps(...x)));
+  if(nums) ask1('year', () => INV.year(nums.skus.map(s => s.sku), nums.skus.filter(s => !isInactiveSku(s)).map(s => s.sku), nums));
+  try { stockNow = nums && VL.now(deals, nums, live.year || null, VL.startDay(month, today()), INV); } catch(e){ console.error(e); stockNow = new Map(); }
+  ['ams', 'moc'].forEach(k => { dealCol(k + 'Y')[1] = `${k.toUpperCase()} ${yearNow()}`; });
+}
+// the Buy Box of Keepa, the same row the decision dialog takes; no price of our own sales in its place
+const priceNow = r => { const m = live[live.ask]; return m ? V2.priceNow({sku: r.sku, asin: r.asin}, m).cur : null; };
+const nowPrice = r => live[live.ask] === null ? WAIT : usd(priceNow(r) || null);
+const nowOf = (r, k) => ((stockNow && stockNow.get(r.sku)) || {})[k] ?? null;
+const nowCell = (k, f) => r => { const v = nowOf(r, k); return v !== null ? f(v) : (!nums && !numsError) || (k.endsWith('Y') && nums && !live.year && live.year !== false) ? WAIT : '—'; };
+const nowSort = k => r => nowOf(r, k) ?? (k.startsWith('moc') && nowOf(r, 'inv') > 0 ? Infinity : -1);   // stock without sales lasts for ever
+const f1 = v => v.toFixed(1);
+// two numbers of one kind in one column: [key, what it is called there]
+const pairCell = (...ks) => r => `<span class="vm-2">${ks.map(([k, label], i) => `<small>${label || yearNow()}</small><${i ? 'span' : 'b'}>${dealCell(k)(r)}</${i ? 'span' : 'b'}>`).join('')}</span>`;
+const PAIRS = {ams: [['ams3', '3M'], ['amsY', '']], moc: [['moc3', '3M'], ['mocY', '']], inv: [['inv', 'Nay'], ['invDeal', 'Tới deal']]};
+const PAIR_TIP = {ams: () => '<span class="tip-h">AMS và MOC tính thế nào?</span><span class="tip-l"><b>AMS</b>: số bán trung bình mỗi 30 ngày. Ngày nghi hết hàng không tính vào.</span><span class="tip-l"><b>MOC</b>: tồn hiện tại đủ bán mấy tháng (tồn ÷ AMS).</span>'
+    + `<span class="tip-l"><b>3M</b>: 90 ngày gần nhất. <b>${yearNow()}</b>: ${INV.yearOf(nums ? nums.max : today()).to.endsWith('-12-31') ? 'cả năm' : 'từ đầu năm tới nay'}.</span><span class="tip-p">Cùng cách tính với tab Inventory.</span>`,
+  inv: () => `<span class="tip-h">Tồn kho</span><span class="tip-l"><b>Nay</b>: hàng bán được đang có ở Y4A và Amazon.</span><span class="tip-l"><b>Tới deal</b>: tồn nay cộng hàng về trước ngày deal bắt đầu. ASIN chưa chọn ngày thì tính tới ${dmy(VL.startDay(month, today()))}.</span><span class="tip-p">Chưa trừ số bán từ nay tới ngày deal.</span>`};
 // the same for the ASINs of a closed month (rows of VQ.term())
 const DEAL_COLS = [['sku', 'SKU', 0, r => esc(r.sku)], ['', '', 0, r => r.final ? `<span class="vk-act">${r.final === 'wait' && lead() ? `${VF.monthOver(month, today()) ? '' : `<button class="btn small primary" type="button" data-late="${esc(r.asin)}" aria-label="Nhập giá ${esc(r.sku)}">Nhập giá</button>`}<button class="btn small" type="button" data-drop="${esc(r.asin)}" aria-label="Không chạy ${esc(r.sku)}">Không chạy</button>` : lead() ? lockedActs(r) : ''}<button class="btn small" type="button" data-open="${esc(r.asin)}" aria-label="Mở ${esc(r.sku)}">Xem</button></span>` : `<button class="btn small${WD.waits(r, mine(), lead()) ? ' primary' : ''}" type="button" data-open="${esc(r.asin)}" aria-label="Mở ${esc(r.sku)}">${can(r) && r.status !== 'waiting' ? r.status === 'pending' || r.status === 'returned' ? 'Quyết định' : 'Đổi quyết định' : 'Xem'}</button>`], ['asin', 'ASIN', 0, r => asinCell(r) + (r.extra ? ' <span class="badge gray">VM tự thêm</span>' : '')], ['name', 'Tên sản phẩm', 0, r => esc(r.name)],
   ['status', 'Trạng thái', 0, r => statusBadge(r) + statusNotes(r), r => VQ.LABELS[r.state][0]],
+  ['now', 'Giá hiện tại', 1, r => nowPrice(r), r => priceNow(r) ?? -1], ['ams3', 'AMS 3M', 1, nowCell('ams3', f1), nowSort('ams3')], ['amsY', 'AMS năm', 1, nowCell('amsY', f1), nowSort('amsY')], ['moc3', 'MOC 3M', 1, nowCell('moc3', cover), nowSort('moc3')], ['mocY', 'MOC năm', 1, nowCell('mocY', cover), nowSort('mocY')],
+  ['inv', 'Tồn hiện tại', 1, nowCell('inv', int), nowSort('inv')], ['nowY4a', 'Tồn Y4A', 1, nowCell('y4a', int)], ['nowAmz', 'Tồn AMZ', 1, nowCell('amz', int)], ['nowInc', 'Hàng về trước ngày deal', 1, nowCell('inc', int)], ['invDeal', 'Tồn tới ngày deal', 1, nowCell('invDeal', int), nowSort('invDeal')],
   ['holder', 'Đang chờ ai', 0, r => esc(r.awaits) || 'Không chờ ai'], ['price', 'Giá VM', 1, r => usd(r.price) + versus(r, 'price')], ['funding', 'Funding / unit', 1, r => usd(r.funding) + versus(r, 'funding')], ['round', 'Vòng', 1, r => r.round ?? '—'],
   ['ask', 'PIC đề nghị', 1, r => r.status === 'counter' ? `${usd(r.askPrice)} / ${usd(r.askFunding)}` : '—', r => r.status === 'counter' ? r.askPrice : -1],
   ['cm3', 'CM3 mỗi unit', 1, r => { const v = cm3Of(r); return v === null ? '—' : `<span${v < 0 ? ' class="dp-bad"' : ''}>${WD.usd(v)}</span>${r.reason ? `<small class="sk-was">${esc(r.reason)}</small>` : ''}`; }, r => cm3Of(r) ?? -Infinity], ['units', 'Unit dự kiến', 1, r => decidedOf(r) && r.units !== null ? int(r.units) : '—', r => decidedOf(r) ? r.units ?? -1 : -1], ['total', 'Tổng funding', 1, r => decidedOf(r) && r.total !== null ? '$' + int(r.total) : '—', r => decidedOf(r) ? r.total ?? -1 : -1],
@@ -109,16 +136,16 @@ const unitsCell = r => decidedOf(r) && r.units !== null ? pair(`<b>${int(r.units
 const SHORT = {
   list: [['sku', 'ASIN', whoCell], ['why', 'Lý do', r => listCell('why')(r)], ['moc', 'MOC 3M', r => pair(`<b>${cover(r.moc)}</b>`, r.after !== r.moc && `${cover(r.after)} khi cộng ${int(r.inc)} hàng về`)],
     ['y4a', 'Tồn kho', r => pair(`<b>${int(r.y4a + r.amz)}</b> unit`, `Y4A ${int(r.y4a)} · AMZ ${int(r.amz)}`)], ['ams', 'AMS 3M', r => r.ams.toFixed(1)], ['start', 'Ngày chạy', whenCell], ['pic', 'PIC', picCell], ['', '', doCell(r => isClosed() ? '' : listCell('')(r))]],
-  deal: [['sku', 'ASIN', whoCell], ['status', 'Trạng thái', r => dealCell('status')(r) + (r.awaits && r.status !== 'waiting' ? small(`Đang chờ ${solo() && r.awaits === mine() ? 'bạn' : esc(r.awaits)}`) : '')], ['price', 'Giá VM', r => `<b>${usd(r.price)}</b>${versus(r, 'price')}` + (r.status === 'counter' ? small(`PIC đề nghị ${usd(r.askPrice)}`) : '')],
-    ['funding', 'Funding / unit', r => dealCell('funding')(r) + (r.status === 'counter' ? small(`PIC đề nghị ${usd(r.askFunding)}`) : '')], ['cm3', 'CM3 mỗi unit', r => dealCell('cm3')(r)],
+  deal: [['sku', 'ASIN', whoCell], ['status', 'Trạng thái', r => dealCell('status')(r) + (r.awaits && r.status !== 'waiting' ? small(`Đang chờ ${solo() && r.awaits === mine() ? 'bạn' : esc(r.awaits)}`) : '')], ['now', 'Giá hiện tại', r => dealCell('now')(r)], ['price', 'Giá VM', r => `<b>${usd(r.price)}</b>${versus(r, 'price')}` + (r.status === 'counter' ? small(`PIC đề nghị ${usd(r.askPrice)}`) : '')],
+    ['funding', 'Funding / unit', r => dealCell('funding')(r) + (r.status === 'counter' ? small(`PIC đề nghị ${usd(r.askFunding)}`) : '')], ...Object.entries({ams: 'AMS', moc: 'MOC', inv: 'Tồn kho'}).map(([k, label]) => [k, label, pairCell(...PAIRS[k])]), ['cm3', 'CM3 mỗi unit', r => dealCell('cm3')(r)],
     ['units', 'Dự kiến', r => unitsCell(r)], ['start', 'Ngày chạy', whenCell], ['pic', 'PIC', picCell], ['', '', doCell(r => dealCell('')(r))]],
-  one: [['sku', 'ASIN', whoCell], ['status', 'Quyết định', answerCell], ['price', 'Giá VM', r => r.price === null ? '—' : `<b>${usd(r.price)}</b>${versus(r, 'price')}`], ['funding', 'Funding / unit', r => dealCell('funding')(r)], ['cm3', 'CM3 mỗi unit', r => dealCell('cm3')(r)],
+  one: [['sku', 'ASIN', whoCell], ['status', 'Quyết định', answerCell], ['now', 'Giá hiện tại', r => dealCell('now')(r)], ['price', 'Giá VM', r => r.price === null ? '—' : `<b>${usd(r.price)}</b>${versus(r, 'price')}`], ['funding', 'Funding / unit', r => dealCell('funding')(r)], ...Object.entries({ams: 'AMS', moc: 'MOC', inv: 'Tồn kho'}).map(([k, label]) => [k, label, pairCell(...PAIRS[k])]), ['cm3', 'CM3 mỗi unit', r => dealCell('cm3')(r)],
     ['units', 'Dự kiến', r => unitsCell(r)], ['start', 'Ngày chạy', r => pair(!r.final && (r.status === 'pending' || r.status === 'returned') ? r.start ? `${dm(r.start)} – ${dm(r.end)}` : '—' : dates(r), esc(eventName(r)))], ['pic', 'PIC', picCell], ['', '', doCell(r => dealCell('')(r))]],
   ask: [['sku', 'ASIN', whoCell], ['askPrice', 'Giá PIC đề nghị', r => pair(`<b>${usd(r.askPrice)}</b>`, `VM ${usd(r.price)}, chênh ${VQ.diff(r.askPrice, r.price)}`)], ['askFunding', 'Funding PIC đề nghị', r => pair(`<b>${usd(r.askFunding)}</b>`, `VM ${usd(r.funding)}, chênh ${VQ.diff(r.askFunding, r.funding)}`)],
     ['cm3', 'CM3 tại giá đề nghị', r => cellOf(ASK_COLS, 'cm3')(r)], ['sent', 'File gửi VM', r => cellOf(ASK_COLS, 'sent')(r)], ['pic', 'PIC', r => picCell(r) + small(esc(r.picNote))], ['', '', doCell(r => dealCell('')(r))]]};
 // what opens under a row: every column of COLS, DEAL_COLS and ASK_COLS, but the SKU, the buttons and the dates, which stand in the row
 const DETAIL = {list: [['Tồn kho và sức bán', ['moc', 'after', 'inc', 'ams', 'y4a', 'amz']], ['Sản phẩm', ['name', 'asin', 'pl', 'lifecycle', 'channel']], ['Deal', ['why', 'event', 'pic']]],
-  deal: [['VM báo giá', ['price', 'funding', 'round', 'lowest', 'vrp', 'list', 'was', 'note']], ['Quyết định', ['status', 'holder', 'ask', 'cm3', 'units', 'total', 'po']], ['Sản phẩm', ['name', 'asin', 'event', 'pic', 'pl', 'lifecycle', 'channel']]],
+  deal: [['VM báo giá', ['now', 'price', 'funding', 'round', 'lowest', 'vrp', 'list', 'was', 'note']], ['Quyết định', ['status', 'holder', 'ask', 'cm3', 'units', 'total', 'po']], ['Tồn kho và sức bán hiện nay', ['ams3', 'amsY', 'moc3', 'mocY', 'inv', 'nowY4a', 'nowAmz', 'nowInc', 'invDeal']], ['Sản phẩm', ['name', 'asin', 'event', 'pic', 'pl', 'lifecycle', 'channel']]],
   ask: [['Giá', ['price', 'askPrice', 'dPrice']], ['Funding', ['funding', 'askFunding', 'dFunding', 'cm3']], ['PIC và file', ['name', 'asin', 'pic', 'picNote', 'sent']]]};
 DETAIL.one = DETAIL.deal;
 const kindOf = cols => cols === COLS ? 'list' : cols === ASK_COLS ? 'ask' : group === 'one' ? 'one' : 'deal';
@@ -223,7 +250,7 @@ async function loadNumbers(){
 }
 async function load(){
   const me = ++run;
-  $('vmReload').disabled = true; nums = catalog = null; numsError = ''; listsError = ''; detail = null; costs.clear(); VmBudget.forget(); say(''); draw();
+  $('vmReload').disabled = true; nums = catalog = null; live = {}; numsError = ''; listsError = ''; detail = null; costs.clear(); VmBudget.forget(); say(''); draw();
   const reading = loadNumbers().then(value => ({value}), error => ({error}));
   numsReady = reading.then(n => { if(me === run && n.value) nums = n.value; });
   const [n] = await Promise.all([reading, refreshList()]);
@@ -492,7 +519,7 @@ function drawTable(){
   const ofDeals = group in CLOSED && group !== 'list', columns = columnsOf(group); sort = group === 'counter' ? SORT.counter : ofDeals ? SORT.deal : SORT.list;
   $('vmWhy').disabled = ofDeals && group !== 'one';   // the reasons are those of the list, status and holder those of the quoted month
   ['vmSt', 'vmHolder'].forEach(id => { $(id).disabled = !ofDeals; $(id).parentElement && ($(id).parentElement.hidden = !closed || !detail.round); });
-  drawChart();
+  drawChart(); if(ofDeals) readNow();
   const editor = lead() || !!mine(), wrap = $('vmTable').querySelector('.tablewrap'), was = wrap && [$('vmTable').dataset.of, wrap.scrollTop, wrap.scrollLeft], of = [month, closed, group, group === 'step' && step, sort.key, sort.dir].join();
   const po = lead() ? deals.filter(r => r.status === 'waiting' && r.po && !r.final) : [];
   $('vmWarn').innerHTML = closed && !catalog ? notice('Không tải được danh sách SKU nên chưa hiện được giá VM. Bấm Tải lại để thử lại.')
@@ -506,7 +533,8 @@ function drawTable(){
   shown = (group === 'step' ? stepRows() : hit.filter(r => inPart(r, group))).sort((a, b) => { const x = by(a), y = by(b); return first(a) - first(b) || sort.dir * (col[2] ? (x === y ? 0 : x - y) : String(x).localeCompare(String(y), 'vi')) || (a.sku < b.sku ? -1 : 1); });
   const kept = group in CLOSED ? shown.filter(r => may(r) && !shutPls.has(partOf(r))) : [];
   [...picked].forEach(k => { if(!kept.some(r => r.sku === k)) picked.delete(k); });   // only what is on screen can be chosen
-  const head = ([k, label, num]) => !k ? '<th></th>' : `<th${num ? ' class="num"' : ''} aria-sort="${sort.key === k ? sort.dir > 0 ? 'ascending' : 'descending' : 'none'}">${k === 'sku' && kept.length ? '<input type="checkbox" id="vmAll" aria-label="Chọn tất cả"> ' : ''}<button type="button" class="sk-sort" data-sort="${k}">${label}${sort.key === k ? sort.dir > 0 ? ' ▲' : ' ▼' : ''}</button>${k === 'units' ? DealRules.forecastTip() : ''}</th>`;
+  const arrow = k => sort.key === k ? sort.dir > 0 ? ' ▲' : ' ▼' : '', ends = ks => ks.includes(sort.key) ? sort.dir > 0 ? 'ascending' : 'descending' : 'none';
+  const head = ([k, label, num]) => !k ? '<th></th>' : ofDeals && group !== 'counter' && PAIRS[k] ? `<th class="vm-th2" aria-sort="${ends(PAIRS[k].map(p => p[0]))}">${label}${PAIR_TIP[k] && window.tipI ? window.tipI(PAIR_TIP[k]()) : ''}<span>${PAIRS[k].map(([s, name]) => `<button type="button" class="sk-sort" data-sort="${s}" aria-label="Sắp theo ${dealCol(s)[1]}">${name || yearNow()}${arrow(s)}</button>`).join('')}</span></th>` : `<th${num ? ' class="num"' : ''} aria-sort="${sort.key === k ? sort.dir > 0 ? 'ascending' : 'descending' : 'none'}">${k === 'sku' && kept.length ? '<input type="checkbox" id="vmAll" aria-label="Chọn tất cả"> ' : ''}<button type="button" class="sk-sort" data-sort="${k}">${label}${sort.key === k ? sort.dir > 0 ? ' ▲' : ' ▼' : ''}</button>${k === 'units' ? DealRules.forecastTip() : ''}</th>`;
   const of1 = all.filter(r => (group === 'step' ? !!r.status : inPart(r, group)) && (!solo() || has('pic', '', text(r.pic), owners.get(r.sku)))), found = !shown.length && searched() && boxed() ? of1.filter(quick).length : 0;   // found by the search, but the boxes leave them out
   drawCount(of1.length); if(boxes) boxes.refresh();
   $('vmTable').innerHTML = shown.length ? shortHtml(shown, columns, head)

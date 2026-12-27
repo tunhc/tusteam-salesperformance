@@ -44,6 +44,15 @@ function build(skus, nums, start, INV, items = new Map()){
       y4a, amz, tot, inc, ams: a.ams, moc, after, why, added: !!it.added, group: it.removed && why !== 'spt' ? 'removed' : !listed ? 'out' : asin ? 'list' : 'noasin'}, it);
   });
 }
+// The numbers of now of the ASINs with a quote. deals: rows with {sku, start}; year: INV.year(), null = not read (yet).
+// → Map sku → {ams3, amsY, moc3, mocY, y4a, amz, inv, inc, invDeal}; null = unknown (no stock row, or nothing sold), undefined = the year is not there
+function now(deals, nums, year, start, INV){
+  const starts = new Map(deals.map(r => [r.sku, {start_date: r.start || null}])), has = new Set([...nums.sell, ...nums.asin].map(r => r.sku));
+  return new Map(build(nums.skus.filter(s => starts.has(s.sku)), nums, start, INV, starts).map(r => {
+    const known = has.has(r.sku), of = v => known ? v : null, y = year ? INV.ams(year.by.get(r.sku), year.days, year.cal) : undefined;
+    return [r.sku, {ams3: r.ams, amsY: y && y.ams, moc3: of(r.moc), mocY: y && of(INV.moc(r.tot, y)), y4a: of(r.y4a), amz: of(r.amz), inv: of(r.tot), inc: of(r.inc), invDeal: of(r.tot + r.inc)}];
+  }));
+}
 // what a row of the page has besides the numbers: the stored decision, and the reasons it shows
 function row(r, it = {}){
   const fits = SUGGESTED.includes(r.why), on = r.group === 'list' || r.group === 'noasin';
@@ -81,5 +90,5 @@ function vmFile(XLSX, rows){
   return wb;
 }
 
-return {build, closed, progress, badDates, perAsin, vmFile, startDay, today, addMonths, REASON, NOBODY};
+return {build, now, closed, progress, badDates, perAsin, vmFile, startDay, today, addMonths, REASON, NOBODY};
 })();

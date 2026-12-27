@@ -106,6 +106,8 @@ INV.stock = function(s, As){
 };
 // "3M" = the 90 days up to the latest sales date; days: the ISO dates that have sales data
 INV.m3 = (days, max) => { const from = addD(max, -89); return {days: days.filter(d => d >= from && d <= max), cal: 90, from}; };
+// "năm" next to 3M on the VM deal page: this year. In its first 90 days it has less to say than 3M, so the whole year before stands there
+INV.yearOf = max => { const y = +max.slice(0, 4), year = String(addD(max, -89) < y + '-01-01' ? y - 1 : y); return {year, from: year + '-01-01', to: [year + '-12-31', max].sort()[0]}; };
 INV.moc = (tot, a) => a && a.ams > 0 ? tot / a.ams : null;
 // "ETA trong file": Current ETA, else Original ETA; null when the tracker has neither
 INV.etaFile = r => r.eta_salable_date || r.eta_salable_original || null;
@@ -247,6 +249,13 @@ INV.fresh = async function(skus, shown){
   if(!kept || !sameSales(kept.daily, sold, shown)) try { localStorage.removeItem(CACHE_K); } catch(e){}
   IV.newer = {sold, shown};
   return {inc, sell, asin, ...sold};
+};
+// the sales of the year for INV.ams(), next to `sold`, what INV.fresh gave: only the days before its 3 months are read.
+// → {year, days, cal, by}; as on this tab, the days with data are those of the SKUs the dashboard shows
+INV.year = async function(skus, shown, sold){
+  const {year, from, to} = INV.yearOf(sold.max), old = await dailyUnits(from, [to, addD(sold.max, -90)].sort()[0], [...new Set([...skus, ...shown])]);
+  const days = [...daysOf(shown.map(s => old.get(s)).filter(Boolean)), ...sold.days.filter(d => d >= from && d <= to)];
+  return {year, days, cal: daysBetween(from, to) + 1, by: new Map(skus.map(s => [s, new Map([...(old.get(s) || []), ...(sold.by.get(s) || [])])]))};
 };
 // are the 3 months of sales in D (IV.daily) the ones INV.fresh just read?
 function sameSales(D, sold, shown){

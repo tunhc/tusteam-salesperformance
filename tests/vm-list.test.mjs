@@ -221,6 +221,35 @@ test('REQ-04: MOC, AMS and stock equal those of the Inventory tab for every SKU 
   assert.equal(new Set([...inv.values()].map(r => r.moc3)).size, 10);
   assert.equal(vm.get('SK06').amz, 53);
 });
+// ---------------- the numbers of now next to a quote ----------------
+const yearDays = (from, to) => { const out = []; for(let d = from; d <= to; d = addD(d, 1)) out.push(d); return out; };
+test('AMS and MOC of 3M and of the year, and the stock, equal those of the Inventory tab', async () => {
+  db = sample(); fail = null; store = new Map(); Object.assign(INV._state, {sales: null, daily: null});
+  // the months before the 3 months: more sales, 40 days out of stock for SK03, a day nobody has a row of
+  db.sales.push(...yearDays('2025-11-01', addD(DAYS[0], -1)).filter(d => d !== '2026-03-03').flatMap((date, n) => TEN.flatMap((s, i) => i === 5 ? [] : [{sku: s.sku, date, units: i === 3 && n % 300 < 40 ? 0 : 10 + i + n % 5}])));
+  const shown = TEN.map(s => s.sku), n = await INV.fresh(db.skus.map(s => s.sku), shown), y = await INV.year(db.skus.map(s => s.sku), shown, n), inv = await tab();
+  assert.equal(y.year, '2026'); assert.equal(y.days[0], '2026-01-01'); assert.equal(y.days.at(-1), MAX); assert.ok(!y.days.includes('2026-03-03')); assert.equal(y.cal, 358);
+  const now = VL.now(TEN.map(s => ({sku: s.sku, start: ''})), {...n, skus: db.skus}, y, '2027-01-01', INV); assert.equal(now.size, 10);
+  inv.forEach((r, k) => { const x = now.get(k); assert.deepEqual([x.ams3, x.amsY, x.moc3, x.mocY, x.inv], [r.ams3, r.ams26, r.moc3, r.moc26, r.tot], k); });
+  assert.notEqual(now.get('SK03').amsY, now.get('SK03').ams3); assert.ok(inv.get('SK03').a26.nOos >= 40);
+});
+test('the year next to 3M: the running one, and in its first 90 days the whole year before', () => {
+  assert.deepEqual(INV.yearOf('2026-12-27'), {year: '2026', from: '2026-01-01', to: '2026-12-27'});
+  assert.deepEqual(INV.yearOf('2027-01-02'), {year: '2026', from: '2026-01-01', to: '2026-12-31'});
+  assert.equal(INV.yearOf('2027-03-30').year, '2026'); assert.equal(INV.yearOf('2027-03-31').year, '2027');
+});
+test('AMS of the year before, read in January: no day of the new year in it, no day twice', async () => {
+  const one = yearDays('2025-12-20', '2027-01-05').map(date => ({sku: 'SK00', date, units: date.startsWith('2026') ? 2 : 50}));
+  db = {...sample(), sales: one}; const n = await INV.fresh(['SK00'], ['SK00']), y = await INV.year(['SK00'], ['SK00'], n);
+  assert.equal(y.year, '2026'); assert.equal(y.days.length, 365); assert.equal(new Set(y.days).size, 365); assert.equal(INV.ams(y.by.get('SK00'), y.days, y.cal).ams, 60);
+});
+test('stock until the deal: with the lots that arrive before its own first day; what is unknown stays unknown', () => {
+  const o = nums({sell: [stock('AAA1', 200, 50)], sales: sells('AAA1', 100), inc: [lot('AAA1', 150, '2027-01-08')]}); o.skus = [sku('AAA1'), sku('BBB2')];
+  const of = start => VL.now([{sku: 'AAA1', start}, {sku: 'BBB2', start: ''}], o, null, '2027-01-01', INV), a = of('').get('AAA1');
+  assert.deepEqual([a.inv, a.inc, a.invDeal, a.y4a, a.amz], [250, 0, 250, 200, 50]); assert.equal(of('2027-01-11').get('AAA1').invDeal, 400);
+  assert.equal(a.amsY, undefined); assert.equal(a.mocY, undefined);   // the year was not read yet
+  const b = of('').get('BBB2'); assert.deepEqual([b.inv, b.invDeal, b.moc3], [null, null, null], 'no stock row is not a stock of 0');
+});
 test('REQ-04, 14: numbers that change while the Inventory tab has older ones kept: both show the new ones', async () => {
   db = sample(); store = new Map(); Object.assign(INV._state, {sales: null, daily: null});
   const before = await tab(); assert.ok(store.get('iv.salesCache.v1'), 'the tab keeps its sales history');
