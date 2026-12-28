@@ -67,7 +67,7 @@ async function open(page, again = {}){
     let list = null;
     try {
       const money = await Promise.race([VmBudget.read(months), new Promise((_, no) => { setTimeout(() => no(new Error('budget: no answer')), 15e3); })]), skus = page.skus();
-      if(skus) list = VF.budgets(p, money, m, now, x => { const s = skus.get(x.sku); return s ? {...s, hidden: isInactiveSku(s)} : {}; }, today);
+      if(skus) list = VF.budgets(p, money, m, now, x => { const s = skus.get(x.sku); return s ? {...s, hidden: isInactiveSku(s)} : {}; });
     } catch(e){ console.error(e); }
     if(!d.isConnected || me !== asked) return;
     if(!list) return box('<p>Chưa đọc được ngân sách nên chưa biết PL nào vượt. Vẫn khóa được, đóng rồi mở lại để thử lại.</p>');

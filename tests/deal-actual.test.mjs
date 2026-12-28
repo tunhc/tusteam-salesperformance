@@ -11,7 +11,7 @@ const v3 = source('js/v3.js'), cm3Calc = run('(() => {' + v3.slice(v3.indexOf('c
 const A = globalThis.DealActual, TODAY = '2027-01-09';
 const day = n => '2027-01-' + String(n).padStart(2, '0');
 // 10 days, 05 to 14/01, 100 units and $300 planned; the sales reach 08/01, the fourth day
-const DEAL = {id: 1, sku: 'AAA1', type: 'Best Deal', start_date: day(5), end_date: day(14), units: 100, cost: 300, status: 'Live', removed_at: null, returned_at: null};
+const DEAL = {id: 1, sku: 'AAA1', type: 'Best Deal', start_date: day(5), end_date: day(14), units: 100, cost: 300, status: 'Live', removed_at: null, request_at: null};
 const deal = over => ({...DEAL, ...over});
 const row = (n, units, promo = 0, sku = 'AAA1', split = [promo, 0, 0]) => [sku, day(n), units, units * 25, promo, ...split];
 const team = (from, to, not = [], hourly = []) => Object.fromEntries(Array.from({length: to - from + 1}, (_, i) => from + i).filter(n => !not.includes(n)).map(n => [day(n), hourly.includes(n)]));
@@ -57,7 +57,7 @@ test('E07-REQ-11: two deals of a SKU on the same days', () => {
 test('E07-REQ-12: which deals have sales', () => {
   const has = over => sold(10, over) !== null;
   [{removed_at: '2027-01-06T00:00:00Z'}, {status: 'Cancelled'}, {status: 'Rejected'}, {start_date: day(10)}].forEach(o => assert.equal(has(o), false, JSON.stringify(o)));
-  [{}, {returned_at: '2027-01-04T00:00:00Z'}, {status: 'New'}, {status: 'Completed'}].forEach(o => assert.equal(has(o), true, JSON.stringify(o)));   // the SKU itself, hidden or SPT, is not looked at
+  [{}, {request_at: '2027-01-04T00:00:00Z'}, {status: 'New'}, {status: 'Completed'}].forEach(o => assert.equal(has(o), true, JSON.stringify(o)));   // the SKU itself, hidden or SPT, is not looked at
 });
 test('a deal whose days changed after the sales were read waits for them', () => {
   const s = sales([row(5, 10)]);

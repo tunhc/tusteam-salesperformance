@@ -3,8 +3,10 @@
 --   deal_events, deal_plan, deal_plan_log   read by everybody who can sign in, written by the functions below only
 --   save_deal(), remove_deal()              PIC: deals of their own SKUs; leader / manager: every SKU
 --   fill_deal_numbers()                     same people: the numbers a deal could not have when it was saved
---   return_deal(), request_deal()           leader / manager: send a deal back before its first day, ask the PIC for something after it
---   settle_deal_request()                   PIC of the SKU, leader / manager: the request is dealt with
+--   ok_deals()                              leader / manager: fine with these deals. Nobody has to: a deal without it runs all the same
+--   undo_ok_deals()                         takes their own OK back, for two minutes: the button Hoàn tác after a slip
+--   say_deal()                              góp ý of a leader / manager, answer of the PIC of the SKU
+--   deal_notes(), deal_notes_see()          the bell of the top bar: what others did on the caller's deals; looked at
 --   save_deal_event(), delete_deal_event()  leader / manager
 --   deal_budget()                           target and spend of a month by Main PL, for the budget on the page. Reads only
 -- The CM3, the units and the maximum funding are worked out by the page (deal-calc.js, the one formula) and stored as they were
@@ -77,25 +79,36 @@ create table if not exists deal_plan (
 create index if not exists deal_plan_sku on deal_plan (sku);
 create index if not exists deal_plan_event on deal_plan (event_id);
 
--- Sent back by a leader before the first day: the deal stays in the plan and is out of the budget until the PIC changes it or the day comes.
--- Asked for by a leader once the deal runs: open until somebody marks it as dealt with. Both blank = nothing open
-alter table deal_plan add column if not exists returned_at timestamptz, add column if not exists returned_by text, add column if not exists returned_by_name text, add column if not exists return_reason text,
-  add column if not exists request_at timestamptz, add column if not exists request_by text, add column if not exists request_by_name text, add column if not exists request_text text;
+-- What a leader or manager said. It never stops a deal: one nobody looked at runs all the same. After the last day of a deal all of it is closed: nobody approves, comments or answers any more
+--   request_*  an open word of theirs, until the PIC answers it (say_deal) or they approve the deal; a change of the deal does not close it; blank = nothing open
+--   ok_*       they are fine with the deal as it is; goes when somebody changes what they looked at (save_deal)
+--   seen_at    the last time one of them dealt with it (OK, a góp ý, a deal they typed); blank = "Cần duyệt". Goes when the PIC changes a deal they were fine with
+--   said_at    their last góp ý since the last OK. The deal stays with those whatever the PIC answers or changes, until an OK; the bell tells them what the PIC did
+--   ok_was     what the OK put away (seen_at, said_at, request_*), for undo_ok_deals()
+-- The words themselves are in deal_plan_log. A database of before 28/12/2026 also has returned_* and return_reason: nothing uses them any more
+alter table deal_plan add column if not exists request_at timestamptz, add column if not exists request_by text, add column if not exists request_by_name text, add column if not exists request_text text,
+  add column if not exists ok_at timestamptz, add column if not exists ok_by text, add column if not exists ok_by_name text, add column if not exists seen_at timestamptz, add column if not exists said_at timestamptz, add column if not exists ok_was jsonb;
+update deal_plan set said_at = request_at, seen_at = coalesce(seen_at, request_at) where request_at is not null and said_at is null;   -- questions of before said_at
 
 -- Who changed what. The values are those of deal_log_value(); old null = new deal, new null = removed
 create table if not exists deal_plan_log (
   id              bigint generated always as identity primary key,
   deal_id         bigint not null references deal_plan(id),
   changed_at      timestamptz not null default clock_timestamp(),
-  action          text not null check (action in ('create', 'edit', 'fill', 'remove', 'return', 'request', 'settle')),   -- fill = numbers added once cost or price was there
+  action          text not null,                 -- see the check below
   old_value       jsonb,
   new_value       jsonb,
   changed_by      text not null,
   changed_by_name text
 );
-alter table deal_plan_log drop constraint if exists deal_plan_log_action_check;   -- a table made before the last three actions
-alter table deal_plan_log add constraint deal_plan_log_action_check check (action in ('create', 'edit', 'fill', 'remove', 'return', 'request', 'settle'));
+-- fill = numbers added once cost or price was there. ask = a góp ý of a leader; reply = the answer of the PIC. return, request, settle: before 28/12/2026
+alter table deal_plan_log drop constraint if exists deal_plan_log_action_check;
+alter table deal_plan_log add constraint deal_plan_log_action_check check (action in ('create', 'edit', 'fill', 'remove', 'ok', 'ask', 'reply', 'settle', 'return', 'request'));
+-- said = the words; undid = what this step of a PIC ended or came after: the OK of a leader ('ok') or their góp ý ('ask')
+alter table deal_plan_log add column if not exists said text, add column if not exists undid text check (undid in ('ok', 'ask'));
 create index if not exists deal_plan_log_deal on deal_plan_log (deal_id, id);
+-- the bell: up to which row of deal_plan_log somebody has looked. Read and written by deal_notes() and deal_notes_see() only
+create table if not exists deal_notes_seen (email text primary key, log_id bigint not null, seen_at timestamptz not null default now());
 
 -- Deals run on US Pacific days
 create or replace function deal_today() returns date language sql stable as $$ select (now() at time zone 'America/Los_Angeles')::date $$;
@@ -164,11 +177,11 @@ end $$;
 create or replace function deal_log_value(d deal_plan) returns jsonb
 language sql stable set search_path = public as $$
   select to_jsonb(d) - array['id', 'event_id', 'version', 'created_at', 'created_by', 'created_by_name', 'updated_at', 'updated_by', 'updated_by_name', 'removed_at', 'removed_by', 'removed_by_name',
-      'returned_at', 'returned_by', 'returned_by_name', 'request_at', 'request_by', 'request_by_name']
+      'returned_at', 'returned_by', 'returned_by_name', 'return_reason', 'request_at', 'request_by', 'request_by_name', 'request_text', 'ok_at', 'ok_by', 'ok_by_name', 'seen_at', 'said_at', 'ok_was']
     || jsonb_build_object('event', (select e.name from deal_events e where e.id = d.event_id))
 $$;
 -- a row as the browser may see it
-create or replace function deal_row(d deal_plan) returns jsonb language sql stable as $$ select to_jsonb(d) - array['created_by', 'updated_by', 'removed_by', 'returned_by', 'request_by'] $$;
+create or replace function deal_row(d deal_plan) returns jsonb language sql stable as $$ select to_jsonb(d) - array['created_by', 'updated_by', 'removed_by', 'returned_by', 'request_by', 'ok_by', 'ok_was'] $$;
 
 -- The three helpers that lock or write (deal_check_sku, deal_for_change, deal_store) are not security definer: they work inside the functions
 -- below, which are, and a direct call has no right to the table. The revoke at the end is not enough: PART B of supabase_auth.sql undoes it.
@@ -201,7 +214,7 @@ end $$;
 -- Errors: 42501 not allowed, 22023 wrong input ("Ô: vì sao"), PT409 (HTTP 409) changed or removed by somebody else meanwhile.
 create or replace function save_deal(p_id bigint, p_version int, p_deal jsonb, p_numbers jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare v_old deal_plan; v_new deal_plan; v_bad text; v_email text := lower(auth.jwt() ->> 'email'); v_name text := deal_user_name(); v_started boolean := false; v_nums jsonb;
+declare v_old deal_plan; v_new deal_plan; v_bad text; v_email text := lower(auth.jwt() ->> 'email'); v_name text := deal_user_name(); v_started boolean := false; v_nums jsonb; v_moved boolean; v_undid text;
 begin
   if not is_lead() and my_pic() is null then raise exception using errcode = '42501', message = 'Bạn không có quyền sửa kế hoạch deal.'; end if;
   if p_id is not null then v_old := deal_for_change(p_id, p_version); v_started := v_old.start_date <= deal_today(); end if;
@@ -236,9 +249,17 @@ begin
     v_new := jsonb_populate_record(v_new, v_nums);
     perform deal_check_numbers(v_new);
   end if;
-  -- a deal sent back counts as dealt with once one of the six inputs or the reason changed; note, status, promo and event do not
-  if (v_new.sku, v_new.type, v_new.start_date, v_new.end_date, v_new.price, v_new.funding, v_new.reason) is distinct from (v_old.sku, v_old.type, v_old.start_date, v_old.end_date, v_old.price, v_old.funding, v_old.reason) then
-    v_new.returned_at := null; v_new.returned_by := null; v_new.returned_by_name := null; v_new.return_reason := null;
+  -- What a leader said is about the deal as it was. A changed input ends their OK. It does not answer an open góp ý, only words do (say_deal), but like a new reason it is news to them; note, status, promo and event are neither.
+  -- After such an edit the deal is one to look at again, unless a leader has said something about it: then it stays with those (said_at). All this only for a PIC and a deal that is not over: an edit of a leader leaves the review where it was
+  if p_id is null then
+    v_new.seen_at := case when is_lead() then now() end;
+  elsif not is_lead() and greatest(v_old.end_date, v_new.end_date) >= deal_today() then
+    v_moved := (v_new.sku, v_new.type, v_new.start_date, v_new.end_date, v_new.price, v_new.funding, v_new.ads_rate) is distinct from (v_old.sku, v_old.type, v_old.start_date, v_old.end_date, v_old.price, v_old.funding, v_old.ads_rate);
+    if v_moved or (v_old.request_at is not null and v_new.reason is distinct from v_old.reason) then
+      v_undid := case when v_old.ok_at is not null then 'ok' when v_old.said_at is not null then 'ask' end;
+      v_new.seen_at := case when v_old.said_at is not null then v_old.seen_at end;
+      v_new.ok_at := null; v_new.ok_by := null; v_new.ok_by_name := null;
+    end if;
   end if;
   if v_new.cm3_deal < 0 and v_new.reason is null then
     raise exception using errcode = '22023', message = 'Lý do: CM3 tại giá deal đang âm, cần ghi lý do mới lưu được.';
@@ -246,17 +267,17 @@ begin
 
   if p_id is null then
     insert into deal_plan (sku, type, start_date, end_date, price, funding, event_id, status, promo_link, promo_code, note, reason, units_per_day, units_from, units_to, price_now, price_source, ads_rate,
-      lane, normal_price, cm3_normal, cm3_deal, max_funding, uplift_discount, uplift_type, units, missing, created_by, created_by_name, updated_by, updated_by_name)
+      lane, normal_price, cm3_normal, cm3_deal, max_funding, uplift_discount, uplift_type, units, missing, seen_at, created_by, created_by_name, updated_by, updated_by_name)
     values (v_new.sku, v_new.type, v_new.start_date, v_new.end_date, v_new.price, v_new.funding, v_new.event_id, v_new.status, v_new.promo_link, v_new.promo_code, v_new.note, v_new.reason, v_new.units_per_day, v_new.units_from,
-      v_new.units_to, v_new.price_now, v_new.price_source, v_new.ads_rate, v_new.lane, v_new.normal_price, v_new.cm3_normal, v_new.cm3_deal, v_new.max_funding, v_new.uplift_discount, v_new.uplift_type, v_new.units, v_new.missing,
+      v_new.units_to, v_new.price_now, v_new.price_source, v_new.ads_rate, v_new.lane, v_new.normal_price, v_new.cm3_normal, v_new.cm3_deal, v_new.max_funding, v_new.uplift_discount, v_new.uplift_type, v_new.units, v_new.missing, v_new.seen_at,
       v_email, v_name, v_email, v_name)
     returning * into v_new;
   else
     if v_new is not distinct from v_old then return deal_row(v_old); end if;
     v_new := deal_store(v_new, v_email, v_name);
   end if;
-  insert into deal_plan_log (deal_id, action, old_value, new_value, changed_by, changed_by_name)
-  values (v_new.id, case when p_id is null then 'create' else 'edit' end, case when p_id is not null then deal_log_value(v_old) end, deal_log_value(v_new), v_email, v_name);
+  insert into deal_plan_log (deal_id, action, old_value, new_value, undid, changed_by, changed_by_name)
+  values (v_new.id, case when p_id is null then 'create' else 'edit' end, case when p_id is not null then deal_log_value(v_old) end, deal_log_value(v_new), v_undid, v_email, v_name);
   return deal_row(v_new);
 end $$;
 
@@ -268,7 +289,7 @@ begin
   update deal_plan set sku = d.sku, type = d.type, start_date = d.start_date, end_date = d.end_date, price = d.price, funding = d.funding, event_id = d.event_id, status = d.status, promo_link = d.promo_link,
       promo_code = d.promo_code, note = d.note, reason = d.reason, units_per_day = d.units_per_day, units_from = d.units_from, units_to = d.units_to, price_now = d.price_now, price_source = d.price_source, ads_rate = d.ads_rate,
       lane = d.lane, normal_price = d.normal_price, cm3_normal = d.cm3_normal, cm3_deal = d.cm3_deal, max_funding = d.max_funding, uplift_discount = d.uplift_discount, uplift_type = d.uplift_type, units = d.units, missing = d.missing,
-      returned_at = d.returned_at, returned_by = d.returned_by, returned_by_name = d.returned_by_name, return_reason = d.return_reason,
+      ok_at = d.ok_at, ok_by = d.ok_by, ok_by_name = d.ok_by_name, seen_at = d.seen_at, said_at = d.said_at,
       request_at = d.request_at, request_by = d.request_by, request_by_name = d.request_by_name, request_text = d.request_text,
       version = version + 1, updated_at = now(), updated_by = p_email, updated_by_name = p_name
     where id = d.id returning * into v;
@@ -303,7 +324,7 @@ begin
   return deal_row(v);
 end $$;
 
--- What a leader writes on a deal, cleaned. Raises when it is blank
+-- What somebody writes on a deal, cleaned. Raises when it is blank
 create or replace function deal_said(p_text text, p_what text) returns text language plpgsql immutable as $$
 declare v text := nullif(btrim(p_text, E' \t\r\n'), '');
 begin
@@ -312,45 +333,99 @@ begin
   return v;
 end $$;
 
--- Before the first day only (US Pacific). A second time replaces the reason; the history keeps both
-create or replace function return_deal(p_id bigint, p_version int, p_reason text) returns jsonb
+drop function if exists return_deal(bigint, int, text);
+drop function if exists request_deal(bigint, int, text);
+
+-- A word on a deal, before or while it runs. Every one stays: they are rows of the history.
+--   of a leader or manager: a góp ý: the deal is "Đang góp ý" until the PIC answers it in words
+--   of the PIC of the SKU: the answer. Only where a leader has said something: before that there is the note of the deal
+-- An OK closes the talk: nobody writes any more, unless the PIC changes the deal, which ends the OK (save_deal)
+-- A góp ý makes a new version, so that a form of the PIC opened before it cannot answer it unread; an answer does not get in the way of a form
+drop function if exists say_deal(bigint, text, boolean);
+drop function if exists settle_deal_request(bigint, int);
+create or replace function say_deal(p_id bigint, p_text text) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare v_old deal_plan; v_new deal_plan; v_text text; v_email text := lower(auth.jwt() ->> 'email'); v_name text := deal_user_name();
+declare v_old deal_plan := deal_for_change(p_id, (select version from deal_plan where id = p_id)); v deal_plan := v_old; v_lead boolean := is_lead(); v_text text := deal_said(p_text, 'Nội dung');
+  v_email text := lower(auth.jwt() ->> 'email'); v_name text := deal_user_name();
 begin
-  if not is_lead() then raise exception using errcode = '42501', message = 'Chỉ leader hoặc manager trả deal được.'; end if;
-  v_text := deal_said(p_reason, 'Lý do trả về'); v_old := deal_for_change(p_id, p_version);
-  if v_old.start_date <= deal_today() then raise exception using errcode = '22023', message = 'Deal đã đến ngày bắt đầu nên không trả về được. Ghi yêu cầu để PIC xử lý trên Vendor Central.'; end if;
-  if v_old.return_reason = v_text then return deal_row(v_old); end if;
-  v_new := v_old; v_new.returned_at := now(); v_new.returned_by := v_email; v_new.returned_by_name := v_name; v_new.return_reason := v_text;
-  v_new := deal_store(v_new, v_email, v_name);
-  insert into deal_plan_log (deal_id, action, old_value, new_value, changed_by, changed_by_name) values (p_id, 'return', deal_log_value(v_old), deal_log_value(v_new), v_email, v_name);
-  return deal_row(v_new);
+  if v_old.ok_at is not null then raise exception using errcode = '22023', message = 'Deal này đã duyệt nên không góp ý thêm nữa.'; end if;
+  if v_old.end_date < deal_today() then raise exception using errcode = '22023', message = 'Deal này đã chạy xong nên không góp ý hay trả lời nữa.'; end if;
+  if not v_lead and v_old.said_at is null then raise exception using errcode = '22023', message = 'Deal này chưa có góp ý nào để trả lời.'; end if;
+  if v_lead then
+    v.request_at := now(); v.request_by := v_email; v.request_by_name := v_name; v.request_text := v_text; v.seen_at := now(); v.said_at := now();
+    v := deal_store(v, v_email, v_name);
+  else
+    update deal_plan set request_at = null, request_by = null, request_by_name = null, request_text = null where id = p_id returning * into v;
+  end if;
+  insert into deal_plan_log (deal_id, action, said, undid, changed_by, changed_by_name)
+  values (p_id, case when v_lead then 'ask' else 'reply' end, v_text, case when not v_lead then 'ask' end, v_email, v_name);
+  return deal_row(v);
 end $$;
 
--- From the first day on: before it the deal can be sent back
-create or replace function request_deal(p_id bigint, p_version int, p_text text) returns jsonb
+-- A leader or manager is fine with these deals: [{id, version: the one they saw}]. One that is not as they saw it, or cannot take an OK any more, is left alone and named:
+-- → {rows: [deal], skipped: [{id, why}]}
+create or replace function ok_deals(p_items jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare v_old deal_plan; v_new deal_plan; v_text text; v_email text := lower(auth.jwt() ->> 'email'); v_name text := deal_user_name();
+declare x record; v deal_plan; v_why text; v_rows jsonb := '[]'; v_skipped jsonb := '[]'; v_email text := lower(auth.jwt() ->> 'email'); v_name text := deal_user_name();
 begin
-  if not is_lead() then raise exception using errcode = '42501', message = 'Chỉ leader hoặc manager ghi yêu cầu được.'; end if;
-  v_text := deal_said(p_text, 'Yêu cầu'); v_old := deal_for_change(p_id, p_version);
-  if v_old.start_date > deal_today() then raise exception using errcode = '22023', message = 'Deal chưa đến ngày bắt đầu: dùng Trả về thay cho ghi yêu cầu.'; end if;
-  if v_old.request_text = v_text then return deal_row(v_old); end if;
-  v_new := v_old; v_new.request_at := now(); v_new.request_by := v_email; v_new.request_by_name := v_name; v_new.request_text := v_text;
-  v_new := deal_store(v_new, v_email, v_name);
-  insert into deal_plan_log (deal_id, action, old_value, new_value, changed_by, changed_by_name) values (p_id, 'request', deal_log_value(v_old), deal_log_value(v_new), v_email, v_name);
-  return deal_row(v_new);
+  if not is_lead() then raise exception using errcode = '42501', message = 'Chỉ leader hoặc manager duyệt deal được.'; end if;
+  if jsonb_typeof(p_items) is distinct from 'array' then raise exception using errcode = '22023', message = 'Chưa chọn deal nào.'; end if;
+  if jsonb_array_length(p_items) not between 1 and 500 then raise exception using errcode = '22023', message = 'Chọn từ 1 đến 500 deal.'; end if;
+  for x in select (i ->> 'id')::bigint id, max((i ->> 'version')::int) version from jsonb_array_elements(p_items) i group by 1 order by 1 loop
+    select * into v from deal_plan where id = x.id for update;
+    v_why := case when v.id is null or v.removed_at is not null then 'không còn trong kế hoạch' when v.version is distinct from x.version then format('vừa được %s đổi', coalesce(v.updated_by_name, 'người khác'))
+      when v.status in ('Cancelled', 'Rejected') then 'không chạy nữa' when v.end_date < deal_today() then 'đã chạy xong' end;
+    if v_why is not null then v_skipped := v_skipped || jsonb_build_object('id', x.id, 'why', v_why); continue; end if;
+    if v.ok_at is null then
+      update deal_plan set ok_at = now(), ok_by = v_email, ok_by_name = v_name, ok_was = jsonb_build_object('seen_at', seen_at, 'said_at', said_at, 'request_at', request_at, 'request_by', request_by, 'request_by_name', request_by_name, 'request_text', request_text),
+        seen_at = now(), said_at = null, request_at = null, request_by = null, request_by_name = null, request_text = null where id = x.id returning * into v;
+      insert into deal_plan_log (deal_id, action, changed_by, changed_by_name) values (x.id, 'ok', v_email, v_name);
+    end if;
+    v_rows := v_rows || deal_row(v);
+  end loop;
+  return jsonb_build_object('rows', v_rows, 'skipped', v_skipped);
 end $$;
 
-create or replace function settle_deal_request(p_id bigint, p_version int) returns jsonb
+-- A slip: the caller takes their own OK of the last two minutes back, and the deal stands where it stood before, a góp ý open again. The OK leaves the history and the bell too.
+-- One that is older, of somebody else, or ended by a change of the PIC is left alone. → {rows: [deal]}
+create or replace function undo_ok_deals(p_ids bigint[]) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare v_old deal_plan := deal_for_change(p_id, p_version); v_new deal_plan := v_old; v_email text := lower(auth.jwt() ->> 'email'); v_name text := deal_user_name();
+declare v deal_plan; v_at timestamptz; v_rows jsonb := '[]'; v_email text := lower(auth.jwt() ->> 'email');
 begin
-  if v_old.request_at is null then raise exception using errcode = '22023', message = 'Deal này không có yêu cầu nào đang mở.'; end if;
-  v_new.request_at := null; v_new.request_by := null; v_new.request_by_name := null; v_new.request_text := null;
-  v_new := deal_store(v_new, v_email, v_name);
-  insert into deal_plan_log (deal_id, action, old_value, new_value, changed_by, changed_by_name) values (p_id, 'settle', deal_log_value(v_old), deal_log_value(v_new), v_email, v_name);
-  return deal_row(v_new);
+  if not is_lead() then raise exception using errcode = '42501', message = 'Chỉ leader hoặc manager duyệt deal được.'; end if;
+  if coalesce(cardinality(p_ids), 0) not between 1 and 500 then raise exception using errcode = '22023', message = 'Chọn từ 1 đến 500 deal.'; end if;
+  for v in select * from deal_plan where id = any(p_ids) and removed_at is null and ok_by = v_email and ok_at > now() - interval '2 minutes' and ok_was is not null order by id for update loop
+    v_at := v.ok_at;
+    update deal_plan set ok_at = null, ok_by = null, ok_by_name = null, ok_was = null, seen_at = (v.ok_was ->> 'seen_at')::timestamptz, said_at = (v.ok_was ->> 'said_at')::timestamptz, request_at = (v.ok_was ->> 'request_at')::timestamptz,
+      request_by = v.ok_was ->> 'request_by', request_by_name = v.ok_was ->> 'request_by_name', request_text = v.ok_was ->> 'request_text' where id = v.id returning * into v;
+    delete from deal_plan_log where deal_id = v.id and action = 'ok' and changed_by = v_email and changed_at >= v_at;
+    v_rows := v_rows || deal_row(v);
+  end loop;
+  return jsonb_build_object('rows', v_rows);
+end $$;
+
+-- The bell of the top bar, for whoever calls: what others did in the last 30 days that concerns them, on deals that are not over, the latest first. Nobody else gets anything.
+--   a PIC: every OK and góp ý of a leader or manager on the deals of their SKUs. A leader or manager: every answer of a PIC, and every edit of an input after an OK or a góp ý
+-- → {unread, items: [{id, deal, sku, type, start, end, action, said, undid, at, by, old, new, fresh}]}
+create or replace function deal_notes() returns jsonb
+language sql stable security definer set search_path = public as $$
+  with me as (select lower(auth.jwt() ->> 'email') email, is_lead() lead, my_pic() pic),
+  own as (select d.* from me join deal_plan d on d.removed_at is null and d.end_date >= deal_today() left join skus s on s.sku = d.sku where me.lead or s.pic = me.pic),
+  n as (select l.*, d.sku, d.type, d.start_date, d.end_date, l.id > coalesce((select log_id from deal_notes_seen where email = me.email), 0) fresh
+    from me join own d on true join deal_plan_log l on l.deal_id = d.id
+    where l.changed_at > now() - interval '30 days' and l.changed_by <> me.email and case when me.lead then l.undid is not null else l.action in ('ok', 'ask') end),
+  top as (select * from n order by id desc limit 30)
+  select jsonb_build_object('unread', (select count(*) from n where fresh),
+    'items', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'deal', deal_id, 'sku', sku, 'type', type, 'start', start_date, 'end', end_date, 'action', action, 'said', said, 'undid', undid, 'at', changed_at, 'by', changed_by_name,
+      'old', case when action = 'edit' then old_value end, 'new', case when action = 'edit' then new_value end, 'fresh', fresh) order by id desc), '[]') from top))
+$$;
+-- everything up to this row of the history has been looked at
+create or replace function deal_notes_see(p_id bigint) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not is_lead() and my_pic() is null then raise exception using errcode = '42501', message = 'Tài khoản này không có thông báo.'; end if;
+  insert into deal_notes_seen (email, log_id) select lower(auth.jwt() ->> 'email'), least(p_id, max(id)) from deal_plan_log having least(p_id, max(id)) is not null
+    on conflict (email) do update set log_id = greatest(deal_notes_seen.log_id, excluded.log_id), seen_at = now();
 end $$;
 
 -- What the budget of a month rests on, by Main PL, over the SKUs Tracking Target shows by default: not the SPT channel, not the hidden
@@ -442,6 +517,8 @@ end $$;
 alter table deal_events enable row level security;
 alter table deal_plan enable row level security;
 alter table deal_plan_log enable row level security;
+alter table deal_notes_seen enable row level security;   -- and no policy: nobody reads or writes it from the browser
+revoke all on deal_notes_seen from anon, authenticated;
 drop policy if exists "member read deal_events" on deal_events;
 create policy "member read deal_events" on deal_events for select to authenticated using ((select public.is_member()));
 drop policy if exists "member read deal_plan" on deal_plan;
@@ -454,7 +531,7 @@ declare t text; f text; v_cols text; v_ai boolean := exists (select 1 from pg_ro
 begin
   foreach t in array array['deal_events', 'deal_plan', 'deal_plan_log'] loop
     select string_agg(quote_ident(column_name), ', ' order by ordinal_position) into v_cols from information_schema.columns
-      where table_schema = 'public' and table_name = t and column_name not in ('created_by', 'updated_by', 'removed_by', 'changed_by', 'returned_by', 'request_by');
+      where table_schema = 'public' and table_name = t and column_name not in ('created_by', 'updated_by', 'removed_by', 'changed_by', 'returned_by', 'request_by', 'ok_by', 'ok_was');   -- ok_was holds the email of a góp ý
     execute format('revoke all on %I from anon, authenticated', t);
     execute format('grant select (%s) on %I to authenticated', v_cols, t);
     execute format('grant all on %I to service_role', t);
@@ -470,7 +547,7 @@ begin
     execute format('revoke all on function %s from public, anon, authenticated', f);
   end loop;
   foreach f in array array['save_deal(bigint, int, jsonb, jsonb)', 'fill_deal_numbers(bigint, int, jsonb)', 'remove_deal(bigint, int)', 'save_deal_event(bigint, int, jsonb)', 'delete_deal_event(bigint, int)',
-    'return_deal(bigint, int, text)', 'request_deal(bigint, int, text)', 'settle_deal_request(bigint, int)', 'deal_budget(date)', 'deal_today()'] loop   -- deal_today: deal_budget runs as the caller
+    'say_deal(bigint, text)', 'ok_deals(jsonb)', 'undo_ok_deals(bigint[])', 'deal_notes()', 'deal_notes_see(bigint)', 'deal_budget(date)', 'deal_today()'] loop   -- deal_today: deal_budget runs as the caller
     execute format('revoke all on function %s from public, anon', f);
     execute format('grant execute on function %s to authenticated, service_role', f);
   end loop;

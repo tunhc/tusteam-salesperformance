@@ -172,49 +172,106 @@ begin
   perform pg_temp.is(pg_temp.try(lead, format('select delete_deal_event(%s, 2)', e)), 'ok %', 'only a removed deal left: the event can go');
   perform pg_temp.ok((select old_value ->> 'event' = 'Zp Event' from deal_plan_log where deal_id = a and action = 'remove'), 'its name stays in the history');
 
-  -- E03-REQ-38, 39, 40, 44: sending a deal back, before its first day only, by leader and manager only
+  -- the review: nobody has to, before or while the deal runs. OK by leader and manager only, a word also by the PIC of the SKU
   r := pg_temp.save(one, null, null, jsonb_build_object('start_date', pg_temp.d(1)), '{}'); a := pg_temp.id(r);
+  perform pg_temp.ok((select seen_at is null and ok_at is null and request_at is null from deal_plan where id = a), 'a new deal of a PIC: nobody looked at it');
+  b := pg_temp.id(pg_temp.save(lead, null, null, '{}', '{}')); perform pg_temp.ok((select seen_at is not null and ok_at is null from deal_plan where id = b), 'one of the leader is no news to them');
   foreach who in array array[one, two, 'zp.view@yes4all.com', 'zp.guest@example.com', 'zp.gone@yes4all.com', 'anon'] loop
-    foreach r in array array['return_deal', 'request_deal'] loop perform pg_temp.is(pg_temp.try(who, format('select %s(%s, 1, ''x'')', r, a)), '42501%', who || ' ' || r); end loop;
+    perform pg_temp.is(pg_temp.try(who, format('select ok_deals(''[{"id":%s,"version":1}]'')', a)), '42501%', who || ' does not OK');
+    if who <> one then perform pg_temp.is(pg_temp.try(who, format('select say_deal(%s, ''x'')', a)), '42501%', who || ' says nothing'); end if;
   end loop;
-  foreach r in array array['null', '''''', ''' ''', 'E'' \n\t ''', 'repeat(''x'', 2001)'] loop
-    perform pg_temp.is(pg_temp.try(lead, format('select return_deal(%s, 1, %s)', a, r)), '22023 Lý do trả về: %', 'reason refused: ' || r); perform pg_temp.is(pg_temp.try(lead, format('select request_deal(%s, 1, %s)', a, r)), '22023 Yêu cầu: %', 'request refused: ' || r);
-  end loop;
-  perform pg_temp.is(pg_temp.try(lead, format('select request_deal(%s, 1, ''x'')', a)), '22023 Deal chưa đến ngày bắt đầu%', 'a request waits for the first day');
-  perform pg_temp.is(pg_temp.try(lead, format('select return_deal(%s, 0, ''x'')', a)), 'PT409%', 'an old copy');
-  perform pg_temp.ok((select version = 1 and returned_at is null and request_at is null from deal_plan where id = a), 'nothing happened yet');
-  r := pg_temp.try(lead, format('select return_deal(%s, 1, '' too dear '')', a)); perform pg_temp.is(r, 'ok %too dear%', 'leader');
-  perform pg_temp.ok(r not like '%@%', 'the answer has no email');
-  perform pg_temp.ok((select (return_reason, returned_by, returned_by_name, version) = ('too dear', lead, 'Zp Lead', 2) and returned_at is not null and removed_at is null from deal_plan where id = a), 'who, when, why; still in the plan');
-  perform pg_temp.is(pg_temp.try(mgr, format('select return_deal(%s, 2, ''funding too high'')', a)), 'ok %', 'manager, with another reason');
-  -- E03-REQ-42: note, link, code, status and event leave the label, the rest takes it away
+  foreach r in array array['null', '''''', ''' ''', 'E'' \n\t ''', 'repeat(''x'', 2001)'] loop perform pg_temp.is(pg_temp.try(lead, format('select say_deal(%s, %s)', a, r)), '22023 Nội dung: %', 'refused: ' || r); end loop;
+  foreach r in array array['null', '''{}''', '''[]''', '''7'''] loop perform pg_temp.is(pg_temp.try(lead, format('select ok_deals(%s)', r)), '22023 %', 'no list: ' || r); end loop;
+  perform pg_temp.is(pg_temp.try(one, format('select say_deal(%s, ''x'')', a)), '22023 Deal này chưa có góp ý%', 'nothing to answer');
+  perform pg_temp.ok((select version = 1 and seen_at is null and request_at is null from deal_plan where id = a) and not exists (select 1 from deal_plan_log where deal_id = a and action <> 'create'), 'nothing happened yet');
+
+  -- OK: one deal, several at once, and what is left alone
+  r := pg_temp.try(lead, format('select ok_deals(''[{"id":%s,"version":1}]'')', a)); perform pg_temp.is(r, 'ok %"skipped": []%', 'OK'); perform pg_temp.ok(r not like '%@%', 'the answer has no email');
+  perform pg_temp.ok((select (ok_by, ok_by_name, version) = (lead, 'Zp Lead', 1) and ok_at is not null and seen_at is not null from deal_plan where id = a), 'who and when; a form that is open can still be saved');
+  perform pg_temp.is(pg_temp.try(mgr, format('select ok_deals(''[{"id":%s,"version":1}]'')', a)), 'ok %', 'a second OK'); perform pg_temp.ok((select ok_by_name = 'Zp Lead' from deal_plan where id = a) and (select count(*) = 1 from deal_plan_log where deal_id = a and action = 'ok'), 'changes nothing');
+  n := pg_temp.id(pg_temp.save(one, null, null, jsonb_build_object('start_date', pg_temp.d(-9), 'end_date', pg_temp.d(-1)), '{}')); e := pg_temp.id(pg_temp.save(one, null, null, '{"status":"Cancelled"}', '{}'));
+  r := pg_temp.try(mgr, format('select ok_deals(''[{"id":%s,"version":1},{"id":%s,"version":1},{"id":%s,"version":1},{"id":%s,"version":0},{"id":0,"version":1}]'')', b, n, e, a));
+  perform pg_temp.is(r, '%không còn trong kế hoạch%vừa được Zp One đổi%đã chạy xong%không chạy nữa%', 'what cannot take an OK is named'); perform pg_temp.ok((select ok_at is not null from deal_plan where id = b) and (select ok_at is null from deal_plan where id = n) and (select ok_at is null from deal_plan where id = e), 'the others get theirs');
+
+  -- a slip: the leader takes their own OK back, a góp ý is open again, nothing is left of it; not that of somebody else, not after two minutes, not a PIC
+  n := pg_temp.id(pg_temp.save(one, null, null, jsonb_build_object('start_date', pg_temp.d(1)), '{}')); e := pg_temp.id(pg_temp.save(one, null, null, jsonb_build_object('start_date', pg_temp.d(1)), '{}'));
+  perform pg_temp.is(pg_temp.try(lead, format('select say_deal(%s, ''too dear'')', e)), 'ok %', 'a góp ý'); perform pg_temp.is(pg_temp.try(lead, format('select ok_deals(''[{"id":%s,"version":1},{"id":%s,"version":2}]'')', n, e)), 'ok %"skipped": []%', 'both approved');
+  foreach who in array array[one, two, 'zp.view@yes4all.com', 'zp.guest@example.com', 'anon'] loop perform pg_temp.is(pg_temp.try(who, format('select undo_ok_deals(array[%s])', n)), '42501%', who || ' takes no OK back'); end loop;
+  perform pg_temp.is(pg_temp.try(mgr, format('select undo_ok_deals(array[%s])', n)), 'ok {"rows": []}', 'not that of somebody else');
+  r := pg_temp.try(lead, format('select undo_ok_deals(array[%s, %s])', n, e)); perform pg_temp.ok(r like 'ok %' and r not like '%@%' and jsonb_array_length(substr(r, 4)::jsonb -> 'rows') = 2, 'taken back, no email: ' || r);
+  perform pg_temp.ok((select ok_at is null and ok_by is null and ok_was is null and seen_at is null and said_at is null and version = 1 from deal_plan where id = n) and (select ok_at is null and request_text = 'too dear' and request_by = lead and request_at is not null and said_at is not null and seen_at is not null from deal_plan where id = e), 'each stands where it stood');
+  perform pg_temp.ok(not exists (select 1 from deal_plan_log where deal_id in (n, e) and action = 'ok'), 'not in the history');
+  perform pg_temp.is(pg_temp.try(lead, format('select ok_deals(''[{"id":%s,"version":1}]'')', n)), 'ok %', 'approved again'); update deal_plan set ok_at = ok_at - interval '3 minutes' where id = n;
+  perform pg_temp.is(pg_temp.try(lead, format('select undo_ok_deals(array[%s])', n)), 'ok {"rows": []}', 'too late'); perform pg_temp.ok((select ok_at is not null from deal_plan where id = n), 'the OK stays');
+
+  -- an OK is for the deal as it was: note, link, code, status, event and reason leave it, the inputs and the Ads % end it
   perform pg_temp.is(pg_temp.event(lead, null, null, '{"name":"Zp Third"}'), 'ok %', 'an event'); select id into e from deal_events where name = 'Zp Third';
-  n := 3;
-  foreach before in array array['{"note":"n"}'::jsonb, '{"promo_link":"https://example.com"}', '{"promo_code":"P"}', '{"status":"Submitted"}', jsonb_build_object('event_id', e)] loop
+  n := 1;
+  foreach before in array array['{"note":"n"}'::jsonb, '{"promo_link":"https://example.com"}', '{"promo_code":"P"}', '{"status":"Submitted"}', jsonb_build_object('event_id', e), '{"reason":"season"}'] loop
     perform pg_temp.is(pg_temp.save(one, a, n, jsonb_build_object('start_date', pg_temp.d(1)) || before, '{}'), 'ok %', before::text); n := n + 1;
-    perform pg_temp.ok((select return_reason = 'funding too high' and returned_by_name = 'Zp Mgr' and returned_at is not null and version = n from deal_plan where id = a), 'label kept: ' || before::text);
+    perform pg_temp.ok((select ok_at is not null and seen_at is not null from deal_plan where id = a) and (select undid is null from deal_plan_log where deal_id = a order by id desc limit 1), 'OK kept: ' || before::text);
   end loop;
-  foreach before in array array['{"type":"Coupon"}'::jsonb, jsonb_build_object('start_date', pg_temp.d(2)), jsonb_build_object('end_date', pg_temp.d(21)), '{"price":24}', '{"funding":1}', '{"sku":"ZP03"}', '{"reason":"season"}'] loop
-    r := pg_temp.save(one, null, null, jsonb_build_object('start_date', pg_temp.d(1)), '{}'); b := pg_temp.id(r);
-    perform pg_temp.is(pg_temp.try(lead, format('select return_deal(%s, 1, ''x'')', b)), 'ok %', 'back'); perform pg_temp.is(pg_temp.save(one, b, 2, jsonb_build_object('start_date', pg_temp.d(1)) || before, '{}'), 'ok %', before::text);
-    perform pg_temp.ok((select returned_at is null and returned_by is null and returned_by_name is null and return_reason is null from deal_plan where id = b), 'label gone: ' || before::text);
+  foreach before in array array['{"type":"Coupon"}'::jsonb, jsonb_build_object('start_date', pg_temp.d(2)), jsonb_build_object('end_date', pg_temp.d(21)), '{"price":24}', '{"funding":1}', '{"sku":"ZP03"}', '{"ads":1}'] loop
+    foreach r in array array['ok', 'ask'] loop
+      b := pg_temp.id(pg_temp.save(one, null, null, jsonb_build_object('start_date', pg_temp.d(1)), '{}'));
+      perform pg_temp.is(pg_temp.try(lead, case r when 'ok' then format('select ok_deals(''[{"id":%s,"version":1}]'')', b) else format('select say_deal(%s, ''x'')', b) end), 'ok %', r);
+      perform pg_temp.is(pg_temp.save(one, b, case r when 'ok' then 1 else 2 end, jsonb_build_object('start_date', pg_temp.d(1)) || before - 'ads', case when before ? 'ads' then '{"ads_rate":0.05}' else '{}' end::jsonb), 'ok %', before::text);
+      perform pg_temp.ok((select ok_at is null and ok_by is null and ok_by_name is null and (request_at is null) = (r = 'ok') and (request_text is null) = (r = 'ok') and (seen_at is null) = (r = 'ok') and (said_at is null) = (r = 'ok') from deal_plan where id = b), r || ': an OK ends, to look at again; a góp ý stays open: ' || before::text);
+      perform pg_temp.ok((select undid = r and action = 'edit' from deal_plan_log where deal_id = b order by id desc limit 1), 'the history says so');
+    end loop;
   end loop;
-  -- E03-REQ-40, 43, 45: from the first day on (today counts) a request, and nothing else
-  r := pg_temp.save(one, null, null, jsonb_build_object('start_date', pg_temp.d(0)), '{}'); b := pg_temp.id(r);
-  perform pg_temp.is(pg_temp.try(lead, format('select return_deal(%s, 1, ''x'')', b)), '22023 Deal đã đến ngày bắt đầu%', 'not sent back any more');
-  perform pg_temp.is(pg_temp.try(one, format('select settle_deal_request(%s, 1)', b)), '22023 Deal này không có yêu cầu%', 'nothing to settle');
-  perform pg_temp.is(pg_temp.try(lead, format('select request_deal(%s, 1, ''lower the funding'')', b)), 'ok %', 'leader asks');
-  perform pg_temp.ok((select (request_text, request_by, request_by_name) = ('lower the funding', lead, 'Zp Lead') and request_at is not null from deal_plan where id = b), 'who, when, what');
-  perform pg_temp.is(pg_temp.save(one, b, 2, jsonb_build_object('start_date', pg_temp.d(0), 'price', 24), '{}'), 'ok %', 'an edit'); perform pg_temp.ok((select request_at is not null from deal_plan where id = b), 'does not settle it');
-  foreach who in array array[two, 'zp.view@yes4all.com', 'zp.guest@example.com', 'anon'] loop perform pg_temp.is(pg_temp.try(who, format('select settle_deal_request(%s, 3)', b)), '42501%', who || ' does not settle'); end loop;
-  perform pg_temp.is(pg_temp.try(one, format('select settle_deal_request(%s, 3)', b)), 'ok %', 'the PIC of the SKU settles it'); perform pg_temp.ok((select request_at is null and request_by is null and request_by_name is null and request_text is null from deal_plan where id = b), 'closed');
-  perform pg_temp.is(pg_temp.try(mgr, format('select request_deal(%s, 4, ''again'')', b)), 'ok %', 'manager asks'); perform pg_temp.is(pg_temp.try(mgr, format('select settle_deal_request(%s, 5)', b)), 'ok %', 'and settles');
-  perform pg_temp.ok((select string_agg(action || ':' || changed_by_name || ':' || coalesce(new_value ->> 'request_text', '-'), ',' order by id) = 'create:Zp One:-,request:Zp Lead:lower the funding,edit:Zp One:lower the funding,settle:Zp One:-,request:Zp Mgr:again,settle:Zp Mgr:-' from deal_plan_log where deal_id = b), 'the history of requests');
-  perform pg_temp.is(pg_temp.save(one, a, 8, jsonb_build_object('start_date', pg_temp.d(1), 'price', 24), '{}'), 'ok %', 'the PIC deals with the first one');
-  perform pg_temp.ok((select old_value ->> 'return_reason' = 'funding too high' and new_value ->> 'return_reason' is null and changed_by_name = 'Zp One' from deal_plan_log where deal_id = a order by id desc limit 1), 'the history shows the label going');
-  perform pg_temp.ok((select count(*) = 2 and bool_and(changed_at is not null) from deal_plan_log where deal_id = a and action = 'return'), 'and both times it was sent back');
+  b := pg_temp.id(pg_temp.save(one, null, null, '{}', '{}')); perform pg_temp.is(pg_temp.try(lead, format('select ok_deals(''[{"id":%s,"version":1}]'')', b)), 'ok %', 'OK'); perform pg_temp.is(pg_temp.save(mgr, b, 1, '{"price":24}', '{}'), 'ok %', 'the manager changes it');
+  perform pg_temp.ok((select ok_at is not null and seen_at is not null and price = 24 from deal_plan where id = b) and (select undid is null from deal_plan_log where deal_id = b order by id desc limit 1), 'the OK stays');
+  b := pg_temp.id(pg_temp.save(one, null, null, jsonb_build_object('start_date', pg_temp.d(1)), '{}')); perform pg_temp.is(pg_temp.save(lead, b, 1, jsonb_build_object('start_date', pg_temp.d(1), 'price', 24), '{}'), 'ok %', 'the leader changes one nobody approved'); perform pg_temp.ok((select ok_at is null and seen_at is null from deal_plan where id = b), 'still one to look at');
+
+  -- a góp ý of a leader is open until the PIC answers it in words. Not after an OK: that closes the talk until the PIC changes the deal
+  foreach who in array array[lead, mgr, one] loop perform pg_temp.is(pg_temp.try(who, format('select say_deal(%s, ''x'')', a)), '22023 Deal này đã duyệt%', who || ' writes nothing after an OK'); end loop;
+  perform pg_temp.is(pg_temp.save(one, a, n, jsonb_build_object('start_date', pg_temp.d(1), 'price', 24.5), '{}'), 'ok %', 'the PIC changes the price'); n := n + 1;
+  r := pg_temp.try(lead, format('select say_deal(%s, '' too dear '')', a)); perform pg_temp.is(r, 'ok %too dear%', 'leader'); perform pg_temp.ok(r not like '%@%', 'no email');
+  perform pg_temp.ok((select (request_text, request_by, request_by_name, version) = ('too dear', lead, 'Zp Lead', n + 1) and request_at is not null and ok_at is null and seen_at is not null from deal_plan where id = a), 'who, when, what; a new version, so nobody saves over it unread');
+  perform pg_temp.is(pg_temp.save(one, a, n, jsonb_build_object('start_date', pg_temp.d(1), 'price', 24), '{}'), 'PT409%', 'a form of before the word');
+  perform pg_temp.is(pg_temp.try(mgr, format('select say_deal(%s, ''fyi'')', a)), 'ok %', 'a second one'); perform pg_temp.ok((select request_text = 'fyi' and version = n + 2 from deal_plan where id = a), 'is the open one now');
+  perform pg_temp.is(pg_temp.try(one, format('select say_deal(%s, ''it is the season'')', a)), 'ok %', 'the PIC answers'); perform pg_temp.ok((select request_at is null and request_text is null and seen_at is not null and said_at is not null and version = n + 2 from deal_plan where id = a), 'closed, and still one a leader wrote about');
+  perform pg_temp.is(pg_temp.try(lead, format('select ok_deals(''[{"id":%s,"version":%s}]'')', a, n + 2)), 'ok %"skipped": []%', 'OK after all'); perform pg_temp.is(pg_temp.try(one, format('select say_deal(%s, ''thanks'')', a)), '22023 Deal này đã duyệt%', 'no word after it'); perform pg_temp.ok((select ok_at is not null and seen_at is not null and said_at is null from deal_plan where id = a), 'leaves the OK, which ended the góp ý');
+  perform pg_temp.ok((select string_agg(concat_ws(':', action, changed_by_name, said, undid), ',' order by id) = 'ask:Zp Lead:too dear,ask:Zp Mgr:fyi,reply:Zp One:it is the season:ask,ok:Zp Lead' from (select * from deal_plan_log where deal_id = a order by id desc limit 4) x), 'every word stays in the history');
+  -- the same once the deal runs; a new reason is news but no answer, and a leader who changes the deal leaves their góp ý open too
+  b := pg_temp.id(pg_temp.save(one, null, null, jsonb_build_object('start_date', pg_temp.d(0)), '{}'));
+  perform pg_temp.is(pg_temp.try(lead, format('select say_deal(%s, ''lower the funding'')', b)), 'ok %', 'leader asks'); perform pg_temp.is(pg_temp.save(one, b, 2, jsonb_build_object('start_date', pg_temp.d(0), 'note', 'n'), '{}'), 'ok %', 'a note'); perform pg_temp.ok((select request_at is not null from deal_plan where id = b), 'does not answer');
+  foreach who in array array[two, 'zp.view@yes4all.com', 'zp.guest@example.com', 'anon'] loop perform pg_temp.is(pg_temp.try(who, format('select say_deal(%s, ''x'')', b)), '42501%', who || ' does not answer'); end loop;
+  perform pg_temp.is(pg_temp.try(one, format('select say_deal(%s, ''done'')', b)), 'ok %', 'the PIC of the SKU answers'); perform pg_temp.ok((select request_at is null and request_by is null and request_by_name is null and request_text is null from deal_plan where id = b), 'closed');
+  perform pg_temp.is(pg_temp.try(mgr, format('select say_deal(%s, ''why'')', b)), 'ok %', 'manager asks'); perform pg_temp.is(pg_temp.save(one, b, 4, jsonb_build_object('start_date', pg_temp.d(0), 'note', 'n', 'reason', 'season'), '{}'), 'ok %', 'a reason'); perform pg_temp.ok((select request_text = 'why' from deal_plan where id = b), 'is no answer');
+  perform pg_temp.is(pg_temp.try(mgr, format('select say_deal(%s, ''again'')', b)), 'ok %', 'asks'); perform pg_temp.is(pg_temp.save(mgr, b, 6, jsonb_build_object('start_date', pg_temp.d(0), 'note', 'n', 'reason', 'season', 'price', 24), '{}'), 'ok %', 'and changes it'); perform pg_temp.ok((select request_text = 'again' and said_at is not null and seen_at is not null and price = 24 from deal_plan where id = b), 'the góp ý stays open');
+  perform pg_temp.ok((select string_agg(concat_ws(':', action, undid), ',' order by id) = 'create,ask,edit,reply:ask,ask,edit:ask,ask,edit' from deal_plan_log where deal_id = b), 'what a leader changes is no news');
+
+  -- the PIC answers only what was said, and only words answer; every edit of an input after a góp ý is news, not only the first
+  e := pg_temp.id(pg_temp.save(one, null, null, jsonb_build_object('start_date', pg_temp.d(1)), '{}')); perform pg_temp.is(pg_temp.try(one, format('select say_deal(%s, ''please look'')', e)), '22023 Deal này chưa có góp ý%', 'the PIC does not write first'); perform pg_temp.ok((select seen_at is null and said_at is null from deal_plan where id = e), 'nobody looked yet');
+  perform pg_temp.is(pg_temp.try(lead, format('select say_deal(%s, ''fine, watch the stock'')', e)), 'ok %', 'a word'); perform pg_temp.is(pg_temp.save(one, e, 2, jsonb_build_object('start_date', pg_temp.d(1), 'price', 24), '{}'), 'ok %', 'an edit'); perform pg_temp.is(pg_temp.save(one, e, 3, jsonb_build_object('start_date', pg_temp.d(1), 'price', 23), '{}'), 'ok %', 'another');
+  perform pg_temp.ok((select seen_at is not null and said_at is not null and request_text = 'fine, watch the stock' from deal_plan where id = e) and (select count(*) = 2 from deal_plan_log where deal_id = e and undid = 'ask'), 'still open, both are news');
+
+  -- a deal that runs can still be approved, up to its last day. Once it is over all is closed: no OK, no word, no answer, and an edit of the PIC leaves the review alone
+  e := pg_temp.id(pg_temp.save(one, null, null, jsonb_build_object('start_date', pg_temp.d(-3), 'end_date', pg_temp.d(0)), '{}')); perform pg_temp.is(pg_temp.try(lead, format('select ok_deals(''[{"id":%s,"version":1}]'')', e)), 'ok %"skipped": []%', 'OK on the last day');
+  e := pg_temp.id(pg_temp.save(one, null, null, jsonb_build_object('start_date', pg_temp.d(-3), 'end_date', pg_temp.d(0)), '{}')); perform pg_temp.is(pg_temp.try(lead, format('select say_deal(%s, ''too late?'')', e)), 'ok %', 'a word on the last day');
+  update deal_plan set start_date = start_date - 1, end_date = end_date - 1 where id = e;   -- the day after
+  foreach who in array array[lead, one] loop perform pg_temp.is(pg_temp.try(who, format('select say_deal(%s, ''x'')', e)), '22023 Deal này đã chạy xong%', who || ' writes nothing'); end loop;
+  perform pg_temp.ok((substr(pg_temp.try(one, 'select deal_notes()'), 4)::jsonb -> 'items') @> jsonb_build_array(jsonb_build_object('deal', e)) is false, 'nor is it in the bell');
+  perform pg_temp.is(pg_temp.save(one, e, 2, jsonb_build_object('start_date', pg_temp.d(-4), 'end_date', pg_temp.d(-1), 'price', 24), '{}'), 'ok %', 'the PIC corrects the price'); perform pg_temp.ok((select request_at is not null from deal_plan where id = e) and (select undid is null from deal_plan_log where deal_id = e order by id desc limit 1), 'no news');
+
+  -- the bell: each sees what the others did on their deals, until they have looked
+  delete from deal_plan_log where deal_id not in (a, b); delete from deal_notes_seen;
+  x := null; r := pg_temp.try(one, 'select deal_notes()'); before := substr(r, 4)::jsonb;
+  perform pg_temp.ok((select string_agg(i ->> 'action', ',' order by (i ->> 'id')::bigint) = 'ok,ask,ask,ok,ask,ask,ask' from jsonb_array_elements(before -> 'items') i) and (before ->> 'unread')::int = 7, 'a PIC: every OK and word: ' || r);
+  perform pg_temp.ok(r not like '%@%', 'no email in the bell');
+  before := substr(pg_temp.try(lead, 'select deal_notes()'), 4)::jsonb; perform pg_temp.ok((select string_agg(concat_ws(':', i ->> 'action', i ->> 'undid'), ',' order by (i ->> 'id')::bigint) = 'edit:ok,reply:ask,reply:ask,edit:ask' from jsonb_array_elements(before -> 'items') i), 'a leader: every answer: ' || before::text);
+  foreach who in array array[two, 'zp.view@yes4all.com', 'zp.guest@example.com', 'zp.gone@yes4all.com'] loop perform pg_temp.ok((substr(pg_temp.try(who, 'select deal_notes()'), 4)::jsonb) @> '{"unread":0,"items":[]}', who || ' has no news'); end loop;
+  perform pg_temp.is(pg_temp.try('anon', 'select deal_notes()'), '42501%', 'nobody without an account');
+  select max(id) into n from deal_plan_log where deal_id = a; perform pg_temp.is(pg_temp.try(one, format('select deal_notes_see(%s)', n)), 'ok %', 'looked'); perform pg_temp.ok((substr(pg_temp.try(one, 'select deal_notes()'), 4)::jsonb ->> 'unread')::int = 3, 'what came later is still new');
+  perform pg_temp.is(pg_temp.try(one, 'select deal_notes_see(9223372036854775807)'), 'ok %', 'a number of the future'); perform pg_temp.is(pg_temp.try(one, 'select deal_notes_see(1)'), 'ok %', 'and an old one');
+  perform pg_temp.ok((substr(pg_temp.try(one, 'select deal_notes()'), 4)::jsonb ->> 'unread')::int = 0 and (select log_id = (select max(id) from deal_plan_log) from deal_notes_seen where email = one), 'nothing new, and never hides what is yet to come');
+  perform pg_temp.ok((substr(pg_temp.try(lead, 'select deal_notes()'), 4)::jsonb ->> 'unread')::int = 4, 'the leader has their own mark');
+  foreach who in array array['zp.view@yes4all.com', 'zp.guest@example.com', 'anon'] loop perform pg_temp.is(pg_temp.try(who, 'select deal_notes_see(1)'), '42501%', who || ' has no bell'); end loop;
+  perform pg_temp.is(pg_temp.try(one, 'select count(*) from deal_notes_seen'), '42501%', 'the marks are nobody''s to read');
   perform pg_temp.ok(not exists (select 1 from deal_plan_log where coalesce(old_value::text, '') || coalesce(new_value::text, '') like '%@yes4all.com%'), 'no email in the values of the history');
-  foreach r in array array['returned_by', 'request_by'] loop perform pg_temp.is(pg_temp.try(lead, format('select %s from deal_plan', r)), '42501%', 'not readable: ' || r); end loop;
+  foreach r in array array['ok_by', 'request_by', 'ok_was'] loop perform pg_temp.is(pg_temp.try(lead, format('select %s from deal_plan', r)), '42501%', 'not readable: ' || r); end loop;
   perform pg_temp.is(pg_temp.try('zp.view@yes4all.com', 'select count(return_reason) from deal_plan'), 'ok %', 'the text is');
 
   -- E03-REQ-28, 30, 31, 32, 56: what the budget rests on. Yesterday is the latest day with sales; ZP04 is SPT

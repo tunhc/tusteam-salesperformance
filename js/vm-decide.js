@@ -56,6 +56,12 @@ const stored = row => ({...row.numbers, type: 'VM Deal', price: row.status === '
 // the moment for DealCalc.load: a deal that runs already takes the average before its first day
 const loadAt = (row, now) => row.start ? DR.loadAt(row.start, now) : now;
 
+// what is wrong with the stock for these units, '' = nothing. Also for a Vendor Central deal (Kế hoạch deal)
+function shortOf(units, stock){
+  const sold = !!stock && stock.left !== undefined, have = stock ? Math.floor((sold ? stock.left : stock.tot + stock.inc) + EPS) : null;   // without the forecast nothing is taken off for the sales until then
+  if(have === null) return 'Chưa có số tồn kho, chưa biết có đủ hàng không';
+  return units > have ? `Thiếu ${int(units - have)} unit hàng: dự kiến bán ${int(units)}, ${sold ? `tới ngày deal còn ${int(have)} (tồn và hàng về, đã trừ số bán tới lúc đó)` : `có ${int(have)} (tồn và hàng về trước ngày deal)`}` : '';
+}
 // row: VmQuote.term(), with the dates to look at; offer: {price, funding, mkt: the Ads % typed, as a part}; facts: DealCalc.load(); lowest: lows(); stock: a row of VmList.build(), null = not known;
 // deals: Vendor Central deals (rows of deal_plan); today: US Pacific.
 // row.must, or row.final 'run': a Manual PO at the lock of the month or after it. It runs, so an overlap and a first day that is over are only named. must false with final 'run':
@@ -77,9 +83,7 @@ function assess({row, offer, facts: read, lowest, stock, deals, today}, DC, cm3C
   if(n.cm3_deal !== null && n.cm3_deal < 0) add('CM3 âm');
   n.missing.forEach(m => add(m.startsWith('thiếu cost') ? `Thiếu cost, không tính được CM3${m.slice('thiếu cost'.length)}` : 'Thiếu giá đang bán, chưa tính được unit'));
   checks.filter(m => m.state !== 'ok').forEach(m => add(m.text));
-  const sold = !!stock && stock.left !== undefined, have = stock ? Math.floor((sold ? stock.left : stock.tot + stock.inc) + EPS) : null;   // without the forecast nothing is taken off for the sales until then
-  if(have === null) add('Chưa có số tồn kho, chưa biết có đủ hàng không');
-  else if(n.units > have) add(`Thiếu ${int(n.units - have)} unit hàng: dự kiến bán ${int(n.units)}, ${sold ? `tới ngày deal còn ${int(have)} (tồn và hàng về, đã trừ số bán tới lúc đó)` : `có ${int(have)} (tồn và hàng về trước ngày deal)`}`);
+  const short = shortOf(n.units, stock); if(short) add(short);
   return {ok: true, numbers: n, how: r.how, parts: r.parts, gmv: n.units === null ? null : n.units * offer.price, total: n.units === null ? null : n.units * offer.funding, marks: checks, clash, issues, needsReason: n.cm3_deal !== null && n.cm3_deal < 0 && !row.po};
 }
 
@@ -102,5 +106,5 @@ function dailyTarget(weeks, monthly, day){
 // nobody once the month is locked
 const waits = (row, me, lead) => !row.final && (row.status === 'pending' || row.status === 'returned') && ((!!me && row.pic === me) || (lead && row.pic === VL.NOBODY));
 
-return {lows, marks, since, trial, assess, decided, terms, stored, loadAt, lateText, lacksCost, withCost, dailyTarget, waits, usd};
+return {lows, marks, since, trial, shortOf, assess, decided, terms, stored, loadAt, lateText, lacksCost, withCost, dailyTarget, waits, usd};
 })();

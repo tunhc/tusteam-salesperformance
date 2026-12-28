@@ -5,7 +5,7 @@ window.VmBudget = (function(){
 'use strict';
 const DR = window.DealRules, {missingSchema} = V2.h;
 const WAIT = 30e3, KEEP = 10 * 60e3, UNREAD = 'chưa đọc được số bán để tính unit';
-const DEAL_COLS = 'id,sku,type,start_date,end_date,price,funding,status,removed_at,returned_at,days,gmv,cost,units_per_day,units_from,units_to,price_now,price_source,ads_rate,lane,normal_price,cm3_normal,cm3_deal,max_funding,uplift_discount,uplift_type,units,missing';
+const DEAL_COLS = 'id,sku,type,start_date,end_date,price,funding,status,removed_at,days,gmv,cost,units_per_day,units_from,units_to,price_now,price_source,ads_rate,lane,normal_price,cm3_normal,cm3_deal,max_funding,uplift_discount,uplift_type,units,missing';
 
 // what the calculator needs of a SKU, kept for some minutes: the budget is read again before every answer
 const memo = new Map(), forget = () => memo.clear();

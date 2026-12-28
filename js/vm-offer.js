@@ -85,7 +85,7 @@ const MONEY_WAIT = 15e3;   // an answer waits for the budget, not for ever
 const readMoney = (start, end, moved) => Promise.race([VmBudget.read(DR.months({start_date: start, end_date: end}), moved), new Promise((_, no) => { setTimeout(() => no(new Error('budget: no answer')), MONEY_WAIT); })]).catch(e => { console.error(e); return null; });
 function around(money, deal, page){
   const skus = page.skus(); if(!money || !skus) throw new Error('budget not read');
-  return DR.around(money.sums, money.deals, deal, d => { const s = skus.get(d.sku); return s ? {...s, hidden: isInactiveSku(s)} : {}; }, page.today());
+  return DR.around(money.sums, money.deals, deal, d => { const s = skus.get(d.sku); return s ? {...s, hidden: isInactiveSku(s)} : {}; });
 }
 const LOCKED = 'cùng deal đã khóa';
 const NO_MONEY = {text: 'Ngân sách: chưa đọc được lúc quyết định', over: false};
@@ -96,14 +96,14 @@ async function budgetTexts(moved, now, skus, start, end, page){
   return new Map(moved.map(r => { try { return [r, DR.aroundText(around(money, at.get(r), page)).text]; } catch(e){ return [r, NO_MONEY.text]; } }));
 }
 const my = m => m.slice(5) + '/' + m.slice(0, 4), cents = v => (v < 0 ? '−$' : '$') + Math.abs(v).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-function budgetHtml(a, stored){
+function budgetHtml(a, stored, can = 'đồng ý'){
   if(!a) return '<h4>Ngân sách của PL</h4><p>SKU đang ẩn nên không tính vào ngân sách của PL.</p>';
   const line = (m, label, p, now) => { const over = v => p.level === DR.LEVELS[4] ? '—' : v > 0 ? `<b class="dp-bad">+${cents(v)}</b>` : cents(v), n = DR.lacking(p), wait = DR.waits(p);
     return `<tr${now ? ' class="now"' : ''}><td>${my(m)}<small>${label}</small></td><td><span class="badge ${DR.LEVEL_KIND[DR.LEVELS.indexOf(p.level)]}">${p.level}</span>${now && n.vm ? `<small>${n.vm} ASIN chưa tính</small>` : ''}${now && wait ? `<small>${wait} ASIN chờ giá VM</small>` : ''}${now && n.vc ? `<small>${n.vc} deal VC chưa tính</small>` : ''}</td>${[p.promo, p.mkt].map(x => `<td class="num">${cents(x.expected)}</td><td class="num">${cents(x.target)}</td><td class="num">${over(x.diff)}</td>`).join('')}</tr>`; };
   return `<h4>Ngân sách ${esc(a.pl) || 'Chưa có Main PL'}</h4>${a.why ? `<p>Deal này chưa tính được vào ngân sách: ${esc(a.why)}.</p>` : ''}
     <div class="tablewrap"><table><thead><tr><th>Tháng</th><th>Mức</th><th class="num">Promo dự kiến</th><th class="num">Target promo</th><th class="num">Chênh lệch promo</th><th class="num">Ads + promo dự kiến</th><th class="num">Target MKT</th><th class="num">Chênh lệch MKT</th></tr></thead>
     <tbody>${a.months.map(m => line(m.month, 'chưa tính deal này', m.before) + line(m.month, 'nếu chạy deal này', m.after, true)).join('')}</tbody></table></div>
-    <p class="hint">Gồm số đã chi, deal VC, VM deal đã đồng ý hoặc sẽ chạy và ASIN có Manual PO. ${stored === LOCKED ? '' : 'Chỉ cảnh báo, vẫn đồng ý được.'}${stored ? ` Deal này tính theo số đã lưu ${stored}.` : ''}</p>`;
+    <p class="hint">Gồm số đã chi, deal VC, VM deal đã đồng ý hoặc sẽ chạy và ASIN có Manual PO. ${stored === LOCKED ? '' : `Chỉ cảnh báo, vẫn ${can} được.`}${stored ? ` Deal này tính theo số đã lưu ${stored}.` : ''}</p>`;
 }
 
 // ---------------- what it looks like ----------------
@@ -144,21 +144,22 @@ function head(row, x){
   return `<div class="vo-head">${img}<div><b>${esc(row.name) || LACK}</b><span>${esc(row.sku)} · <a href="https://www.amazon.com/dp/${encodeURIComponent(row.asin)}" target="_blank" rel="noopener noreferrer">${esc(row.asin)}</a>${row.pl ? ` · ${esc(row.pl)}` : ''}</span>
     <span class="vo-tags">${row.po ? `<span class="badge amber">Manual PO${row.qty === null ? '' : ` ${int(row.qty)} unit`}, phải chạy</span>` : ''}${V2.trendButton(row.sku, 'Xem sức bán')}</span></div></div>`;
 }
+// row.vc = a Vendor Central deal in the shape of an ASIN of the VM: nothing of the VM is said about it
 function groups(row, offer, b, r, stock, x, today, lane){
   const n = r && r.numbers, how = n && DR.howText(r.how, n.units_per_day), f = b.facts, now = f && f.priceNow > 0 ? f.priceNow : null, box = f && f.priceSource === 'Buy Box (Keepa)', vc = DR.lastEnd(b.deals, row.sku, today, null), ended = [vc, ...(x.before || []).map(d => d.end_date)].filter(Boolean).sort().pop();
   const low = ({days, n: got, low: v}) => item(`Thấp nhất ${days} ngày`, v === null ? LACK : usd(v), v === null ? 'chưa có giá Keepa' : got < days ? `mới có ${got}/${days} ngày` : '');
   const dated = v => !row.start ? NODATE : v;
-  return (row.price === null ? '' : group('VM báo' + (row.round ? ` (vòng ${row.round})` : ''), [item('Giá deal', usd(row.price), now ? `${row.price > now ? 'cao hơn' : 'giảm'} ${pct(Math.abs(1 - row.price / now))} so với giá đang bán` : '% giảm: thiếu giá đang bán'), item('Funding mỗi unit', usd(row.funding), pct(row.funding / row.price) + ' giá deal'),
+  return (row.price === null || row.vc ? '' : group('VM báo' + (row.round ? ` (vòng ${row.round})` : ''), [item('Giá deal', usd(row.price), now ? `${row.price > now ? 'cao hơn' : 'giảm'} ${pct(Math.abs(1 - row.price / now))} so với giá đang bán` : '% giảm: thiếu giá đang bán'), item('Funding mỗi unit', usd(row.funding), pct(row.funding / row.price) + ' giá deal'),
       ...[[row.prev, v => `So với vòng ${v.round}`], [row.asked, () => 'So với PIC đề nghị']].filter(x => x[0]).map(([v, label]) => item(label(v), `giá ${VQ.diff(row.price, v.price)}, funding ${VQ.diff(row.funding, v.funding)}`, `từ ${usd(v.price)} / ${usd(v.funding)}`)),
       item('Lowest price', or(row.lowest, usd)), item('Note của VM', or(row.note, esc))]))
     + (n ? group(`Dự kiến ở giá ${usd(offer.price)}, funding ${usd(offer.funding)}`, [item('CM3 thường', or(n.cm3_normal, usd), n.cm3_normal === null ? '' : pct(n.cm3_normal / n.normal_price)), item('List price (RRP)', or(n.normal_price, usd), 'trong file cost, để tính %Ads và %MKT'), item('Ads 90 ngày qua', f ? pct(f.adsRate) : LACK, `trong deal ${pct(n.ads_rate)}`), item('CM3 tại giá deal', n.cm3_deal === null ? LACK : `<span class="${n.cm3_deal < 0 ? 'dp-bad' : ''}">${usd(n.cm3_deal)}</span>`, n.cm3_deal === null ? '' : pct(n.cm3_deal / offer.price)),
-      item('Funding tối đa để không lỗ', or(n.max_funding, usd)), item('Uplift' + DR.forecastTip(), n.uplift_discount === null ? n.price_now === null ? LACK : NODATE : how ? how.uplift : `×${Math.round(n.uplift_discount * 100) / 100} ×${Math.round(n.uplift_type * 100) / 100}`, how ? esc(how.parts) : 'giảm giá × phần còn lại'), item('Bán trung bình', `${n.units_per_day.toFixed(1)}/ngày`, `${dm(n.units_from)}–${dm(n.units_to)}`),
+      item('Funding tối đa để không lỗ', or(n.max_funding, usd)), item('Uplift' + DR.forecastTip(), n.uplift_discount === null ? n.price_now === null ? LACK : NODATE : how ? how.uplift : `×${Math.round(n.uplift_discount * 100) / 100} ×${Math.round(n.uplift_type * 100) / 100}`, how ? esc(how.parts) : 'giảm giá × phần còn lại'), item('Bán trung bình', or(n.units_per_day, v => `${v.toFixed(1)}/ngày`), n.units_from && n.units_to ? `${dm(n.units_from)}–${dm(n.units_to)}` : ''),
       item('Unit', dated(or(n.units, int)), !row.start || !how ? '' : esc([how.range, how.weak.length && 'Dễ lệch: ' + how.weak.join(', ')].filter(Boolean).join('. '))), item('GMV', dated(or(r.gmv, money))), item('Tổng funding', dated(or(r.total, money)))]) : '')
     + group('Giá tham chiếu', [item('Buy Box', box ? usd(now) : LACK, !box && now ? `đang dùng ${esc(f.priceSource)}: ${usd(now)}` : ''), ...b.lowest.map(low), ...(row.vrp !== null || row.noVrp ? [item('VRP', or(row.vrp, usd), row.noVrp ? 'VM báo thiếu VRP' : '')] : []), ...[['List price', row.list], ['Was price', row.was]].filter(x => x[1] !== null).map(([label, v]) => item(label, usd(v)))])
     + group('Tồn và nhu cầu', [item('Tồn Y4A', or(stock && stock.y4a, int)), item('Tồn AMZ', or(stock && stock.amz, int)), item('Hàng về trước ngày deal', or(stock && stock.inc, int), row.start ? '' : 'tính tới ngày tạm'), item('Tồn tới ngày deal', or(stock && stock.left, v => int(Math.floor(v + 1e-9))), 'đã trừ số bán dự kiến'), item('AMS 3M', or(stock && stock.ams, v => v.toFixed(1))),
       item('MOC 3M', or(stock && stock.moc, v => v.toFixed(2))), item('MOC gồm hàng về', or(stock && stock.after, v => v.toFixed(2))), item('Target mỗi ngày', x.noTarget ? UNREAD : or(x.target, v => v.toFixed(1) + ' unit'))])
     + group('Deal gần nhất', lastItems(x, f, ended, today))
-    + group('Sản phẩm', [item('PIC', row.pic === VL.NOBODY ? LACK : esc(row.pic)), item('Main PL', or(row.pl, esc)), item('Lifecycle', or(row.lifecycle, esc)), item('Lane', or(lane, esc)), item('Manual PO', row.po === null ? LACK : row.po ? 'Có, phải chạy' : 'Không', row.po && row.qty !== null ? `${int(row.qty)} unit` : '')]);
+    + group('Sản phẩm', [item('PIC', row.pic === VL.NOBODY ? LACK : esc(row.pic)), item('Main PL', or(row.pl, esc)), item('Lifecycle', or(row.lifecycle, esc)), item('Lane', or(lane, esc)), ...(row.vc ? [] : [item('Manual PO', row.po === null ? LACK : row.po ? 'Có, phải chạy' : 'Không', row.po && row.qty !== null ? `${int(row.qty)} unit` : '')])]);
 }
 // the latest finished deal and what it brought, as on Kế hoạch deal. ended = the last day of the latest deal, VM deals too: named when it is a later one
 function lastItems(x, f, ended, today){
@@ -338,5 +339,5 @@ async function open(row, page){
 }
 // how far this person is: also on top of the page
 const progressHtml = p => `<div class="vo-prog"><span>${p.done === p.total ? `Bạn đã quyết định xong cả ${p.total} ASIN` : `Bạn đã quyết định <b>${p.done}/${p.total}</b> ASIN`}</span><span class="vo-bar" aria-hidden="true"><i style="width:${p.total ? Math.round(p.done / p.total * 100) : 0}%"></i></span></div>`;
-return {open, recount, basis, assess, verdict, issuesHtml, budgetTexts, dealText, finalText, movedText, usd2, progressHtml, TICK};
+return {open, recount, basis, extras, stockOf, readMoney, budgetHtml, head, groups, LACK, assess, verdict, issuesHtml, budgetTexts, dealText, finalText, movedText, usd2, progressHtml, TICK};
 })();

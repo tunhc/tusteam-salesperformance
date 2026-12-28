@@ -36,7 +36,7 @@ test('E06-REQ-23, 24: the budget is the same right before the lock, in its step 
   const load = {...DC, load: async () => facts}, ofB = DC.compute(facts, {sku: 'b', type: 'VM Deal', price: 25, funding: 3, start: '2039-05-05', end: '2039-05-08'}, V3.cm3Calc);
   db({vm_deal_asins: BEFORE, vm_list_items: ITEMS}); B.forget(); const money = await B.vm(load), before = level(money).map(x => x.slice(0, 4));
   assert.deepEqual(before, [['Line A', 300 + ofB.units * 3, 'Vượt promo, còn trong MKT', 'a,b', 0].slice(0, 4), ['Line B', 300, 'Trong ngân sách', 'e']]);
-  const p = VF.plan(BEFORE.map(r => row(r)), [], TODAY), now = new Map([['B0b', {numbers: {...NUMS, units: ofB.units}}]]), step = VF.budgets(p, {sums: [sums], deals: money}, MONTH, now, skuOf, TODAY);
+  const p = VF.plan(BEFORE.map(r => row(r)), [], TODAY), now = new Map([['B0b', {numbers: {...NUMS, units: ofB.units}}]]), step = VF.budgets(p, {sums: [sums], deals: money}, MONTH, now, skuOf);
   assert.deepEqual(VF.lockMonths(p), ['2039-05']); assert.deepEqual(step.map(q => [q.pl, q.promo.expected, q.level, q.deals.map(x => x.deal.sku).join()]), before); assert.deepEqual(step.map(R.waits), [1, 0]);
   const after = BEFORE.map(r => ({...r, final: VF.result(row(r)).final, ...(r.sku === 'b' ? {start_date: '2039-05-05', end_date: '2039-05-08', numbers: NUMS, units: ofB.units, total_funding: ofB.units * 3} : {})}));
   db({vm_deal_asins: after}); const list = await B.vm(load); assert.deepEqual(level(list), [[...before[0], 1], [...before[1], 0]]); assert.deepEqual(planRows(after).map(d => d.sku), ['a', 'e', 'b']);
@@ -51,7 +51,7 @@ test('E06-REQ-22, 24: a deal is once in the plan, on the calendar and in the bud
 test('E06-REQ-22: what the row of the plan has, and its labels', () => {
   const [t] = term([raw('a', {final: 'run', cm3: null, numbers: {...NUMS, cm3_deal: null, cm3_normal: null, lane: null, normal_price: null, max_funding: null, missing: ['thiếu cost: FOB']}, event_id: 7, event_name: 'Example event'})]), d = R.vmRow(t);
   assert.deepEqual([d.type, d.sku, d.start_date, d.end_date, d.days, d.units, d.cost, d.funding, d.gmv, d.uplift_discount, d.uplift_type, d.event_id, d.event_name], ['VM Deal', 'a', '2039-05-05', '2039-05-08', 4, 100, 300, 3, 2500, 1.1, 1.2, 7, 'Example event']); assert.deepEqual(R.labels(d), ['thiếu cost: FOB']);
-  const late = R.vmRow(t, {...NUMS, cm3_deal: -1}); assert.equal(late.cm3_deal, -1); assert.deepEqual(R.labels(late), ['còn thiếu lý do']); assert.equal(R.toHandle(d), false, 'nobody can send it back');
+  const late = R.vmRow(t, {...NUMS, cm3_deal: -1}); assert.equal(late.cm3_deal, -1); assert.deepEqual(R.labels(late), ['còn thiếu lý do']); assert.equal(R.review(d, '2026-01-01'), '', 'nobody can send it back');
 });
 test('E06-REQ-26, 28: a change by the leader: an overlap stops it without a Manual PO, a running deal keeps its plan', () => {
   const vc = [{id: 1, sku: 'a', type: 'Best Deal', start_date: '2039-05-08', end_date: '2039-05-09', status: 'New', removed_at: null}], base = {offer: {price: 25, funding: 3}, facts, lowest: [], stock: null, deals: vc};

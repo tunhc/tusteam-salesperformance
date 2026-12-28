@@ -218,37 +218,72 @@
     }catch(_){}
   }
 
-  // The red number next to "Kế hoạch deal" in the left menu, on every page (portal and dashboard have the same menu markup): how many deals of this PIC
-  // the leader commented on and nobody has settled. Only for a "pic" account. Read after the login and again when the tab is looked at after 5 minutes;
-  // deal-plan.js sets it with ttDealNotes(n) as soon as something changes there.
-  const NOTES_AGAIN = 5 * 60 * 1000;
-  let notesAt = 0;
-  window.ttDealNotes = function(n){
-    notesAt = Date.now();
-    if(!document.getElementById('tt-notes-css')){
-      const st = document.createElement('style'); st.id = 'tt-notes-css';
-      st.textContent = `.nav .tt-nb{margin-left:auto;min-width:18px;padding:0 5px;border-radius:9px;background:#D92D20;color:#fff;font:700 11px/18px "Segoe UI",Roboto,Arial,sans-serif;text-align:center;box-sizing:border-box}
-.grp:not(.open)>.nav .tt-nb+.chev{margin-left:0}.grp.open>.nav .tt-nb{display:none}
-@media (min-width:861px){.collapsed .grp>.nav .tt-nb{display:block;position:absolute;top:2px;right:2px}}`;
-      document.head.appendChild(st);
-    }
-    document.querySelectorAll('.nav .tt-nb').forEach(b => b.remove());
-    if(!n) return;
-    const html = `<b class="tt-nb" title="${n} deal có góp ý, bạn chưa xử lý" aria-label="${n} deal có góp ý">${n > 99 ? '99+' : n}</b>`;
-    document.querySelectorAll('.sub a.nav[href="deal-plan.html"]').forEach(a => {
-      a.insertAdjacentHTML('beforeend', html);
-      const chev = a.closest('.grp').querySelector('[data-grp] .chev'); if(chev) chev.insertAdjacentHTML('beforebegin', html);   // seen while the group is folded
-    });
-  };
-  async function loadDealNotes(sb){
-    const pic = ttMyPic(); if(!pic) return;
+  // ---------------- what others did on your deals (deal_notes() in supabase_deal_plan.sql) ----------------
+  // For a PIC and for a leader or manager, on every page: the bell next to the light / dark button with the number of new things, which goes when the bell opens.
+  // Read after the login, every 5 minutes while the page is looked at, and when the bell opens.
+  const NOTES_AGAIN = 5 * 60 * 1000, BELL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/></svg>';
+  let notes = null, notesAt = 0;
+  function notesCss(){
+    if(document.getElementById('tt-notes-css')) return;
+    const st = document.createElement('style'); st.id = 'tt-notes-css';
+    st.textContent = `.tt-nb{min-width:18px;padding:0 5px;border-radius:9px;background:#D92D20;color:#fff;font:700 11px/18px "Segoe UI",Roboto,Arial,sans-serif;text-align:center;box-sizing:border-box}
+.tt-bell{position:relative;flex:none;align-self:center;margin-left:10px}.top .tt-bell{margin-left:0}.tt-bell>button{position:relative}
+.tt-bell>button .tt-nb{position:absolute;top:-6px;right:-6px;box-shadow:0 0 0 2px var(--surface,var(--card,#fff))}
+.tt-bell>button:focus-visible,.tt-notes a:focus-visible{outline:2px solid var(--orange,#FF7000);outline-offset:2px}
+.tt-say{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.tt-notes{position:absolute;right:0;top:44px;z-index:80;width:min(380px,calc(100vw - 24px));max-height:min(70vh,520px);overflow:auto;background:var(--surface,var(--card,#fff));color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 16px 40px rgba(0,20,50,.18);padding:6px;font-size:13px;line-height:1.45;text-align:left}
+@media (max-width:760px){.tt-notes{position:fixed;left:12px;right:12px;top:62px;width:auto}}.tt-notes[hidden]{display:none}.tt-notes h4{margin:0;padding:8px 10px;font-size:14px}.tt-notes p{margin:0;padding:6px 10px 12px;color:var(--muted)}
+.tt-notes a{display:block;padding:9px 10px;border-radius:8px;border-top:1px solid var(--line);color:inherit;text-decoration:none;overflow-wrap:anywhere}.tt-notes a:hover{background:var(--surface-2,rgba(120,140,170,.14))}
+.tt-notes a.new{border-left:3px solid #D92D20;border-top-left-radius:2px;border-bottom-left-radius:2px}.tt-notes a.new i{font-style:normal;font-weight:700;font-size:11px;color:#fff;background:#D92D20;border-radius:8px;padding:0 6px;margin-left:6px}
+.tt-notes q{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin-top:2px}.tt-notes small{display:block;margin-top:2px;color:var(--muted)}`;
+    document.head.appendChild(st);
+  }
+  const dm = d => d.slice(8, 10) + '/' + d.slice(5, 7), usd = v => '$' + (+v).toFixed(2);
+  const MOVED = {sku: ['SKU'], type: ['loại'], start_date: ['ngày bắt đầu', dm], end_date: ['ngày kết thúc', dm], price: ['giá deal', usd], funding: ['funding', usd], ads_rate: ['%Ads', v => (v * 100).toFixed(1) + '%'], reason: ['lý do']};
+  function noteHtml(n){
+    const moved = n.action !== 'edit' ? '' : Object.keys(MOVED).filter(f => (n.old || {})[f] !== (n.new || {})[f]).map(f => { const [name, as] = MOVED[f], v = o => o[f] === null || o[f] === undefined ? 'trống' : as ? as(o[f]) : o[f]; return f === 'reason' ? name : `${name} ${v(n.old)} → ${v(n.new)}`; }).join(', ');
+    const did = {ok: 'đã duyệt', ask: 'góp ý', reply: 'trả lời góp ý', settle: 'đã xử lý góp ý', edit: 'đã sửa'}[n.action], then = n.action !== 'edit' ? '' : n.undid === 'ok' ? ' sau khi đã duyệt' : ' sau góp ý', t = new Date(n.at), p = x => String(x).padStart(2, '0');
+    return `<a href="deal-plan.html" data-note="${n.deal}"${n.fresh ? ' class="new"' : ''}><b>${esc(n.by || 'Không rõ')}</b> ${did} deal <b>${esc(n.sku)}</b>${then}${n.fresh ? '<i>Mới</i>' : ''}${n.said || moved ? `<q>${esc(n.said || moved)}</q>` : ''}<small>${esc(n.type)}, chạy ${dm(n.start)}–${dm(n.end)} · ${p(t.getDate())}/${p(t.getMonth() + 1)} ${p(t.getHours())}:${p(t.getMinutes())}</small></a>`;
+  }
+  // the bell itself, once: at the right of the light / dark button of either top bar
+  function bell(sb){
+    const had = document.querySelector('.tt-bell'); if(had) return had;
+    const th = document.getElementById('dTheme') || document.getElementById('theme'); if(!th) return null;
+    notesCss();
+    th.insertAdjacentHTML('afterend', `<div class="tt-bell"><button type="button" class="${th.id === 'dTheme' ? 'dmenu' : 'ib'}" aria-expanded="false" aria-controls="ttNotes">${BELL}</button><span class="tt-say" role="status"></span><div class="tt-notes" id="ttNotes" role="region" aria-label="Thông báo" hidden></div></div>`);
+    const at = document.querySelector('.tt-bell'), b = at.querySelector('button'), box = at.querySelector('.tt-notes');
+    const shut = () => { box.hidden = true; b.setAttribute('aria-expanded', 'false'); };
+    b.onclick = async () => {
+      if(!box.hidden) return shut();
+      box.hidden = false; b.setAttribute('aria-expanded', 'true'); drawNotes();
+      await loadNotes(sb);
+      const n = notes; if(box.hidden || !n || !n.items.length || !n.unread) return;
+      // looked at: the number goes now, what was new stays marked while the list is open
+      sb.rpc('deal_notes_see', {p_id: n.items[0].id}).then(({error}) => { if(error) console.error(error); });
+      n.unread = 0; drawNotes(); n.items.forEach(x => { x.fresh = false; });
+    };
+    document.addEventListener('click', e => { if(!e.target.closest('.tt-bell')) shut(); });
+    at.addEventListener('keydown', e => { if(e.key === 'Escape' && !box.hidden){ shut(); b.focus(); } });
+    box.onclick = e => { const a = e.target.closest('[data-note]'); if(!a) return;
+      try { sessionStorage.setItem('dp-open', a.dataset.note); } catch(_){}   // Kế hoạch deal opens this deal
+      shut(); if(!e.ctrlKey && !e.metaKey && !e.shiftKey && window.DPL && DPL.openDeal()) e.preventDefault(); };
+    return at;
+  }
+  function drawNotes(){
+    const at = document.querySelector('.tt-bell'); if(!at || !notes) return;
+    const b = at.querySelector('button'), n = notes.unread, box = at.querySelector('.tt-notes'), text = n ? `Thông báo, ${n} mới` : 'Thông báo';
+    b.title = text; b.setAttribute('aria-label', text);
+    const old = b.querySelector('.tt-nb'); if(old) old.remove(); if(n) b.insertAdjacentHTML('beforeend', `<b class="tt-nb" aria-hidden="true">${n > 99 ? '99+' : n}</b>`);
+    const say = at.querySelector('.tt-say'), now = n ? `Bạn có ${n} thông báo mới` : ''; if(say.textContent !== now) say.textContent = now;
+    if(!box.hidden) box.innerHTML = `<h4>Thông báo</h4>${notes.items.length ? notes.items.map(noteHtml).join('') : `<p>${ttMyPic() ? 'Chưa có gì. Khi leader duyệt hoặc góp ý deal của bạn, thông báo hiện ở đây.' : 'Chưa có gì. Khi PIC trả lời góp ý hoặc sửa deal đã duyệt, thông báo hiện ở đây.'}</p>`}`;
+  }
+  async function loadNotes(sb){
+    if(!ttMyPic() && !ttIsLead()) return;
     notesAt = Date.now();
     try{
-      const {data, error} = await sb.from('deal_plan').select('sku').is('removed_at', null).or('returned_at.not.is.null,request_at.not.is.null');
-      if(error) return;   // no number rather than a wrong one
-      const own = !data.length ? {data: []} : await sb.from('skus').select('sku').eq('pic', pic).in('sku', [...new Set(data.map(d => d.sku))]);
-      if(own.error) return;
-      const mine = new Set(own.data.map(s => s.sku)); ttDealNotes(data.filter(d => mine.has(d.sku)).length);
+      const {data, error} = await sb.rpc('deal_notes');
+      if(error || !data) return;   // no bell and no number rather than a wrong one
+      notes = data; if(bell(sb)) drawNotes();
     }catch(_){}
   }
 
@@ -275,8 +310,9 @@
     document.getElementById('tt-login')?.remove();
     if(TT_AUTH.guest) document.body.classList.add('tt-guest');
     TT_AUTH.ready = true;   // profile / guest known: TT_AUTH.user alone is set before that
-    ttLoadPhotos(sb); loadDealNotes(sb);
-    document.addEventListener('visibilitychange', () => { if(!document.hidden && Date.now() - notesAt > NOTES_AGAIN) loadDealNotes(sb); });
+    ttLoadPhotos(sb); loadNotes(sb);
+    const again = () => { if(!document.hidden && Date.now() - notesAt > NOTES_AGAIN) loadNotes(sb); };
+    document.addEventListener('visibilitychange', again); setInterval(again, 60 * 1000);
     sb.auth.onAuthStateChange(ev => { if(ev === 'SIGNED_OUT') showLogin(sb); });
     return u;
   };

@@ -51,7 +51,7 @@ test('E03-REQ-06: what is missing is named, the rest is there', () => {
   const noCost = stored({cost: {...COST, fob: null, asp_canon: 0}}), noPrice = stored({priceNow: null}), neither = stored({cost: null, priceNow: null});
   assert.deepEqual(R.labels(noCost), ['thiếu cost: FOB, RRP']); assert.deepEqual([noCost.cm3_deal, noCost.lane, noCost.units, noCost.cost], [null, null, 151, 226.5]);
   assert.deepEqual(R.labels(noPrice), ['thiếu giá đang bán']); assert.deepEqual([noPrice.units, noPrice.gmv, noPrice.cost], [null, null, null]); near(noPrice.cm3_deal, .50);
-  assert.equal(neither.missing.length, 2); assert.equal(R.labelKind(neither.missing[0]), 'thiếu cost'); assert.equal(R.labelKind(neither.missing[1]), 'thiếu giá đang bán');
+  assert.equal(neither.missing.length, 2); assert.match(neither.missing[0], /^thiếu cost/); assert.equal(neither.missing[1], 'thiếu giá đang bán');
 });
 test('E03-REQ-07: cost or price that came later, on the average, price and Ads stored with the deal', () => {
   const noCost = stored({cost: null}, {funding: 3}), later = {...FACTS, unitsPerDay: 99, adsRate: .5, priceNow: 50};
@@ -148,7 +148,7 @@ test('E03-REQ-13, 14: events', () => {
 // ---------------- budget (3.2): one Main PL "Line A" unless said, target promo 1,000 and Ads 2,000 ----------------
 const PL = {pl: 'Line A', ads_target: 2000, promo_target: 1000, ads_spent: 0, promo_spent: 0, ads_per_day: 0};
 const SKUS = {AAA1: {main_pl: 'Line A', channel: 'DI'}, SPT1: {main_pl: 'Line A', channel: 'AVC SPT'}, BBB1: {main_pl: 'Line B', channel: null}};
-const deal = (o = {}) => ({id: 1, sku: 'AAA1', type: 'Best Deal', status: 'New', removed_at: null, returned_at: null, units: 100, start_date: '2027-01-06', end_date: '2027-01-15', cost: 1000, ...o});
+const deal = (o = {}) => ({id: 1, sku: 'AAA1', type: 'Best Deal', status: 'New', removed_at: null, request_at: null, units: 100, start_date: '2027-01-06', end_date: '2027-01-15', cost: 1000, ...o});
 const budget = (pls, deals = [], {month = '2027-01', through = '2027-01-10', today = '2027-01-11'} = {}) => R.budget({month, through, months: [], pls: pls.map(p => ({...PL, ...p}))}, deals, d => SKUS[d.sku] || {}, today);
 const lineA = (...a) => budget(...a).pls.find(p => p.pl === 'Line A');
 
@@ -196,10 +196,10 @@ test('E03-REQ-33: no target', () => {
 });
 test('E03-REQ-34, 35: which deals count', () => {
   const all = [deal(), deal({id: 2, removed_at: 'x', cost: 7}), deal({id: 3, status: 'Cancelled', cost: 7}), deal({id: 4, status: 'Rejected', cost: 7}),
-    deal({id: 5, returned_at: 'x', start_date: '2027-01-12', end_date: '2027-01-13', cost: 7}), deal({id: 6, returned_at: 'x', start_date: '2027-01-11', end_date: '2027-01-20', cost: 200}), deal({id: 7, units: null, cost: null})];
+    deal({id: 5, request_at: 'x', start_date: '2027-01-12', end_date: '2027-01-13', cost: 7}), deal({id: 6, seen_at: null, start_date: '2027-01-11', end_date: '2027-01-20', cost: 200}), deal({id: 7, units: null, cost: null})];
   const p = lineA([{}], all);
-  near(p.promo.left, 700, 1e-9); assert.deepEqual(p.deals.map(x => x.deal.id), [1, 6]);
-  assert.deepEqual(p.out.map(x => [x.deal.id, x.why]), [[5, 'có góp ý, chờ PIC sửa'], [7, 'chưa có unit dự kiến']]);
+  near(p.promo.left, 707, 1e-9); assert.deepEqual(p.deals.map(x => x.deal.id), [1, 5, 6]);   // also with an open question of the leader, or never looked at
+  assert.deepEqual(p.out.map(x => [x.deal.id, x.why]), [[7, 'chưa có unit dự kiến']]);
 });
 test('E03-REQ-56: a deal of an SPT SKU is left out', () => {
   const p = lineA([{}], [deal(), deal({id: 2, sku: 'SPT1'}), deal({id: 3, sku: 'BBB1'})]);
@@ -216,12 +216,20 @@ test('E03-REQ-37: the parts add up, the worst PL first', () => {
   assert.deepEqual(b.pls.map(p => p.pl), ['Line B', 'Line A', 'Line C']);
   b.pls.forEach(p => { near(p.deals.reduce((t, x) => t + x.cost, 0), p.promo.left, 1e-9); near(p.ads.expected + p.promo.expected, p.mkt.expected, 1e-9); });
 });
-test('E03-REQ-41, 42: what waits for the PIC, and what settles it', () => {
-  const back = {...stored(), returned_at: '2027-01-02T00:00:00Z', return_reason: 'x'};
-  assert.deepEqual(R.labels(back), ['Góp ý']); assert.equal(R.toHandle(back), true); assert.equal(R.toHandle({...back, removed_at: 'x'}), false);
-  assert.equal(R.toHandle({...stored(), request_at: 'x'}), true); assert.equal(R.toHandle(stored()), false);
-  for(const o of [{note: 'n'}, {status: 'Live'}, {promo_link: 'https://a.b'}, {promo_code: 'P'}, {event_id: 3}]) assert.equal(R.settles(back, {...back, ...o}), false, JSON.stringify(o));
-  for(const o of [{type: 'Coupon'}, {start_date: '2027-01-06'}, {end_date: '2027-01-16'}, {price: 24}, {funding: 1}, {sku: 'X'}, {reason: 'r'}]) assert.equal(R.settles(back, {...back, ...o}), true, JSON.stringify(o));
+test('the review: where it stands, only for a deal that is not over', () => {
+  const at = '2027-01-01', d = {...stored(), request_at: null, ok_at: null, seen_at: null, start_date: '2027-01-05', end_date: '2027-01-10', status: 'New', removed_at: null}, fine = {...d, ok_at: 'x', seen_at: 'x'}, said = {...d, seen_at: 'x', said_at: 'x'}, open = {...said, request_at: 'x'};
+  assert.deepEqual([d, open, said, fine, {...d, seen_at: 'x'}, {...d, vm: true}, {...d, old: {}}, {...open, status: 'Cancelled'}, {...said, removed_at: 'x'}].map(x => R.review(x, at)), ['Cần duyệt', 'Đang góp ý', 'PIC đã phản hồi', 'Đã duyệt', ...Array(5).fill('')]);
+  // the same while it runs, up to its last day; then all is closed and only the OK stays
+  assert.deepEqual([d, open, said, fine].map(x => R.review(x, '2027-01-10')), ['Cần duyệt', 'Đang góp ý', 'PIC đã phản hồi', 'Đã duyệt']); assert.deepEqual([d, open, said, fine].map(x => R.review(x, '2027-01-11')), ['', '', '', 'Đã duyệt']);
+  assert.deepEqual([d, said, open, fine, {...d, seen_at: 'x'}, {...said, vm: true}].map(x => R.canOk(x, at)), [true, true, true, false, false, false]); assert.deepEqual(['2027-01-10', '2027-01-11'].map(day => R.canOk(said, day)), [true, false]);
+  assert.deepEqual([d, open, fine].map(R.labels), [[], [], []]);   // the labels of the plan are another thing
+});
+test('the talk about a deal: who said what, and what an edit changed', () => {
+  assert.deepEqual(R.talk({action: 'ask', said: 'too dear', undid: null}), {who: 'lead', did: 'góp ý', text: 'too dear', moves: []});
+  assert.deepEqual(R.talk({action: 'reply', said: 'season', undid: 'ask'}), {who: 'pic', did: 'trả lời', text: 'season', moves: []});
+  assert.deepEqual(R.talk({action: 'edit', undid: 'ok', old_value: {price: 25, units: 100, note: null}, new_value: {price: 24, units: 120, note: 'n'}}), {who: 'pic', did: 'sửa deal sau khi đã duyệt', text: '', moves: [['price', 25, 24]]});
+  for(const action of ['create', 'edit', 'fill', 'remove']) assert.equal(R.talk({action, undid: null, old_value: null, new_value: {price: 1}}), null, action);
+  assert.equal(R.talk({action: 'return', new_value: {return_reason: 'old way'}}).text, 'old way');   // a row of before 28/12/2026
 });
 
 test('promo already spent this month: all PLs together, as a part of the target', () => {

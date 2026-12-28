@@ -65,7 +65,7 @@ const PEOPLE = [
    scope:[['Product groups', ['Dumbbells For Women','Kettlebells For Women','Cable Attachments','Balance Training']],
      ['Frameworks', ['NPD','Ads','Listings','…']], ['Sales performance', ['Product PnL']],
      ['Kênh', ['Seller Central','Vendor Central']], ['Projects', ['KOL / KOC','B2B']]]},
-  {id:'qa', name:'Trịnh Quế Anh', short:'Quế Anh', role:'E-commerce Leader', grade:'G5', unit:'Sales', c:['#C85400','#FF8A2B'], lines:['Điều phối 4 group'], focus:['Weekly review','Kế hoạch promotion','Coaching team'], user:'anhtq1', reports:'tu'},
+  {id:'qa', name:'Trình Quế Anh', short:'Quế Anh', role:'E-commerce Leader', grade:'G5', unit:'Sales', c:['#C85400','#FF8A2B'], lines:['Điều phối 4 group'], focus:['Weekly review','Kế hoạch promotion','Coaching team'], user:'anhtq1', reports:'tu'},
   {id:'nhu', name:'Bùi Lâm Tố Như', short:'Tố Như', role:'Senior E-commerce Specialist', grade:'G4', unit:'Sales', c:['#00806A','#00B894'], extra:'Content management', focus:['Listing content','A+ / Brand Store'], user:'nhublt', pic:'Như Bùi', reports:'qa'},
   {id:'nhi', name:'Diệp Tuyết Nhi', short:'Tuyết Nhi', role:'E-commerce Specialist', grade:'G3', unit:'Sales', c:['#1B5FB8','#4C9AF0'], focus:['Deal planning','Inventory health'], user:'nhidt', pic:'Nhi Diệp', reports:'qa'},
   {id:'thu', name:'Lâm Anh Thư', short:'Anh Thư', role:'E-commerce Specialist', grade:'G3', unit:'Sales', c:['#6A4CE2','#9887EF'], extra:'Advertising management', focus:['Sponsored Products / Brands','Ads playbook'], user:'thula', pic:'Thư Lâm', reports:'qa'},
