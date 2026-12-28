@@ -1,4 +1,4 @@
-// The calendar of Kế hoạch deal (DealCalendar): the deals of one month as bars by Main PL, a PL opens into a row per SKU.
+// The calendar of Kế hoạch deal (DealCalendar): the deals of one month as bars by Main PL.
 // No DOM, no Supabase, no formula: deal-plan.js picks the deals and hands in what deal-actual.js (DealActual) worked out.
 // An entry is {deal, vm, pl, sku, asin, a, r}: deal = {id, type, start_date, end_date}, vm = a VM deal (own look), pl = '' without one, asin = for the card of the product on hover,
 // a = DealActual.compute(), r = DealActual.result(); both null for a VM deal of a month that is not locked, and undefined or null while there is nothing to go by.
@@ -47,7 +47,7 @@ function lanes(items){
   const ends = [];
   return [...items].sort((x, y) => x.from - y.from || y.to - x.to).map(i => { let lane = ends.findIndex(e => e < i.a); if(lane < 0) lane = ends.length; ends[lane] = i.b; return {...i, lane}; }).sort((x, y) => x.from - y.from || x.lane - y.lane);
 }
-// → [{pl, count, items, skus: [{sku, items}]}]
+// → [{pl, count, items}]
 function rows(entries, month, today){
   const n = size(month), pls = new Map();
   entries.forEach(e => {
@@ -56,9 +56,7 @@ function rows(entries, month, today){
     if(!pls.has(e.pl)) pls.set(e.pl, {pl: e.pl, all: []});
     pls.get(e.pl).all.push(room({...e, ...at, status: status(e, today)}, n));
   });
-  return [...pls.values()].map(({pl, all}) => ({pl, count: all.length, items: lanes(all),
-    skus: [...new Set(all.map(i => i.sku))].sort((a, b) => a.localeCompare(b, 'vi')).map(sku => ({sku, items: lanes(all.filter(i => i.sku === sku))}))}))
-    .sort(byName);
+  return [...pls.values()].map(({pl, all}) => ({pl, count: all.length, items: lanes(all)})).sort(byName);
 }
 
 // ---------------- html ----------------
@@ -67,22 +65,17 @@ function bar(i, month, pic){
   const total = i.b - i.a + 1, len = (i.after ? i.b : i.to) - i.from + 1, days = dm(i.deal.start_date) + '–' + dm(i.deal.end_date), end = after(i);
   const on = [i.before && 'còn từ tháng trước', i.after && 'còn tiếp ở tháng sau'].filter(Boolean).map(t => ', ' + t).join('');
   const say = `${i.deal.type}, SKU ${i.sku}, ${days}, ${STATUS[i.status][1].toLowerCase()}${i.vm ? ', VM deal, chỉ để xem' : ''}${on}`;
-  return `<button type="button" class="dc-bar ${kind(i.deal.type)} ${i.status}${i.vm ? ' vm' : ''}${i.before ? ' before' : ''}${i.after ? ' after' : ''}" data-deal="${esc(i.deal.id)}"${i.asin ? ` data-pid="${esc(i.asin)}"` : ''} style="grid-column:${i.a}/${i.b + 1};grid-row:${i.lane + 1}" aria-label="${esc(say)}" title="${esc(say)}"><span class="dc-b" style="width:${+(len / total * 100).toFixed(3)}%"></span><span class="dc-t">${pic(i.sku)}<b>${esc(i.sku)}</b><em>${esc(i.deal.type)}</em>${end ? `<small>${end}</small>` : ''}</span></button>`;
+  return `<button type="button" class="dc-bar ${kind(i.deal.type)} ${i.status}${i.vm ? ' vm' : ''}${i.before ? ' before' : ''}${i.after ? ' after' : ''}" data-deal="${esc(i.deal.id)}"${i.asin ? ` data-pid="${esc(i.asin)}"` : ''} style="grid-column:${i.a}/${i.b + 1};grid-row:${i.lane + 1}" aria-label="${esc(say)}" title="${esc(say)}"><span class="dc-b" style="width:calc(${+(len / total * 100).toFixed(3)}% - ${8 - (i.before ? 4 : 0) - (i.after ? 4 : 0)}px)"></span><span class="dc-t">${pic(i.sku)}<b>${esc(i.sku)}</b><em>${esc(i.deal.type)}</em>${end ? `<small>${end}</small>` : ''}</span></button>`;
 }
-// open = the PLs that show a row per SKU, else the deals of the PL stand as close as they can. Every deal is there once
-// pic(sku) = html of its picture
-const CHEV = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>';
-const PHASE = [['now', 'đang chạy', ['run']], ['next', 'sắp chạy', ['next']], ['done', 'đã xong', ['done', 'loss']]];
-function calendarHtml(list, month, today, open, pic = () => ''){
+// The name of a PL stands on the left of its bars, no line of its own (on a narrow screen a thin one above them); its deals stand as close as they can. pic(sku) = html of its picture
+function calendarHtml(list, month, today, pic = () => ''){
   const n = size(month), all = n + OUT, now = today.slice(0, 7) === month ? +today.slice(8) : 0, part = v => +(v / all * 100).toFixed(3) + '%', first = (new Date(month + '-01T00:00:00Z').getUTCDay() + 6) % 7;   // 0 = Monday
   const weekend = i => (first + i) % 7 > 4, days = Array.from({length: n}, (_, i) => i);
   const back = days.filter(i => weekend(i) && (!i || !weekend(i - 1))).map(i => `<i class="dc-we" style="left:${part(i)};width:${part(weekend(i + 1) && i + 1 < n ? 2 : 1)}"></i>`).join('') + `<i class="dc-out" style="left:${part(n)}"></i>` + (now ? `<i class="dc-now" style="left:${part(now - .5)}"></i>` : '');
   const track = items => `<div class="dc-track">${back}${items.map(i => bar(i, month, pic)).join('')}</div>`;
   const next = step(month, 1);
-  return `<div class="dc-cal" style="--dc-n:${all}"><div class="dc-in"><div class="dc-days">${days.map(i => `<span class="${i + 1 === now ? 'now' : weekend(i) ? 'we' : ''}"${i + 1 === now ? ' title="Hôm nay"><small>Hôm nay</small' : ''}><b>${i + 1}</b></span>`).join('')}<span class="dc-next" style="grid-column:span ${OUT}">T${+next.slice(5)} »</span></div>
-    ${list.map(p => { const on = open.has(p.pl), by = PHASE.map(([k, t, of]) => [k, t, p.items.filter(i => of.includes(i.status)).length]).filter(x => x[2]);
-      return `<div class="dc-pl"><div class="dp-plh"><div class="dc-stick"><button type="button" class="dp-plb" data-open="${esc(p.pl)}" aria-expanded="${on}">${CHEV}<b>${esc(name(p.pl))}</b></button><span class="dp-plc">${by.map(([k, t, c]) => `<span class="dp-st ${k}">${c} ${t}</span>`).join('')}</span></div></div></div>
-      ${on ? p.skus.map(s => track(s.items)).join('') : track(p.items)}`; }).join('')}</div></div>`;
+  return `<div class="dc-cal" style="--dc-n:${all}"><div class="dc-in"><div class="dc-top"><i></i><div class="dc-days">${days.map(i => `<span class="${i + 1 === now ? 'now' : weekend(i) ? 'we' : ''}"${i + 1 === now ? ' title="Hôm nay"><small>Hôm nay</small' : ''}><b>${i + 1}</b></span>`).join('')}<span class="dc-next" style="grid-column:span ${OUT}">T${+next.slice(5)} »</span></div></div>
+    ${list.map(p => `<div class="dc-pl"><div class="dc-name"><b>${esc(name(p.pl))}</b></div>${track(p.items)}</div>`).join('')}</div></div>`;
 }
 const TYPES = [['bd', 'Best Deal, Lightning Deal'], ['prime', 'PED'], ['amz', 'VM Deal'], ['drop', 'Price Discount'], ['cpn', 'Coupon, VPC']];
 const legendHtml = () => `<div class="dc-legend dc-lg">${TYPES.map(([k, t]) => `<span class="k-${k}"><i class="dc-sq"></i>${t}</span>`).join('')}<span class="dc-sep"></span><span><i class="dc-k run"></i>Đang chạy</span><span><i class="dc-k"></i>Chưa chạy</span><span>✓ Đã xong</span><span class="dp-bad">✕ Lỗ</span></div>`;

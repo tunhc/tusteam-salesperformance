@@ -48,7 +48,7 @@ let vmBudget = null, vmError = false;   // the VM deals of the budget, null = no
 const F = {pic: null, pl: [], month: [], type: [], event: [], status: [], label: [], phase: '', mine: false, lost: false}, sort = {key: 'start_date', dir: -1};   // pic null = not chosen yet; mine = only the deals with an open word of the leader (handle), short = only those that sell too little, lost = only those without their badge or coupon
 let sales = null, salesError = '', salesRun = 0, salesFor = '', seenActual = new WeakMap(), seenRise = new WeakMap(), seenResult = new WeakMap(), seenDay = '';   // what the deals sold (DealActual.read); the deals it was asked for last; the comparisons and results worked out so far, on that US day
 let amz = null, amzError = '', amzRun = 0, amzFor = '', seenAmz = new WeakMap(), seenAmzDay = '';   // the same for what Amazon shows (DealAmazon.read)
-let calMonth = '', vmEvents = null; let cm3All = false, calShut = true; try { calShut = localStorage.getItem('dp-calendar') !== 'open'; } catch(e){} const opened = new Set();   // the month of the calendar; event of a VM deal by month and SKU, null = not read; every deal in the CM3 chart, or the first ones; the PLs that show their SKUs
+let calMonth = '', vmEvents = null; let cm3All = false, cm3Shut = true; try { cm3Shut = localStorage.getItem('dp-cm3') !== 'open'; } catch(e){}   // the month of the calendar; event of a VM deal by month and SKU, null = not read; every deal in the CM3 chart, or the first ones; that chart folded
 let oldDeals = [], oldError = '';   // the deals of the old Excel plan, as rows of the plan. Not in `deals`: nobody changes them and no budget has them
 const lead = () => !!window.ttIsLead && ttIsLead(), mine = () => window.ttMyPic ? ttMyPic() : '';
 const skuOf = d => skus.get(d.sku) || {}, ownSku = s => lead() || (!!mine() && !!s && s.pic === mine()), canEdit = d => !d.old && !d.removed_at && ownSku(skus.get(d.sku));
@@ -558,19 +558,20 @@ function cm3Chart(all){
 }
 function drawCalendar(){
   $('dpCalCard').hidden = false;
-  const box = $('dpCal'), day = R.today(new Date()), had = box.querySelector('.dc-cal'), at = had && had.dataset.month === calMonth ? had.scrollLeft : null, on = document.activeElement;
-  const key = on && box.contains(on) ? ['deal', 'open', 'step', 'now', 'cm3', 'cm3all', 'lost', 'cal'].map(k => on.dataset[k] !== undefined && `[data-${k}="${CSS.escape(on.dataset[k])}"]`).find(Boolean) : '';
+  const box = $('dpCal'), day = R.today(new Date()), had = box.querySelector('.dc-cal'), at = had && had.dataset.month === calMonth ? [had.scrollLeft, had.scrollTop] : null, on = document.activeElement;
+  const key = on && box.contains(on) ? ['deal', 'step', 'now', 'cm3', 'cm3all', 'lost', 'chart'].map(k => on.dataset[k] !== undefined && `[data-${k}="${CSS.escape(on.dataset[k])}"]`).find(Boolean) : '';
   const list = onCalendar(), rows = C.rows(list, calMonth, day), gone = everyDeal().filter(lost).length;
   const wait = [!sales && !salesError && everyDeal().some(d => A.tracked(d, day)) && 'số bán thật', !vmBudget && 'VM deal'].filter(Boolean);
-  const html = `<div class="dc-bar-top"><h3>Lịch deal</h3><div class="dc-nav" role="group" aria-label="Chọn tháng"><button type="button" class="btn small" data-step="-1" aria-label="Tháng trước">‹</button><b role="status">Tháng ${my(calMonth)}</b><button type="button" class="btn small" data-step="1" aria-label="Tháng sau">›</button>${calMonth === day.slice(0, 7) ? '' : '<button type="button" class="btn small" data-now="">Tháng này</button>'}</div>
-      <small>${[wait.length && `Đang tải ${wait.join(' và ')}…`, filterText() && 'Đang lọc: ' + esc(filterText())].filter(Boolean).join(' ')}</small>${gone ? `<button type="button" class="dp-chip" data-lost="" aria-pressed="${F.lost}" title="Hai lần đọc gần nhất không thấy trên Amazon">${gone} deal mất badge, coupon</button>` : ''}<div class="dc-fold"><button type="button" class="btn small" data-cal="" aria-expanded="${!calShut}">${calShut ? 'Mở lịch' : 'Thu gọn'}</button></div></div>
-    ${calShut ? '' : `    ${vmError ? notice('Chưa đọc được VM deal của kỳ chưa khóa nên lịch <b>còn thiếu các deal đó</b>. Bấm Tải lại để thử lại.') : vmBudget && !vmEvents && on('event') ? notice('Chưa đọc được event của VM deal nên bộ lọc Event có thể thiếu VM deal. Bấm Tải lại để thử lại.') : ''}
-    ${rows.length ? C.legendHtml() + C.calendarHtml(rows, calMonth, day, opened, sku => pic({sku}, 'sm')) : '<div class="empty">Không có deal nào trong tháng này</div>'}
-    ${list.some(x => !x.deal.old && C.place(x.deal, calMonth)) ? `<h4 class="dc-h">Lời mỗi unit: giá thường và khi chạy deal</h4><div class="hint">Theo từng Main PL, deal lời ít nhất hoặc lỗ nằm trên cùng. Chỉ gồm deal bắt đầu trong tháng này, theo số dự kiến đã lưu. Bấm một dòng để xem deal.</div>${CH.cm3Html(cm3Chart(list), cm3All, d => pic(d, 'sm'))}` : ''}`}`;
+  const chart = cm3Chart(list), html = `<div class="dc-bar-top"><h3>Lịch deal</h3><div class="dc-nav" role="group" aria-label="Chọn tháng"><button type="button" class="btn small" data-step="-1" aria-label="Tháng trước">‹</button><b role="status">Tháng ${my(calMonth)}</b><button type="button" class="btn small" data-step="1" aria-label="Tháng sau">›</button>${calMonth === day.slice(0, 7) ? '' : '<button type="button" class="btn small" data-now="">Tháng này</button>'}</div>
+      <small>${[wait.length && `Đang tải ${wait.join(' và ')}…`, filterText() && 'Đang lọc: ' + esc(filterText()), rows.length && `${rows.length} Main PL`].filter(Boolean).join(' ')}</small>${gone ? `<button type="button" class="dp-chip" data-lost="" aria-pressed="${F.lost}" title="Hai lần đọc gần nhất không thấy trên Amazon">${gone} deal mất badge, coupon</button>` : ''}</div>
+    ${vmError ? notice('Chưa đọc được VM deal của kỳ chưa khóa nên lịch <b>còn thiếu các deal đó</b>. Bấm Tải lại để thử lại.') : vmBudget && !vmEvents && on('event') ? notice('Chưa đọc được event của VM deal nên bộ lọc Event có thể thiếu VM deal. Bấm Tải lại để thử lại.') : ''}
+    ${rows.length ? C.legendHtml() + C.calendarHtml(rows, calMonth, day, sku => pic({sku}, 'sm')) : '<div class="empty">Không có deal nào trong tháng này</div>'}
+    ${list.some(x => !x.deal.old && C.place(x.deal, calMonth)) ? `<div class="dc-cm3"><h4 class="dc-h">Lời mỗi unit: giá thường và khi chạy deal</h4>${cm3Shut && chart.loss ? `<b class="dp-bad">${chart.loss} deal lỗ</b>` : ''}<button type="button" class="btn small" data-chart="" aria-expanded="${!cm3Shut}">${cm3Shut ? 'Xem biểu đồ' : 'Thu gọn'}</button></div>${cm3Shut ? '' : `<div class="hint">Theo từng Main PL, deal lời ít nhất hoặc lỗ nằm trên cùng. Chỉ gồm deal bắt đầu trong tháng này, theo số dự kiến đã lưu. Bấm một dòng để xem deal.</div>${CH.cm3Html(chart, cm3All, d => pic(d, 'sm'))}`}` : ''}`;
   if(box.was === html) return;   // one that is open or in the hand stays as it is
   box.innerHTML = box.was = html;
   const now = box.querySelector('.dc-cal');
-  if(now){ now.dataset.month = calMonth; now.scrollLeft = at !== null ? at : calMonth === day.slice(0, 7) ? (+day.slice(8) - 4) * C.DAY : 0; }   // a narrow screen opens at today
+  if(now){ now.dataset.month = calMonth; now.scrollLeft = at ? at[0] : calMonth === day.slice(0, 7) ? (+day.slice(8) - 4) * C.DAY : 0;   // a narrow screen opens at today
+    if(at) now.scrollTop = at[1]; }
   const back = key && box.querySelector(key); if(back) back.focus({preventScroll: true});
 }
 // The card of the product (V2.hoverCard) on a picture, on a bar of the calendar and on a line of the CM3 chart, as in the Deals alert of Home: those two also say the deal and,
@@ -1087,13 +1088,12 @@ function build(page){
   V2.hoverCard($('dpTable'), productOf); V2.hoverCard($('dpCal'), productOf);
   const keep = (k, v) => { try { localStorage.setItem(k, v); } catch(e){} };
   $('dpCal').onclick = e => {
-    const at = k => e.target.closest(`[data-${k}]`), dl = at('deal'), c3 = at('cm3'), op = at('open'), mv = at('step') || at('now');
+    const at = k => e.target.closest(`[data-${k}]`), dl = at('deal'), c3 = at('cm3'), mv = at('step') || at('now');
     if(dl) return showDeal(dl.dataset.deal);
     if(c3) return showDeal(c3.dataset.cm3);
     if(at('lost')) return only('lost', () => $('dpCal').querySelector('[data-lost]'));
-    if(op){ const pl = op.dataset.open; if(!opened.delete(pl)) opened.add(pl); }
-    else if(at('cm3all')) cm3All = !cm3All;
-    else if(at('cal')){ calShut = !calShut; keep('dp-calendar', calShut ? 'shut' : 'open'); }
+    if(at('cm3all')) cm3All = !cm3All;
+    else if(at('chart')){ cm3Shut = !cm3Shut; keep('dp-cm3', cm3Shut ? 'shut' : 'open'); }
     else if(mv){ cm3All = false; calMonth = mv.dataset.step ? C.step(calMonth, +mv.dataset.step) : R.today(new Date()).slice(0, 7); if(F.month.length === 1){ F.month = [calMonth]; drawFilters(); drawTable(); drawSums(); } }   // with one month picked on top the whole page goes along
     else return;
     drawCalendar(); if(!$('dpCal').contains(document.activeElement)) $('dpCal').querySelector('[data-step]').focus();
