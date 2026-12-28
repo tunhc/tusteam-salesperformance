@@ -1021,7 +1021,7 @@ button.dp-tile:disabled{cursor:default}button.dp-tile:not(:disabled){cursor:poin
 .dp-chip{border:0;border-radius:20px;padding:3px 10px;background:var(--red-bg);color:var(--red-ink);font:inherit;font-size:12px;font-weight:700;cursor:pointer;min-height:24px}.dp-chip:hover{text-decoration:underline}
 .dp-chip[aria-pressed="true"]{background:var(--red-ink);color:#fff}
 .dp-go{position:absolute;right:14px;top:45px;font-size:12px;font-weight:700;color:var(--navy);text-decoration:underline;text-underline-offset:3px}
-.dp-main-h{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-bottom:12px}.dp-main-h h3{margin:0;font-size:16px}.dp-main-h #dpCols{margin-left:auto}
+.dp-main-h{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-bottom:12px}.dp-main-h h3{margin:0;font-size:16px}.dp-main-h #dpCols{margin-left:auto}.dp-exp{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.dp-exp:disabled{opacity:.5;cursor:not-allowed}
 .dp-row:has(.dp-do [data-edit])+.dp-open .dp-more-act [data-edit],.dp-row:has(.dp-do [data-say])+.dp-open .dp-more-act [data-say]{display:none}
 /* the filters of Kế hoạch deal, on top of the page, and of VM deal, on top of its table (filter-pick.js): name and value in one box, a click opens the list; what filters has the orange edge of a pressed tile */
 .dp-flt{container-type:inline-size;position:relative;z-index:30;padding:14px 16px 12px;margin-bottom:14px}
