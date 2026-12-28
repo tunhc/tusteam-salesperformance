@@ -75,10 +75,10 @@ afterEach(() => { mock.timers.reset(); mock.restoreAll(); delete V2.state.priceC
 test('E02-REQ-01, 02, 06, 07, 12, 14: the sample deal, from the page call to the numbers', async () => {
   const r = await (await V2.dealCalc()).quote(DEAL);
   assert.equal(r.ok, true); assert.deepEqual(r.missing, []);
-  near(r.cm3Deal, -1.39); near(r.cm3DealPct, -.055, .0005); near(r.cm3DealPct, r.cm3Deal / 25, 1e-12);
+  near(r.cm3Deal, -.62); near(r.cm3DealPct, -.025, .0005); near(r.cm3DealPct, r.cm3Deal / 25, 1e-12);
   assert.equal(r.days, 11); assert.equal(r.unitsPerDay, 10); assert.equal(r.upliftDiscount, 1.1); assert.equal(r.upliftType, 1.2);
   assert.equal(r.units, 145); assert.equal(r.gmv, 3625); assert.equal(r.totalFunding, 435);
-  near(r.adsRate, .07, 1e-12); assert.equal(r.priceNow, 30); near(r.maxFunding, 1.76, 1e-9);
+  near(r.adsRate, .07, 1e-12); assert.equal(r.priceNow, 30); near(r.maxFunding, 2.17, 1e-9);
   assert.deepEqual([r.lane, r.unitsFrom, r.unitsTo], ['DI', day(15), day(1)]);
 });
 test('E03-REQ-55: with a moment of its first day, a deal that runs already gets the average of the 15 days before it', async () => {
@@ -106,8 +106,8 @@ test('E02-REQ-05: normal CM3 at the RRP of the cost source, no funding', () => {
 });
 test('E02-REQ-02, 05: CM3 of lanes DS and SPT, against numbers worked out by hand from the cost stack', () => {
   const ds = calc(cost({lane: 'DS'})), spt = calc(cost({lane: 'SPT'})), rich = calc(cost({lane: 'DS', rev_ds: 24}), {price: 40, funding: 2});
-  near(ds.cm3Normal, -1.1687, 1e-4); near(ds.cm3Deal, -4.8517, 1e-4); assert.equal(ds.maxFunding, 0);
-  near(rich.cm3Deal, 1.2725, 1e-4); assert.equal(rich.maxFunding, 3.27);
+  near(ds.cm3Normal, -1.1687, 1e-4); near(ds.cm3Deal, -4.1687, 1e-4); assert.equal(ds.maxFunding, 0);
+  near(rich.cm3Deal, 1.9763, 1e-4); assert.equal(rich.maxFunding, 3.97);
   near(spt.cm3Normal, 3.6137, 1e-4); near(spt.cm3Deal, 3.6137, 1e-4);   // SPT: neither the deal price nor the funding is in its formula
 });
 test('E02-REQ-07: 15 complete US days, a day without sales is 0', async () => {
@@ -143,7 +143,7 @@ test('E02-REQ-10, 11: Buy Box, then the 7-day price, then "thiếu giá đang b�
   const r = await DC.quote(DEAL);
   assert.deepEqual(r.missing, ['thiếu giá đang bán']);
   assert.deepEqual([r.units, r.gmv, r.totalFunding, r.upliftDiscount], [null, null, null, null]);
-  near(r.cm3Deal, -1.39); near(r.cm3Normal, 3.04);
+  near(r.cm3Deal, -.62); near(r.cm3Normal, 3.04);
 });
 test('Tracking Target still loads the price maps itself', async () => {
   db.keepa_prices = [{asin: 'B0TEST0001', sku: 'AAA1', buybox_current: 31, keepa_updated_at: '2026-12-18'}, {asin: 'B0TEST0009', sku: 'BBB2', buybox_current: 40, keepa_updated_at: '2026-12-17'}, {asin: 'B0TEST0008', sku: 'BBB2', buybox_current: 41, keepa_updated_at: '2026-12-16'}];
@@ -212,7 +212,7 @@ test('a SKU without an ASIN on the dashboard gets the newer price of the ASIN th
 test('the newer price sets the discount uplift of the deal', async () => {
   assert.equal((await DC.quote(DEAL)).upliftDiscount, 1.1);   // 25 against 30
   db.keepa_products = api(25); const r = await DC.quote(DEAL);
-  assert.equal(r.upliftDiscount, 1); assert.equal(r.units, 132); near(r.cm3Deal, -1.39);   // 10 a day x 11 days x 1.2; CM3 does not move
+  assert.equal(r.upliftDiscount, 1); assert.equal(r.units, 132); near(r.cm3Deal, -.62);   // 10 a day x 11 days x 1.2; CM3 does not move
 });
 test('the Market tab picks the same Buy Box', () => {
   for(const [name, prices, products] of SOURCES){
@@ -235,13 +235,20 @@ test('E02-REQ-13: funding stays in $ per unit, % is only for display', () => {
   assert.equal(r.funding, 3); near(r.fundingPct, .1, 1e-12); assert.equal(r.totalFunding, r.units * 3);
 });
 test('E02-REQ-15: maximum funding', () => {
-  assert.equal(calc().maxFunding, 1.76);
-  assert.ok(calc({}, {funding: 1.76}).cm3Deal >= 0); assert.ok(calc({}, {funding: 1.77}).cm3Deal < 0);
+  assert.equal(calc().maxFunding, 2.17);
+  assert.ok(calc({}, {funding: 2.17}).cm3Deal >= 0); assert.ok(calc({}, {funding: 2.18}).cm3Deal < 0);
   const loss = calc({}, {price: 15, funding: 0}); assert.ok(loss.cm3Deal < 0); assert.equal(loss.maxFunding, 0);
   assert.equal(calc(cost({fob: null})).maxFunding, null);
   const spt = calc(cost({lane: 'SPT'})); assert.equal(spt.maxFunding, null); assert.equal(typeof spt.cm3Deal, 'number');
   // never above the deal price, whatever the formula says
   assert.equal(DC.compute(facts(), {...DEAL, price: 5.55}, () => ({cm3: 1})).maxFunding, 5.55);
+});
+test('the CM3 of a deal = what is left before promo and MKT, less both; a typed %MKT moves the deal, not a normal day', () => {
+  for(const lane of ['DI', 'DS']) for(const mktRate of [undefined, 0, .05, .2]){
+    const r = calc({...cost({lane}), mktRate}), p = r.parts, rate = mktRate ?? .07; near(p.before - p.promo - p.mkt, r.cm3Deal, 1e-9);
+    assert.deepEqual([p.list, p.promo, r.adsRate], [30, 3, rate]); near(p.mkt, 30 * rate * .985, 30 * rate * .03 + 1e-9); near(r.cm3Normal, calc(cost({lane})).cm3Normal, 1e-12); near(p.before, calc(cost({lane})).parts.before, 1e-9);
+  }
+  assert.ok(calc({mktRate: 0}).maxFunding > calc().maxFunding); assert.equal(calc(cost({lane: 'SPT'})).parts, null); assert.equal(calc(cost({fob: null})).parts, null);
 });
 test('E02-REQ-16: missing cost is named, units stay', () => {
   const miss = c => { const r = calc(c); assert.deepEqual([r.units, r.gmv, r.totalFunding], [145, 3625, 435]); if(r.missing.length) assert.deepEqual([r.cm3Deal, r.cm3DealPct, r.cm3Normal, r.cm3NormalPct, r.maxFunding], [null, null, null, null, null]); return r.missing; };
@@ -274,7 +281,7 @@ test('E02-REQ-24: a lane typed on the page counts whatever the channel', () => {
 });
 test('an SKU typed with spaces around it is the same SKU', async () => {
   const typed = {...DEAL, sku: '  AAA1 '}, r = await DC.quote(typed);
-  assert.equal(r.units, 145); near(r.cm3Deal, -1.39); assert.equal(typed.sku, '  AAA1 ');
+  assert.equal(r.units, 145); near(r.cm3Deal, -.62); assert.equal(typed.sku, '  AAA1 ');
   assert.match((await DC.quote({...DEAL, sku: '   '})).errors[0], /^SKU/);
   const f = await DC.load(' AAA1 ', NOW); assert.equal(f.sku, 'AAA1'); assert.equal(f.unitsPerDay, 10);
 });
@@ -304,16 +311,16 @@ test('a failed date read kept by the page does not block a quote', async () => {
 // ---------------- one formula, reachable from every page ----------------
 const openMarket = async row => { db.cost = [row]; V2.clearMemo(); els.clear(); marketCalc.CALC.sku = null; el('mkcHist'); await marketCalc.calcLoad('AAA1'); };
 const marketCm3 = () => { const m = el('mkcCards').innerHTML.match(/<small>CM3 \/ unit<\/small><b[^>]*>(−?)\$([\d.]+)<\/b>/); return (m[1] ? '-' : '') + m[2]; };
-test('E02-REQ-18: the same CM3 as the Market calculator, to the cent', async () => {
-  const fixed = {'DI 25 3': '-1.39', 'DS 25 3': '-4.85', 'SPT 25 3': '3.61'};   // by hand from the cost stack: both sides, not only equal to each other
+test('E02-REQ-18: the same CM3 as the Market calculator at a price without promo; a deal: the customer pays the deal price, Ads are a part of the list price', async () => {
+  const fixed = {'DI 25 3': '-0.62', 'DS 25 3': '-4.17', 'SPT 25 3': '3.61', 'DI 22 5.5': '-3.98', 'DS 22 5.5': '-7.53'};   // by hand from the sheet Formula_Usage v7.3
   for(const [lane, rev] of [['DI', 14], ['DS', 18], ['SPT', 12]]) for(const [price, funding] of [[25, 3], [30, 0], [22, 5.5]]){
     await openMarket({...COST, lane});
     assert.equal(el('mkcLane').value, lane); assert.equal(el('mkcAds').value, '7.0');
     Object.assign(el('mkcScale'), {value: '0'}); el('mkcPrice').value = String(price); el('mkcRev').value = String(rev); el('mkcPromo').value = String(funding / price * 100);
     marketCalc.calcCompute();
     const r = await DC.quote({...DEAL, price, funding});
-    assert.equal(r.lane, lane); assert.equal(marketCm3(), r.cm3Deal.toFixed(2), `${lane} ${price} ${funding}`);
-    if(fixed[`${lane} ${price} ${funding}`]) assert.equal(marketCm3(), fixed[`${lane} ${price} ${funding}`]);
+    assert.equal(r.lane, lane); if(!funding || lane === 'SPT') assert.equal(marketCm3(), r.cm3Deal.toFixed(2), `${lane} ${price} ${funding}`);
+    if(fixed[`${lane} ${price} ${funding}`]) assert.equal(r.cm3Deal.toFixed(2), fixed[`${lane} ${price} ${funding}`]);
   }
 });
 test('INV-2: the Market calculator opens a row of the new loader as it opened the old one', async () => {
@@ -332,4 +339,17 @@ test('E02-REQ-01: deal-calc.js is fetched once, and again after a failure', asyn
   scriptFails = false; const [a, b] = await Promise.all([V2.dealCalc(), V2.dealCalc()]);
   assert.equal(a, b); assert.equal(typeof a.quote, 'function'); assert.deepEqual(scripts, ['deal-calc.js', 'deal-calc.js']);
   a.importEngine = async () => UPLIFT.engine; assert.equal((await a.quote(DEAL)).units, 145);
+});
+
+test('the CM3 of many SKUs at once rests on the same numbers as one SKU, with or without the right to read every cost', async () => {
+  const skus = db.skus.map(s => s.sku), one = new Map(); for(const s of skus) one.set(s, await DC.facts(s, NOW));
+  const to = RPC.sales_date_bounds()[0].max_date;
+  RPC.sales_by_sku = a => { assert.equal(a.p_to, to); assert.equal((new Date(a.p_to) - new Date(a.p_from)) / 864e5, 89);
+    return skus.map(sku => ({sku, ...RPC.sales_trend({...a, p_grain: 'day', p_skus: [sku]}).reduce((t, r) => ({gmv: t.gmv + r.gmv, ads: t.ads + r.ads}), {gmv: 0, ads: 0})})); };
+  const same = m => { assert.deepEqual([...m.keys()].sort(), [...skus].sort()); skus.forEach(s => { const f = one.get(s), g = m.get(s); near(g.adsRate, f.adsRate, 1e-9); assert.equal(g.channel, f.channel); assert.deepEqual(g.cost, f.cost); }); };
+  const rpc = sb.rpc; let costs = {data: null, error: new Error('no right')}; sb.rpc = (name, ...a) => name === 'sku_costs' ? Promise.resolve(costs) : rpc.call(sb, name, ...a);
+  try {
+    V2.clearMemo(); same(await DC.factsOf([...skus, skus[0], 'NOSUCH']));
+    costs = {data: Object.fromEntries(db.cost.map(c => [c.sku, c])), error: null}; V2.clearMemo(); same(await DC.factsOf(skus));
+  } finally { delete RPC.sales_by_sku; sb.rpc = rpc; }
 });

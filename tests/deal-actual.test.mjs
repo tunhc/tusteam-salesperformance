@@ -88,11 +88,20 @@ test('E07-REQ-18: no day with sales in the deal: said, no number', () => {
 test('E07-REQ-20: the calculator with the real price, Ads and promo; equal to the plan when they are', () => {
   for(const [channel, lane] of [['DI', 'DI'], ['DS', 'DS'], ['SPT DOM', 'SPT']]){
     const cost = {...COST, lane}, plan = (price, funding) => DC.compute({cost, channel, adsRate: .07, unitsPerDay: 1, priceNow: 30, uplift: UPLIFT}, {sku: 'AAA1', price, funding, type: 'Coupon', start: day(5), end: day(14)}, cm3Calc).cm3Deal;
-    const real = price => brought([sell(5, 4, 4 * price, 12, 4 * price * .07), sell(9, 6, 6 * price, 18, 6 * price * .07)], {cost, channel});   // $3 of promo a unit, 7% Ads
+    const real = price => brought([sell(5, 4, 4 * (price + 3), 12, 4 * 2.1), sell(9, 6, 6 * (price + 3), 18, 6 * 2.1)], {cost, channel});   // GMV is before promo: $3 of promo a unit, Ads 7% of the list price of 30
     [25, 21].forEach(price => { const r = real(price); assert.ok(Math.abs(r.cm3 - plan(price, 3)) < 1e-6, `${lane} ${price}: ${r.cm3}`); assert.ok(Math.abs(r.total - 10 * plan(price, 3)) < 1e-5); });
   }
-  const r = brought([sell(5, 10, 250, 30, 17.5)]); assert.equal(r.cm3.toFixed(2), '-1.39');   // worked out by hand for the sample deal of tests/deal-calc.test.mjs
-  assert.ok(brought([sell(5, 10, 250, 30, 60)]).cm3 < r.cm3);   // more Ads, less left
+  const r = brought([sell(5, 10, 280, 30, 21)]); assert.equal(r.cm3.toFixed(2), '-0.62');   // worked out by hand for the sample deal of tests/deal-calc.test.mjs
+  assert.ok(brought([sell(5, 10, 280, 30, 60)]).cm3 < r.cm3);   // more Ads, less left
+});
+test('up to now: the days with sales only, with the real Ads and promo; no result as long as the deal runs', () => {
+  const s = A.read({through: date(8), days: Object.fromEntries(range(-20, 8, n => [date(n), false])), sales: [sell(5, 4, 112, 12, 8.4), sell(8, 6, 168, 18, 12.6)], costs: {AAA1: COST}}, [PLAN]), a = A.compute(PLAN, s, day(9));
+  const now = A.soFar(PLAN, a, s, 'DI', DC, cm3Calc), done = brought([sell(5, 10, 280, 30, 21)]);
+  assert.equal(a.left, 6); assert.equal(A.result(PLAN, a, s, 'DI', DC, cm3Calc), null); near(now.cm3, done.cm3); near(now.total, now.cm3 * 10); assert.equal(now.spent, 51);
+  const more = A.read({through: date(8), days: s.days, sales: [sell(5, 4, 112, 12, 8.4), sell(8, 6, 168, 18, 42.6)], costs: {AAA1: COST}}, [PLAN]);   // $30 more of Ads: about $30 less (some comes back on the card)
+  assert.ok(Math.abs(now.total - A.soFar(PLAN, A.compute(PLAN, more, day(9)), more, 'DI', DC, cm3Calc).total - 30) < 1);
+  const none = A.read({through: date(4), days: Object.fromEntries(range(-20, 4, n => [date(n), false])), sales: [], costs: {AAA1: COST}}, [PLAN]);
+  assert.equal(A.soFar(PLAN, A.compute(PLAN, none, day(5)), none, 'DI', DC, cm3Calc), null, 'no day with sales yet');
 });
 test('E07-REQ-21: below 0 is a loss', () => {
   assert.equal(brought([sell(5, 10, 250, 30, 17.5)]).loss, true); const r = brought([sell(5, 10, 300)]); assert.deepEqual([r.loss, r.cm3 > 0], [false, true]);
@@ -217,7 +226,7 @@ test('INV-2: the numbers of a Vendor Central deal that meets no VM deal do not c
 });
 test('E07-REQ-47: the VM cost is in the real CM3 once', () => {
   const x = {...PLAN, vm: true, final: 'run', funding: 3}, plan = DC.compute({cost: COST, channel: 'DI', adsRate: .07, unitsPerDay: 1, priceNow: 30, uplift: UPLIFT}, {sku: 'AAA1', price: 25, funding: 3, type: 'VM Deal', start: day(5), end: day(14)}, cm3Calc).cm3Deal;
-  const real = discount => { const s = A.read({through: date(14), days: Object.fromEntries(range(-10, 14, n => [date(n), false])), sales: [sell(1, 5), ['AAA1', day(5), 10, 250, discount, 0, 0, discount, 17.5]], costs: {AAA1: COST}}, [x]); return A.result(x, A.compute(x, s, NOW), s, 'DI', DC, cm3Calc); };
+  const real = discount => { const s = A.read({through: date(14), days: Object.fromEntries(range(-10, 14, n => [date(n), false])), sales: [sell(1, 5), ['AAA1', day(5), 10, 280, discount, 0, 0, discount, 21]], costs: {AAA1: COST}}, [x]); return A.result(x, A.compute(x, s, NOW), s, 'DI', DC, cm3Calc); };
   assert.ok(Math.abs(real(30).cm3 - plan) < 1e-6); assert.ok(Math.abs(real(12).cm3 - plan) < 1e-6, 'the file has less');   // only VM promo
   near(real(30).total, real(30).cm3 * 10); assert.ok(real(45).cm3 < plan);
 });

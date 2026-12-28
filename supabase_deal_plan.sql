@@ -196,7 +196,7 @@ end $$;
 
 -- p_id null = a new deal, else p_version = the version the page showed
 -- p_deal:    {sku, type, start_date, end_date, price, funding, event_id, status, promo_link, promo_code, note, reason}
--- p_numbers: deal_number_keys(). Read only when the SKU, type, dates, price or funding changed; otherwise the stored numbers stay.
+-- p_numbers: deal_number_keys(). Read only when the SKU, type, dates, price or funding changed, or the Ads % typed for the deal before its first day; otherwise the stored numbers stay.
 --            Once the deal has started, the stored average, selling price and Ads % stay whatever is sent.
 -- Errors: 42501 not allowed, 22023 wrong input ("Ô: vì sao"), PT409 (HTTP 409) changed or removed by somebody else meanwhile.
 create or replace function save_deal(p_id bigint, p_version int, p_deal jsonb, p_numbers jsonb) returns jsonb
@@ -223,7 +223,8 @@ begin
     if not found then raise exception using errcode = '22023', message = 'Event: event đã chọn không còn nữa.'; end if;
   end if;
 
-  if p_id is null or (v_new.sku, v_new.type, v_new.start_date, v_new.end_date, v_new.price, v_new.funding) is distinct from (v_old.sku, v_old.type, v_old.start_date, v_old.end_date, v_old.price, v_old.funding) then
+  if p_id is null or (v_new.sku, v_new.type, v_new.start_date, v_new.end_date, v_new.price, v_new.funding) is distinct from (v_old.sku, v_old.type, v_old.start_date, v_old.end_date, v_old.price, v_old.funding)
+      or (not v_started and jsonb_typeof(p_numbers -> 'ads_rate') = 'number' and (p_numbers ->> 'ads_rate')::numeric is distinct from v_old.ads_rate) then
     v_bad := deal_bad_numbers(p_numbers);
     if v_bad is not null then raise exception using errcode = '22023', message = v_bad || '.'; end if;
     select jsonb_object_agg(k, p_numbers -> k) into v_nums from unnest(deal_number_keys()) k;

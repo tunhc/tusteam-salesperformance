@@ -22,8 +22,8 @@ const HINT = {list: 'Các ASIN sẽ hỏi VM trong tháng này. Phần gợi ý 
   asked: 'Danh sách đã chốt, đang chờ VM báo giá. Không thêm hay bỏ ASIN được nữa. Ngày chạy và event vẫn đổi được, vì file gửi VM không có ngày.',
   quiet: 'Số liệu lúc chốt danh sách.',
   closed: 'Danh sách và số liệu lúc chốt. Không thêm hay bỏ ASIN được nữa, ngày chạy và event vẫn chọn được.',
-  quoted: 'Giá và funding của vòng mới nhất có giá cho ASIN đó. Mở một ASIN để xem lời lỗ rồi quyết định. CM3, unit và tổng funding là số lúc quyết định.', counter: 'Giá PIC muốn xin VM. Bấm "Chỉ tải ASIN trả giá" ở trên để lấy file gửi VM, file có mọi ASIN đang trả giá.', wait: 'ASIN chưa có giá VM ở vòng nào: chưa quyết định được, vẫn chọn được ngày và event.',
-  run: 'Các VM deal đã khóa, đúng số trong danh sách cuối gửi VM. CM3, unit và tổng funding là số lưu lúc khóa, hoặc lúc leader sửa sau cùng.', skip: 'ASIN không chạy trong kỳ này và lý do. Leader cho chạy lại được ASIN đã có giá VM.', late: 'Có Manual PO nên vẫn phải chạy, nhưng VM chưa báo giá. Leader nhập giá khi có, hoặc bấm Không chạy và ghi lý do.', locked: 'Danh sách và số liệu lúc chốt.', step: 'Đúng các ASIN đang chọn trên biểu đồ.'};
+  quoted: 'Giá và funding của vòng mới nhất có giá cho ASIN đó. Mở một ASIN để xem lời lỗ rồi quyết định. CM3 tính theo giá và funding VM báo. Unit và tổng funding là số lúc quyết định.', counter: 'Giá PIC muốn xin VM. Bấm "Chỉ tải ASIN trả giá" ở trên để lấy file gửi VM, file có mọi ASIN đang trả giá.', wait: 'ASIN chưa có giá VM ở vòng nào: chưa quyết định được, vẫn chọn được ngày và event.',
+  run: 'Các VM deal đã khóa, đúng số trong danh sách cuối gửi VM. Unit và tổng funding là số lưu lúc khóa, hoặc lúc leader sửa sau cùng.', skip: 'ASIN không chạy trong kỳ này và lý do. Leader cho chạy lại được ASIN đã có giá VM.', late: 'Có Manual PO nên vẫn phải chạy, nhưng VM chưa báo giá. Leader nhập giá khi có, hoặc bấm Không chạy và ghi lý do.', locked: 'Danh sách và số liệu lúc chốt.', step: 'Đúng các ASIN đang chọn trên biểu đồ.'};
 const badge = {over: 'amber', coming: 'amber', nosales: 'red', added: 'gray', lapsed: 'gray'};
 const cover = v => v === null ? '—' : v.toFixed(2);
 const sortCover = (r, k) => r[k] === null ? (r.tot > 0 ? Infinity : -1) : r[k];   // stock without sales lasts for ever
@@ -78,40 +78,54 @@ const answerCell = r => r.final || !SAID[r.status] ? (r.status === 'pending' && 
 let live = {}, stockNow = null;
 const WAIT = '<span class="vm-none" title="Đang tải">…</span>', yearNow = () => live.year ? live.year.year : INV.yearOf(nums ? nums.max : today()).year;
 const ask1 = (k, read) => { if(live[k] !== undefined) return; const me = live; me[k] = null; read().catch(e => { console.error(e); return false; }).then(v => { me[k] = v; if(me === live && deals.length) drawTable(); }); };
+// the first day of an ASIN without one: that of the month's only range, which the decision proposes too, else the provisional day
+const firstDay = () => { const q = detail && detail.events ? quickRanges() : []; return q.length === 1 ? q[0].start : VL.startDay(month, today()); };
 function readNow(){
   const asins = deals.map(r => r.asin).sort(), get = (t, cols) => V2.h.selectAll(t, q => q.in('asin', asins), cols);
   live.ask = 'price ' + asins.join();   // other ASINs, other prices
   ask1(live.ask, () => Promise.all([get('keepa_prices', 'asin,sku,buybox_current,keepa_updated_at'), get('keepa_products', 'asin,buybox,keepa_last_update,no_listing')]).then(x => V2.priceMaps(...x)));
+  const skus = deals.filter(r => r.price !== null).map(r => r.sku).sort(); live.cost = 'cost ' + skus.join();
+  if(skus.length) ask1(live.cost, async () => { const DC = await V2.dealCalc(); return {DC, of: await DC.factsOf(skus)}; });
   if(nums) ask1('year', () => INV.year(nums.skus.map(s => s.sku), nums.skus.filter(s => !isInactiveSku(s)).map(s => s.sku), nums));
-  try { stockNow = nums && VL.now(deals, nums, live.year || null, VL.startDay(month, today()), INV); } catch(e){ console.error(e); stockNow = new Map(); }
+  if(nums) ask1('demand', async () => { const n = nums; n.demand = await INV.demand(n.skus.map(s => s.sku), n); return true; });
+  try { stockNow = nums && VL.now(deals, nums, live.year || null, firstDay(), INV); } catch(e){ console.error(e); stockNow = new Map(); }
   ['ams', 'moc'].forEach(k => { dealCol(k + 'Y')[1] = `${k.toUpperCase()} ${yearNow()}`; });
 }
+// The CM3 of every ASIN with a price, decided or not: at the VM's price and funding, with the Ads % of the last 90 days. undefined = on its way, null = no price or not read, else {v} or {missing}
+const vmCm3 = r => { const m = live[live.cost]; if(r.price === null || r.funding === null || m === false) return null; if(!m) return undefined;
+  const f = m.of.get(r.sku); if(!f) return null; const c = m.DC.compute(f, {sku: r.sku, price: r.price, funding: r.funding, type: 'VM Deal', start: null, end: null}, V3.cm3Calc);
+  return !c.ok ? null : c.cm3Deal === null ? {missing: c.missing.find(x => x.startsWith('thiếu cost')) || 'thiếu cost'} : {v: c.cm3Deal}; };
+// the CM3 stored with the decision stands under it when it is another one: another Ads % was typed, the PIC asks for another price, or a number has changed since
+const vmCm3Cell = r => { const c = vmCm3(r), was = cm3Of(r), old = was !== null && !(c && c.v !== undefined && Math.abs(c.v - was) < .005) && c !== undefined ? small(`${r.status === 'counter' && !r.final ? 'giá PIC' : 'đã chốt'} ${WD.usd(was)}`) : '';
+  return (c === undefined ? WAIT : c === null ? '—' : c.missing ? `<span class="vm-none" title="${esc(c.missing)}">Thiếu cost</span>` : `<span${c.v < 0 ? ' class="dp-bad"' : ''}>${WD.usd(c.v)}</span>`) + old; };
+const whyLoss = r => small(r.reason && cm3Of(r) !== null && `CM3 âm, lý do: <b>${esc(r.reason)}</b>`);
 // the Buy Box of Keepa, the same row the decision dialog takes; no price of our own sales in its place
 const priceNow = r => { const m = live[live.ask]; return m ? V2.priceNow({sku: r.sku, asin: r.asin}, m).cur : null; };
 const nowPrice = r => live[live.ask] === null ? WAIT : usd(priceNow(r) || null);
 const nowOf = (r, k) => ((stockNow && stockNow.get(r.sku)) || {})[k] ?? null;
-const nowCell = (k, f) => r => { const v = nowOf(r, k); return v !== null ? f(v) : (!nums && !numsError) || (k.endsWith('Y') && nums && !live.year && live.year !== false) ? WAIT : '—'; };
+const nowCell = (k, f) => r => { const v = nowOf(r, k); return v !== null ? f(v) : (!nums && !numsError) || (k.endsWith('Y') && nums && !live.year && live.year !== false) || ((k === 'invDeal' || k === 'sold') && nums && live.demand === null) ? WAIT : '—'; };
 const nowSort = k => r => nowOf(r, k) ?? (k.startsWith('moc') && nowOf(r, 'inv') > 0 ? Infinity : -1);   // stock without sales lasts for ever
 const f1 = v => v.toFixed(1);
 // The numbers of now: one a column, the exact ones are under the row. [key, label, how it is shown]
 const NUMBERS = [['ams3', 'AMS 3M', int], ['amsY', 'AMS năm', int], ['moc3', 'MOC 3M', f1], ['mocY', 'MOC năm', f1], ['inv', 'Tồn nay', int], ['invDeal', 'Tồn tới deal', int]].map(([k, label, f]) => [k, label, nowCell(k, f)]);
 // The table of the ASINs with a quote has two rows of heads: what belongs together under one name, so what is compared stands side by side. key → [group, short name there]
-const UNDER = {now: ['Giá', 'Hiện tại'], price: ['Giá', 'VM báo'], funding: ['Giá', 'Funding'], ams3: ['AMS', '3M'], amsY: ['AMS', ''], moc3: ['MOC', '3M'], mocY: ['MOC', ''], inv: ['Tồn kho', 'Nay'], invDeal: ['Tồn kho', 'Tới deal'],
-  status: ['Quyết định', 'Trả lời'], cm3: ['Quyết định', 'CM3'], units: ['Quyết định', 'Dự kiến'], start: ['Quyết định', 'Ngày chạy']};
-const isNum = k => ['Giá', 'AMS', 'MOC', 'Tồn kho'].includes((UNDER[k] || [])[0]), underOf = k => UNDER[k][1] || yearNow(), nameOf = (k, label) => label.replace('năm', yearNow());
+const UNDER = {now: ['Giá', 'Hiện tại'], price: ['Giá', 'VM báo'], funding: ['Giá', 'Funding'], ams3: ['AMS', '3M'], amsY: ['AMS', ''], moc3: ['MOC', '3M'], mocY: ['MOC', ''], inv: ['Tồn kho', 'Nay'], invDeal: ['Tồn kho', 'Tới deal'], cm3vm: ['CM3', 'Mỗi unit'],
+  status: ['Quyết định', 'Trả lời'], units: ['Quyết định', 'Dự kiến'], start: ['Quyết định', 'Ngày chạy']};
+const isNum = k => ['Giá', 'AMS', 'MOC', 'Tồn kho', 'CM3'].includes((UNDER[k] || [])[0]), underOf = k => UNDER[k][1] || yearNow(), nameOf = (k, label) => label.replace('năm', yearNow());
 // the VM's price next to the price now
 const offNow = r => { const now = priceNow(r); if(!(now > 0) || r.price === null) return ''; const d = r.price / now - 1; return `<small class="sk-was${d >= 0 ? ' dp-bad' : ''}" title="So với giá hiện tại">${d < 0 ? '−' : '+'}${Math.abs(d * 100).toFixed(1)}%</small>`; };
 const NOW_TIP = {AMS: () => '<span class="tip-h">AMS và MOC tính thế nào?</span><span class="tip-l"><b>AMS</b>: số bán trung bình mỗi 30 ngày. Ngày nghi hết hàng không tính vào.</span><span class="tip-l"><b>MOC</b>: tồn hiện tại đủ bán mấy tháng (tồn ÷ AMS).</span>'
     + `<span class="tip-l"><b>SKU mới bán</b>: tính từ ngày đầu tiên có bán.</span><span class="tip-l"><b>3M</b>: 90 ngày gần nhất. <b>${yearNow()}</b>: ${INV.yearOf(nums ? nums.max : today()).to.endsWith('-12-31') ? 'cả năm' : 'từ đầu năm tới nay'}.</span><span class="tip-p">Cùng cách tính với tab Inventory.</span>`,
-  'Tồn kho': () => `<span class="tip-h">Tồn kho</span><span class="tip-l"><b>Nay</b>: hàng bán được đang có ở Y4A và Amazon.</span><span class="tip-l"><b>Tới deal</b>: tồn nay cộng hàng về trước ngày deal bắt đầu. ASIN chưa chọn ngày thì tính tới ${dmy(VL.startDay(month, today()))}.</span><span class="tip-p">Chưa trừ số bán từ nay tới ngày deal.</span>`};
+  'Tồn kho': () => `<span class="tip-h">Tồn kho</span><span class="tip-l"><b>Nay</b>: hàng bán được đang có ở Y4A và Amazon.</span><span class="tip-l"><b>Tới deal</b>: tồn nay cộng hàng về, trừ số bán dự kiến tới ngày deal bắt đầu. ASIN chưa chọn ngày thì tính tới ${dmy(firstDay())}.</span><span class="tip-p">Số bán dự kiến là forecast mỗi tuần của tab Inventory. Lô đã quá ETA mà chưa về thì không tính.</span>`,
+  CM3: () => '<span class="tip-h">CM3 mỗi unit nếu nhận giá VM</span><span class="tip-l">Tính theo <b>giá và funding VM báo</b>, với <b>%Ads 90 ngày gần nhất</b> của SKU. SKU chưa có bán thì lấy 7%.</span><span class="tip-l">Muốn thử %Ads khác thì mở ASIN đó.</span><span class="tip-l"><b>đã chốt</b>: CM3 lưu lúc quyết định, chỉ hiện khi khác số trên. <b>giá PIC</b>: CM3 tại giá PIC đề nghị.</span>'};
 // the same for the ASINs of a closed month (rows of VQ.term())
 const DEAL_COLS = [['sku', 'SKU', 0, r => esc(r.sku)], ['', '', 0, r => r.final ? `<span class="vk-act">${r.final === 'wait' && lead() ? `${VF.monthOver(month, today()) ? '' : `<button class="btn small primary" type="button" data-late="${esc(r.asin)}" aria-label="Nhập giá ${esc(r.sku)}">Nhập giá</button>`}<button class="btn small" type="button" data-drop="${esc(r.asin)}" aria-label="Không chạy ${esc(r.sku)}">Không chạy</button>` : lead() ? lockedActs(r) : ''}<button class="btn small" type="button" data-open="${esc(r.asin)}" aria-label="Mở ${esc(r.sku)}">Xem</button></span>` : `<button class="btn small${WD.waits(r, mine(), lead()) ? ' primary' : ''}" type="button" data-open="${esc(r.asin)}" ${can(r) && r.status !== 'waiting' ? r.status === 'pending' || r.status === 'returned' ? `aria-label="Quyết định ${esc(r.sku)}">Quyết định` : `title="Đổi quyết định" aria-label="Đổi quyết định ${esc(r.sku)}">Đổi` : `aria-label="Xem ${esc(r.sku)}">Xem`}</button>`], ['asin', 'ASIN', 0, r => asinCell(r) + (r.extra ? ' <span class="badge gray">VM tự thêm</span>' : '')], ['name', 'Tên sản phẩm', 0, r => esc(r.name)],
   ['status', 'Trạng thái', 0, r => statusBadge(r) + statusNotes(r), r => VQ.LABELS[r.state][0]],
   ['now', 'Giá hiện tại', 1, r => nowPrice(r), r => priceNow(r) ?? -1], ['ams3', 'AMS 3M', 1, nowCell('ams3', f1), nowSort('ams3')], ['amsY', 'AMS năm', 1, nowCell('amsY', f1), nowSort('amsY')], ['moc3', 'MOC 3M', 1, nowCell('moc3', cover), nowSort('moc3')], ['mocY', 'MOC năm', 1, nowCell('mocY', cover), nowSort('mocY')],
-  ['inv', 'Tồn hiện tại', 1, nowCell('inv', int), nowSort('inv')], ['nowY4a', 'Tồn Y4A', 1, nowCell('y4a', int)], ['nowAmz', 'Tồn AMZ', 1, nowCell('amz', int)], ['nowInc', 'Hàng về trước ngày deal', 1, nowCell('inc', int)], ['invDeal', 'Tồn tới ngày deal', 1, nowCell('invDeal', int), nowSort('invDeal')],
+  ['inv', 'Tồn hiện tại', 1, nowCell('inv', int), nowSort('inv')], ['nowY4a', 'Tồn Y4A', 1, nowCell('y4a', int)], ['nowAmz', 'Tồn AMZ', 1, nowCell('amz', int)], ['nowInc', 'Hàng về trước ngày deal', 1, nowCell('inc', int)], ['nowSold', 'Dự kiến bán tới ngày deal', 1, nowCell('sold', int)], ['invDeal', 'Tồn tới ngày deal', 1, nowCell('invDeal', int), nowSort('invDeal')],
   ['holder', 'Đang chờ ai', 0, r => esc(r.awaits) || 'Không chờ ai'], ['price', 'Giá VM', 1, r => usd(r.price) + versus(r, 'price')], ['funding', 'Funding / unit', 1, r => usd(r.funding) + versus(r, 'funding')], ['round', 'Vòng', 1, r => r.round ?? '—'],
   ['ask', 'PIC đề nghị', 1, r => r.status === 'counter' ? `${usd(r.askPrice)} / ${usd(r.askFunding)}` : '—', r => r.status === 'counter' ? r.askPrice : -1],
-  ['cm3', 'CM3 mỗi unit', 1, r => { const v = cm3Of(r); return v === null ? '—' : `<span${v < 0 ? ' class="dp-bad"' : ''}>${WD.usd(v)}</span>${r.reason ? `<small class="sk-was">${esc(r.reason)}</small>` : ''}`; }, r => cm3Of(r) ?? -Infinity], ['units', 'Unit dự kiến', 1, r => decidedOf(r) && r.units !== null ? int(r.units) : '—', r => decidedOf(r) ? r.units ?? -1 : -1], ['total', 'Tổng funding', 1, r => decidedOf(r) && r.total !== null ? '$' + int(r.total) : '—', r => decidedOf(r) ? r.total ?? -1 : -1],
+  ['cm3vm', 'CM3 tại giá VM', 1, vmCm3Cell, r => (vmCm3(r) || {}).v ?? -Infinity], ['cm3', 'CM3 lúc quyết định', 1, r => { const v = cm3Of(r); return v === null ? '—' : `<span${v < 0 ? ' class="dp-bad"' : ''}>${WD.usd(v)}</span>${r.reason ? `<small class="sk-was">${esc(r.reason)}</small>` : ''}`; }, r => cm3Of(r) ?? -Infinity], ['units', 'Unit dự kiến', 1, r => decidedOf(r) && r.units !== null ? int(r.units) : '—', r => decidedOf(r) ? r.units ?? -1 : -1], ['total', 'Tổng funding', 1, r => decidedOf(r) && r.total !== null ? '$' + int(r.total) : '—', r => decidedOf(r) ? r.total ?? -1 : -1],
   ['po', 'Manual PO', 0, r => r.po === null ? '—' : r.po ? 'Có' + (r.qty === null ? '' : ` · ${int(r.qty)}`) : 'Không', r => r.po ? 1 : r.po === null ? 3 : 2], ['start', 'Ngày chạy', 0, r => dates(r)], ['event', 'Event', 0, r => esc(eventName(r)) || '—', r => eventName(r)],
   ['lowest', 'Lowest price', 1, r => usd(r.lowest)], ['note', 'Note của VM', 0, r => esc(r.note) || '—'], ['vrp', 'VRP', 1, r => usd(r.vrp)], ['list', 'List price', 1, r => usd(r.list)], ['was', 'Was price', 1, r => usd(r.was)],
   ['pic', 'PIC', 0, r => esc(picName(r.pic))], ['pl', 'Main PL', 0, r => esc(r.pl) || '—'], ['lifecycle', 'Lifecycle', 0, r => esc(r.lifecycle) || '—'], ['channel', 'Kênh', 0, r => esc(r.channel) || '—']];
@@ -144,17 +158,17 @@ const SHORT = {
   list: [['sku', 'ASIN', whoCell], ['why', 'Lý do', r => listCell('why')(r)], ['moc', 'MOC 3M', r => pair(`<b>${cover(r.moc)}</b>`, r.after !== r.moc && `${cover(r.after)} khi cộng ${int(r.inc)} hàng về`)],
     ['y4a', 'Tồn kho', r => pair(`<b>${int(r.y4a + r.amz)}</b> unit`, `Y4A ${int(r.y4a)} · AMZ ${int(r.amz)}`)], ['ams', 'AMS 3M', r => r.ams.toFixed(1)], ['start', 'Ngày chạy', whenCell], ['pic', 'PIC', picCell], ['', '', doCell(r => isClosed() ? '' : listCell('')(r))]],
   deal: [['sku', 'ASIN', whoCell], ['now', 'Giá hiện tại', r => dealCell('now')(r)], ['price', 'Giá VM', r => `<b>${usd(r.price)}</b>${offNow(r)}${earlier(r, 'price')}` + (r.status === 'counter' ? small(`PIC ${usd(r.askPrice)}`) : '')],
-    ['funding', 'Funding / unit', r => usd(r.funding) + earlier(r, 'funding') + (r.status === 'counter' ? small(`PIC ${usd(r.askFunding)}`) : '')], ...NUMBERS,
-    ['status', 'Trạng thái', r => dealCell('status')(r) + (r.awaits && r.status !== 'waiting' && r.awaits !== r.pic ? small(`Đang chờ ${solo() && r.awaits === mine() ? 'bạn' : esc(r.awaits)}`) : '')], ['cm3', 'CM3 mỗi unit', r => dealCell('cm3')(r)],
+    ['funding', 'Funding / unit', r => usd(r.funding) + earlier(r, 'funding') + (r.status === 'counter' ? small(`PIC ${usd(r.askFunding)}`) : '')], ...NUMBERS, ['cm3vm', 'CM3 tại giá VM', vmCm3Cell],
+    ['status', 'Trạng thái', r => dealCell('status')(r) + (r.awaits && r.status !== 'waiting' && r.awaits !== r.pic ? small(`Đang chờ ${solo() && r.awaits === mine() ? 'bạn' : esc(r.awaits)}`) : '') + whyLoss(r)],
     ['units', 'Dự kiến', r => unitsCell(r)], ['start', 'Ngày chạy', whenCell], ['pic', 'PIC', picCell], ['', '', doCell(r => dealCell('')(r))]],
-  one: [['sku', 'ASIN', whoCell], ['now', 'Giá hiện tại', r => dealCell('now')(r)], ['price', 'Giá VM', r => r.price === null ? '—' : `<b>${usd(r.price)}</b>${offNow(r)}${earlier(r, 'price')}`], ['funding', 'Funding / unit', r => usd(r.funding) + earlier(r, 'funding')], ...NUMBERS,
-    ['status', 'Quyết định', answerCell], ['cm3', 'CM3 mỗi unit', r => dealCell('cm3')(r)],
+  one: [['sku', 'ASIN', whoCell], ['now', 'Giá hiện tại', r => dealCell('now')(r)], ['price', 'Giá VM', r => r.price === null ? '—' : `<b>${usd(r.price)}</b>${offNow(r)}${earlier(r, 'price')}`], ['funding', 'Funding / unit', r => usd(r.funding) + earlier(r, 'funding')], ...NUMBERS, ['cm3vm', 'CM3 tại giá VM', vmCm3Cell],
+    ['status', 'Quyết định', r => answerCell(r) + whyLoss(r)],
     ['units', 'Dự kiến', r => unitsCell(r)], ['start', 'Ngày chạy', r => pair(!r.final && (r.status === 'pending' || r.status === 'returned') ? r.start ? `${dm(r.start)} – ${dm(r.end)}` : '—' : dates(r), esc(eventName(r)))], ['pic', 'PIC', picCell], ['', '', doCell(r => dealCell('')(r))]],
   ask: [['sku', 'ASIN', whoCell], ['askPrice', 'Giá PIC đề nghị', r => pair(`<b>${usd(r.askPrice)}</b>`, `VM ${usd(r.price)}, chênh ${VQ.diff(r.askPrice, r.price)}`)], ['askFunding', 'Funding PIC đề nghị', r => pair(`<b>${usd(r.askFunding)}</b>`, `VM ${usd(r.funding)}, chênh ${VQ.diff(r.askFunding, r.funding)}`)],
     ['cm3', 'CM3 tại giá đề nghị', r => cellOf(ASK_COLS, 'cm3')(r)], ['sent', 'File gửi VM', r => cellOf(ASK_COLS, 'sent')(r)], ['pic', 'PIC', r => picCell(r) + small(esc(r.picNote))], ['', '', doCell(r => dealCell('')(r))]]};
 // what opens under a row: every column of COLS, DEAL_COLS and ASK_COLS, but the SKU, the buttons and the dates, which stand in the row
 const DETAIL = {list: [['Tồn kho và sức bán', ['moc', 'after', 'inc', 'ams', 'y4a', 'amz']], ['Sản phẩm', ['name', 'asin', 'pl', 'lifecycle', 'channel']], ['Deal', ['why', 'event', 'pic']]],
-  deal: [['VM báo giá', ['now', 'price', 'funding', 'round', 'lowest', 'vrp', 'list', 'was', 'note']], ['Quyết định', ['status', 'holder', 'ask', 'cm3', 'units', 'total', 'po']], ['Tồn kho và sức bán hiện nay', ['ams3', 'amsY', 'moc3', 'mocY', 'inv', 'nowY4a', 'nowAmz', 'nowInc', 'invDeal']], ['Sản phẩm', ['name', 'asin', 'event', 'pic', 'pl', 'lifecycle', 'channel']]],
+  deal: [['VM báo giá', ['now', 'price', 'funding', 'round', 'cm3vm', 'lowest', 'vrp', 'list', 'was', 'note']], ['Quyết định', ['status', 'holder', 'ask', 'cm3', 'units', 'total', 'po']], ['Tồn kho và sức bán hiện nay', ['ams3', 'amsY', 'moc3', 'mocY', 'inv', 'nowY4a', 'nowAmz', 'nowInc', 'nowSold', 'invDeal']], ['Sản phẩm', ['name', 'asin', 'event', 'pic', 'pl', 'lifecycle', 'channel']]],
   ask: [['Giá', ['price', 'askPrice', 'dPrice']], ['Funding', ['funding', 'askFunding', 'dFunding', 'cm3']], ['PIC và file', ['name', 'asin', 'pic', 'picNote', 'sent']]]};
 DETAIL.one = DETAIL.deal;
 const kindOf = cols => cols === COLS ? 'list' : cols === ASK_COLS ? 'ask' : group === 'one' ? 'one' : 'deal';
@@ -184,7 +198,7 @@ function groupHead(sc, head){
 // nothing decided yet: the answer takes the place of the empty cells after it, not three dashes in a row
 function groupCells(sc, r){
   const all = sc.map(([k, label, cell]) => [k, nameOf(k, label), cell(r)]), at = all.findIndex(c => c[0] === 'status'), empty = html => html.replace(/<[^>]*>/g, '') === '—';
-  let span = 1; while(['cm3', 'units', 'start'].includes(all[at + span][0]) && empty(all[at + span][2])) span++;
+  let span = 1; while(['units', 'start'].includes(all[at + span][0]) && empty(all[at + span][2])) span++;
   if(span < 3) span = 1;
   return all.map(([k, label, html], i) => i > at && i < at + span ? '' : `<td class="k-${k}${isNum(k) ? ' num' : ''}${firstOf(sc, i) ? ' vm-g' : ''}"${i === at && span > 1 ? ` colspan="${span}"` : ''} data-l="${label}">${html === '—' ? '<span class="vm-none">—</span>' : html}</td>`).join('');
 }

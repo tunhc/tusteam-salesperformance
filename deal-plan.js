@@ -194,9 +194,9 @@ const COLS = [
   ['label', 'Nhãn', 0, d => tableBadges(d) + saidHtml(d) || '—', d => allLabels(d).join(' ')],
   ['ran', 'Đã chạy', 0, d => ranHtml(d), d => or0(sold(d), a => a.ran / a.total)], ['sold', 'Unit bán thật', 1, d => soldHtml(d), d => or0(sold(d), a => a.units)],
   ['up_units', 'Uplift unit', 1, d => upHtml(d, 'units'), d => or0(rise(d), u => u.units)], ['up_gv', 'Uplift GV', 1, d => upHtml(d, 'gv'), d => or0(rise(d), u => u.gv)], ['up_cr', 'Uplift CR', 1, d => upHtml(d, 'cr'), d => or0(rise(d), u => u.cr)],
-  ['cm3_real', 'CM3 thật / dự kiến', 1, d => cm3RealHtml(d), d => or0(result(d), r => r.cm3)],
+  ['cm3_real', 'CM3 thật / Plan', 1, d => cm3RealHtml(d), d => or0(made(d), r => r.cm3)], ['cm3_total', 'Tổng CM3 tới nay', 1, d => totalCell(d), d => totalOf(d)],
   ['amazon', 'Trên Amazon', 0, d => amazonHtml(d), d => (l => l ? [l.badge, l.coupon].filter(Boolean).join(' ') : null)((amazon(d) || {}).last)],
-  ['gmv_real', 'GMV thật', 1, d => sold(d) ? money(sold(d).gmv, 0) : waiting(d), d => or0(sold(d), a => a.gmv)], ['promo_real', 'Promo đã chi / dự kiến', 1, d => promoHtml(d), d => or0(sold(d), a => d.vm ? a.vm : a.promo)],
+  ['gmv_real', 'GMV thật', 1, d => sold(d) ? money(sold(d).gmv, 0) : waiting(d), d => or0(sold(d), a => a.gmv)], ['promo_real', 'Promo đã chi / Plan', 1, d => promoHtml(d), d => or0(sold(d), a => d.vm ? a.vm : a.promo)],
   ['asin', 'ASIN', 0, d => esc(d.asin || skuOf(d).asin) || '—', d => d.asin || skuOf(d).asin || ''],
   ['name', 'Tên sản phẩm', 0, d => `<div class="name-cell" title="${esc(skuOf(d).product_name)}">${esc(skuOf(d).product_name) || '—'}</div>`, d => skuOf(d).product_name || ''],
   ['pic', 'PIC', 0, d => esc(skuOf(d).pic) || '—', d => skuOf(d).pic || ''], ['pl', 'Main PL', 0, d => esc(skuOf(d).main_pl) || '—', d => skuOf(d).main_pl || ''],
@@ -205,7 +205,7 @@ const COLS = [
   ['price', 'Giá deal', 1, d => or(d.price, v => money(v))], ['funding', 'Funding mỗi unit', 1, d => or(d.funding, v => `${money(v)}${d.price === null ? '' : `<small> ${pct(v / d.price)}</small>`}`)],
   ['cm3_deal', 'CM3 tại giá deal', 1, d => cm3(d.cm3_deal, d.price)], ['cm3_normal', 'CM3 thường', 1, d => cm3(d.cm3_normal, d.normal_price)], ['off', '% giảm giá', 1, off, d => d.price_now === null || d.price === null ? null : 1 - d.price / d.price_now],
   ['uplift_discount', 'Uplift giảm giá', 1, d => or(d.uplift_discount, times)], ['uplift_type', 'Uplift ngoài giảm giá', 1, d => or(d.uplift_type, times)],
-  ['units', 'Unit dự kiến', 1, d => or(d.units, int)], ['gmv', 'GMV dự kiến', 1, d => or(d.gmv, v => money(v, 0))], ['cost', 'Chi phí dự kiến', 1, d => or(d.cost, v => money(v))], ['max_funding', 'Funding tối đa', 1, d => or(d.max_funding, v => money(v))],
+  ['units', 'Unit Plan', 1, d => or(d.units, int)], ['gmv', 'GMV Plan', 1, d => or(d.gmv, v => money(v, 0))], ['cost', 'Chi phí Plan', 1, d => or(d.cost, v => money(v))], ['max_funding', 'Funding tối đa', 1, d => or(d.max_funding, v => money(v))],
   ['status', 'Trạng thái', 0, d => esc(d.status) || '—', d => R.STATUSES.indexOf(d.status)], ['promo_link', 'Link promo', 0, linkHtml], ['promo_code', 'Mã promotion', 0, d => esc(d.promo_code) || '—'],
   ['note', 'Ghi chú', 0, d => text(d.note)], ['reason', 'Lý do', 0, d => text(d.reason)]];
 const NONE = '-';   // blank, in a filter
@@ -288,11 +288,12 @@ function rise(row){
   if(!seenRise.has(d)) seenRise.set(d, A.uplift(d, a, sales));
   return seenRise.get(d);
 }
-// what a finished deal brought; null = not done yet, or nothing to show
-function result(row){
+// what a deal brought up to now, with the real Ads and promo; null = no day with sales yet, or nothing to show. result(): of a finished one only, which is what says "Lỗ"
+const result = d => { const a = actual(d); return a && !a.left ? made(d) : null; };
+function made(row){
   const d = shown(row), a = actual(row);
   if(!a) return null;
-  if(!seenResult.has(d)) seenResult.set(d, A.result(d, a, sales, skuOf(d).channel, DC, V3.cm3Calc));
+  if(!seenResult.has(d)) seenResult.set(d, A.soFar(d, a, sales, skuOf(d).channel, DC, V3.cm3Calc));
   return seenResult.get(d);
 }
 // deals to look at first: a PIC sees their own, a leader or manager those of the team
@@ -377,8 +378,8 @@ function promoHtml(d){
   return `<b>${money(d.vm ? a.vm : a.promo)}</b> / ${or(d.cost, v => money(v))}${a.used === null ? '' : `<small> ${pct(a.used)}</small>`}${a.over ? `<div class="dp-bad">vượt ${money(a.over)}</div>` : ''}${d.vm ? `<div class="dp-real"><small>${a.promo > a.vm ? `funding VM, cả promo ${money(a.promo)}` : 'funding VM'}</small></div>` : ''}`;
 }
 // ---------------- what a finished deal brought ----------------
-const LATER = 'Có khi deal xong';
-const up = v => '×' + (v + 1e-9).toFixed(2), gain = v => `${v < 0 ? 'Lỗ' : 'Lời'} ${money(Math.abs(v))}`, first = t => t[0].toUpperCase() + t.slice(1);
+const LATER = 'Có khi deal có số bán';
+const up = v => '×' + (v + 1e-9).toFixed(2), first = t => t[0].toUpperCase() + t.slice(1);
 const notYet = d => actual(d) === undefined ? waiting(d) : R.runs(d) ? `<small>${LATER}</small>` : '—';
 const plannedCm3 = d => d.cm3_deal === null ? 'chưa có' : money(d.cm3_deal), wasted = a => `Đã tốn ${money(a.ads)} Ads và ${money(a.promo)} promo`;
 const UPS = [['units', 'Unit'], ['gv', 'GV'], ['cr', 'CR']], ups = u => u ? UPS.map(([k, label]) => [k, label, u[k]]).filter(x => x[2] !== null) : [];
@@ -396,16 +397,16 @@ function riseHtml(d){
     <p class="hint">${u.why ? `Chưa tính được uplift: ${u.why}.` : left.length ? `BAU là trung bình ${u.bau.days} trong ${A.BAU} ngày trước deal, đã bỏ ${left.join(', ')}.` : `BAU là trung bình ${A.BAU} ngày trước deal, không ngày nào có funding hay hết hàng.`}</p>`;
 }
 function cm3RealHtml(d){
-  const r = result(d);
+  const r = made(d);
   if(!r) return notYet(d);
-  return `<div class="dp-real">${r.cm3 === null ? esc(first(r.noCm3)) : `<b class="${r.loss ? 'dp-bad' : 'dp-good'}">${gain(r.cm3)}</b>`} / ${plannedCm3(d)}<div><small>${r.cm3 === null ? r.spent ? wasted(actual(d)) : '' : `mỗi unit, cả deal ${gain(r.total).toLowerCase()}`}</small></div></div>`;
+  return `<div class="dp-real">${r.cm3 === null ? esc(first(r.noCm3)) : `<b class="${r.loss ? 'dp-bad' : 'dp-good'}">${money(r.cm3)}</b>`} / ${plannedCm3(d)}<div><small>${r.cm3 === null ? r.spent ? wasted(actual(d)) : '' : `mỗi unit, ${result(d) ? 'cả deal' : 'tới nay'} ${money(r.total)}`}</small></div></div>`;
 }
 function resultHtml(d, a, item){
-  const r = result(d);
+  const r = made(d);
   if(!r) return `<p>CM3 thật: <b>${LATER}</b>.</p>`;
-  return `<div class="sk-cm3"><span>CM3 thật, mỗi unit</span><b${r.loss ? ' class="bad"' : ''}>${r.cm3 === null ? esc(first(r.noCm3)) : gain(r.cm3)}</b><small>${r.cm3 === null ? r.spent ? wasted(a) : '' : `cả deal ${gain(r.total).toLowerCase()}`}</small></div>
-    ${r.loss && d.cm3_deal > 0 ? notice(`Dự kiến lời <b>${money(d.cm3_deal)}</b> mỗi unit, thật lỗ <b>${money(-r.cm3)}</b> mỗi unit.`) : ''}
-    <div class="dp-nums">${item('CM3 dự kiến, mỗi unit', plannedCm3(d))}
+  return `<div class="sk-cm3"><span>CM3 thật${a.left ? ' tới nay' : ''}, mỗi unit</span><b${r.loss ? ' class="bad"' : ''}>${r.cm3 === null ? esc(first(r.noCm3)) : money(r.cm3)}</b><small>${r.cm3 === null ? r.spent ? wasted(a) : '' : `${a.left ? 'tổng tới nay' : 'cả deal'} ${money(r.total)}`}</small></div>
+    ${r.loss && !a.left && d.cm3_deal > 0 ? notice(`Plan lời <b>${money(d.cm3_deal)}</b> mỗi unit, thật lỗ <b>${money(-r.cm3)}</b> mỗi unit.`) : ''}
+    <div class="dp-nums">${item('CM3 Plan, mỗi unit', plannedCm3(d))}
       ${r.price === null ? '' : item('Giá bán trung bình', money(r.price), d.price === null ? '' : `giá deal ${money(d.price)}`)}${item('Ads đã chi', money(a.ads), a.gmv > 0 ? `${pct(a.ads / a.gmv)} GMV` : '')}</div>`;
 }
 // ---------------- the short table: one line a deal, everything else opens under it ----------------
@@ -413,7 +414,7 @@ const PHASES = [['now', 'Đang chạy'], ['next', 'Sắp chạy'], ['done', 'Đ�
 const phaseOf = d => { const day = R.today(new Date()); return !R.runs(d) ? 'off' : day < d.start_date ? 'next' : day <= d.end_date ? 'now' : 'done'; };
 const gap = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 const bar = ratio => `<span class="dp-bar" aria-hidden="true"><i style="width:${Math.max(0, Math.min(1, ratio)) * 100}%"></i></span>`;
-const two = (big, small) => `<div class="dp-two"><span>${big}</span>${small ? `<small>${small}</small>` : ''}</div>`;
+const two = (big, small) => `<div class="dp-two"><span>${big}</span>${small ? `<small>${small}</small>` : ''}</div>`, lines = (...l) => l.filter(Boolean).map(t => `<span class="dp-ln">${t}</span>`).join(' ');   // lines: each on its own line, never broken
 function dealCell(d){
   const s = skuOf(d), own = esc(s.pic || '');
   return `<div class="dp-deal">${pic(d)}<div class="dp-deal-t"><div><b>${esc(d.sku)}</b>${V2.trendButton(d.sku)}<span class="dp-type mk-dk ${C.kind(d.type)}">${esc(d.type)}</span></div><div class="dp-pname" title="${esc(s.product_name)}">${esc(s.product_name) || 'Chưa có tên'}</div>${own ? `<small>${own}</small>` : ''}${allLabels(d).length ? `<div class="dp-labels">${tableBadges(d)}</div>` : ''}${saidHtml(d)}</div></div>`;
@@ -424,24 +425,38 @@ function timeCell(d){
 }
 // that column has real sales, and the expected number as long as there are none: the note says which, and explains the expected one only where the table has one
 const sellTip = list => { const guess = list.some(d => !sold(d) && d.units !== null);
-  return R.forecastTip(`<span class="tip-h">Số bán ở đây là số nào?</span><span class="tip-l"><b>Đang chạy, đã xong</b>: số thật. Là mọi unit SKU bán trong những ngày chạy deal, tới ngày có số mới nhất.</span><span class="tip-l"><b>Chưa có số bán</b>: số dự kiến, có chữ "dự kiến" ở dưới.</span>`, guess ? undefined : ''); };
+  return R.forecastTip(`<span class="tip-h">Số bán ở đây là số nào?</span><span class="tip-l"><b>Đang chạy, đã xong</b>: số thật. Là mọi unit SKU bán trong những ngày chạy deal, tới ngày có số mới nhất.</span><span class="tip-l"><b>Chưa có số bán</b>: số Plan, có chữ "Plan" ở dưới.</span>`, guess ? undefined : ''); };
 function sellCell(d){
   const a = sold(d);
   if(a) return two(`<b>${int(a.units)}</b> unit`, `${(a.units / a.ran).toFixed(1)}/ngày`);
-  return d.units === null ? two('—', 'chưa có unit dự kiến') : two(`${int(d.units)} unit`, `dự kiến${phaseOf(d) === 'next' || phaseOf(d) === 'off' ? '' : actual(d) === undefined && !salesError ? ', đang đọc số bán' : ', chưa có số bán'}`);
+  return d.units === null ? two('—', 'chưa có unit Plan') : two(`${int(d.units)} unit`, `Plan${phaseOf(d) === 'next' || phaseOf(d) === 'off' ? '' : actual(d) === undefined && !salesError ? ', đang đọc số bán' : ', chưa có số bán'}`);
 }
 function upCell(d){
   const u = rise(d), list = ups(u);
   return !u ? two('—', phaseOf(d) === 'next' ? 'có khi deal chạy' : '') : !list.length ? two('—', u.why) : `<div class="dp-up">${list.map(([k, label, v]) => `<span title="${fromTo(u, k)}"><b>${up(v)}</b><small>${label}</small></span>`).join('')}</div>`;
 }
+// under the big number of the two CM3 columns while the deal runs: it is the real one of the days so far
+const real = d => result(d) ? '' : 'tới nay';
 function gainCell(d){
-  const r = result(d), plan = d.cm3_deal === null ? '' : `dự kiến ${money(d.cm3_deal)}`;
-  if(r && r.cm3 !== null) return two(`<b class="${r.loss ? 'dp-bad' : 'dp-good'}">${gain(r.cm3)}</b>`, plan);
-  return d.cm3_deal === null ? two('—', d.old ? phaseOf(d) === 'done' ? r ? esc(r.noCm3) : '' : 'có khi deal xong' : 'chưa tính được, thiếu cost hoặc giá') : two(d.cm3_deal < 0 ? `<b class="dp-bad">${gain(d.cm3_deal)}</b>` : money(d.cm3_deal), `dự kiến${r ? ', thật chưa tính được' : ''}`);
+  const r = made(d), plan = d.cm3_deal === null ? '' : `Plan ${money(d.cm3_deal)}`;
+  if(r && r.cm3 !== null) return two(`<b class="${r.loss ? 'dp-bad' : 'dp-good'}">${money(r.cm3)}</b>`, lines(real(d), plan));
+  return d.cm3_deal === null ? two('—', d.old ? phaseOf(d) === 'done' ? r ? esc(r.noCm3) : '' : 'có khi deal xong' : 'chưa tính được, thiếu cost hoặc giá') : two(d.cm3_deal < 0 ? `<b class="dp-bad">${money(d.cm3_deal)}</b>` : money(d.cm3_deal), `Plan${r ? ', thật chưa tính được' : ''}`);
 }
+// the CM3 of all units: real up to the latest day with sales, the expected one of the whole deal as long as there are no sales. Without a unit sold what Ads and promo cost is all there is
+const plannedTotal = d => d.cm3_deal === null || d.units === null ? null : d.cm3_deal * d.units;
+const realTotal = d => { const r = made(d); return !r ? null : r.total !== null ? r.total : sold(d) && sold(d).units <= 0 && r.spent ? -r.spent : null; };
+const totalOf = d => realTotal(d) ?? (made(d) ? null : plannedTotal(d));
+function totalCell(d){
+  const r = made(d), v = realTotal(d), plan = plannedTotal(d), whole = plan === null ? '' : `Plan ${money(plan, 0)}`;
+  if(v !== null) return two(`<b class="${v < 0 ? 'dp-bad' : 'dp-good'}">${money(v, 0)}</b>`, r.total === null ? 'chưa bán, đã tốn Ads và promo' : lines(real(d), whole));
+  if(r) return two('—', esc(r.noCm3).toLowerCase());
+  return plan === null ? two('—', d.old ? '' : 'chưa có Plan') : two(plan < 0 ? `<b class="dp-bad">${money(plan, 0)}</b>` : money(plan, 0), 'Plan');
+}
+const UNIT_TIP = '<span class="tip-h">Hai số CM3/unit khác nhau thế nào?</span><span class="tip-l"><b>Số lớn</b>: số thật, tính từ giá bán trung bình, Ads và promo thật của những ngày deal đã chạy.</span><span class="tip-l"><b>Plan</b>: tính lúc lưu deal, từ giá deal, funding và %Ads dự kiến. Số này giữ nguyên để so.</span><span class="tip-p">Số thật thấp hơn Plan nhiều thì xem lại Ads và promo khi deal còn chạy. Deal chưa có số bán thì chỉ có số Plan.</span>';
+const TOTAL_TIP = '<span class="tip-h">Total CM3 tính thế nào?</span><span class="tip-f">CM3/unit × số bán</span><span class="tip-l"><b>Đang chạy</b>: số thật từ ngày đầu deal tới ngày có số bán mới nhất, không tính hôm nay.</span><span class="tip-l"><b>Đã trừ Ads và promo thật</b>: toàn bộ Ads và promo của SKU trong những ngày đó, không phải %Ads dự kiến.</span><span class="tip-l"><b>Plan</b>: CM3/unit Plan × số bán Plan của <b>cả deal</b>, nên deal đang chạy thì số thật thường còn thấp hơn.</span>';
 function spendCell(d){
   const a = sold(d);
-  return !a ? two(or(d.cost, v => money(v)), d.cost === null ? 'chưa có dự kiến' : 'dự kiến') : two(`<b>${money(d.vm ? a.vm : a.promo)}</b>${d.cost === null ? '' : ` / ${money(d.cost)}`}`, a.over ? `<span class="dp-bad">vượt ${money(a.over)}</span>` : d.cost === null ? 'chưa có dự kiến' : a.used === null ? '' : `đã dùng ${pct(a.used)}`);
+  return !a ? two(or(d.cost, v => money(v)), d.cost === null ? 'chưa có Plan' : 'Plan') : two(`<b>${money(d.vm ? a.vm : a.promo)}</b>${d.cost === null ? '' : ` / ${money(d.cost)}`}`, a.over ? `<span class="dp-bad">vượt ${money(a.over)}</span>` : d.cost === null ? 'chưa có Plan' : a.used === null ? '' : `đã dùng ${pct(a.used)}`);
 }
 function siteCell(d){
   const z = amazon(d), l = z && z.last;
@@ -452,13 +467,13 @@ function siteCell(d){
 const nextAct = d => d.vm ? lead() && d.locked.needsReason ? vmButton('explain', d.locked, 'Ghi lý do', 1) : vmButton('open', d.locked, 'Xem')
   : !canEdit(d) ? '' : d.request_at ? `<button type="button" class="btn small${lead() ? '' : ' primary'}" data-settle="${d.id}" aria-label="Đánh dấu đã xử lý góp ý ở deal ${esc(d.type)} của SKU ${esc(d.sku)}">Đã xử lý</button>` : `<button type="button" class="btn small${d.returned_at && !lead() ? ' primary' : ''}" data-edit="${d.id}" aria-label="Sửa deal ${esc(d.type)} của SKU ${esc(d.sku)}">Sửa</button>`;
 const CHEV = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>';
-const SHORT_COLS = [['sku', 'Deal', 0, dealCell], ['start_date', 'Ngày chạy', 0, timeCell], ['price', 'Giá deal', 0, d => two(d.price === null ? '—' : `<b>${money(d.price)}</b>`, `${d.price === null ? 'file chưa có giá, ' : d.price_now === null || d.price_now === undefined ? '' : `giảm ${off(d)}, `}${d.funding === null ? 'chưa có funding' : `funding ${money(d.funding)}`}`)], ['sold', 'Số bán', 0, sellCell], ['up_units', 'Uplift so với BAU', 0, upCell], ['cm3_deal', 'Lời mỗi unit', 0, gainCell], ['cost', 'Chi phí promo', 0, spendCell], ['amazon', 'Trên Amazon', 0, siteCell],
+const SHORT_COLS = [['sku', 'Deal', 0, dealCell], ['start_date', 'Dates', 0, timeCell], ['price', 'Deal price', 0, d => two(d.price === null ? '—' : `<b>${money(d.price)}</b>`, lines(d.price === null ? 'file chưa có giá' : d.price_now === null || d.price_now === undefined ? '' : `giảm ${off(d)}`, d.funding === null ? 'chưa có funding' : `funding ${money(d.funding)}`))], ['sold', 'Units sold', 0, sellCell], ['up_units', 'Uplift vs BAU', 0, upCell], ['cm3_deal', 'CM3/unit', 0, gainCell], ['cm3_total', 'Total CM3', 0, totalCell], ['cost', 'Promo cost', 0, spendCell], ['amazon', 'On Amazon', 0, siteCell],
   ['', '', 0, d => `<div class="dp-do">${nextAct(d)}<button type="button" class="dp-chev" data-row="${esc(d.id)}" aria-expanded="${openRows.has(String(d.id))}" aria-label="Chi tiết deal ${esc(d.type)} của SKU ${esc(d.sku)}">${CHEV}</button>${sayButton(d)}</div>`]];
 // What the line of the deal does not say yet: together they have every column of the full table. [key of COLS, its name here: the heading above says the rest, its cell when it differs, of which deals]
 const change = k => d => (u => u ? u[k] === null ? `<small>${noUp(u, k)}</small>` : `${ofDay(u.bau, k)} → <b>${ofDay(u.now, k)}</b>` : waiting(d))(rise(d));
 // of the SKU as it is on the dashboard now, also for a deal of the old Excel file; stock: the sellable units of the Inventory tab
 const ofSku = (d, k) => { const v = skuOf(d)[k]; return typeof v === 'number' ? int(Math.max(0, v)) : esc(v) || 'Chưa có'; };
-const EXPECTED = 'Dự kiến', DETAIL = [['Kết quả thật', [['ran', 'Đã chạy'], ['gmv_real', 'GMV'], ['cm3_real', 'CM3 / dự kiến'], ['promo_real', 'Promo / dự kiến', null, d => d.vm], ['amazon', 'Trên Amazon']]],
+const EXPECTED = 'Plan', DETAIL = [['Kết quả thật', [['ran', 'Đã chạy'], ['gmv_real', 'GMV'], ['cm3_real', 'CM3 / Plan'], ['promo_real', 'Promo / Plan', null, d => d.vm], ['amazon', 'Trên Amazon']]],
   ['BAU → trong deal', [['up_units', 'Unit mỗi ngày', change('units')], ['up_gv', 'GV mỗi ngày', change('gv')], ['up_cr', 'CR', change('cr')]]],
   [EXPECTED, [['units', 'Unit'], ['gmv', 'GMV'], ['cost', 'Chi phí'], ['cm3_deal', 'CM3 tại giá deal'], ['cm3_normal', 'CM3 thường'], ['uplift_discount', 'Uplift giảm giá'], ['uplift_type', 'Uplift ngoài giảm giá'], ['max_funding', 'Funding tối đa']]],
   ['Thông tin khác', [['asin', 'ASIN'], ['channel', 'Kênh', d => ofSku(d, 'channel')], ['lifecycle', 'Lifecycle', d => ofSku(d, 'lifecycle')], ['inv_y4a', 'Tồn Y4A hiện nay', d => ofSku(d, 'salable_y4a')], ['inv_amz', 'Tồn AMZ hiện nay', d => ofSku(d, 'salable_amz')], ['status', 'Trạng thái'], ['days', 'Số ngày'], ['event', 'Event'], ['promo_code', 'Mã promotion'], ['promo_link', 'Link promo'], ['reason', 'Lý do'], ['note', 'Ghi chú']]]];
@@ -478,7 +493,7 @@ let levels = new Map();
 const drawLevels = () => $('dpTable').querySelectorAll('[data-lv]').forEach(at => { const p = group === 'plan' && levels.get(at.dataset.lv); at.innerHTML = p && p.level !== R.LEVELS[4] ? `<small>Ngân sách ${my(budgetMonth)}</small> ${levelBadge(p)}` : ''; });
 function shortHtml(list){
   const phase = d => PHASES.findIndex(p => p[0] === phaseOf(d)), parts = [...new Set(list.map(plOf))].sort((a, b) => !a - !b || a.localeCompare(b, 'vi')).map(pl => [pl, list.filter(d => plOf(d) === pl).sort((a, b) => phase(a) - phase(b))]);
-  return `<div class="tablewrap dp-short"><table><thead><tr>${headHtml(SHORT_COLS, sort, {sold: sellTip(parts.flatMap(p => p[1]))})}</tr></thead>${parts.map(([pl, rows]) => `<tbody>${plHead(pl, rows)}${shutPls.has(pl) ? '' : rows.map(d => { const on = openRows.has(String(d.id));
+  return `<div class="tablewrap dp-short"><table><thead><tr>${headHtml(SHORT_COLS, sort, {sold: sellTip(parts.flatMap(p => p[1])), ...(window.tipI ? {cm3_deal: window.tipI(UNIT_TIP), cm3_total: window.tipI(TOTAL_TIP)} : {})})}</tr></thead>${parts.map(([pl, rows]) => `<tbody>${plHead(pl, rows)}${shutPls.has(pl) ? '' : rows.map(d => { const on = openRows.has(String(d.id));
     return `<tr class="dp-row${on ? ' on' : ''}" data-id="${esc(d.id)}">${SHORT_COLS.map(c => `<td data-l="${c[1]}">${c[3](d)}</td>`).join('')}</tr>${on ? `<tr class="dp-open"><td colspan="${SHORT_COLS.length}">${detailHtml(d)}</td></tr>` : ''}`; }).join('')}</tbody>`).join('')}</table></div>`;
 }
 // what runs, what comes and what is done, of the deals the other filters leave: a click shows only those
@@ -507,9 +522,9 @@ function showActual(id){
     ${a.label ? `<div></div>` : ''}
     ${a.missing.length ? notice(`Thiếu số ngày ${dayList(a.missing)}: chưa có số bán của cả team nên không tính là ngày đã chạy.`) : ''}${also ? notice(also + '.') : ''}${d.vm ? '<div class="dp-moved" role="status"></div>' : ''}
     ${lostHtml(d)}${riseHtml(d)}${resultHtml(d, a, item)}
-    <div class="dp-nums">${item('Unit dự kiến, cả deal' + R.forecastTip(), or(d.units, int))}${bsrHtml(d, item)}</div>
+    <div class="dp-nums">${item('Unit Plan, cả deal' + R.forecastTip(), or(d.units, int))}${bsrHtml(d, item)}</div>
     <div class="tablewrap dp-wrap"><table><thead><tr><th>Promo đã chi</th><th class="num">Số tiền</th></tr></thead><tbody>${[...(d.vm ? [[`VM (${money(d.funding)} × ${int(a.units)} unit)`, a.vm]] : []), ['Deal', a.deal], ['Coupon', a.coupon], ['Discount', a.discount], ...(a.other ? [['Chưa rõ loại', a.other]] : [])].map(([t, v]) => `<tr><td>${t}</td><td class="num">${money(v)}</td></tr>`).join('')}
-      <tr><td><b>Tổng</b></td><td class="num"><b>${money(a.promo)}</b></td></tr><tr><td>${d.vm ? 'Funding VM dự kiến cả deal' : 'Chi phí dự kiến cả deal'}</td><td class="num">${or(d.cost, v => money(v))}${a.used === null ? '' : `<small> đã dùng ${pct(a.used)}</small>`}${a.over ? ` <span class="dp-bad">vượt ${money(a.over)}</span>` : ''}</td></tr></tbody></table></div>
+      <tr><td><b>Tổng</b></td><td class="num"><b>${money(a.promo)}</b></td></tr><tr><td>${d.vm ? 'Funding VM Plan cả deal' : 'Chi phí Plan cả deal'}</td><td class="num">${or(d.cost, v => money(v))}${a.used === null ? '' : `<small> đã dùng ${pct(a.used)}</small>`}${a.over ? ` <span class="dp-bad">vượt ${money(a.over)}</span>` : ''}</td></tr></tbody></table></div>
     ${a.unsplit.length ? `<p>Ngày ${dayList(a.unsplit)} mới có file theo giờ: chưa tách được deal và discount, đang nằm chung ở Deal.</p>` : ''}
     ${a.under ? notice(`File ghi thấp hơn chi phí VM <b>${money(a.under)}</b> (${a.days.filter(x => x.under).map(x => `${dmy(x.date).slice(0, 5)}: ${money(x.under)}`).join(', ')}). Trang lấy số tính ra: funding × unit.`) : ''}${a.elsewhere ? `<p>Promo và CM3 ở đây chưa gồm ${money(a.elsewhere)} chi phí VM của các ngày trùng: đã tính ở VM deal.</p>` : ''}
     ${daysHtml(d, a)}`, [['Đóng', close, true]]);
@@ -700,7 +715,7 @@ function waitHtml(){
 }
 // ---------------- a locked VM deal ----------------
 // what the dialogs of VM deal (vm-offer.js, vm-locked.js) need of this page
-const readNums = () => vmReading ||= INV.fresh([...skus.keys()], [...skus.values()].filter(s => !s.hidden).map(s => s.sku)).then(n => { vmNums = {skus: [...skus.values()], ...n}; }).catch(e => { console.error(e); vmReading = null; });
+const readNums = () => vmReading ||= INV.fresh([...skus.keys()], [...skus.values()].filter(s => !s.hidden).map(s => s.sku)).then(n => { const v = vmNums = {skus: [...skus.values()], ...n}; return INV.demand([...skus.keys()], n).then(d => { v.demand = d; }, e => console.error(e)); }).catch(e => { console.error(e); vmReading = null; });
 const vmPage = t => ({month: () => t.month, today: () => R.today(new Date()), lead, nums: () => vmNums, skus: () => skus, ready: readNums, busy: () => saving, can: () => false, events: () => events, eventName: r => (eventOf(r.event) || {}).name || r.eventName || '',
   say: msg => say(msg ? notice(esc(msg)) : ''), dialog: (title, body, buttons) => dialog(title, body, buttons.filter(b => b[2] !== 'left'), buttons.filter(b => b[2] === 'left').map(b => b.slice(0, 2))), dlgSay: (d, msg, calm) => tell(d, msg, !calm),
   ask: (title, body, label, name, args, done, fail, under) => { const box = confirmBox(title, body, label, () => send(box, () => sb.rpc(name, args), done, under)); }, saved: msg => { toast(msg); load(); }});
@@ -757,17 +772,30 @@ async function send(d, call, done, under, conflict){
 
 // ---------------- form: deal ----------------
 // how: of R.work(), when the formula was used for exactly these numbers
-function numbersHtml(d, how){
+function numbersHtml(d, how, had){
   const h = R.howText(how, d.units_per_day);
   const item = (label, v, note) => `<div><span>${label}</span><b>${v}</b>${note ? `<small>${note}</small>` : ''}</div>`;
   return `${badges(d) ? `<div>${badges(d)}</div>` : ''}
-    <div class="sk-cm3"><span>CM3 tại giá deal, mỗi unit</span><b${d.cm3_deal < 0 ? ' class="bad"' : ''}>${or(d.cm3_deal, v => money(v))}</b>${d.cm3_deal === null ? '' : `<small>${pct(d.cm3_deal / d.price)} của giá deal</small>`}</div>
-    <div class="dp-nums">${item('CM3 thường', or(d.cm3_normal, v => money(v)), or(d.cm3_normal, v => pct(v / d.normal_price)))}${item('Funding tối đa', or(d.max_funding, v => money(v)), 'để CM3 không âm')}${item('% giảm giá', off(d), or(d.price_now, v => 'giá đang bán ' + money(v)))}
+    <div class="dp-nums">${item('CM3 thường', or(d.cm3_normal, v => money(v)), or(d.cm3_normal, v => pct(v / d.normal_price)))}${item('List price (RRP)', or(d.normal_price, v => money(v)), 'trong file cost, để tính %Ads và %MKT')}${item('Ads 90 ngày qua', or(had, pct), `trong deal ${pct(d.ads_rate)}`)}${item('Funding tối đa', or(d.max_funding, v => money(v)), 'để CM3 không âm')}${item('% giảm giá', off(d), or(d.price_now, v => 'giá đang bán ' + money(v)))}
       ${item('Uplift giảm giá', or(d.uplift_discount, times))}${item('Uplift ngoài giảm giá', times(d.uplift_type))}${item('Unit dự kiến' + R.forecastTip(), or(d.units, int), `${d.units_per_day.toFixed(1)} mỗi ngày × ${d.days} ngày${h ? ' ' + h.uplift : ''}`)}
       ${item('GMV dự kiến', or(d.gmv, v => money(v, 0)))}${item('Chi phí dự kiến', or(d.cost, v => money(v)), 'unit × funding')}</div>
     ${h ? `<p>${h.range ? `<b>${h.range.replace(/^t/, 'T')}</b> (8 trên 10 deal cũ nằm trong khoảng như vậy).` : ''}${h.weak.length ? ` Dễ lệch nhiều vì ${esc(h.weak.join(', '))}.` : ''}<br>Uplift ${h.uplift} = ${esc(h.parts)}.</p>` : ''}
-    <p>Số bán trung bình của ${dmy(d.units_from).slice(0, 5)}–${dmy(d.units_to)}${d.price_source ? `, giá đang bán theo ${esc(d.price_source)}` : ''}, Ads ${pct(d.ads_rate)} GMV.</p>`;
+    <p>Số bán trung bình của ${dmy(d.units_from).slice(0, 5)}–${dmy(d.units_to)}${d.price_source ? `, giá đang bán theo ${esc(d.price_source)}` : ''}.</p>`;
 }
+// The figures of a deal while it is typed and before it is saved, as on the decision of a VM deal: the price, the CM3 as one sum, the rest folded. id = what the ids start with; asks = the Ads % can be typed
+const FMT = {usd: v => money(v), pct, round: int};
+const figuresHtml = (id, asks) => `<div id="${id}Sum" role="status"></div><section class="vo-cm3">${R.cm3Rows(id, asks)}</section><details class="vo-all" id="${id}More" hidden><summary>Xem thêm số liệu</summary><div id="${id}Nums" class="dp-box"></div></details>`;
+// d: the deal with its numbers, price and funding null while they are not typed; q: {parts, had, how} of the numbers; whole = all six inputs are there. d null: no numbers, why = what to do about it
+function drawFigures(id, d, q, whole, asks, why){
+  $(id + 'More').hidden = !d || !whole;
+  if(!d){ $(id + 'Sum').innerHTML = `<p>${why}</p>`; return R.cm3Draw(id, null); }
+  const now = d.price_now, noCost = d.missing.find(m => m.startsWith('thiếu cost'));
+  $(id + 'Sum').innerHTML = `<p class="cm-offer">${d.price !== null ? `Giá deal <b>${money(d.price)}</b>, ${R.againstNow(d.price, now, FMT)}` : `${now === null ? 'Thiếu giá đang bán' : `Đang bán <b>${money(now)}</b>`}. Điền giá deal để xem lời hay lỗ.`}</p>`;
+  R.cm3Draw(id, {numbers: d, parts: q.parts, price: d.price, funding: d.funding, had: q.had, asks, gmv: d.gmv, total: d.cost, units: whole ? 'thiếu giá đang bán' : 'điền đủ loại deal, ngày, giá và funding', cost: noCost && esc(noCost.replace(/^t/, 'T'))}, FMT, noCost ? '<i class="vo-lack">thiếu</i>' : '—');
+  $(id + 'Nums').innerHTML = whole ? numbersHtml(d, q.how, q.had) : '';
+}
+// a new deal in one line, and what is optional and filled in
+const dealLine = d => `<p class="cm-offer"><b>${esc(d.type)}</b>, chạy <b>${span(d)}</b> (${d.days} ngày), trạng thái ${esc(d.status)}${d.event ? `, event ${esc(d.event)}` : ''}</p>${[['reason', d.reason], ['promo_code', d.promo_code], ['promo_link', d.promo_link], ['note', d.note]].filter(x => x[1]).map(([f, v]) => `<p class="cm-more">${R.LABEL[f]}: ${esc(v)}</p>`).join('')}`;
 // a deal that shares days with a Manual PO since before the lock keeps them: only new days or another SKU are looked at
 const vmClash = (deal, old) => old && R.runs(old) && ['sku', 'start_date', 'end_date'].every(k => old[k] === deal[k]) ? [] : R.vmClash(vmDeals, deal), vmClashText = (deal, list) => list.some(v => v.final) ? `Trùng ngày với VM deal đã khóa của SKU ${deal.sku}: ${list.map(span).join(', ')}. Chọn ngày khác. VM deal đã khóa chỉ leader dời hoặc bỏ được` : `Trùng ngày với VM deal đã đồng ý của SKU ${deal.sku}: ${list.map(span).join(', ')}. Chọn ngày khác, hoặc đổi VM deal ở trang VM deal trước`;
 const overlapHtml = list => list.length ? notice(`SKU này đã có deal trùng ngày: ${list.map(d => `<b>${esc(d.type)}</b> ${span(d)}`).join(', ')}. Vẫn lưu được.`) : '';
@@ -784,7 +812,7 @@ async function editDeal(id){
   const old = id === null ? null : deals && deals.find(d => d.id === id);
   if(!deals || saving || document.querySelector('dialog[open]') || (id !== null && (!old || !canEdit(old)))) return;
   const now = new Date(), begun = !!old && R.started(old, R.today(now)), v = f => esc(old ? old[f] ?? '' : ''), cache = new Map();
-  let seen = 0, busy = false;
+  let seen = 0, busy = false, adsTyped = false;   // adsTyped: the Ads % is no longer the one proposed
   const d = dialog(old ? `Sửa deal ${old.type} của SKU ${old.sku}` : 'Thêm deal', `${begun ? '<p>Deal đã đến ngày bắt đầu: không đổi được SKU, và số dự kiến tính theo mức bán, giá đang bán, Ads và uplift lúc lưu deal.</p>' : ''}${old ? said(old).map(([t, who, at, what]) => notice(`<b>${what}</b> (${esc(who || 'Không rõ')}, ${when(at)}): ${esc(t)}`)).join('') : ''}${old && old.returned_at ? '<p>Sửa loại deal, ngày, giá deal, funding, SKU hoặc lý do rồi lưu thì nhãn "Góp ý" mất.</p>' : ''}<div class="sk-form">
       <label>SKU<input id="dpf_sku" list="dpf_skus" value="${v('sku')}" autocomplete="off" maxlength="20" placeholder="Gõ SKU hoặc tên"${begun ? ' disabled' : ''}></label>
       <label>Loại deal<select id="dpf_type">${options(R.TYPES.map(t => [t]), old && old.type, 'Chọn loại…')}</select></label>
@@ -792,55 +820,78 @@ async function editDeal(id){
       ${EP.fields(events, old && old.event_id, 'dpf_event_id', 'dpfSlot')}
       <label class="dp-l">Ngày bắt đầu<input type="date" id="dpf_start_date" value="${v('start_date')}"></label><label>Ngày kết thúc<input type="date" id="dpf_end_date" value="${v('end_date')}"></label>
       <label class="dp-l">Giá deal ($)<input id="dpf_price" value="${v('price')}" inputmode="decimal" maxlength="12" autocomplete="off"></label><label>Funding ($ mỗi unit)<input id="dpf_funding" value="${v('funding')}" inputmode="decimal" maxlength="12" autocomplete="off"></label></div>
-      <div id="dpfOver" role="status"></div><div id="dpfNums" class="dp-box" role="status"></div>
+      <div id="dpfOver" role="status"></div>${figuresHtml('dpf', !begun)}
       <div class="sk-form"><label class="wide" id="dpfReasonBox">Lý do chạy dù CM3 âm<textarea id="dpf_reason" rows="2" maxlength="2000">${v('reason')}</textarea></label>
       <label>Trạng thái<select id="dpf_status">${options(R.STATUSES.map(s => [s]), old ? old.status : 'New')}</select></label><label>Mã promotion<input id="dpf_promo_code" value="${v('promo_code')}" maxlength="100" autocomplete="off"></label>
       <label class="wide">Link promo<input id="dpf_promo_link" type="url" value="${v('promo_link')}" maxlength="1000" autocomplete="off" placeholder="https://"></label>
       <label class="wide">Ghi chú<textarea id="dpf_note" rows="2" maxlength="2000">${v('note')}</textarea></label></div>
       <datalist id="dpf_skus">${[...skus.values()].filter(ownSku).map(s => `<option value="${esc(s.sku)}">${esc(s.product_name)}</option>`).join('')}</datalist>`,
     [['Hủy', close], ['Tiếp tục', next, true]], old ? [['Bỏ deal', () => removeDeal(old, d)]] : []);
+  d.classList.add('dp-wide');
   hold(d, id);
   // US midnight went by while the form was open: the stored average, price and Ads count from now on, so the form starts again
   const dayCame = () => { if(!old || R.started(old, R.today(new Date())) === begun) return false;
     say(notice(`Chưa lưu gì. Deal ${esc(old.type)} của SKU ${esc(old.sku)} vừa đến ngày bắt đầu (giờ US Pacific) nên cách tính số dự kiến đổi. Bấm Sửa để làm lại.`)); d.close(); return true; };
   const FIELDS = ['sku', 'type', 'event_id', 'start_date', 'end_date', 'price', 'funding', 'reason', 'status', 'promo_code', 'promo_link', 'note'];
   const form = () => Object.fromEntries(FIELDS.map(f => [f, $('dpf_' + f).value]));
-  // the numbers of the deal as typed: those stored with it while none of its six inputs changed
-  async function quote(deal){
-    if(old && R.sameInputs(deal, old)) return {ok: true, numbers: nums(shown(old))};
-    const at = R.loadAt(begun ? old.start_date : deal.start_date, new Date()), key = deal.sku + ' ' + R.today(at);
+  // the Ads % of the deal: as typed, else the one stored with it; null = that of the last 90 days. From the first day on the stored one stays
+  const rateOf = deal => begun ? null : (adsTyped ? R.adsPart($('dpfMkt').value).rate : null) ?? (old && deal.sku === old.sku ? old.ads_rate : null);
+  async function facts(deal){
+    const at = R.loadAt(begun ? old.start_date : deal.start_date || R.today(new Date()), new Date()), key = deal.sku + ' ' + R.today(at);
     if(!cache.has(key)){ const p = DC.load(deal.sku, at); cache.set(key, p); p.catch(() => cache.delete(key)); }
-    return R.work(await cache.get(key), deal, begun ? old : null, DC, V3.cm3Calc);
+    const f = await cache.get(key), rate = rateOf(deal); return f && rate !== null ? {...f, mktRate: rate} : f;
   }
+  // the numbers of the deal as typed: those stored with it while neither its six inputs nor its Ads % changed. whole = all six are there
+  async function quote(deal, whole = true){
+    const kept = whole && old && R.sameInputs(deal, old) && (begun || rateOf(deal) === old.ads_rate);
+    let f, r;
+    try { f = await facts(deal); r = whole ? R.work(f, deal, begun ? old : null, DC, V3.cm3Calc) : R.preview(f, deal, DC, V3.cm3Calc); } catch(e){ if(!kept) throw e; console.error(e); }   // the stored numbers need nothing, only the lines of the CM3 do
+    const had = f ? f.adsRate : undefined;
+    if(!kept) return {...r, had};
+    const numbers = nums(shown(old)), p = r && r.parts;
+    return {ok: true, kept, numbers, had, parts: p && numbers.cm3_deal !== null ? {...p, before: numbers.cm3_deal + deal.funding + p.mkt} : null};
+  }
+  const fieldOf = e => ({SKU: 'sku', 'Loại deal': 'type', 'Ngày bắt đầu': 'start_date', 'Ngày kết thúc': 'end_date', 'Giá deal': 'price', Funding: 'funding', 'Lý do': 'reason', 'Link promo': 'promo_link'})[e.split(':')[0]];
   const askReason = on => { $('dpfReasonBox').hidden = !on && !$('dpf_reason').value.trim(); };
   async function show(){
     const me = ++seen, f = form(), {deal} = R.read(f, DC), s = skus.get(deal.sku), last = s && R.lastEnd(deals, deal.sku, R.today(new Date()), id);
     $('dpfSku').innerHTML = !f.sku.trim() ? '' : !s ? `SKU ${esc(deal.sku)} không có trên dashboard.` : `${ownSku(s) ? '' : `<b class="dp-bad">SKU này không thuộc bạn.</b> `}<b>${esc(s.product_name)}</b><br>${esc([s.asin || 'chưa có ASIN', s.main_pl, s.pic].filter(Boolean).join(' · '))}<br>Deal gần nhất kết thúc: <b>${last ? dmy(last) : 'chưa có'}</b> ${V2.trendButton(s.sku, 'Xem sức bán')}`;
-    const bad = DC.check(R.input(deal)), blank = ['sku', 'type', 'start_date', 'end_date', 'price', 'funding'].some(k => !f[k].trim());
+    const bad = DC.check(R.input(deal)), blank = R.INPUTS.some(k => !f[k].trim()), wrong = [...bad.filter(e => f[fieldOf(e)].trim()), R.adsPart(begun ? '' : $('dpfMkt').value).error].filter(Boolean);
     const vm = bad.some(e => /^(SKU|Ngày)/.test(e)) ? [] : vmClash(deal, old);
     $('dpfOver').innerHTML = (vm.length ? notice(`<b>Chưa lưu được.</b> ${esc(vmClashText(deal, vm))}.`) : '') + (bad.some(e => /^(SKU|Ngày)/.test(e)) ? '' : overlapHtml(R.overlaps([...deals, ...oldDeals], deal, id)));
-    if(blank || bad.length || !s){ askReason(false); $('dpfNums').innerHTML = `<p>${blank || !bad.length ? 'Điền SKU, loại deal, ngày, giá deal và funding để xem số dự kiến.' : bad.map(e => esc(e) + '.').join('<br>')}</p>`; return; }
-    if(!$('dpfNums').querySelector('.sk-cm3')) $('dpfNums').innerHTML = '<p>Đang tính số dự kiến…</p>';
+    const none = why => { askReason(false); if(!s && !adsTyped && !begun) $('dpfMkt').value = ''; drawFigures('dpf', null, null, false, !begun, why); };
+    if(!s) return none('Chọn SKU để xem list price, %Ads và CM3. Điền thêm giá deal và funding là thấy lời hay lỗ.');
+    if(wrong.length) return none(wrong.map(e => esc(e) + '.').join('<br>'));
+    if(!$('dpfSum').querySelector('.cm-offer')) none('Đang lấy giá, cost và số bán…');
     let q;
-    try { q = await quote(deal); } catch(e){ console.error(e); q = {ok: false, errors: ['Chưa tính được số dự kiến: ' + String((e && e.message) || e)]}; }
+    try { q = await quote(deal, !blank); } catch(e){ console.error(e); q = {ok: false, errors: ['Chưa tính được số dự kiến: ' + String((e && e.message) || e)]}; }
     if(me !== seen || !d.open) return;   // typed on meanwhile
-    askReason(q.ok && q.numbers.cm3_deal < 0);
-    $('dpfNums').innerHTML = q.ok ? numbersHtml(R.money({...deal, ...q.numbers}), q.how) : `<p>${q.errors.map(e => esc(e.replace(/\.?$/, '.'))).join('<br>')}</p>`;
+    if(!q.ok) return none(q.errors.map(e => esc(e.replace(/\.?$/, '.'))).join('<br>'));
+    askReason(q.numbers.cm3_deal < 0);
+    draw1(blank ? {...deal, price: deal.price > 0 ? deal.price : null, funding: deal.funding >= 0 ? deal.funding : null, ...q.numbers, gmv: null, cost: null} : R.money({...deal, ...q.numbers}), q, !blank);
+  }
+  function draw1(row, q, whole){
+    const ads = $('dpfMkt');
+    if(ads){ if(!adsTyped && document.activeElement !== ads) ads.value = +(row.ads_rate * 100).toFixed(1); ads.disabled = busy || row.lane === 'SPT'; }
+    drawFigures('dpf', row, q, whole, !begun);
   }
   const pick = EP.bind($('dpf_event_id'), $('dpfSlot'), $('dpf_start_date'), $('dpf_end_date'), () => events);
   let wait = 0;
   d.oninput = e => { if(busy) return; tell(d, '');
     pick(e.target);
+    if(e.target.id === 'dpfMkt') adsTyped = !!e.target.value.trim();   // emptied = the proposed one again
+    if(e.target.id === 'dpf_sku' && !begun){ adsTyped = false; $('dpfMkt').value = ''; }   // another SKU, another Ads %
     seen++; clearTimeout(wait); wait = setTimeout(show, 250); };
   show();
 
   const fail = errors => { tell(d, errors.map(e => e.replace(/\.?$/, '.')).join(' '), true);
-    const f = {SKU: 'sku', 'Loại deal': 'type', 'Ngày bắt đầu': 'start_date', 'Ngày kết thúc': 'end_date', 'Giá deal': 'price', Funding: 'funding', 'Lý do': 'reason', 'Link promo': 'promo_link'}[errors[0].split(':')[0]]; if(f) $('dpf_' + f).focus(); };
+    const f = fieldOf(errors[0]), el = errors[0].startsWith('%Ads') ? $('dpfMkt') : f && $('dpf_' + f); if(el) el.focus(); };
   async function next(){
     if(busy || saving || dayCame()) return;
     const {deal, errors} = R.read(form(), DC), s = skus.get(deal.sku);
     if(!errors.length && !s) errors.push(`SKU: ${deal.sku} không có trên dashboard`);
     else if(!errors.length && !ownSku(s)) errors.push(`SKU: ${deal.sku} không thuộc bạn`);
+    const ads = begun ? {error: ''} : R.adsPart($('dpfMkt').value); if(ads.error) errors.push(ads.error);
     if(errors.length) return fail(errors);
     const fields = [...d.querySelectorAll('input, select, textarea, .dpw-act button')].filter(x => !x.disabled);
     busy = true; clearTimeout(wait); seen++; fields.forEach(x => { x.disabled = true; }); tell(d, 'Đang tính số dự kiến…');
@@ -856,14 +907,13 @@ async function editDeal(id){
     const vm = vmClash(deal, old);
     if(vm.length) return fail(['Ngày bắt đầu: ' + vmClashText(deal, vm)]);
     if(deal.event_id !== null && !eventOf(deal.event_id)) return tell(d, 'Event: event đã chọn không còn nữa, chọn lại.', true);
-    $('dpfNums').innerHTML = numbersHtml(full, q.how);
+    draw1(full, q, true);
     if(R.needsReason(full)){ askReason(true); return fail([`Lý do: CM3 tại giá deal đang âm (${money(full.cm3_deal)}), ghi lý do mới lưu được`]); }
     tell(d, '');
     const changes = R.diff(old && {...shown(old), event: eventName(old) || null}, full);
     if(old && !changes.length) return tell(d, 'Chưa có gì thay đổi.', true);
-    const skip = old ? [] : ['cm3_deal', 'cm3_normal', 'units', 'gmv', 'cost', 'max_funding', 'uplift_discount', 'uplift_type', 'units_per_day', 'price_now', 'ads_rate', 'missing'];
     const box = confirmBox(old ? 'Lưu thay đổi?' : 'Lưu deal vào kế hoạch?', `<p>${esc(s.sku)} · ${esc(s.product_name)}. Deal thuộc tháng ${my(R.month(deal))}.</p>${overlapHtml(R.overlaps([...deals, ...oldDeals], deal, id))}
-      ${changesHtml(changes.filter(([f]) => !skip.includes(f)), !old)}${old && R.sameInputs(deal, old) ? '<p>Số dự kiến giữ như lúc lưu trước.</p>' : `<div class="dp-box">${numbersHtml(full, q.how)}</div>`}`, 'Xác nhận lưu',
+      ${old ? changesHtml(changes) : dealLine(full)}${q.kept ? '<p>Số dự kiến giữ như lúc lưu trước.</p>' : figuresHtml('dpc', false)}`, 'Xác nhận lưu',
       () => dayCame() ? box.close() : send(box, () => sb.rpc('save_deal', {p_id: id, p_version: old && old.version, p_deal: deal, p_numbers: q.numbers}), row => { put(row); group = 'plan';
         if(F.mine && !handle(row) && (!old || !deals.some(handle))) F.mine = false;   // a new deal, or the last one handled: back to the whole plan
         if(F.lost && !lost(row) && (!old || !everyDeal().some(lost))) F.lost = false;
@@ -871,6 +921,7 @@ async function editDeal(id){
         else if(!F.mine && !F.lost && (!passes(row) || (F.phase && phaseOf(row) !== F.phase))) clearFilters();   // the deal just saved is on screen
         if(!C.place(row, calMonth)) calMonth = R.month(row);
         draw(); toast(old ? 'Đã lưu thay đổi' : 'Đã thêm deal vào kế hoạch'); }, d));
+    if(!q.kept){ box.classList.add('dp-wide'); drawFigures('dpc', full, q, true, false); }
   }
 }
 function removeDeal(old, form){
@@ -925,7 +976,7 @@ const eventBox = EP.manage({events: () => events, dialog, tell: (d, text) => tel
   saved: e => { events = EP.sort(events.filter(x => x.id !== e.id).concat(e)); draw(); }, removed: old => { events = events.filter(x => x.id !== old.id); deals.forEach(x => { if(x.event_id === old.id) x.event_id = null; }); draw(); }});
 
 // ---------------- page ----------------
-const RULES = 'Số dự kiến được tính lúc lưu và giữ nguyên khi giá, số bán hay cost đổi sau đó; sửa SKU, loại, ngày, giá deal hoặc funding thì tính lại.<br>• <b>BAU</b> = mức trung bình mỗi ngày trong 30 ngày trước deal, chỉ lấy ngày không có funding và còn hàng. Ngày hết hàng: tồn kho bằng 0 và không bán được, hoặc bán dưới 15% mức thường ngày của SKU bán từ 7 unit mỗi ngày.<br>• <b>Uplift</b> = trong deal gấp mấy lần BAU, tính riêng cho Unit, GV (glance views) và CR (unit ÷ GV).<br>• <b>Promo đã chi</b> = mọi promo của SKU trong những ngày deal chạy; chi phí VM chỉ tính ở VM Deal.<br>• <b>CM3 thật</b> (khi deal xong) = cùng cách tính với CM3 dự kiến, nhưng dùng giá bán trung bình, Ads và promo thật của SKU trong các ngày deal chạy. Âm là <b>Lỗ</b>.<br>• <b>Trên Amazon</b> = badge, coupon và giá Keepa đọc mỗi ngày một lần. Hai lần đọc liền nhau không thấy: Best Deal, PED có nhãn <b>Mất badge</b>; Coupon, VPC có nhãn <b>Mất coupon</b>. Lần không đọc được thì bỏ qua.<br>• <b>Unit</b> = số bán trung bình 15 ngày × số ngày × uplift. Uplift tính bằng công thức học từ các deal đã chạy, mỗi tháng học lại một lần; deal đã lưu giữ số cũ.<br>• <b>Chi phí</b> = unit × funding mỗi unit.<br>• Deal thiếu cost hoặc thiếu giá đang bán có nhãn, và tự có số khi SKU đủ dữ liệu.<br><b>VM Deal</b> trong bảng là các ASIN "Sẽ chạy" của những kỳ đã khóa, chỉ leader sửa hoặc bỏ được. Chi phí VM thật = funding mỗi unit × unit khách đặt của từng ngày.<br>Deal thuộc tháng của ngày bắt đầu, ngày tính theo giờ US Pacific.';
+const RULES = '<b>Plan</b> = số dự kiến, được tính lúc lưu và giữ nguyên khi giá, số bán hay cost đổi sau đó; sửa SKU, loại, ngày, giá deal hoặc funding thì tính lại.<br>• <b>BAU</b> = mức trung bình mỗi ngày trong 30 ngày trước deal, chỉ lấy ngày không có funding và còn hàng. Ngày hết hàng: tồn kho bằng 0 và không bán được, hoặc bán dưới 15% mức thường ngày của SKU bán từ 7 unit mỗi ngày.<br>• <b>Uplift</b> = trong deal gấp mấy lần BAU, tính riêng cho Unit, GV (glance views) và CR (unit ÷ GV).<br>• <b>Promo đã chi</b> = mọi promo của SKU trong những ngày deal chạy; chi phí VM chỉ tính ở VM Deal.<br>• <b>CM3 thật</b> (tính tới nay khi deal đang chạy) = cùng cách tính với CM3 Plan, nhưng dùng giá bán trung bình, Ads và promo thật của SKU trong các ngày deal chạy. <b>Total CM3</b> = CM3 thật mỗi unit × số bán. Deal xong mà âm thì có nhãn <b>Lỗ</b>.<br>• <b>Trên Amazon</b> = badge, coupon và giá đọc từ Keepa, khoảng 2 tiếng một lần khi deal đang chạy. Hai lần đọc liền nhau không thấy: Best Deal, PED có nhãn <b>Mất badge</b>; Coupon, VPC có nhãn <b>Mất coupon</b>. Lần không đọc được thì bỏ qua.<br>• <b>Unit</b> = số bán trung bình 15 ngày × số ngày × uplift. Uplift tính bằng công thức học từ các deal đã chạy, mỗi tháng học lại một lần; deal đã lưu giữ số cũ.<br>• <b>Chi phí</b> = unit × funding mỗi unit.<br>• Deal thiếu cost hoặc thiếu giá đang bán có nhãn, và tự có số khi SKU đủ dữ liệu.<br><b>VM Deal</b> trong bảng là các ASIN "Sẽ chạy" của những kỳ đã khóa, chỉ leader sửa hoặc bỏ được. Chi phí VM thật = funding mỗi unit × unit khách đặt của từng ngày.<br>Deal thuộc tháng của ngày bắt đầu, ngày tính theo giờ US Pacific.';
 
 const BUDGET = 'Ngân sách của cả Main PL trong một tháng, không tính hàng SPT. Bộ lọc của bảng deal không đổi phần này.<br>• <b>Promo dự kiến</b> = promo đã chi + chi phí các deal trong những ngày còn lại (chi phí mỗi deal chia đều theo ngày).<br>• <b>Ads dự kiến</b> = Ads đã chi + Ads trung bình 15 ngày gần nhất × số ngày còn lại.<br>• So với target thường của tháng, không dùng stretch. Bằng đúng target là không vượt.<br>• Không tính SKU đang ẩn, deal đã bỏ, Cancelled, Rejected, và deal có góp ý mà PIC chưa sửa, chưa đến ngày chạy.<br>Vượt ngân sách chỉ là cảnh báo, vẫn lưu deal được.';
 function build(page){

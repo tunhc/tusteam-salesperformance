@@ -25,7 +25,7 @@ const near = (a, b, tol = .005) => assert.ok(typeof a === 'number' && Math.abs(a
 
 test('E03-REQ-01, 03, 04: the sample deal as columns of the plan', () => {
   const d = stored();
-  near(d.cm3_deal, .29); near(d.cm3_normal, 3.04); near(d.max_funding, 1.76, 1e-9);
+  near(d.cm3_deal, .50); near(d.cm3_normal, 3.04); near(d.max_funding, 2.17, 1e-9);
   assert.deepEqual([d.units, d.gmv, d.cost, d.days, d.uplift_discount, d.uplift_type, d.price_now, d.lane], [151, 3775, 226.5, 11, 1.1, 1.25, 30, 'DI']);
   assert.deepEqual(d.missing, []); assert.deepEqual(R.labels(d), []); assert.equal(R.month(d), '2027-01'); assert.equal(R.needsReason(d), false);
 });
@@ -41,7 +41,7 @@ test('E03-REQ-02, 20, 25: the form', () => {
 });
 test('E03-REQ-05: a negative CM3 needs a reason; a rounding rest is no loss', () => {
   const d = stored({}, {funding: 3});
-  near(d.cm3_deal, -1.39); assert.equal(R.needsReason(d), true); assert.deepEqual(R.labels(d), ['còn thiếu lý do']);
+  near(d.cm3_deal, -.62); assert.equal(R.needsReason(d), true); assert.deepEqual(R.labels(d), ['còn thiếu lý do']);
   assert.equal(R.needsReason({...d, reason: '  '}), true); assert.equal(R.needsReason({...d, reason: 'clear stock'}), false);
   const zero = R.work(FACTS, DEAL, null, {compute: () => ({ok: true, missing: [], cm3Deal: -1e-12, cm3Normal: 1})}, cm3Calc).numbers;
   assert.ok(Object.is(zero.cm3_deal, 0)); assert.equal(R.needsReason({...zero, reason: null}), false);
@@ -50,13 +50,13 @@ test('E03-REQ-05: a negative CM3 needs a reason; a rounding rest is no loss', ()
 test('E03-REQ-06: what is missing is named, the rest is there', () => {
   const noCost = stored({cost: {...COST, fob: null, asp_canon: 0}}), noPrice = stored({priceNow: null}), neither = stored({cost: null, priceNow: null});
   assert.deepEqual(R.labels(noCost), ['thiếu cost: FOB, RRP']); assert.deepEqual([noCost.cm3_deal, noCost.lane, noCost.units, noCost.cost], [null, null, 151, 226.5]);
-  assert.deepEqual(R.labels(noPrice), ['thiếu giá đang bán']); assert.deepEqual([noPrice.units, noPrice.gmv, noPrice.cost], [null, null, null]); near(noPrice.cm3_deal, .29);
+  assert.deepEqual(R.labels(noPrice), ['thiếu giá đang bán']); assert.deepEqual([noPrice.units, noPrice.gmv, noPrice.cost], [null, null, null]); near(noPrice.cm3_deal, .50);
   assert.equal(neither.missing.length, 2); assert.equal(R.labelKind(neither.missing[0]), 'thiếu cost'); assert.equal(R.labelKind(neither.missing[1]), 'thiếu giá đang bán');
 });
 test('E03-REQ-07: cost or price that came later, on the average, price and Ads stored with the deal', () => {
   const noCost = stored({cost: null}, {funding: 3}), later = {...FACTS, unitsPerDay: 99, adsRate: .5, priceNow: 50};
   const f = R.fill(noCost, later, DC, cm3Calc);
-  assert.equal(f.more, true); near(f.row.cm3_deal, -1.39); assert.deepEqual([f.row.units, f.row.units_per_day, f.row.price_now, f.row.ads_rate, f.row.lane], [151, 10, 30, .07, 'DI']);
+  assert.equal(f.more, true); near(f.row.cm3_deal, -.62); assert.deepEqual([f.row.units, f.row.units_per_day, f.row.price_now, f.row.ads_rate, f.row.lane], [151, 10, 30, .07, 'DI']);
   assert.deepEqual(R.labels(f.row), ['còn thiếu lý do']);
   const noPrice = stored({priceNow: null}), g = R.fill(noPrice, {...later, cost: {...COST, fob: 1}}, DC, cm3Calc);
   assert.equal(g.more, true); assert.deepEqual([g.row.price_now, g.row.units_per_day, g.row.uplift_discount], [50, 10, 2.5]); assert.equal(g.row.units, Math.round(10 * 11 * 2.5 * 1.25)); near(g.row.cost, g.row.units * 1.5);
@@ -73,6 +73,34 @@ test('E03-REQ-09: a deal that runs keeps its average, price and Ads; the cost is
   assert.ok(r.cm3_deal < old.cm3_deal - 1);
   const noPrice = work(now, {}, stored({priceNow: null})).numbers;
   assert.deepEqual([noPrice.price_now, noPrice.units_per_day], [26, 10], 'what was not stored is taken now');
+});
+test('the Ads % typed for a deal: it moves the CM3 of the deal, not that of a normal day, and is stored', () => {
+  const plain = work().numbers, typed = R.work({...FACTS, mktRate: .1}, DEAL, null, DC, cm3Calc);
+  assert.equal(typed.numbers.ads_rate, .1); assert.equal(typed.numbers.cm3_normal, plain.cm3_normal); near(plain.cm3_deal - typed.numbers.cm3_deal, 30 * .03 * .985, .02);
+  const p = typed.parts; near(p.before - p.promo - p.mkt, typed.numbers.cm3_deal, 1e-5); near(p.before, work().parts.before, 1e-9);
+  // once it runs, the stored one stays, and a normal day keeps the 90 days
+  const later = work({}, {end_date: '2027-01-08'}, R.money({...DEAL, ...typed.numbers})).numbers; assert.equal(later.ads_rate, .1); near(later.cm3_deal, typed.numbers.cm3_deal, 1e-6); near(later.cm3_normal, plain.cm3_normal, 1e-6);
+  [['', null, false], [' 4,5 ', .045, false], ['2.9', .029, false], ['0', 0, false], ['100', 1, false], ['100.1', null, true], ['-1', null, true], ['1.234', null, true], ['x', null, true]].forEach(([t, rate, bad]) => { const a = R.adsPart(t); assert.deepEqual([a.rate, !!a.error], [rate, bad], t); });
+});
+test('a deal typed half: CM3 without type and days, that of a normal day without a price', () => {
+  const half = over => R.preview(FACTS, {...DEAL, type: '', start_date: '', end_date: '', ...over}, DC, cm3Calc), full = work();
+  const a = half({}); assert.equal(a.numbers.cm3_deal, full.numbers.cm3_deal); assert.deepEqual(a.parts, full.parts); assert.deepEqual([a.numbers.units, a.numbers.uplift_type, a.numbers.uplift_discount], [null, null, null]);
+  assert.equal(half({funding: NaN}).numbers.cm3_deal, work({}, {funding: 0}).numbers.cm3_deal);
+  const none = half({price: NaN, funding: NaN}); assert.deepEqual([none.numbers.cm3_deal, none.numbers.max_funding, none.parts], [null, null, null]); assert.deepEqual([none.numbers.cm3_normal, none.numbers.normal_price, none.numbers.ads_rate, none.numbers.price_now], [full.numbers.cm3_normal, 30, .07, 30]);
+  assert.deepEqual(R.preview({...FACTS, cost: null}, DEAL, DC, cm3Calc).numbers.missing.length, 1); assert.equal(R.preview(null, DEAL, DC, cm3Calc).ok, false);
+});
+test('the CM3 as one sum: what stands in it', () => {
+  const f = {usd: v => (v < 0 ? '-' : '') + Math.abs(v).toFixed(2), pct: v => (v * 100).toFixed(1) + '%', round: v => String(Math.round(v))};
+  const show = (r, over = {}) => R.cm3Cells({...r, price: 25, funding: 1.5, had: .029, asks: true, gmv: 3775, total: 226.5, units: 'why', ...over}, f, 'thiếu'), c = show(work()).cells;
+  assert.deepEqual([c.MktPct, c.Promo, c.Cm3Val, c.Hint, c.Label, c.AdsPct, show(work()).kind], ['12.0%', '1.50', '0.50', '90 ngày qua 2.9%', 'Lời mỗi unit', '', 'ok']); near(+c.Before - +c.Promo - +c.MktCost, +c.Cm3Val, .011);
+  assert.ok(/lời <b>10\.1%/.test(c.Facts) && c.Facts.includes('không lỗ <b>2.17</b>') && c.Facts.includes('<b>151 unit</b>, GMV $3775, tổng funding $227'), c.Facts);
+  assert.equal(show(work(), {had: .07}).cells.Hint, '', 'the 90 days are named only when they differ'); assert.equal(show(work(), {asks: false}).cells.AdsPct, '(7.0%)');
+  const loss = show(work({}, {funding: 3}), {funding: 3}); assert.deepEqual([loss.kind, loss.cells.Label, loss.cells.Cm3Val], ['bad', 'Lỗ mỗi unit', '-0.62']);
+  const spt = show(work({channel: 'SPT DOM', cost: {...COST, lane: 'SPT'}})).cells; assert.deepEqual([spt.MktPct, spt.Promo, spt.MktCost], ['—', '—', '—']); assert.equal(spt.Before, spt.Cm3Val); assert.ok(spt.Facts.includes('Lane SPT'));
+  const lost = show(work({cost: null}), {cost: 'Thiếu cost: FOB'}); assert.deepEqual([lost.kind, lost.cells.Before, lost.cells.Cm3Val, lost.cells.MktPct, lost.cells.Cm3Pct, lost.cells.Label], ['', 'thiếu', 'thiếu', '—', '', 'Lời hay lỗ']); assert.ok(lost.cells.Facts.startsWith('<span>Thiếu cost: FOB'));
+  assert.ok(show(work({priceNow: null})).cells.Facts.includes('Dự kiến bán: why'));
+  for(const id of ['vo', 'dpf']) for(const asks of [true, false]){ const html = R.cm3Rows(id, asks); [...Object.keys(c), 'Now'].forEach(k => assert.equal(html.split(`id="${id}${k}"`).length, 2, id + k)); assert.equal(html.includes('<input'), asks); }
+  const now = (p, n) => R.againstNow(p, n, f); assert.deepEqual([now(25, null), now(27, 30), now(33, 30), now(30, 30)], ['thiếu giá đang bán', 'giảm 10.0% so với giá đang bán 30.00', 'cao hơn 10.0% so với giá đang bán 30.00', 'bằng giá đang bán 30.00']);
 });
 test('E03-REQ-08: only the six inputs ask for new numbers', () => {
   assert.equal(R.sameInputs({...DEAL, note: 'x', status: 'Live', reason: 'y', event_id: 3}, stored()), true);

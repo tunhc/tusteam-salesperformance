@@ -35,13 +35,14 @@ function marks(price, lowest){
 
 // ---------------- the price a PIC tries ----------------
 const number = t => { t = t.replace(',', '.'); return /^\d{1,6}(\.\d{1,2})?$/.test(t) ? +t : NaN; };
-// form: {price, funding} as typed; blank = the number of the VM → {price, funding, same: both are those of the VM, errors}
+// form: {price, funding} as typed; blank = the number of the VM; mkt = the Ads %, of the list price, blank = the one the ASIN has → {price, funding, mkt: a part or null, same: price and funding are those of the VM, errors}
 function trial(form, row){
-  const typed = f => String(form[f] ?? '').trim(), price = typed('price') ? number(typed('price')) : row.price, funding = typed('funding') ? number(typed('funding')) : row.funding, errors = [];
+  const typed = f => String(form[f] ?? '').trim(), price = typed('price') ? number(typed('price')) : row.price, funding = typed('funding') ? number(typed('funding')) : row.funding, mkt = typed('mkt') ? number(typed('mkt')) / 100 : null, errors = [];
   if(!(price > 0)) errors.push('Giá đề nghị: phải là số lớn hơn 0, tối đa 2 số lẻ.');
   if(!(funding >= 0)) errors.push('Funding đề nghị: phải là số $ mỗi unit, từ 0 trở lên, tối đa 2 số lẻ.');
   else if(row.price !== null && funding > Math.max(price, row.funding)) errors.push('Funding đề nghị: không được cao hơn giá.');   // the VM itself may quote a funding above the price
-  return {price, funding, same: price === row.price && funding === row.funding, errors};
+  if(mkt !== null && !(mkt <= 1)) errors.push('%Ads: phải là số từ 0 đến 100, tối đa 2 số lẻ.');
+  return {price, funding, mkt, same: price === row.price && funding === row.funding, errors};
 }
 
 // ---------------- the numbers and what to look at before pressing ----------------
@@ -55,12 +56,13 @@ const stored = row => ({...row.numbers, type: 'VM Deal', price: row.status === '
 // the moment for DealCalc.load: a deal that runs already takes the average before its first day
 const loadAt = (row, now) => row.start ? DR.loadAt(row.start, now) : now;
 
-// row: VmQuote.term(), with the dates to look at; offer: {price, funding}; facts: DealCalc.load(); lowest: lows(); stock: a row of VmList.build(), null = not known;
+// row: VmQuote.term(), with the dates to look at; offer: {price, funding, mkt: the Ads % typed, as a part}; facts: DealCalc.load(); lowest: lows(); stock: a row of VmList.build(), null = not known;
 // deals: Vendor Central deals (rows of deal_plan); today: US Pacific.
 // row.must, or row.final 'run': a Manual PO at the lock of the month or after it. It runs, so an overlap and a first day that is over are only named. must false with final 'run':
 // the leader changes a locked deal, an overlap stops it (vm-locked.js); row.kept = stored() of it when it has reached its first day
 // → {ok: false, errors} or {ok, numbers: as stored with the decision, gmv, total, marks, needsReason, issues: [{text, stop}]}; stop = it cannot be accepted with this
-function assess({row, offer, facts, lowest, stock, deals, today}, DC, cm3Calc){
+function assess({row, offer, facts: read, lowest, stock, deals, today}, DC, cm3Calc){
+  const had = row.kept || row.numbers, rate = offer.mkt ?? (had ? had.ads_rate : null), facts = read && rate !== null ? {...read, mktRate: rate} : read;   // Ads %: typed now, else kept from the last decision, else the 90 days
   const deal = dealOf(row, offer), again = (!!row.needsReason || row.status === 'returned') && !!row.numbers && row.decidedStart === row.start,   // it was accepted on these days and only lacks its reason, or the leader sent it back
     first = row.decidedStart || row.start,   // the first day it was decided on: row.start may be the one that is being chosen
     running = !!first && first <= today && !!row.numbers && (row.status === 'accepted' || row.final === 'run' || again);   // from its first day on its selling price is the deal price: it keeps what it was decided on, like a VC deal
@@ -75,10 +77,10 @@ function assess({row, offer, facts, lowest, stock, deals, today}, DC, cm3Calc){
   if(n.cm3_deal !== null && n.cm3_deal < 0) add('CM3 âm');
   n.missing.forEach(m => add(m.startsWith('thiếu cost') ? `Thiếu cost, không tính được CM3${m.slice('thiếu cost'.length)}` : 'Thiếu giá đang bán, chưa tính được unit'));
   checks.filter(m => m.state !== 'ok').forEach(m => add(m.text));
-  const have = stock ? Math.floor(stock.tot + stock.inc + EPS) : null;
+  const sold = !!stock && stock.left !== undefined, have = stock ? Math.floor((sold ? stock.left : stock.tot + stock.inc) + EPS) : null;   // without the forecast nothing is taken off for the sales until then
   if(have === null) add('Chưa có số tồn kho, chưa biết có đủ hàng không');
-  else if(n.units > have) add(`Thiếu ${int(n.units - have)} unit hàng: dự kiến bán ${int(n.units)}, có ${int(have)} (tồn và hàng về trước ngày deal)`);
-  return {ok: true, numbers: n, how: r.how, gmv: n.units === null ? null : n.units * offer.price, total: n.units === null ? null : n.units * offer.funding, marks: checks, clash, issues, needsReason: n.cm3_deal !== null && n.cm3_deal < 0 && !row.po};
+  else if(n.units > have) add(`Thiếu ${int(n.units - have)} unit hàng: dự kiến bán ${int(n.units)}, ${sold ? `tới ngày deal còn ${int(have)} (tồn và hàng về, đã trừ số bán tới lúc đó)` : `có ${int(have)} (tồn và hàng về trước ngày deal)`}`);
+  return {ok: true, numbers: n, how: r.how, parts: r.parts, gmv: n.units === null ? null : n.units * offer.price, total: n.units === null ? null : n.units * offer.funding, marks: checks, clash, issues, needsReason: n.cm3_deal !== null && n.cm3_deal < 0 && !row.po};
 }
 
 // an accepted ASIN, or one that runs after the lock, that had no cost: the numbers stored with it and the CM3 of now; null = still none

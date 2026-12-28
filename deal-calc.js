@@ -85,35 +85,38 @@ function maxFunding(price, cm3At){
   return lo / 100;
 }
 
-// The CM3 per unit of a SKU that lacks no cost: (selling price, Ads and promo as parts of it) → $. Expected and real CM3 both come from here
+// The CM3 per unit of a SKU that lacks no cost: (price before promo, Ads and promo as parts of it, what the customer pays when known) → $. Expected and real CM3 both come from here
 function cm3At(cost, channel, cm3Calc){
   const lane = laneOf(cost, channel), k = {...cost};
   ['fob', 'duty', 'weight_lb', 'cbm', 'asp_canon', REV[lane]].forEach(f => { k[f] = +k[f]; });
   // sell-in per unit stays as it is: a deal lowers the selling price, not the price Amazon buys at
-  return (price, adsRate, promoRate) => cm3Calc(k, lane, price, k[REV[lane]], adsRate, promoRate).cm3;
+  return (price, adsRate, promoRate, paid) => cm3Calc(k, lane, price, k[REV[lane]], adsRate, promoRate, paid).cm3;
 }
 
 // facts = what load() returns, null = no such SKU; cm3Calc = V3.cm3Calc
+// facts.mktRate = the Ads % somebody typed for this deal; left out = adsRate, that of the last 90 days. The normal CM3 always takes adsRate
 // facts.uplift = formula(). facts.kept = {discount, type}: the factors stored with a deal that stay as they are (deal-rules.js), null = what the formula says now
 function compute(facts, input, cm3Calc){
   const errors = check(input);
   if(!errors.length && !facts) errors.push('SKU: ' + input.sku.trim() + ' không có trên dashboard');
   if(!errors.length && !facts.uplift && input.start !== null) errors.push(NO_FORMULA);
   if(errors.length) return {ok: false, errors};
-  const {price, funding, type, start, end} = input, {cost, channel, adsRate, unitsPerDay, unitsFrom, unitsTo, priceNow, priceSource, uplift, kept} = facts;
+  const {price, funding, type, start, end} = input, mktRate = facts.mktRate ?? facts.adsRate, {cost, channel, adsRate, unitsPerDay, unitsFrom, unitsTo, priceNow, priceSource, uplift, kept} = facts;
   const days = start === null ? null : dayNo(end) - dayNo(start) + 1, off = priceNow > 0 ? 1 - price / priceNow : 0;
   const learned = days === null ? null : uplift.engine.predict(uplift.model, {kind: uplift.engine.KIND[type], off: off > EPS ? off : 0, base: unitsPerDay, base60: facts.unitsClean ?? null, days, ...uplift.engine.saleShare(start, end, uplift.prime), sku: facts.sku, pl: facts.pl});
   const missing = [], noCost = missingCost(cost, channel), lane = laneOf(cost, channel), hasPrice = priceNow > 0;
-  const out = {ok: true, missing, lane, adsRate,
+  const out = {ok: true, missing, lane, adsRate: mktRate, parts: null,
     normalPrice: null, cm3Normal: null, cm3NormalPct: null, cm3Deal: null, cm3DealPct: null, maxFunding: null,
     funding, fundingPct: funding / price, priceNow: hasPrice ? priceNow : null, priceSource: hasPrice ? priceSource : null,
     days, unitsPerDay, unitsFrom, unitsTo, upliftDiscount: null, upliftType: (kept && kept.type) ?? (learned && fine(learned.other)),
     units: null, gmv: null, totalFunding: null, how: null};
   if(noCost.length) missing.push('thiếu cost: ' + noCost.join(', '));
   else {
-    const at = cm3At(cost, channel, cm3Calc), cm3 = (p, fund) => at(p, adsRate, fund / p), rrp = +cost.asp_canon;
-    out.normalPrice = rrp; out.cm3Normal = cm3(rrp, 0); out.cm3NormalPct = out.cm3Normal / rrp;
+    // p = the deal price, which the customer pays; Ads are a part of the list price (the RRP of the cost), as in the CM3 workbook. Taking 75% of the funding off the deal price would count the discount twice
+    const at = cm3At(cost, channel, cm3Calc), rrp = +cost.asp_canon, cm3 = (p, fund, rate = mktRate) => at(rrp, rate, fund / rrp, p);
+    out.normalPrice = rrp; out.cm3Normal = cm3(rrp, 0, adsRate); out.cm3NormalPct = out.cm3Normal / rrp;
     out.cm3Deal = cm3(price, funding); out.cm3DealPct = out.cm3Deal / price;
+    if(lane !== 'SPT'){ const mkt = cm3(price, funding, 0) - out.cm3Deal; out.parts = {list: rrp, before: out.cm3Deal + funding + mkt, promo: funding, mkt}; }   // before − promo − mkt = deal CM3; mkt = Ads less the card's kickback, with its financing
     if(lane !== 'SPT') out.maxFunding = maxFunding(price, f => cm3(price, f));   // SPT: funding is not in its CM3
   }
   if(!hasPrice) missing.push('thiếu giá đang bán');
@@ -192,11 +195,25 @@ async function facts(sku, now = new Date()){
     unitsFrom: isoOf(last - 14), unitsTo: isoOf(last), priceNow: p.cur, priceSource: p.cur > 0 ? p.curSrc : null};
 }
 
+// What the CM3 needs, for many SKUs in a few reads: SKU → {sku, channel, cost, adsRate}, as facts() gives them; a SKU the dashboard does not have is left out.
+// Enough for compute() without dates. sku_costs() is for the leader and the PICs; for anybody else the costs are read one SKU at a time
+async function factsOf(skus){
+  const h = V2.h, rows = r => { if(r.error) throw r.error; return r.data || []; }, list = [...new Set(skus)];
+  const oneByOne = async () => { const out = {}, queue = [...list], work = async () => { for(let s; (s = queue.shift());) out[s] = rows(await sb.rpc('cm3_inputs', {p_sku: s}))[0]; }; await Promise.all([1, 2, 3, 4, 5, 6].map(work)); return out; };
+  const [known, costs, sold] = await Promise.all([
+    h.selectAll('skus', q => q.in('sku', list), 'sku,channel'),
+    sb.rpc('sku_costs').then(r => r.error ? oneByOne() : r.data || {}),
+    sb.rpc('sales_date_bounds').then(rows).then(b => { if(!b[0] || !b[0].max_date) throw new Error('Dashboard chưa có ngày bán nào.'); const to = dayNo(String(b[0].max_date).slice(0, 10)); return h.rpcAll('sales_by_sku', {p_from: isoOf(to - 89), p_to: isoOf(to)}); }),
+  ]);
+  const by = new Map(sold.map(r => [r.sku, r]));
+  return new Map(known.map(({sku, channel}) => { const s = by.get(sku); return [sku, {sku, channel, cost: costs[sku] || null, adsRate: s && +s.gmv > 0 ? (+s.ads || 0) / +s.gmv : ADS_DEFAULT}]; }));
+}
+
 async function quote(input){
   const errors = check(input);
   if(errors.length) return {ok: false, errors};
   return compute(await load(input.sku), input, V3.cm3Calc);
 }
 
-return {importEngine: () => import(new URL(ENGINE, document.baseURI).href), TYPES, NO_FORMULA, LANES, REV, PAGE, check, laneOf, missingCost, cm3At, compute, formula, facts, load, quote};
+return {importEngine: () => import(new URL(ENGINE, document.baseURI).href), TYPES, NO_FORMULA, LANES, REV, PAGE, check, laneOf, missingCost, cm3At, compute, formula, facts, factsOf, load, quote};
 })();

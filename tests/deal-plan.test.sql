@@ -89,6 +89,16 @@ begin
   perform pg_temp.ok((select (cm3_deal, units, status, promo_link, promo_code, note) = (.29, 151, 'Submitted', 'https://example.com/p?1', 'PC1', 'n') from deal_plan where id = a), 'the numbers stayed');
   perform pg_temp.is(pg_temp.save(one, a, 2, '{"price":24}', '{"cm3_deal":0.1,"units":160,"units_per_day":11,"price_now":31}'), 'ok %', 'another price');
   perform pg_temp.ok((select (price, cm3_deal, units, units_per_day, price_now, gmv, version, status) = (24::numeric, .1, 160, 11::numeric, 31::numeric, 3840::numeric, 3, 'New') from deal_plan where id = a), 'the new numbers');
+  -- the Ads % typed for the deal alone brings new numbers too, before the first day; a wrong one does not get in
+  r := pg_temp.save(one, null, null, '{}', '{}'); b := pg_temp.id(r);
+  perform pg_temp.is(pg_temp.save(one, b, 1, '{}', '{"ads_rate":0.045,"cm3_deal":1.02}'), 'ok %', 'another Ads %');
+  perform pg_temp.ok((select (ads_rate, cm3_deal, version) = (.045, 1.02, 2) from deal_plan where id = b), 'stored with its CM3');
+  perform pg_temp.is(pg_temp.save(one, b, 2, '{}', '{"ads_rate":0.2,"cm3_deal":-1}'), '22023 Lý do: %', 'a loss through Ads needs a reason');
+  perform pg_temp.is(pg_temp.save(one, b, 2, '{"note":"n"}', '{"ads_rate":"x","cm3_deal":9}'), 'ok %', 'no number: the stored ones stay');
+  perform pg_temp.ok((select (ads_rate, cm3_deal) = (.045, 1.02) from deal_plan where id = b), 'they stayed');
+  r := pg_temp.save(one, null, null, jsonb_build_object('start_date', pg_temp.d(0)), '{}'); b := pg_temp.id(r);
+  perform pg_temp.is(pg_temp.save(one, b, 1, jsonb_build_object('start_date', pg_temp.d(0)), '{"ads_rate":0.2,"cm3_deal":9}'), 'ok %', 'a deal that runs');
+  perform pg_temp.ok((select (ads_rate, cm3_deal, version) = (.07, .29, 1) from deal_plan where id = b), 'keeps its Ads %');
   select count(*) into n from deal_plan_log where deal_id = a;
   perform pg_temp.is(pg_temp.save(one, a, 3, '{"price":24}', '{}'), 'ok %', 'saved as it is');
   perform pg_temp.ok((select count(*) = n from deal_plan_log where deal_id = a) and (select version = 3 from deal_plan where id = a), 'no change, no history');

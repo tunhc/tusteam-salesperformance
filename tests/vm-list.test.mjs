@@ -262,12 +262,30 @@ test('AMS of the year of a SKU that began to sell in it: from its first day with
   INV._state.sales = INV._state.daily = null; calls = []; const again = await tab();   // from the browser's copy
   assert.ok(!calls.includes('units_by_sku')); assert.equal(again.get('SK01').ams26, 60); assert.equal(again.get('SK01').ams3, 60);
 });
-test('stock until the deal: with the lots that arrive before its own first day; what is unknown stays unknown', () => {
+test('stock until the deal: with the lots that arrive before its own first day, less the forecast until then; what is unknown stays unknown', () => {
   const o = nums({sell: [stock('AAA1', 200, 50)], sales: sells('AAA1', 100), inc: [lot('AAA1', 150, '2027-01-08')]}); o.skus = [sku('AAA1'), sku('BBB2')];
-  const of = start => VL.now([{sku: 'AAA1', start}, {sku: 'BBB2', start: ''}], o, null, '2027-01-01', INV), a = of('').get('AAA1');
-  assert.deepEqual([a.inv, a.inc, a.invDeal, a.y4a, a.amz], [250, 0, 250, 200, 50]); assert.equal(of('2027-01-11').get('AAA1').invDeal, 400);
-  assert.equal(a.amsY, undefined); assert.equal(a.mocY, undefined);   // the year was not read yet
-  const b = of('').get('BBB2'); assert.deepEqual([b.inv, b.invDeal, b.moc3], [null, null, null], 'no stock row is not a stock of 0');
+  const all = start => VL.now([{sku: 'AAA1', start}, {sku: 'BBB2', start: ''}], o, null, '2027-01-01', INV), of = start => all(start).get('AAA1'), none = of('');
+  assert.deepEqual([none.inv, none.inc, none.invDeal, none.sold, none.y4a, none.amz], [250, 0, undefined, undefined, 200, 50], 'no forecast yet: not a number without the sales');
+  assert.equal(none.amsY, undefined); assert.equal(none.mocY, undefined);   // the year was not read yet
+  // 70 a week, then 140 from 3 January, 7 from the 10th on; the first day still to be sold is 28 December
+  const demand = o.demand = {wk0: '2026-12-27', from: '2026-12-28', by: new Map([['AAA1', [70, 140, 7]]])}, near = (x, y) => assert.ok(Math.abs(x - y) < 1e-6, `${x} is not ${y}`);
+  near(of('').invDeal, 250 - 4 * 10); near(of('').sold, 40); near(of('2027-01-05').invDeal, 250 - 6 * 10 - 2 * 20);
+  near(of('2027-01-08').invDeal, 250 - 60 - 5 * 20); near(of('2027-01-09').invDeal, 90 + 150 - 20); near(of('2027-01-24').invDeal, 90 + 150 - 40 - 14);   // the lot counts from its day on; after the last week the last one goes on
+  near(of('2026-12-28').invDeal, 250); near(of('2026-12-20').invDeal, 250);
+  demand.by.set('AAA1', [700, 700, 700]); near(of('2027-01-07').invDeal, 0); near(of('2027-01-07').sold, 250); near(of('2027-01-09').invDeal, 50);   // never below 0: what could not be sold is not taken off the next lot
+  demand.by.delete('AAA1'); near(of('2027-01-11').invDeal, 400);   // it never sold: nothing to take off
+  const b = all('').get('BBB2'); assert.deepEqual([b.inv, b.invDeal, b.sold, b.moc3], [null, null, null, null], 'no stock row is not a stock of 0');
+});
+test('stock until the deal equals the projection of the Inventory tab at the end of a week', async () => {
+  db = sample(); fail = null; store = new Map(); Object.assign(INV._state, {sales: null, daily: null, fcRun: null, etaMode: 'file'});
+  db.incoming_detail = db.incoming_detail.filter(l => !INV.etaFile(l) || INV.etaFile(l) >= l.log_date);   // the tab puts a lot past its ETA in this week, the VM page leaves it out
+  const shown = TEN.map(s => s.sku), log = db.incoming_detail.reduce((m, r) => r.log_date > m ? r.log_date : m, ''), wk = sunday(log), n = await INV.fresh(db.skus.map(s => s.sku), shown);
+  // a weekly run for some SKUs, the engine for the others
+  db.forecast_weekly = TEN.slice(0, 5).map((s, i) => ({sku: s.sku, run_week: wk, created_at: wk, model: 'x', fc: Array.from({length: 17}, (_, k) => 3 + i + k % 3)}));
+  n.demand = await INV.demand(db.skus.map(s => s.sku), n); const inv = await tab(); let seen = 0;
+  for(const w of [2, 4, 8]){ const now = VL.now(TEN.map(s => ({sku: s.sku, start: addD(wk, w * 7)})), {...n, skus: db.skus}, null, '2027-01-01', INV);
+    inv.forEach((r, k) => { if(!r.fcW || r.pT.p.slice(0, w).some(v => v === 0)) return; const x = now.get(k); if(x.invDeal === null) return; seen++; assert.ok(Math.abs(x.invDeal - r.pT.p[w - 1]) < 1e-6, `${k} week ${w}: ${x.invDeal} is not ${r.pT.p[w - 1]}`); }); }
+  assert.ok(seen > 10, 'compared ' + seen); assert.ok(TEN.slice(0, 5).every(s => n.demand.by.get(s.sku)[0] < 12)); db.forecast_weekly = [];
 });
 test('REQ-04, 14: numbers that change while the Inventory tab has older ones kept: both show the new ones', async () => {
   db = sample(); store = new Map(); Object.assign(INV._state, {sales: null, daily: null});

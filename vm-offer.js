@@ -128,7 +128,7 @@ function decisionHtml(row){
   if(!WD.decided(row)) return row.needsReason ? '<div class="notice"><span><b>CM3 âm, cần lý do</b>: đồng ý lại kèm lý do, trả giá hoặc từ chối.</span></div>' : '';
   if(row.status === 'returned' && row.newPrice) return `<div class="vo-was"><b>Đã đồng ý</b> · ${esc(row.decidedBy)} ${clock(row.decidedAt)}<br>Giá cũ của VM: ${usd(row.before.price)}, funding ${usd(row.before.funding)}</div>`;   // the numbers of then are in the rounds below
   const t = WD.terms(row), cm3 = row.cm3 ?? null, cost = row.numbers && row.numbers.missing.find(m => m.startsWith('thiếu cost'));
-  return `<div class="vo-was"><b>${VQ.STATUS[row.status === 'returned' ? 'accepted' : row.status][0]}</b> · ${esc(row.decidedBy)} ${clock(row.decidedAt)}<br>${row.status === 'counter' ? 'Đề nghị' : 'Giá'} ${usd(t.price)}, funding ${usd(t.funding)} · CM3 ${cm3 === null ? cost ? esc(cost) : LACK : usd(cm3)} · ${row.units === null ? 'chưa có unit' : `${int(row.units)} unit, tổng funding ${money(row.total)}`}
+  return `<div class="vo-was"><b>${VQ.STATUS[row.status === 'returned' ? 'accepted' : row.status][0]}</b> · ${esc(row.decidedBy)} ${clock(row.decidedAt)}<br>${row.status === 'counter' ? 'Đề nghị' : 'Giá'} ${usd(t.price)}, funding ${usd(t.funding)} · CM3 ${cm3 === null ? cost ? esc(cost) : LACK : usd(cm3)}${row.numbers ? `, Ads ${pct(row.numbers.ads_rate)}` : ''} · ${row.units === null ? 'chưa có unit' : `${int(row.units)} unit, tổng funding ${money(row.total)}`}
     ${row.reason ? `<br>Lý do: ${esc(row.reason)}` : ''}${row.picNote ? `<br>Ghi chú: ${esc(row.picNote)}` : ''}${row.warnings.filter(w => w.startsWith('Ngân sách')).map(w => `<br>${esc(w)}`).join('')}<small>Số lưu lúc quyết định. Bên dưới là số của hôm nay.</small></div>`;
 }
 // what the lock made of it, and what it runs with
@@ -151,11 +151,11 @@ function groups(row, offer, b, r, stock, x, today, lane){
   return (row.price === null ? '' : group('VM báo' + (row.round ? ` (vòng ${row.round})` : ''), [item('Giá deal', usd(row.price), now ? `${row.price > now ? 'cao hơn' : 'giảm'} ${pct(Math.abs(1 - row.price / now))} so với giá đang bán` : '% giảm: thiếu giá đang bán'), item('Funding mỗi unit', usd(row.funding), pct(row.funding / row.price) + ' giá deal'),
       ...[[row.prev, v => `So với vòng ${v.round}`], [row.asked, () => 'So với PIC đề nghị']].filter(x => x[0]).map(([v, label]) => item(label(v), `giá ${VQ.diff(row.price, v.price)}, funding ${VQ.diff(row.funding, v.funding)}`, `từ ${usd(v.price)} / ${usd(v.funding)}`)),
       item('Lowest price', or(row.lowest, usd)), item('Note của VM', or(row.note, esc))]))
-    + (n ? group(`Dự kiến ở giá ${usd(offer.price)}, funding ${usd(offer.funding)}`, [item('CM3 thường', or(n.cm3_normal, usd), n.cm3_normal === null ? '' : pct(n.cm3_normal / n.normal_price)), item('CM3 tại giá deal', n.cm3_deal === null ? LACK : `<span class="${n.cm3_deal < 0 ? 'dp-bad' : ''}">${usd(n.cm3_deal)}</span>`, n.cm3_deal === null ? '' : pct(n.cm3_deal / offer.price)),
+    + (n ? group(`Dự kiến ở giá ${usd(offer.price)}, funding ${usd(offer.funding)}`, [item('CM3 thường', or(n.cm3_normal, usd), n.cm3_normal === null ? '' : pct(n.cm3_normal / n.normal_price)), item('List price (RRP)', or(n.normal_price, usd), 'trong file cost, để tính %Ads và %MKT'), item('Ads 90 ngày qua', f ? pct(f.adsRate) : LACK, `trong deal ${pct(n.ads_rate)}`), item('CM3 tại giá deal', n.cm3_deal === null ? LACK : `<span class="${n.cm3_deal < 0 ? 'dp-bad' : ''}">${usd(n.cm3_deal)}</span>`, n.cm3_deal === null ? '' : pct(n.cm3_deal / offer.price)),
       item('Funding tối đa để không lỗ', or(n.max_funding, usd)), item('Uplift' + DR.forecastTip(), n.uplift_discount === null ? n.price_now === null ? LACK : NODATE : how ? how.uplift : `×${Math.round(n.uplift_discount * 100) / 100} ×${Math.round(n.uplift_type * 100) / 100}`, how ? esc(how.parts) : 'giảm giá × phần còn lại'), item('Bán trung bình', `${n.units_per_day.toFixed(1)}/ngày`, `${dm(n.units_from)}–${dm(n.units_to)}`),
       item('Unit', dated(or(n.units, int)), !row.start || !how ? '' : esc([how.range, how.weak.length && 'Dễ lệch: ' + how.weak.join(', ')].filter(Boolean).join('. '))), item('GMV', dated(or(r.gmv, money))), item('Tổng funding', dated(or(r.total, money)))]) : '')
     + group('Giá tham chiếu', [item('Buy Box', box ? usd(now) : LACK, !box && now ? `đang dùng ${esc(f.priceSource)}: ${usd(now)}` : ''), ...b.lowest.map(low), ...(row.vrp !== null || row.noVrp ? [item('VRP', or(row.vrp, usd), row.noVrp ? 'VM báo thiếu VRP' : '')] : []), ...[['List price', row.list], ['Was price', row.was]].filter(x => x[1] !== null).map(([label, v]) => item(label, usd(v)))])
-    + group('Tồn và nhu cầu', [item('Tồn Y4A', or(stock && stock.y4a, int)), item('Tồn AMZ', or(stock && stock.amz, int)), item('Hàng về trước ngày deal', or(stock && stock.inc, int), row.start ? '' : 'tính tới ngày tạm'), item('AMS 3M', or(stock && stock.ams, v => v.toFixed(1))),
+    + group('Tồn và nhu cầu', [item('Tồn Y4A', or(stock && stock.y4a, int)), item('Tồn AMZ', or(stock && stock.amz, int)), item('Hàng về trước ngày deal', or(stock && stock.inc, int), row.start ? '' : 'tính tới ngày tạm'), item('Tồn tới ngày deal', or(stock && stock.left, v => int(Math.floor(v + 1e-9))), 'đã trừ số bán dự kiến'), item('AMS 3M', or(stock && stock.ams, v => v.toFixed(1))),
       item('MOC 3M', or(stock && stock.moc, v => v.toFixed(2))), item('MOC gồm hàng về', or(stock && stock.after, v => v.toFixed(2))), item('Target mỗi ngày', x.noTarget ? UNREAD : or(x.target, v => v.toFixed(1) + ' unit'))])
     + group('Deal gần nhất', lastItems(x, f, ended, today))
     + group('Sản phẩm', [item('PIC', row.pic === VL.NOBODY ? LACK : esc(row.pic)), item('Main PL', or(row.pl, esc)), item('Lifecycle', or(row.lifecycle, esc)), item('Lane', or(lane, esc)), item('Manual PO', row.po === null ? LACK : row.po ? 'Có, phải chạy' : 'Không', row.po && row.qty !== null ? `${int(row.qty)} unit` : '')]);
@@ -173,13 +173,9 @@ function lastItems(x, f, ended, today){
 
 // ---------------- the dialog ----------------
 const TICK = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg>';
-// the four figures an answer rests on. offer: what is on the table, trying: not the VM's own numbers
-function quoteHtml(row, r, offer, now, trying, dated){
-  const n = r.numbers, c = n.cm3_deal, noCost = n.missing.find(m => m.startsWith('thiếu cost')), cell = (label, value, more, cls = '') => `<div class="${cls}"><span>${label}</span><strong>${value}</strong><small>${more}</small></div>`;
-  return `<div class="vo-q">${cell(trying ? 'Giá bạn đề nghị' : 'Giá VM báo', usd(offer.price), trying ? `VM báo ${usd(row.price)}` : now ? `${offer.price > now ? 'cao hơn' : 'giảm'} ${pct(Math.abs(1 - offer.price / now))} so với giá đang bán` : 'thiếu giá đang bán')}${cell(trying ? 'Funding bạn đề nghị' : 'Funding mỗi unit', usd(offer.funding), trying ? `VM báo ${usd(row.funding)}` : `${pct(offer.funding / offer.price)} giá deal`)}
-    ${c === null ? cell('Lời hay lỗ', 'Chưa biết', `${esc(noCost || '')} · ${COST_LINK}`) : cell(c < 0 ? 'Lỗ mỗi unit' : 'Lời mỗi unit', usd(Math.abs(c)), `CM3 ${pct(c / offer.price)}, ngày thường ${or(n.cm3_normal, v => pct(v / n.normal_price))}`, c < 0 ? 'bad' : 'ok')}
-    ${n.units === null ? cell('Dự kiến bán' + DR.forecastTip(), '—', dated ? 'thiếu giá đang bán' : 'chọn ngày chạy để tính') : cell('Dự kiến bán' + DR.forecastTip(), `${int(n.units)} unit`, `GMV ${money(r.gmv)} · tổng funding ${money(r.total)}`)}</div>`;
-}
+// what is on the table; trying: not the VM's own numbers
+const offerHtml = (row, offer, now, trying) => `<p class="cm-offer">${trying ? `Bạn đề nghị <b>${usd(offer.price)}</b>, funding <b>${usd(offer.funding)}</b>, ${DR.againstNow(offer.price, now, {usd, pct})}<small>VM báo ${usd(row.price)}, funding ${usd(row.funding)}</small>`
+  : `VM báo <b>${usd(offer.price)}</b>, funding <b>${usd(offer.funding)}</b>, ${DR.againstNow(offer.price, now, {usd, pct})}`}</p>`;
 // what is still to be looked at; the missing dates and the loss are already on screen
 function notesHtml(r, line){
   const list = [...r.issues, ...(line && line.over ? [line] : [])].filter(i => i.text !== 'Chưa chọn ngày chạy' && i.text !== 'CM3 âm' && !i.text.startsWith('Thiếu cost'));
@@ -193,7 +189,7 @@ async function open(row, page){
   const may = page.can(row), priced = row.status !== 'waiting', asks = may && priced, back = row.status === 'accepted' && page.lead() && !row.final, month = page.month(), today = page.today();
   const quick = asks ? page.ranges() : [], had = {start: row.start || '', end: row.end || '', event: row.event || null}, only = !row.start && !WD.decided(row) && quick.length === 1 ? quick[0] : null;   // one range for everybody: it is the proposal
   const mine = WD.decided(row) && row.status !== 'returned' && !row.needsReason ? Object.keys(ANSWERS).find(k => ANSWERS[k][0] === row.status) : '', wrote = !mine ? '' : row.reason && !(row.po && row.reason === 'Manual PO') ? row.reason : row.picNote || '';   // the answer it has, to change it
-  let b = null, x = null, money, wait = 0, later = 0, turn = 0, working = false, pick = mine || '', seen = '', after = null;   // money: undefined = being read, null = could not be read; seen: the numbers on screen; after: what the last screen says
+  let b = null, x = null, money, wait = 0, later = 0, turn = 0, working = false, pick = mine || '', seen = '', after = null, mktTyped = false;   // mktTyped: the %MKT is no longer the one proposed; money: undefined = being read, null = could not be read; seen: the numbers on screen; after: what the last screen says
   const opt = (k, title, more, off) => `<label class="vo-opt ${k}${off ? ' off' : ''}"><input type="radio" name="voPick" value="${k}"${pick === k ? ' checked' : ''}${off ? ' disabled' : ''}><span><b>${title}</b><small>${more}</small></span></label>`;
   const at = only || had, steps = !asks ? '' : `
     <section class="vo-step"><h4><i>1</i>Chọn ngày chạy</h4>${quick.length ? `<div class="vo-quick" role="group" aria-label="Range chạy leader đã tạo">${EP.chips(quick)}</div>` : ''}
@@ -205,16 +201,16 @@ async function open(row, page){
   const d = page.dialog(asks ? `${WD.decided(row) && row.status !== 'returned' ? 'Đổi quyết định' : 'Quyết định'} ${row.sku}` : `${row.sku} · ${VQ.LABELS[row.state][0]}`, `<div id="voHead">${head(row, null)}</div>
     ${asks ? '' : `<p class="vo-day">Ngày chạy: <b>${row.start ? `${dmy(row.start)} – ${dmy(row.end)}` : 'chưa chọn'}</b> · Event: <b>${esc(page.eventName(row)) || 'không có'}</b></p>`}
     ${row.final ? finalHtml(row) + (row.final === 'skip' && row.status !== 'returned' ? decisionHtml({...row, needsReason: false}) : '') : priced ? returnedHtml(row) + decisionHtml(row) : '<div class="notice"><span><b>Chờ giá VM.</b> Có giá rồi mới quyết định được, giờ chỉ chọn ngày và event.</span></div>'}
-    <div id="voSum" role="status"><p>Đang lấy giá, cost, tồn kho và số bán…</p></div><div id="voNotes"></div>${steps}
+    <div id="voSum" role="status"><p>Đang lấy giá, cost, tồn kho và số bán…</p></div>${priced ? `<section id="voCm3" class="vo-cm3" hidden>${DR.cm3Rows('vo', asks)}</section>` : ''}<div id="voNotes"></div>${steps}
     <details class="vo-all"${asks ? '' : ' open'}><summary>Xem thêm số liệu</summary><section id="voMoney" class="vo-bud" aria-live="polite"></section><div id="voMore" class="vo-more"></div>${priced || row.final ? '<div id="voPast" class="vo-more"></div>' : ''}</details>`, buttons);
   d.classList.add('vo');
   const val = id => $(id).value, days = () => asks ? {start: val('voFrom'), end: val('voTo'), event: val('voEvent') ? +val('voEvent') : null} : had;
   const badDays = q => !q.start && !q.end || q.start === had.start && q.end === had.end ? '' : VL.badDates(month, today, q.start, q.end, had.start);
   const moved = q => q.start !== had.start || q.end !== had.end;
   const cur = () => { const q = days(), ok = q.start && q.end && !badDays(q); return {...row, start: ok ? q.start : '', end: ok ? q.end : ''}; };   // the ASIN on the days that are chosen
-  const typed = () => WD.trial(asks && pick === 'counter' ? {price: val('voPrice'), funding: val('voFunding')} : {}, row), note = () => val('voNote').trim();
+  const typed = () => WD.trial({...(asks && pick === 'counter' ? {price: val('voPrice'), funding: val('voFunding')} : {}), ...(mktTyped ? {mkt: val('voMkt')} : {})}, row), note = () => val('voNote').trim();
   const say = (msg, el) => { page.dlgSay(d, msg); if(el){ el.focus(); el.scrollIntoView({block: 'nearest'}); } };
-  const ok = d.querySelector('.pri'), inert = on => { working = on; d.querySelectorAll('.dpw-act button, .vo-step input, .vo-step select, .vo-step textarea, .vo-step button').forEach(e => { e.disabled = on || e.value === 'decline' && !!row.po; }); };
+  const ok = d.querySelector('.pri'), inert = on => { working = on; d.querySelectorAll('.dpw-act button, .vo-cm3 input, .vo-step input, .vo-step select, .vo-step textarea, .vo-step button').forEach(e => { e.disabled = on || e.value === 'decline' && !!row.po; }); };
   // the PL without and with this deal at t. An accepted one that nobody changes counts as stored, as on Kế hoạch deal; kept = what is about to be saved
   const isStored = t => (row.status === 'accepted' || row.final === 'run') && t.same && !moved(days());
   function budgetAt(r, t, kept){
@@ -236,27 +232,36 @@ async function open(row, page){
     $('voMoney').innerHTML = html;
     if(left && $('voMoney').querySelector('.tablewrap')) $('voMoney').querySelector('.tablewrap').scrollLeft = left;
   }
-  // what the chosen answer needs, and what the button does. r = the numbers at the price of the VM, null = not read yet
-  function drawSteps(r){
+  // what the chosen answer needs, and what the button does. r = the numbers at the price of the VM, null = not read yet; now = those at the price that is typed
+  function drawSteps(r, now){
     if(!asks) return;
     const q = days(), lost = r && r.ok && r.needsReason, n = r && r.ok ? r.numbers.max_funding : null;
     d.querySelectorAll('.ev-chip').forEach(c => c.setAttribute('aria-pressed', String(c.dataset.a === q.start && c.dataset.b === q.end && +c.dataset.ev === q.event)));
     if(q.start) $('voTo').min = q.start;
     d.classList.toggle('try', pick === 'counter');   // the figures stay in sight while a price is typed
     $('voForm').hidden = !pick; $('voTry').hidden = pick !== 'counter';
-    $('voTip').textContent = n === null ? '' : n > 0 ? `Ở giá VM ${usd(row.price)}, funding từ ${usd(n)} trở xuống thì không lỗ.` : `Ở giá VM ${usd(row.price)} thì không có funding vẫn lỗ, nên xin giá cao hơn.`;
+    const tried = pick === 'counter' && now && now.ok && !typed().same && now.numbers.cm3_deal !== null ? ` Ở giá đề nghị: ${now.numbers.cm3_deal < 0 ? 'lỗ' : 'lời'} ${usd(Math.abs(now.numbers.cm3_deal))} mỗi unit.` : '';
+    $('voTip').textContent = (n === null ? '' : n > 0 ? `Ở giá VM ${usd(row.price)}, funding từ ${usd(n)} trở xuống thì không lỗ.` : `Ở giá VM ${usd(row.price)} thì không có funding vẫn lỗ, nên xin giá cao hơn.`) + tried;
     $('voNoteLabel').textContent = pick === 'return' ? 'Lý do trả về (bắt buộc)' : pick === 'accept' && lost ? 'Vì sao vẫn chạy dù lỗ? (bắt buộc)' : pick === 'decline' ? 'Lý do (không bắt buộc)' : 'Ghi chú (không bắt buộc)';
     if(!working) ok.textContent = {accept: `Đồng ý funding ${usd(row.funding)}`, counter: 'Lưu trả giá', decline: 'Từ chối', return: 'Trả về PIC'}[pick] || 'Lưu quyết định';
+  }
+  function drawCm3(r, t, f){
+    const box = $('voCm3'); if(!box) return;
+    box.hidden = !r || !r.ok; if(box.hidden) return;
+    const n = r.numbers, noCost = n.missing.find(m => m.startsWith('thiếu cost'));   // the boxes stay while a number is typed
+    if(asks && !mktTyped && document.activeElement !== $('voMkt')) $('voMkt').value = +(n.ads_rate * 100).toFixed(1);
+    if(asks) $('voMkt').disabled = n.lane === 'SPT' || working;
+    DR.cm3Draw('vo', {numbers: n, parts: r.parts, price: t.price, funding: t.funding, had: f ? f.adsRate : undefined, asks, gmv: r.gmv, total: r.total, units: cur().start ? 'thiếu giá đang bán' : 'chọn ngày chạy để tính', cost: noCost && `${esc(noCost.replace(/^t/, 'T'))} · ${COST_LINK}`}, {usd, pct, round: int}, LACK);
   }
   const mark = r => r && r.ok ? JSON.stringify([r.numbers.cm3_deal, r.numbers.units, r.issues]) : '';
   function draw(){
     if(!b || !x) return drawSteps(null);
     const c = cur(), stock = stockOf(c, page.nums(), month, today), t = typed(), good = priced && !t.errors.length, r = good ? assess(c, t, b, page) : null, lane = b.facts ? b.DC.laneOf(b.facts.cost, b.facts.channel) : null, now = b.facts && b.facts.priceNow > 0 ? b.facts.priceNow : null;
     $('voHead').innerHTML = head(row, x);
-    drawMoney(r, t); drawSteps(!priced ? null : t.same && r ? r : assess(c, row, b, page));
+    drawMoney(r, t); drawSteps(!priced ? null : t.same && r ? r : assess(c, {price: row.price, funding: row.funding, mkt: t.mkt !== null && t.mkt <= 1 ? t.mkt : null}, b, page), r); if(!t.errors.length) drawCm3(r, t, b.facts);
     seen = mark(r);
     if(r && !r.ok){ $('voSum').innerHTML = `<p>${r.errors.map(esc).join('<br>')}</p>`; $('voNotes').innerHTML = ''; return; }
-    $('voSum').innerHTML = !priced ? '' : t.errors.length ? `<p class="dp-bad">${t.errors.map(esc).join('<br>')}</p>` : quoteHtml(row, r, t, now, !t.same, !!c.start);
+    $('voSum').innerHTML = !priced ? '' : t.errors.length ? `<p class="dp-bad">${t.errors.map(esc).join('<br>')}</p>` : offerHtml(row, t, now, !t.same);
     $('voNotes').innerHTML = r ? notesHtml(r, money === undefined ? null : lineOf(r, t)) : '';
     $('voMore').innerHTML = groups(c, t.errors.length ? row : t, b, r, stock, x, today, lane);
   }
@@ -272,6 +277,7 @@ async function open(row, page){
   }
   const daysMoved = () => { clearTimeout(later); draw(); later = setTimeout(refresh, 250); };
   if(asks) d.addEventListener('input', e => { say(''); if(e.target.name === 'voPick'){ pick = e.target.value; if(pick === mine && !note()) $('voNote').value = wrote; else if(pick !== mine && note() === wrote) $('voNote').value = ''; draw(); $('voForm').scrollIntoView({block: 'nearest', behavior: 'smooth'}); return; }
+    if(e.target.id === 'voMkt') mktTyped = !!val('voMkt').trim();   // emptied = the proposed one again
     if(['voFrom', 'voTo'].includes(e.target.id)) return daysMoved();
     clearTimeout(wait); wait = setTimeout(draw, 120); });
   d.addEventListener('click', e => { const c = e.target.closest('.ev-chip'); if(!c || working) return; say(''); $('voEvent').value = c.dataset.ev; $('voFrom').value = c.dataset.a; $('voTo').value = c.dataset.b; daysMoved(); });
@@ -287,11 +293,12 @@ async function open(row, page){
     const q = days(), c = cur(), t = typed(), dates = pick !== 'decline' && moved(q), event = pick !== 'decline' && q.event !== had.event;
     if(!pick) return say('Chọn Đồng ý, Trả giá hoặc Từ chối ở bước 2.', d.querySelector('[name=voPick]'));
     if(pick === 'return') return note() ? send('return_vm_deal', {p_month: month, p_asin: row.asin, p_version: row.version, p_reason: note()}, `Đã trả ${row.sku} về PIC`) : say('Ghi lý do để PIC biết phải sửa gì.', $('voNote'));
-    if(t.errors.length) return say(t.errors.join(' '), $('voPrice'));
+    if(t.errors.length) return say(t.errors.join(' '), $(t.errors[0].startsWith('%Ads') ? 'voMkt' : 'voPrice'));
     if(pick === 'counter' && t.same) return say('Gõ giá hoặc funding muốn xin, khác số của VM.', $('voPrice'));
     if(pick === 'accept' && !q.start) return say('Chọn ngày chạy ở bước 1 rồi mới đồng ý được.', d.querySelector('.ev-chip') || $('voFrom'));
     if(dates && badDays(q)) return say(badDays(q), $('voFrom'));
-    if(pick === mine && !dates && !event && note() === wrote && (pick !== 'counter' || t.price === row.askPrice && t.funding === row.askFunding)) return say('Chưa có gì thay đổi so với lần quyết định trước.');
+    const newMkt = t.mkt !== null && row.numbers && Math.abs(t.mkt - row.numbers.ads_rate) > 1e-9;
+    if(pick === mine && !dates && !event && !newMkt && note() === wrote && (pick !== 'counter' || t.price === row.askPrice && t.funding === row.askFunding)) return say('Chưa có gì thay đổi so với lần quyết định trước.');
     clearTimeout(wait); clearTimeout(later); if(b) draw();
     const before = seen, others = dates ? page.rows().filter(o => o.sku === row.sku && o.asin !== row.asin && o.version !== null) : []; turn++;   // others: a second ASIN of this SKU gets the same days
     let r, why = '', again = new Map();

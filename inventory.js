@@ -200,12 +200,12 @@ function writeSalesCache(key, sales, daily){
 // only the follow-up SKUs (the tab never shows others); empty follow-up → every SKU
 const skuScope = () => { const s = [...new Set(followUp().map(r => r.sku).filter(Boolean))]; return s.length ? s : null; };
 // complete weeks of sales per SKU (Sunday start), 78 weeks back — forecast
-async function loadSales(max){
+async function loadSales(max, skus = skuScope()){
   const h = H();
   try {
     const lastSat = dow(max) === 6 ? max : addD(sunday(max), -1);
     const from = addD(sunday(lastSat), -77 * 7);
-    const rows = await unitsOf(from, lastSat, 'week', skuScope());
+    const rows = await unitsOf(from, lastSat, 'week', skus);
     const weeks = []; for(let w = from; w <= lastSat; w = addD(w, 7)) weeks.push(w);
     const idx = new Map(weeks.map((w, i) => [w, i])), by = new Map();
     rows.forEach((m, sku) => { const a = Array(weeks.length).fill(0); m.forEach((u, w) => { if(idx.has(w)) a[idx.get(w)] += u; }); by.set(sku, a); });
@@ -305,14 +305,43 @@ function etaOf(r, logDate, buf){
   return addD(base, buf.get(r.source + '|' + (r.physical_status || '')) || 0);
 }
 // the weekly run's forecast of a SKU, from week wk0 on (fc[0] = the run week); null when none or older than 4 weeks
-function storedFc(sku, wk0){
-  const R = IV.fcRun, r = R && R.by.get(sku); if(!r) return null;
+function storedFc(sku, wk0, R){
+  const r = R && R.by.get(sku); if(!r) return null;
   const off = Math.round(daysBetween(r.run_week, wk0) / 7); if(off < 0 || off > 4) return null;
   const fc = (r.fc || []).slice(off).map(Number); while(fc.length < HZN + 1) fc.push(fc.length ? fc[fc.length - 1] : 0);
   const num = v => v == null ? null : +v;
   return {model: r.model, wape: num(r.wape), mape: num(r.mape), bias: num(r.bias), score: num(r.score), fc, scores: r.scores || {},
     nCens: r.n_cens, nSpike: r.n_spike, runWeek: r.run_week};
 }
+// The demand of a SKU by week, from week wk0 on: the weekly run, else the engine on hist (its complete weeks of sales). null = never sold, no forecast
+function forecastOf(sku, hist, amz, wk0, run){
+  if(!hist) return null;
+  let f = storedFc(sku, wk0, run);
+  if(!f && INV.forecastSeries) f = {...INV.forecastSeries(hist, HZN + 1), temp: true};
+  // out of stock now and the last 4 weeks fell below half of weeks 5–12: sales were capped by stock,
+  // not by demand, so use the level before the stock-out
+  const r4 = mean(hist.slice(-4).map(v => Math.max(0, v))), r12 = mean(hist.slice(-12, -4).map(v => Math.max(0, v)));
+  if(amz <= 0 && r12 > 0 && r4 < r12 * 0.5){ f = {...f, model: 'OOS-adjusted', wape: null, mape: null, bias: null, fc: Array(HZN + 1).fill(r12)}; }
+  return f;
+}
+// The same demand for the VM deal page. nums: what INV.fresh gave → {wk0, from: the first day still to be sold, by: Map sku → units a week from wk0 on}; a SKU that never sold is not in `by`.
+// Rejects when the sales cannot be read
+INV.demand = async function(skus, nums){
+  const log = nums.inc.reduce((m, r) => r.log_date > m ? r.log_date : m, '') || iso(new Date()), wk0 = sunday(log);
+  const [run, S] = await Promise.all([loadForecasts(), loadSales(nums.max, skus)]); if(!S) throw new Error('Chưa đọc được số bán để forecast');
+  if(skus.some(s => S.by.has(s) && !storedFc(s, wk0, run))) await loadEngine();
+  const stock = new Map(nums.sell.map(r => [r.sku, r])), asins = new Map(); nums.asin.forEach(r => { if(!asins.has(r.sku)) asins.set(r.sku, []); asins.get(r.sku).push(r); });
+  const by = new Map(); skus.forEach(s => { const f = forecastOf(s, S.by.get(s), INV.stock(stock.get(s), asins.get(s) || []).amz, wk0, run); if(f) by.set(s, f.fc); });
+  return {wk0, from: nums.max >= wk0 ? addD(nums.max, 1) : wk0, by};
+};
+// Stock on the morning of `start`: day by day the lots that arrive (lots: [{day, qty}]) less a seventh of the week's demand, never below 0, as the projection of this tab does by week.
+// After the last week of the forecast its last week goes on
+INV.stockOn = function(tot, lots, demand, sku, start){
+  const fc = demand.by.get(sku), at = new Map(); let st = tot;
+  lots.forEach(l => { if(l.day < demand.from) st += l.qty; else if(l.day < start) at.set(l.day, (at.get(l.day) || 0) + l.qty); });
+  for(let d = demand.from; d < start; d = addD(d, 1)){ st += at.get(d) || 0; if(fc) st = Math.max(0, st - Math.max(0, fc[Math.min(fc.length - 1, Math.floor(daysBetween(demand.wk0, d) / 7))]) / 7); }
+  return st;
+};
 function compute(){
   const h = H(), D = IV.data; if(!D) return;
   const info = new Map(followUp().map(r => [r.sku, r]));
@@ -369,12 +398,7 @@ function compute(){
     // demand (forecast)
     let f = null, hist = null;
     if(S && S.by.has(sku)){
-      hist = S.by.get(sku); f = storedFc(sku, wk0);
-      if(!f && INV.forecastSeries) f = {...INV.forecastSeries(hist, HZN + 1), temp: true};
-      // out of stock now and the last 4 weeks fell below half of weeks 5–12: sales were capped by stock,
-      // not by demand, so use the level before the stock-out
-      const r4 = mean(hist.slice(-4).map(v => Math.max(0, v))), r12 = mean(hist.slice(-12, -4).map(v => Math.max(0, v)));
-      if(amz <= 0 && r12 > 0 && r4 < r12 * 0.5){ f = {...f, model: 'OOS-adjusted', wape: null, mape: null, bias: null, fc: Array(HZN + 1).fill(r12)}; }
+      hist = S.by.get(sku); f = forecastOf(sku, hist, amz, wk0, IV.fcRun);
     }
     const fcW = f ? f.fc.slice(0, HZN) : null;
     if(fcW && S && S.maxDate >= wk0){ // part of week 0 already sold: count only the days left

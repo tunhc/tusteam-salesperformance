@@ -1,4 +1,4 @@
-// Kế hoạch deal: the rules of the plan (DealRules). No DOM, no Supabase; the page is deal-plan.js, the database supabase_deal_plan.sql.
+// Kế hoạch deal: the rules of the plan (DealRules). No Supabase, and no DOM but for cm3Draw(); the page is deal-plan.js, the database supabase_deal_plan.sql.
 // The numbers of a deal come from the deal calculator (deal-calc.js), passed in as DC: no formula here. A deal is a row of the
 // table deal_plan (its column names), a form is the same with every value as text.
 // Tests: node --test tests/deal-plan.test.mjs
@@ -46,7 +46,7 @@ function keepFacts(facts, saved, deal){
   if(!facts) return facts;
   const f = {...facts};
   if(saved.units_per_day !== null) Object.assign(f, {unitsPerDay: saved.units_per_day, unitsFrom: saved.units_from, unitsTo: saved.units_to});
-  if(saved.ads_rate !== null) f.adsRate = saved.ads_rate;
+  if(saved.ads_rate !== null) f.mktRate = f.mktRate ?? saved.ads_rate;   // of the deal only: a normal day has the Ads % of the last 90 days
   if(saved.price_now !== null) Object.assign(f, {priceNow: saved.price_now, priceSource: saved.price_source});
   f.kept = {type: saved.type === deal.type ? saved.uplift_type : null, discount: saved.price === deal.price ? saved.uplift_discount : null};
   return f;
@@ -54,8 +54,52 @@ function keepFacts(facts, saved, deal){
 // facts → the numbers of a deal. saved = the stored row the facts must keep to (a deal that runs already), with the type and price it was worked out at, or null
 function work(facts, deal, saved, DC, cm3Calc){
   const r = DC.compute(saved ? keepFacts(facts, saved, deal) : facts, input(deal), cm3Calc);
-  return r.ok ? {ok: true, numbers: numbers(r), how: r.how || null} : r;   // how: shown while a deal is typed, not stored
+  return r.ok ? {ok: true, numbers: numbers(r), how: r.how || null, parts: r.parts || null} : r;   // how, parts: shown while a deal is typed, not stored
 }
+// what can be said of a deal that is typed half. Its CM3 needs no type and no days, and without a price there is still that of a normal day → {ok, numbers, parts} as of work(), what is not known yet = null
+function preview(facts, deal, DC, cm3Calc){
+  const priced = deal.price > 0, r = DC.compute(facts, {sku: deal.sku, price: priced ? deal.price : 1, funding: priced && deal.funding >= 0 ? deal.funding : 0, type: TYPES[0], start: null, end: null}, cm3Calc);
+  if(!r.ok) return r;
+  return {ok: true, numbers: {...numbers(r), uplift_discount: null, uplift_type: null, ...(priced ? {} : {cm3_deal: null, max_funding: null})}, parts: priced ? r.parts : null};
+}
+// the Ads % typed for a deal, in percent → {rate: as a part, null = blank, error}
+function adsPart(text){
+  const t = trim(text).replace(',', '.'), ok = /^\d{1,3}(\.\d{1,2})?$/.test(t) && +t <= 100;
+  return {rate: ok ? Math.round(+t * 100) / 1e4 : null, error: ok || !t ? '' : '%Ads: phải là số từ 0 đến 100, tối đa 2 số lẻ'};
+}
+// ---------------- CM3 as Khang reads it, the same box on Kế hoạch deal and VM deal ----------------
+// One sum from left to right: what is left before promo and MKT − funding − Ads = profit or loss; below it the few numbers that help to decide. id = what the ids in it start with; asks = the Ads % can be typed
+const CM3_TIP = '<span class="tip-h">CM3 tính thế nào?</span><span class="tip-f">CM3 chưa có promo + Ads − funding − Ads</span><span class="tip-l"><b>CM3 chưa có promo + Ads</b>: sell-in trừ FOB, thuế, vận chuyển, phí Amazon và true-up. True-up tính trên giá deal vì đó là giá khách trả.</span><span class="tip-l"><b>%Ads</b>: tính trên list price (RRP trong file cost), trừ 1,5% hoàn thẻ.</span><span class="tip-l"><b>%MKT</b> = (funding + Ads) ÷ list price.</span><span class="tip-p">Theo file CM3 Canonical v7.18.</span>';
+const adsTip = asks => `<span class="tip-h">%Ads mặc định lấy từ đâu?</span><span class="tip-f">Tiền Ads ÷ GMV của SKU, 90 ngày qua</span>${asks ? '<span class="tip-l">Deal này định chạy Ads nhiều hay ít hơn thì điền số khác. Xóa trống là về số ban đầu.</span>' : ''}<span class="tip-l">Đã lưu số khác thì hiện số đã lưu. SKU chưa có GMV trong 90 ngày thì lấy 7%.</span><span class="tip-l">Đây chỉ là Ads. Cộng thêm funding mới ra %MKT ở dưới.</span>`;
+const cm3Rows = (id, asks) => `<div class="cm-eq" role="group" aria-label="CM3 mỗi unit">
+  <div class="cm-t"><span>CM3 chưa có promo + Ads${window.tipI ? window.tipI(CM3_TIP) : ''}</span><b id="${id}Before"></b></div><i>−</i>
+  <div class="cm-mkt"><div class="cm-t less"><span>Funding</span><b id="${id}Promo"></b></div><i>−</i>
+    <div class="cm-t less"><span>${asks ? `<label for="${id}Mkt">%Ads dự kiến trong deal</label>` : '%Ads dự kiến trong deal'}${window.tipI ? window.tipI(adsTip(asks)) : ''}</span><div><b id="${id}MktCost"></b>${asks ? `<span class="vo-pct">(<span><input id="${id}Mkt" inputmode="decimal" maxlength="6" autocomplete="off" aria-describedby="${id}Hint"><i>%</i></span>)</span>` : ''}<em id="${id}AdsPct"></em></div><small id="${id}Hint"></small></div>
+    <p>%MKT dự kiến trong deal <b id="${id}MktPct"></b></p></div><i>=</i>
+  <div class="cm-t cm-sum" id="${id}Now"><span id="${id}Label"></span><b id="${id}Cm3Val"></b><small id="${id}Cm3Pct"></small></div></div>
+  <p class="cm-facts" id="${id}Facts"></p>`;
+const CM3_CELLS = ['Before', 'Promo', 'AdsPct', 'MktCost', 'Hint', 'MktPct', 'Label', 'Cm3Val', 'Cm3Pct', 'Facts'];
+// what stands in it: {the end of the id: html}, and kind = the class of the result. n, parts: of work() or preview(); price, funding: null = not typed yet; had: the Ads % of the last 90 days, undefined = not known;
+// gmv, total: null = no units yet, for the reason units says; cost: what is missing of it, as html; lack = for a number that cannot be worked out
+function cm3Cells({numbers: n, parts: p, price, funding, had, asks, gmv, total, units, cost}, {usd, pct, round}, lack){
+  const c = n.cm3_deal, list = n.normal_price, spt = n.lane === 'SPT', none = spt ? '—' : lack, facts = [];
+  if(cost) facts.push(cost);
+  if(spt) facts.push('Lane SPT không tính funding và Ads vào CM3');
+  if(n.cm3_normal !== null) facts.push(`Ngày thường ${n.cm3_normal < 0 ? 'lỗ' : 'lời'} <b>${pct(Math.abs(n.cm3_normal) / list)}</b>`);
+  if(n.max_funding !== null) facts.push(n.max_funding > 0 ? `Funding tối đa để không lỗ <b>${usd(n.max_funding)}</b>` : 'Không có funding vẫn lỗ');
+  facts.push(n.units === null ? `Dự kiến bán: ${units}` : `Dự kiến bán <b>${round(n.units)} unit</b>, GMV $${round(gmv)}, tổng funding $${round(total)}${forecastTip()}`);
+  return {kind: c === null ? '' : c < 0 ? 'bad' : 'ok', cells: {Before: p ? usd(p.before) : spt && c !== null ? usd(c) : none, Promo: spt || funding === null ? '—' : usd(funding), AdsPct: asks || spt ? '' : `(${pct(n.ads_rate)})`, MktCost: p ? usd(Math.max(p.mkt, 0)) : none,
+    Hint: spt || had === undefined || Math.abs(had - n.ads_rate) < .0005 ? '' : `90 ngày qua ${pct(had)}`, MktPct: spt || !list || funding === null ? '—' : pct(funding / list + n.ads_rate),
+    Label: c === null ? 'Lời hay lỗ' : c < 0 ? 'Lỗ mỗi unit' : 'Lời mỗi unit', Cm3Val: c === null ? lack : usd(c), Cm3Pct: c === null ? '' : `${pct(c / price)} giá deal`, Facts: facts.map(f => `<span>${f}</span>`).join('')}};
+}
+// puts them on the page; d = null: nothing is known yet
+function cm3Draw(id, d, fmt, lack){
+  const {cells, kind} = d ? cm3Cells(d, fmt, lack) : {kind: '', cells: {Label: 'Lời hay lỗ', Hint: '', AdsPct: '', Cm3Pct: '', Facts: ''}};
+  CM3_CELLS.forEach(k => { document.getElementById(id + k).innerHTML = cells[k] ?? '—'; });
+  document.getElementById(id + 'Now').className = 'cm-t cm-sum ' + kind;
+}
+// a price against the one it sells at now
+const againstNow = (price, now, {usd, pct}) => now === null ? 'thiếu giá đang bán' : Math.abs(price / now - 1) < .0005 ? `bằng giá đang bán ${usd(now)}` : `${price > now ? 'cao hơn' : 'giảm'} ${pct(Math.abs(1 - price / now))} so với giá đang bán ${usd(now)}`;
 // how the formula came to the uplift of a deal (how of DealCalc.compute) in words → {uplift: '×2.41', range: 'thường từ 45 đến 190 unit' or '', parts: '…', weak: [why it may be far off]}; null = the two tables
 function howText(how, perDay){
   if(!how) return null;
@@ -239,5 +283,5 @@ function readEvent(form, events, id){
   return {event, errors};
 }
 
-return {TYPES, STATUSES, LABEL, NO_REASON, SAID, LEVELS, LEVEL_KIND, OUT_UNITS, runs, toHandle, settles, budget, scope, promoUsed, vmBudget, vmShown, vmId, vmRow, VM_LOCKED, oldRow, sameVm, around, aroundText, lacking, waits, months, today, started, month, loadAt, read, input, sameInputs, work, howText, forecastTip, fill, money, lacks, needsReason, labels, labelKind, overlaps, vmClash, lastEnd, diff, readEvent};
+return {TYPES, STATUSES, INPUTS, LABEL, NO_REASON, SAID, LEVELS, LEVEL_KIND, OUT_UNITS, runs, toHandle, settles, budget, scope, promoUsed, vmBudget, vmShown, vmId, vmRow, VM_LOCKED, oldRow, sameVm, around, aroundText, lacking, waits, months, today, started, month, loadAt, read, input, sameInputs, work, preview, adsPart, cm3Rows, cm3Cells, cm3Draw, againstNow, howText, forecastTip, fill, money, lacks, needsReason, labels, labelKind, overlaps, vmClash, lastEnd, diff, readEvent};
 })();

@@ -114,15 +114,17 @@ function together(list){
   return {units: times(list.filter(x => x.bau.units), x => x.now.units, x => x.bau.perDay * x.now.days), gv, cr: gv && sold !== null ? sold / gv : null};
 }
 
-// ---------------- what a finished deal brought ----------------
-// a = compute(deal, …); channel = skus.channel of the SKU. null = the deal is not done yet, or has no sales to look at
+// ---------------- what a deal brought ----------------
+// soFar: of its days up to now, also while it runs; result: once it is done. a = compute(deal, …); channel = skus.channel of the SKU. null = no sales to look at yet, for result() also not done yet
 //   cm3, total, noCm3    $ per unit and for all units sold, from the calculator at the average price with the real Ads and promo; or null and why
 //   loss, spent          CM3 below 0; Ads and promo spent
-function result(deal, a, sales, channel, DC, cm3Calc){
-  if(!a || a.left) return null;
+const result = (deal, a, ...rest) => a && !a.left ? soFar(deal, a, ...rest) : null;
+function soFar(deal, a, sales, channel, DC, cm3Calc){
+  if(!a || (a.left && !a.ran)) return null;
   const from = dayNo(deal.start_date), open = Array.from({length: dayNo(deal.end_date) - from + 1}, (_, i) => isoOf(from + i)).some(date => date in sales.days), cost = sales.costs[deal.sku] || null, lack = DC.missingCost(cost, channel);
   const noCm3 = !open ? 'trong deal không có ngày nào có số bán' : a.units <= 0 ? 'Không bán được unit nào' : lack.length ? 'thiếu cost: ' + lack.join(', ') : a.gmv <= 0 ? 'có unit bán nhưng không có GMV' : '';
-  const cm3 = noCm3 ? null : Math.round(DC.cm3At(cost, channel, cm3Calc)(a.gmv / a.units, a.ads / a.gmv, a.promo / a.gmv) * 1e6) / 1e6 + 0;   // 6 decimals, as the expected one is stored
+  // GMV of the sales data is before promo: GMV less promo is the Buy Box of the day (770 days with 5% promo or more, 08–12/2026)
+  const cm3 = noCm3 ? null : Math.round(DC.cm3At(cost, channel, cm3Calc)(a.gmv / a.units, a.ads / a.gmv, a.promo / a.gmv, (a.gmv - a.promo) / a.units) * 1e6) / 1e6 + 0;   // 6 decimals, as the expected one is stored
   return {cm3, total: cm3 === null ? null : cm3 * a.units, noCm3, loss: cm3 !== null && cm3 < 0, price: a.units > 0 ? a.gmv / a.units : null, spent: a.ads + a.promo};
 }
 // what a finished deal lacks of expected and real numbers, [] = it has them all. r = result(), u = uplift()
@@ -130,5 +132,5 @@ const lacks = (deal, r, u) => [deal.units === null && 'unit dự kiến', deal.c
 // the latest deal the sales reach the last day of, null = none
 const lastDone = (deals, sales, today) => deals.filter(d => { const a = compute(d, sales, today); return a && !a.left; }).reduce((m, d) => m && (m.end_date + m.start_date >= d.end_date + d.start_date) ? m : d, null);
 
-return {NO_SALES, LOSS, BAU, BEFORE, tracked, key, ask, read, fundingMoves, compute, shared, uplift, together, result, lacks, lastDone};
+return {NO_SALES, LOSS, BAU, BEFORE, tracked, key, ask, read, fundingMoves, compute, shared, uplift, together, soFar, result, lacks, lastDone};
 })();

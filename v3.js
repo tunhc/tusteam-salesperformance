@@ -59,11 +59,12 @@ document.head.appendChild(css);
 const R_LB = {DI:0.00617589, SPT:0.00617589, DS:0.11579795}, R_CBM = {DI:6.207626, SPT:6.207626, DS:116.392987};
 const CU_LB = 0.00634563, CU_CBM = 6.378239, ARD = {DI:135, DS:168, SPT:35}, FRATE = 0.115 / 365;
 // Same cascade as the V9.8 HTML (ported in ingest_v2.py / prepare_cm3_mart.py), per unit.
-function cm3Calc(k, lane, price, revenue, adsR, promoR){
+// price = before promo, as GMV_List in the CM3 workbook: Ads and promo are parts of it. paid = what the customer pays when that is known (a deal); left out = price less 75% of the promo.
+function cm3Calc(k, lane, price, revenue, adsR, promoR, paid){
   const c = {fob:-k.fob, tariff:-k.fob * k.duty, inb:-Math.max(k.weight_lb * R_LB[lane], k.cbm * R_CBM[lane]), cirro:0, vt:0, perf:0, stor:0, pp:0, promo:0, ads:0, amex:0};
   let nmv;
   if(lane === 'SPT'){ nmv = revenue; }
-  else { nmv = price * (1 - .75 * promoR); c.promo = -price * promoR; c.ads = -price * adsR; c.amex = price * adsR * .015; }
+  else { nmv = paid ?? price * (1 - .75 * promoR); c.promo = -price * promoR; c.ads = -price * adsR; c.amex = price * adsR * .015; }
   if(lane === 'DI'){ c.vt = -revenue * .01; c.perf = -revenue * .005; }
   else if(lane === 'DS'){ c.cirro = -Math.max(k.weight_lb * CU_LB, k.cbm * CU_CBM); c.vt = -revenue * .1375; c.perf = -revenue * .005; c.stor = -k.cbm * 20.10; c.pp = -(1.5 + Math.max(k.weight_lb - 20, 0) * .1); }
   const ar = ARD[lane], io = lane === 'DS' ? 60 : 0;

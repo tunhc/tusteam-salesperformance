@@ -60,18 +60,25 @@ test('E05-REQ-21: days with a price', () => {
   assert.ok(LOW.every(l => l.n === l.days));
 });
 test('E05-REQ-24, 25: a loss needs a reason, a missing cost does not', () => {
-  const loss = look({row: {funding: 3}}); near(loss.numbers.cm3_deal, -1.39); assert.equal(loss.needsReason, true); assert.ok(texts(loss).includes('CM3 âm')); assert.ok(!loss.issues.some(i => i.stop));
+  const loss = look({row: {funding: 3}}); near(loss.numbers.cm3_deal, -.62); assert.equal(loss.needsReason, true); assert.ok(texts(loss).includes('CM3 âm')); assert.ok(!loss.issues.some(i => i.stop));
   assert.equal(look({row: {funding: 3, po: true}}).needsReason, false); assert.equal(look().needsReason, false);
   const no = look({facts: {cost: {...COST, fob: null}}}); assert.equal(no.needsReason, false); assert.equal(no.numbers.cm3_deal, null); assert.deepEqual(no.issues, [{text: 'Thiếu cost, không tính được CM3: FOB', stop: false}]);
   const noPrice = look({facts: {priceNow: null, priceSource: null}}); assert.deepEqual(texts(noPrice), ['Thiếu giá đang bán, chưa tính được unit']);
 });
 test('E05-REQ-27, 28: the price a PIC tries', () => {
   const vm = {price: 25, funding: 3}, t = (price, funding) => WD.trial({price, funding}, vm);
-  assert.deepEqual(t('', '5'), {price: 25, funding: 5, same: false, errors: []}); assert.deepEqual(t('24', ''), {price: 24, funding: 3, same: false, errors: []}); assert.deepEqual(t('24,5', '4').price, 24.5);
+  assert.deepEqual(t('', '5'), {price: 25, funding: 5, mkt: null, same: false, errors: []}); assert.deepEqual(t('24', ''), {price: 24, funding: 3, mkt: null, same: false, errors: []}); assert.deepEqual(t('24,5', '4').price, 24.5);
   assert.equal(t('', '').same, true); assert.equal(t('25.00', '3').same, true);
   for(const [p, f] of [['', '30'], ['0', '0'], ['abc', ''], ['', '-1'], ['24.001', ''], ['', '1e1'], ['', '10%']]) assert.ok(t(p, f).errors.length, `${p} / ${f}`);
   const rich = (price, funding) => WD.trial({price, funding}, {price: 25, funding: 30}).errors.length; assert.deepEqual([rich('24', ''), rich('', '31'), WD.trial({price: '25', funding: '30'}, {price: null, funding: null}).errors.length], [0, 1, 0], 'the VM quoted a funding above the price');
   const a = look(), b = look({offer: {price: 24, funding: 4}}); assert.ok(b.numbers.cm3_deal < a.numbers.cm3_deal); assert.equal(b.total, b.numbers.units * 4); assert.notEqual(a.marks[0].text, look({offer: {price: 29, funding: 1}}).marks[0].text);
+});
+test('%Ads: typed as a percentage, kept from the last decision, else the 90 days', () => {
+  const t = mkt => WD.trial({mkt}, {price: 25, funding: 3}); assert.deepEqual([t('5').mkt, t('4,5').mkt, t('0').mkt, t(' ').mkt], [.05, .045, 0, null]); assert.equal(t('5').same, true);
+  for(const bad of ['-1', '101', 'x', '5%']) assert.match(t(bad).errors.join(), /^%Ads/, bad); assert.equal(t('100').errors.length, 0);
+  const rate = (row, mkt) => look({row, offer: {price: ROW.price, funding: ROW.funding, mkt}}).numbers.ads_rate, had = {numbers: {...look().numbers, ads_rate: .12}};
+  assert.deepEqual([rate({}, null), rate({}, .05), rate({}, 0), rate(had, null), rate(had, .05)], [.07, .05, 0, .12, .05]);
+  assert.ok(look({offer: {price: ROW.price, funding: ROW.funding, mkt: .2}}).numbers.cm3_deal < look().numbers.cm3_deal);
 });
 test('E05-REQ-23, 30: what stops an acceptance', () => {
   const stops = r => r.issues.filter(i => i.stop).map(i => i.text), vc = (a, b, more) => ({id: 1, sku: 'AAA1', type: 'Best Deal', start_date: a, end_date: b, status: 'New', removed_at: null, ...more});
@@ -86,6 +93,7 @@ test('E05-REQ-31: a Vendor Central deal against the accepted VM deals', () => {
 test('E05-REQ-32: units against the stock and what arrives before the deal', () => {
   const units = look().numbers.units, at = have => texts(look({stock: {tot: have - 50, inc: 50}}));
   assert.deepEqual(at(units), []); assert.match(at(units - 50)[0], /^Thiếu 50 unit hàng/); assert.ok(!look({stock: {tot: 0, inc: 0}}).issues.some(i => i.stop));
+  const left = texts(look({stock: {tot: units + 500, inc: 0, left: units - 20.5}})); assert.match(left[0], /^Thiếu 21 unit hàng.*đã trừ số bán tới lúc đó/); assert.deepEqual(texts(look({stock: {tot: 0, inc: 0, left: units}})), []);
   assert.match(texts(look({stock: null}))[0], /Chưa có số tồn kho/);
 });
 test('E05-REQ-26: the CM3 once the cost is there, on what was decided', () => {

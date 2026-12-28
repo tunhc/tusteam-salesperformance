@@ -25,7 +25,7 @@ const startDay = (month, day) => month > day ? month : day;
 // Is the lot in the US and sellable before the deal starts? A lot past its date that is still in the tracker did not arrive: not counted.
 const arrives = (lot, start, INV) => { const eta = INV.etaFile(lot); return lot.country === 'USA' && !!eta && eta >= lot.log_date && eta < start; };
 
-// skus: rows of the table skus. nums = {sell, asin, inc: rows of the inventory tables, by: Map sku → Map date → units, days: dates with sales data, max: latest sales date, first: Map sku → first day of sales of those that are new in the 3 months}
+// skus: rows of the table skus. nums = {sell, asin, inc: rows of the inventory tables, by: Map sku → Map date → units, days: dates with sales data, max: latest sales date, first: Map sku → first day of sales of those that are new in the 3 months, demand: INV.demand(), left out = not read}
 // items: Map sku → its row of vm_list_items (what people decided). A chosen start date takes the place of `start` for that SKU.
 // → one row per SKU, in the order given: group 'list' (suggested, added, dated or with an event), 'noasin' (would be, but has no ASIN), 'removed' or 'out'
 function build(skus, nums, start, INV, items = new Map()){
@@ -38,19 +38,22 @@ function build(skus, nums, start, INV, items = new Map()){
     const {y4a, amz, tot} = INV.stock(sell.get(s.sku), asins.get(s.sku) || []);
     const a = INV.amsIn(s.sku, nums.by.get(s.sku), m3), inc = (lots.get(s.sku) || []).reduce((t, l) => t + (+l.qty || 0), 0);
     const moc = INV.moc(tot, a), after = INV.moc(tot + inc, a), asin = String(s.asin || '').trim();
+    // what is left on the first day of the deal, once the sales until then are taken off; undefined = the forecast is not there
+    const left = nums.demand ? INV.stockOn(tot, (lots.get(s.sku) || []).map(l => ({day: INV.etaFile(l), qty: +l.qty || 0})), nums.demand, s.sku, startOf(s.sku)) : undefined;
     const why = /spt/i.test(s.channel || '') ? 'spt' : moc === null ? (tot >= MIN_IDLE ? 'nosales' : tot > 0 ? 'few' : 'empty') : over(moc) ? 'over' : over(after) ? 'coming' : 'under';
     const it = items.get(s.sku) || {}, listed = why !== 'spt' && (SUGGESTED.includes(why) || !!it.added || !!it.start_date || !!it.event_id);
     return row({sku: s.sku, asin, name: s.product_name || '', pic: s.pic || NOBODY, pl: s.main_pl || '', subPl: s.sub_pl || '', lifecycle: s.lifecycle || '', channel: s.channel || '',
-      y4a, amz, tot, inc, ams: a.ams, moc, after, why, added: !!it.added, group: it.removed && why !== 'spt' ? 'removed' : !listed ? 'out' : asin ? 'list' : 'noasin'}, it);
+      y4a, amz, tot, inc, left, ams: a.ams, moc, after, why, added: !!it.added, group: it.removed && why !== 'spt' ? 'removed' : !listed ? 'out' : asin ? 'list' : 'noasin'}, it);
   });
 }
 // The numbers of now of the ASINs with a quote. deals: rows with {sku, start}; year: INV.year(), null = not read (yet).
-// → Map sku → {ams3, amsY, moc3, mocY, y4a, amz, inv, inc, invDeal}; null = unknown (no stock row, or nothing sold), undefined = the year is not there
+// → Map sku → {ams3, amsY, moc3, mocY, y4a, amz, inv, inc, sold, invDeal}; null = unknown (no stock row, or nothing sold), undefined = the year or the forecast is not there.
+// invDeal = inv + inc − sold: sold is what the forecast sells before the first day, as far as there is stock for it
 function now(deals, nums, year, start, INV){
   const starts = new Map(deals.map(r => [r.sku, {start_date: r.start || null}])), has = new Set([...nums.sell, ...nums.asin].map(r => r.sku));
   return new Map(build(nums.skus.filter(s => starts.has(s.sku)), nums, start, INV, starts).map(r => {
     const known = has.has(r.sku), of = v => known ? v : null, y = year ? INV.amsIn(r.sku, year.by.get(r.sku), year) : undefined;
-    return [r.sku, {ams3: r.ams, amsY: y && y.ams, moc3: of(r.moc), mocY: y && of(INV.moc(r.tot, y)), y4a: of(r.y4a), amz: of(r.amz), inv: of(r.tot), inc: of(r.inc), invDeal: of(r.tot + r.inc)}];
+    return [r.sku, {ams3: r.ams, amsY: y && y.ams, moc3: of(r.moc), mocY: y && of(INV.moc(r.tot, y)), y4a: of(r.y4a), amz: of(r.amz), inv: of(r.tot), inc: of(r.inc), sold: r.left === undefined ? undefined : of(r.tot + r.inc - r.left), invDeal: r.left === undefined ? undefined : of(r.left)}];
   }));
 }
 // what a row of the page has besides the numbers: the stored decision, and the reasons it shows
