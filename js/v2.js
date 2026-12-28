@@ -88,7 +88,8 @@ function rpcJson(name, params){
   return m.p;
 }
 // "↻ Tải lại" buttons: read everything again
-V2.clearMemo = () => { RPC_MEMO.clear(); CORE = null; };
+// V2.booting: a tab is open while boot() (dashboard.js) still reads the month, a promise until then. CORE stays meanwhile: it was read just now, and boot() would read it a second time
+V2.clearMemo = () => { RPC_MEMO.clear(); if(!V2.booting) CORE = null; };
 // All rows of a query (cols: the columns to read, all by default). The first page also returns
 // the row count; the pages after it are then requested together instead of one after another,
 // sized by the server's row cap (fetchAllRows in dashboard.js).
@@ -2151,6 +2152,7 @@ const ICON_TREND = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" 
 // the button: an icon next to a SKU in a table, or with its text (label) in a dialog
 V2.trendButton = (sku, label) => !sku ? '' : `<button type="button" class="${label ? 'btn small tr-open' : 'tr-icon'}" data-trend="${esc(sku)}"${label ? '' : ` title="Xem sức bán" aria-label="Xem sức bán của ${esc(sku)}"`}>${ICON_TREND}${label ? `<span>${esc(label)}</span>` : ''}</button>`;
 V2.openTrend = function(sku){
+  if(V2.booting){ toast('Đang tải số bán…'); V2.booting.then(() => V2.openTrend(sku)); return; }   // the pop-up needs the month's rows
   if($('#trTrend')) return;
   const k = skuInfo(sku) || {}, tog = (id, items, attr) => `<div class="cv-toggle" id="${id}">${items.map(([v, l]) => `<button class="cv-btn" data-${attr}="${v}" type="button">${l}</button>`).join('')}</div>`;
   const d = document.createElement('dialog'); d.className = 'dpw-box tr-dlg'; d.setAttribute('aria-label', 'Sức bán của ' + sku);
@@ -2837,12 +2839,27 @@ function loadMarket(){
           () => { MKTload = null; if(v) v.innerHTML = '<div class="notice">Không tải được market.js. Tải lại trang để thử lại.</div>'; });
 }
 // Update target: target-file.js (the rules) then target-upload.js (window.UPT), fetched the first time the tab opens.
-const addScript = f => new Promise((ok, fail) => { const s = document.createElement('script'); s.src = 'js/' + f + '?v=' + (window.DASH_V || Date.now()); s.onload = ok; s.onerror = fail; document.head.appendChild(s); });
+const SCRIPT_V = window.DASH_V || Date.now(), scriptUrl = f => 'js/' + f + '?v=' + SCRIPT_V;
+const addScript = f => new Promise((ok, fail) => { const s = document.createElement('script'); s.src = scriptUrl(f); s.onload = ok; s.onerror = fail; document.head.appendChild(s); });
+// The scripts of a tab run step by step (a step needs the one before), but all are downloaded at once: step after step over the network cost about 2 s.
+// The page of a tab asks for its scripts right here, while the dashboard is still reading its data
+const TAB_STEPS = {
+  up: [['target-file.js', 'file-steps.js'], ['target-upload.js']],
+  sku: [['target-file.js', 'file-steps.js'], ['sku-file.js'], ['sku-list.js']],
+  vm: [['vm-list.js', 'event-pick.js', 'target-file.js', 'file-steps.js', 'deal-rules.js', 'deal-actual.js', 'deal-charts.js', 'filter-pick.js'], ['vm-quote.js', 'vm-decide.js', 'vm-budget.js'], ['vm-offer.js', 'vm-final.js'], ['vm-lock.js', 'vm-locked.js'], ['vm-deal.js']],
+  plan: [['deal-rules.js', 'deal-actual.js', 'deal-amazon.js', 'deal-calendar.js', 'deal-charts.js', 'event-pick.js', 'vm-list.js', 'filter-pick.js'], ['vm-budget.js', 'vm-quote.js', 'vm-decide.js'], ['vm-offer.js'], ['vm-locked.js'], ['deal-plan.js']]};
+const asked = new Set();
+function askScripts(tab){
+  const also = tab === 'vm' || tab === 'plan' ? ['deal-calc.js'] : [];   // V2.dealCalc() runs it when it is needed
+  [...TAB_STEPS[tab].flat(), ...also].forEach(f => { if(asked.has(f)) return; asked.add(f); const l = document.createElement('link'); l.rel = 'preload'; l.as = 'script'; l.href = scriptUrl(f); document.head.appendChild(l); });
+}
+const loadSteps = tab => { askScripts(tab); return TAB_STEPS[tab].reduce((p, step) => p.then(() => Promise.all(step.map(addScript))), Promise.resolve()); };
+{ const t = window.DASH_TAB === 'pic' ? 'sku' : window.DASH_TAB; if(TAB_STEPS[t]) askScripts(t); }
 let UPTload = null;
 function loadUpTarget(){
   if(UPTload) return;
   const v = document.getElementById('view-up'); if(v) v.innerHTML = '<div class="v2-note" style="padding:14px 4px">Đang tải trang Update target…</div>';
-  UPTload = Promise.all([addScript('target-file.js'), addScript('file-steps.js')]).then(() => addScript('target-upload.js'))
+  UPTload = loadSteps('up')
     .then(() => { if(V2.activeTab === 'up') UPT.render(); })
     .catch(e => { console.error(e); UPTload = null; if(v) v.innerHTML = '<div class="notice">Không tải được trang Update target. Tải lại trang để thử lại.</div>'; });
 }
@@ -2853,7 +2870,7 @@ const isSkuTab = t => t === 'pic' || t === 'sku';
 function loadSkuList(){
   if(SKUPload) return;
   const v = document.getElementById('view-sku'); if(v) v.innerHTML = '<div class="v2-note" style="padding:14px 4px">Đang tải…</div>';
-  SKUPload = Promise.all([addScript('target-file.js'), addScript('file-steps.js')]).then(() => addScript('sku-file.js')).then(() => addScript('sku-list.js')).then(() => { if(isSkuTab(V2.activeTab)) SKUP.render(); })
+  SKUPload = loadSteps('sku').then(() => { if(isSkuTab(V2.activeTab)) SKUP.render(); })
     .catch(e => { console.error(e); SKUPload = null; if(v) v.innerHTML = '<div class="notice">Không tải được trang này. Tải lại trang để thử lại.</div>'; });
 }
 // VM deal: vm-list.js, vm-quote.js, deal-rules.js and vm-decide.js (the rules; the quote file is read with target-file.js), deal-actual.js (the last deal), deal-charts.js (the ASINs through every step), event-pick.js and filter-pick.js (the filter boxes), then vm-budget.js (the budget of the PL), vm-offer.js (one ASIN), vm-final.js and vm-lock.js (locking the month), vm-locked.js (a deal after the lock) and vm-deal.js (window.VMD), the same way
@@ -2861,7 +2878,7 @@ let VMload = null;
 function loadVmDeal(){
   if(VMload) return;
   const v = document.getElementById('view-vm'); if(v) v.innerHTML = '<div class="v2-note" style="padding:14px 4px">Đang tải trang VM deal…</div>';
-  VMload = Promise.all(['vm-list.js', 'event-pick.js', 'target-file.js', 'file-steps.js', 'deal-rules.js', 'deal-actual.js', 'deal-charts.js', 'filter-pick.js'].map(addScript)).then(() => Promise.all(['vm-quote.js', 'vm-decide.js', 'vm-budget.js'].map(addScript))).then(() => Promise.all(['vm-offer.js', 'vm-final.js'].map(addScript))).then(() => Promise.all(['vm-lock.js', 'vm-locked.js'].map(addScript))).then(() => addScript('vm-deal.js')).then(() => { if(V2.activeTab === 'vm') VMD.render(); })
+  VMload = loadSteps('vm').then(() => { if(V2.activeTab === 'vm') VMD.render(); })
     .catch(e => { console.error(e); VMload = null; if(v) v.innerHTML = '<div class="notice">Không tải được trang VM deal. Tải lại trang để thử lại.</div>'; });
 }
 // Kế hoạch deal: deal-rules.js (the rules), deal-actual.js (sold against planned), deal-amazon.js (badge, coupon, price and BSR on Amazon), event-pick.js and filter-pick.js, then vm-budget.js (the VM deals in the budget) and deal-plan.js (window.DPL), with deal-calendar.js (the calendar), and deal-charts.js (CM3 with and without the deals), the same way.
@@ -2870,7 +2887,7 @@ let DPLload = null;
 function loadDealPlan(){
   if(DPLload) return;
   const v = document.getElementById('view-plan'); if(v) v.innerHTML = '<div class="v2-note" style="padding:14px 4px">Đang tải trang Kế hoạch deal…</div>';
-  DPLload = Promise.all(['deal-rules.js', 'deal-actual.js', 'deal-amazon.js', 'deal-calendar.js', 'deal-charts.js', 'event-pick.js', 'vm-list.js', 'filter-pick.js'].map(addScript)).then(() => Promise.all(['vm-budget.js', 'vm-quote.js', 'vm-decide.js'].map(addScript))).then(() => addScript('vm-offer.js')).then(() => addScript('vm-locked.js')).then(() => addScript('deal-plan.js')).then(() => { if(V2.activeTab === 'plan') DPL.render(); })
+  DPLload = loadSteps('plan').then(() => { if(V2.activeTab === 'plan') DPL.render(); })
     .catch(e => { console.error(e); DPLload = null; if(v) v.innerHTML = '<div class="notice">Không tải được trang Kế hoạch deal. Tải lại trang để thử lại.</div>'; });
 }
 // Deal calculator: a promise of DealCalc (deal-calc.js), fetched on the first call; after a failure the next call tries again

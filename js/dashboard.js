@@ -401,6 +401,9 @@ function loadSideTab(tab){
   load().catch(err=>{ SIDE_LOADED.delete(tab); console.error(err); alert('Could not load ' + tab + ': ' + err.message); });
 }
 let BOOTED = false;
+// These tabs read their own data and need nothing of the month: boot() shows them right after the login, not after the month's rows are in
+const OWN_DATA_TABS = new Set(['vm', 'plan', 'up', 'sku', 'pic']);
+let shownEarly = null;   // the tab boot() has shown that way; null again when the menu switches
 // what boot() does for the page's own tab, and a switch inside the page for the new one
 function activateTab(tab){
   if(STALE_TABS.has(tab) && TAB_RENDER[tab]) TAB_RENDER[tab]();
@@ -410,7 +413,7 @@ function activateTab(tab){
 window.DashNav = function(tab, push){
   if(!DASH_PAGES[tab] || tab === DASH_TAB) return;
   if(push) history.pushState({tab}, '', DASH_PAGES[tab]);
-  window.DASH_TAB = tab;
+  window.DASH_TAB = tab; shownEarly = null;
   if(window.V2) V2.activeTab = tab;
   DashShell.mark(tab);
   window.scrollTo(0, 0);
@@ -1910,6 +1913,8 @@ async function boot(){
   }catch(_){}
   if(!(await loginP)) return;
   if(DASH_TAB === 'mk' && window.MKT?.prefetch) MKT.prefetch();
+  let bootOver = null;
+  if(OWN_DATA_TABS.has(DASH_TAB)){ V2.booting = new Promise(ok => { bootOver = ok; }); shownEarly = DASH_TAB; activateTab(DASH_TAB); }
   try{
     const months = await (early ? early.months : fetchMonths());
     if(!months.length){
@@ -2001,7 +2006,7 @@ async function boot(){
 
     // the current tab (the menu may have switched it while loading); Diary / Projects read their data here
     BOOTED = true;
-    activateTab(DASH_TAB);
+    if(shownEarly !== DASH_TAB) activateTab(DASH_TAB);
     if(toCache) BootCache.save(toCache, {months, month: selected, raw});
     // SheetJS for the Excel buttons, once the page has finished loading and is idle (started earlier it
     // would keep the tab's loading spinner going)
@@ -2010,6 +2015,8 @@ async function boot(){
   }catch(err){
     console.error(err);
     showFatalBanner('Could not load data from Supabase: ' + err.message + '<br><br>Check that SUPABASE_URL / SUPABASE_ANON_KEY are correct and that the schema (supabase_schema.sql) has been run.');
+  }finally{
+    if(bootOver){ V2.booting = null; bootOver(); }
   }
 }
 boot();
