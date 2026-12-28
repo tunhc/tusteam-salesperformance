@@ -45,10 +45,10 @@ const RPC = {
 };
 const TRACKING = {uplift_models: [{id: 1, model: {}}], deal_events: [], targets_weekly: [], incoming_detail: [], price_reference: [{sku: 'AAA1', rrp_ref: 35}]};   // what Tracking Target reads as well
 globalThis.sb = {from: t => query(t, db[t] || TRACKING[t]), rpc: (name, args) => query(name, RPC[name](args))};
-const dash = source('dashboard.js');
+const dash = source('js/dashboard.js');
 run(cut(dash, 'function addDaysIso(', '// Supabase/PostgREST caps') + cut(dash, 'const PAGE_ASK', '// Months that have a target') + dash.match(/function todayISO\(\)\{[^]*?\n\}/)[0]);
-run(source('v2.js')); run(source('v3.js'));
-run(source('market.js').replace(/\}\)\(\);\s*$/, 'root.marketCalc = {CALC, calcLoad, calcCompute, D, mergeKeepaProducts};\n})();'));
+run(source('js/v2.js')); run(source('js/v3.js'));
+run(source('js/market.js').replace(/\}\)\(\);\s*$/, 'root.marketCalc = {CALC, calcLoad, calcCompute, D, mergeKeepaProducts};\n})();'));
 V2.h.draw = () => {};
 const DC = await V2.dealCalc(); DC.importEngine = async () => UPLIFT.engine;
 
@@ -333,11 +333,11 @@ test('INV-2: the Market calculator opens a row of the new loader as it opened th
   }
 });
 test('E02-REQ-01: deal-calc.js is fetched once, and again after a failure', async () => {
-  delete globalThis.DealCalc; run(source('v2.js'));   // a page just opened
+  delete globalThis.DealCalc; run(source('js/v2.js'));   // a page just opened
   mock.method(console, 'error', () => {});
   scriptFails = true; await assert.rejects(V2.dealCalc(), /Không tải được bộ tính/);
   scriptFails = false; const [a, b] = await Promise.all([V2.dealCalc(), V2.dealCalc()]);
-  assert.equal(a, b); assert.equal(typeof a.quote, 'function'); assert.deepEqual(scripts, ['deal-calc.js', 'deal-calc.js']);
+  assert.equal(a, b); assert.equal(typeof a.quote, 'function'); assert.deepEqual(scripts, ['js/deal-calc.js', 'js/deal-calc.js']);
   a.importEngine = async () => UPLIFT.engine; assert.equal((await a.quote(DEAL)).units, 145);
 });
 

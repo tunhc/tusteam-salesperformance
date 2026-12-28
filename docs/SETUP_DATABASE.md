@@ -54,9 +54,9 @@ export INGEST_MODE=api
 export SUPABASE_URL=https://xxxxxxxx.supabase.co
 export SUPABASE_SERVICE_KEY=eyJ...        # service_role key, step 3
 
-python ingest.py followup "Amazon Follow up_2026.xlsx"
-python ingest.py target   "SSO_US_Aug.2026.html" --skus-from "Amazon Follow up_2026.xlsx"
-python ingest.py sales    "SSO Data Extraction Hourly -- hourly.xlsx" --skus-from "Amazon Follow up_2026.xlsx"
+python tools/ingest.py followup "Amazon Follow up_2026.xlsx"
+python tools/ingest.py target   "SSO_US_Aug.2026.html" --skus-from "Amazon Follow up_2026.xlsx"
+python tools/ingest.py sales    "SSO Data Extraction Hourly -- hourly.xlsx" --skus-from "Amazon Follow up_2026.xlsx"
 ```
 
 **Always pass `--skus-from`** on `target` and `sales`. The SSO planning/sales exports cover Amazon's entire catalog for the company, not just the SKUs Rachel's team manages — `--skus-from` points at the follow-up/tracking Excel file so only the ~150-160 managed SKUs get ingested, instead of hundreds of unrelated SKUs showing up as PIC=Unassigned / Main PL=Unclassified placeholders in the dashboard. `followup` never needs the flag — it *is* the managed SKU list.

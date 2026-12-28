@@ -9,8 +9,8 @@ const source = name => readFileSync(new URL('../' + name, import.meta.url), 'utf
 const run = code => (0, eval)(code);
 globalThis.window = globalThis;
 globalThis.V2 = {h: {missingSchema: e => e.code === '42P01'}};
-['deal-calc.js', 'deal-rules.js', 'vm-budget.js'].forEach(f => run(source(f)));
-const v3 = source('v3.js'), from = v3.indexOf('const R_LB'), fn = v3.indexOf('function cm3Calc'), end = v3.indexOf('\n}', fn) + 2;
+['js/deal-calc.js', 'js/deal-rules.js', 'js/vm-budget.js'].forEach(f => run(source(f)));
+const v3 = source('js/v3.js'), from = v3.indexOf('const R_LB'), fn = v3.indexOf('function cm3Calc'), end = v3.indexOf('\n}', fn) + 2;
 assert.ok(from > 0 && fn > from);
 globalThis.V3 = {cm3Calc: run(`(() => { ${v3.slice(from, end)} return cm3Calc; })()`)};
 const R = globalThis.DealRules, B = globalThis.VmBudget;

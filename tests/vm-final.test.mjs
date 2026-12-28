@@ -10,11 +10,11 @@ import { test } from 'node:test';
 
 const source = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8');
 const run = code => (0, eval)(code);
-['deal-calc.js', 'deal-rules.js', 'target-file.js', 'vm-list.js', 'vm-quote.js', 'vm-decide.js', 'vm-final.js'].forEach(f => run(source(f)));
-const v3 = source('v3.js'), from = v3.indexOf('const R_LB'), fn = v3.indexOf('function cm3Calc'), end = v3.indexOf('\n}', fn) + 2;
+['js/deal-calc.js', 'js/deal-rules.js', 'js/target-file.js', 'js/vm-list.js', 'js/vm-quote.js', 'js/vm-decide.js', 'js/vm-final.js'].forEach(f => run(source(f)));
+const v3 = source('js/v3.js'), from = v3.indexOf('const R_LB'), fn = v3.indexOf('function cm3Calc'), end = v3.indexOf('\n}', fn) + 2;
 const cm3Calc = run(`(() => { ${v3.slice(from, end)} return cm3Calc; })()`);
 const {DealCalc: DC, DealRules: DR, VmQuote: VQ, VmDecide: WD, VmFinal: VF} = globalThis;
-const url = readFileSync(new URL('../dash-shell.js', import.meta.url), 'utf8').match(/https:[^']+xlsx\.full\.min\.js/)[0], cached = join(tmpdir(), 'tusteam-' + url.replace(/\W+/g, '-') + '.cjs');   // the SheetJS file of the page
+const url = readFileSync(new URL('../js/dash-shell.js', import.meta.url), 'utf8').match(/https:[^']+xlsx\.full\.min\.js/)[0], cached = join(tmpdir(), 'tusteam-' + url.replace(/\W+/g, '-') + '.cjs');   // the SheetJS file of the page
 if(!existsSync(cached)){ const res = await fetch(url); assert.ok(res.ok, `SheetJS: HTTP ${res.status}`); writeFileSync(cached + process.pid, Buffer.from(await res.arrayBuffer())); renameSync(cached + process.pid, cached); }
 const XLSX = createRequire(import.meta.url)(cached);
 const TODAY = '2026-12-28', asin = i => 'B0VFTEST' + String(i).padStart(2, '0');

@@ -21,9 +21,9 @@ Excel) and prepares the matching upsert into Supabase. Two modes:
                   Select it with: export INGEST_MODE=api
 
 Usage:
-    python ingest.py followup "Amazon Follow up_2026.xlsx"
-    python ingest.py target   "SSO_US_Aug.2026.html" --month 2026-08-01
-    python ingest.py sales    "SSO Data Extraction Hourly -- hourly.xlsx"
+    python tools/ingest.py followup "Amazon Follow up_2026.xlsx"
+    python tools/ingest.py target   "SSO_US_Aug.2026.html" --month 2026-08-01
+    python tools/ingest.py sales    "SSO Data Extraction Hourly -- hourly.xlsx"
 
     # optional, only for --mode api:
     export SUPABASE_URL=https://xxxxxxxx.supabase.co
@@ -571,7 +571,7 @@ def main():
     p_cl = sub.add_parser("cleanup", help="One-time: DELETE any skus row (and cascaded targets/sales) NOT in the follow-up file's managed SKU list")
     p_cl.add_argument("path", help="path to the follow-up/tracking Excel file (the managed SKU list)")
 
-    p.add_argument("--out", default=None, help="output .sql path (sql mode only); default = <cmd>_upsert.sql next to this script")
+    p.add_argument("--out", default=None, help="output .sql path (sql mode only); default = <cmd>_upsert.sql in the repo root (gitignored)")
 
     args = p.parse_args()
     if args.cmd == "followup":
@@ -592,7 +592,7 @@ def main():
         cleanup_unmanaged_skus(args.path)
 
     if INGEST_MODE != "api" and SQL_BUFFER:
-        out_path = args.out or os.path.join(os.path.dirname(os.path.abspath(__file__)), f"{args.cmd}_upsert.sql")
+        out_path = args.out or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), f"{args.cmd}_upsert.sql")
         with open(out_path, "w", encoding="utf-8") as f:
             f.write("begin;\n\n" + "\n\n".join(SQL_BUFFER) + "\n\ncommit;\n")
         print(f"\nWritten {out_path}")

@@ -7,12 +7,12 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import '../target-file.js';
-import '../vm-list.js';
-import '../vm-quote.js';
+import '../js/target-file.js';
+import '../js/vm-list.js';
+import '../js/vm-quote.js';
 
 const VQ = globalThis.VmQuote, VL = globalThis.VmList;
-const url = readFileSync(new URL('../dash-shell.js', import.meta.url), 'utf8').match(/https:[^']+xlsx\.full\.min\.js/)[0], cached = join(tmpdir(), 'tusteam-' + url.replace(/\W+/g, '-') + '.cjs');   // the SheetJS file of the page
+const url = readFileSync(new URL('../js/dash-shell.js', import.meta.url), 'utf8').match(/https:[^']+xlsx\.full\.min\.js/)[0], cached = join(tmpdir(), 'tusteam-' + url.replace(/\W+/g, '-') + '.cjs');   // the SheetJS file of the page
 if(!existsSync(cached)){ const res = await fetch(url); assert.ok(res.ok, `SheetJS: HTTP ${res.status}`); writeFileSync(cached + process.pid, Buffer.from(await res.arrayBuffer())); renameSync(cached + process.pid, cached); }
 const XLSX = createRequire(import.meta.url)(cached);
 

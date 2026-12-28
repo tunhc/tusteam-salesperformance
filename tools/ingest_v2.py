@@ -20,7 +20,7 @@ Builds numbered SQL files you paste into Supabase → SQL Editor, in order:
                               trigger; each part unlocks for its own session.
 
 Usage:
-  python ingest_v2.py --out ./sql_out \
+  python tools/ingest_v2.py --out ./sql_out \
       --followup "Yes4all_follow_up.xlsx" --tracking-sheet Tracking_0925 \
       --inventory "USA_Inventory_Y4A-AMZ.xlsx" \
       --target "SSO_US_Oct_Target_20260922.xlsx" --target-month 2026-10-01 --team "Team Cẩm Tú" \
@@ -42,7 +42,7 @@ from datetime import date, datetime, timedelta
 import pandas as pd
 
 warnings.filterwarnings("ignore")
-HERE = os.path.dirname(os.path.abspath(__file__))
+SQL_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "sql")
 
 
 # ---------------------------------------------------------------------------
@@ -1244,7 +1244,7 @@ def write_market(out, market_dir):
     from market_research import market_library
     reports, tables = market_library(market_dir, category_of)
     insights = []  # the Market tab shows market & competitor data only
-    schema = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "supabase_schema_v3.sql"), encoding="utf-8").read()
+    schema = open(os.path.join(SQL_DIR, "supabase_schema_v3.sql"), encoding="utf-8").read()
     ddl = schema[schema.index("-- 6) Market research library"):].split("\n", 1)[1]
     write_split(out, "09_market_research", market_research_sql(reports, insights, tables),
                 header=f"-- {len(reports)} reports, {len(tables)} market/competitor tables · creates its tables if missing\n" + ddl)
@@ -1335,7 +1335,7 @@ def main():
             ap.error(f"--{req.replace('_', '-')} is required for a full build")
 
     print("schema")
-    shutil.copy(os.path.join(HERE, "supabase_schema_v2.sql"), os.path.join(a.out, "00_schema_v2.sql"))
+    shutil.copy(os.path.join(SQL_DIR, "supabase_schema_v2.sql"), os.path.join(a.out, "00_schema_v2.sql"))
 
     print("sku master")
     tracking = load_tracking(a.followup, a.tracking_sheet)

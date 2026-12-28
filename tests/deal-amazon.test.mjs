@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-['deal-rules.js', 'deal-actual.js', 'deal-amazon.js'].forEach(f => (0, eval)(readFileSync(new URL('../' + f, import.meta.url), 'utf8')));
+['js/deal-rules.js', 'js/deal-actual.js', 'js/deal-amazon.js'].forEach(f => (0, eval)(readFileSync(new URL('../' + f, import.meta.url), 'utf8')));
 const Z = globalThis.DealAmazon, A = globalThis.DealActual, ASIN = 'B0TEST0001';
 const day = n => '2027-01-' + String(n).padStart(2, '0');
 const DEAL = {id: 1, sku: 'AAA1', type: 'Best Deal', start_date: day(5), end_date: day(14), price: 25, units: 100, cost: 300, status: 'Live', removed_at: null}, deal = over => ({...DEAL, ...over});

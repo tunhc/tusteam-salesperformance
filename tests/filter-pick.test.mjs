@@ -5,7 +5,7 @@ import { test } from 'node:test';
 
 globalThis.window = globalThis;
 globalThis.V2 = {h: {esc: v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')}};
-(0, eval)(readFileSync(new URL('../filter-pick.js', import.meta.url), 'utf8'));
+(0, eval)(readFileSync(new URL('../js/filter-pick.js', import.meta.url), 'utf8'));
 const FP = globalThis.FilterPick;
 
 test('picking and taking off a value', () => {

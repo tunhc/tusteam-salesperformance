@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-['deal-rules.js', 'target-file.js', 'vm-list.js', 'vm-quote.js', 'vm-final.js', 'deal-charts.js'].forEach(f => (0, eval)(readFileSync(new URL('../' + f, import.meta.url), 'utf8')));
+['js/deal-rules.js', 'js/target-file.js', 'js/vm-list.js', 'js/vm-quote.js', 'js/vm-final.js', 'js/deal-charts.js'].forEach(f => (0, eval)(readFileSync(new URL('../' + f, import.meta.url), 'utf8')));
 const {DealCharts: CH, VmQuote: VQ, VmFinal: VF} = globalThis, M = '2026-12';
 let id = 0;
 const deal = (sku, cm3_normal, cm3_deal, more = {}) => ({deal: {id: ++id, sku, type: 'Coupon', start_date: '2026-12-05', end_date: '2026-12-08', cm3_normal, cm3_deal, missing: [], lane: 'DI', ...more}, channel: more.channel ?? 'DI'});

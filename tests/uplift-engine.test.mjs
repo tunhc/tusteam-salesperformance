@@ -78,6 +78,6 @@ test('a formula that comes out clearly worse does not take the place of the one 
   assert.match(E.refuse(of(.61), null), /at most 60%/); assert.match(E.refuse(of(.61), of(.6)), /at most 60%/); assert.equal(E.refuse({deals: 100, scores: {since: null}}, null), 'no backtest');
 });
 test('the same two numbers in the page and in the engine', () => {   // deal-calc.js works out the units on days without promo itself
-  const src = readFileSync(new URL('../deal-calc.js', import.meta.url), 'utf8').match(/CLEAN = (\d+), PAID = (\.\d+), MIN_CLEAN = (\d+)/);
+  const src = readFileSync(new URL('../js/deal-calc.js', import.meta.url), 'utf8').match(/CLEAN = (\d+), PAID = (\.\d+), MIN_CLEAN = (\d+)/);
   assert.deepEqual(src.slice(1).map(Number), [E.RULE.clean, E.RULE.promo, E.RULE.minClean]);
 });

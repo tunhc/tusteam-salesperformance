@@ -10,8 +10,8 @@ const source = name => readFileSync(new URL('../' + name, import.meta.url), 'utf
 const run = code => (0, eval)(code);
 globalThis.window = globalThis;
 globalThis.V2 = {h: {missingSchema: e => e.code === '42P01'}};
-['deal-calc.js', 'deal-rules.js', 'deal-calendar.js', 'vm-list.js', 'vm-quote.js', 'vm-decide.js', 'vm-final.js', 'vm-budget.js'].forEach(f => run(source(f)));
-const v3 = source('v3.js'), from = v3.indexOf('const R_LB'), fn = v3.indexOf('function cm3Calc'), end = v3.indexOf('\n}', fn) + 2;
+['js/deal-calc.js', 'js/deal-rules.js', 'js/deal-calendar.js', 'js/vm-list.js', 'js/vm-quote.js', 'js/vm-decide.js', 'js/vm-final.js', 'js/vm-budget.js'].forEach(f => run(source(f)));
+const v3 = source('js/v3.js'), from = v3.indexOf('const R_LB'), fn = v3.indexOf('function cm3Calc'), end = v3.indexOf('\n}', fn) + 2;
 globalThis.V3 = {cm3Calc: run(`(() => { ${v3.slice(from, end)} return cm3Calc; })()`)};
 const {DealRules: R, DealCalc: DC, DealCalendar: C, VmQuote: VQ, VmDecide: WD, VmFinal: VF, VmBudget: B} = globalThis;
 
@@ -75,5 +75,5 @@ test('E06-REQ-30: a late CM3: a Manual PO at a loss owes no reason, and the hist
 });
 test('both pages read everything the dialog of an ASIN shows', () => {
   const cols = (file, from) => { const s = source(file), i = s.indexOf(from) + from.length; return s.slice(i, s.indexOf("'", i)).split(','); };
-  const page = cols('vm-deal.js', "all('vm_deal_asins', '"), plan = cols('vm-locked.js', "const COLS = '"); assert.ok(page.length > 30); assert.deepEqual(page.filter(c => !plan.includes(c)), []);
+  const page = cols('js/vm-deal.js', "all('vm_deal_asins', '"), plan = cols('js/vm-locked.js', "const COLS = '"); assert.ok(page.length > 30); assert.deepEqual(page.filter(c => !plan.includes(c)), []);
 });

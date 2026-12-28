@@ -6,7 +6,7 @@ import { test } from 'node:test';
 
 globalThis.window = globalThis;
 globalThis.V2 = {h: {esc: v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')}};
-(0, eval)(readFileSync(new URL('../event-pick.js', import.meta.url), 'utf8'));
+(0, eval)(readFileSync(new URL('../js/event-pick.js', import.meta.url), 'utf8'));
 const EP = globalThis.EventPick;
 
 const NYNU = {id: 1, name: 'NYNU', start_date: '2027-01-05', end_date: '2027-01-15', slots: [{start: '2027-01-05', end: '2027-01-10'}, {start: '2027-01-11', end: '2027-01-15'}]};

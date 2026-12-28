@@ -6,8 +6,8 @@ import { UPLIFT } from './uplift-stand.mjs';
 import { test } from 'node:test';
 
 const source = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8'), run = code => (0, eval)(code);
-['deal-rules.js', 'deal-actual.js', 'deal-calc.js'].forEach(f => run(source(f)));
-const v3 = source('v3.js'), cm3Calc = run('(() => {' + v3.slice(v3.indexOf('const R_LB'), v3.indexOf('V3.cm3Calc = cm3Calc')) + 'return cm3Calc; })()');   // the real formula
+['js/deal-rules.js', 'js/deal-actual.js', 'js/deal-calc.js'].forEach(f => run(source(f)));
+const v3 = source('js/v3.js'), cm3Calc = run('(() => {' + v3.slice(v3.indexOf('const R_LB'), v3.indexOf('V3.cm3Calc = cm3Calc')) + 'return cm3Calc; })()');   // the real formula
 const A = globalThis.DealActual, TODAY = '2027-01-09';
 const day = n => '2027-01-' + String(n).padStart(2, '0');
 // 10 days, 05 to 14/01, 100 units and $300 planned; the sales reach 08/01, the fourth day

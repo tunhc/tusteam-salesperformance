@@ -201,7 +201,7 @@ def emit(css, level_changed):
 
 
 def js_css(path):
-    s = io.open(ROOT + '/' + path, encoding='utf-8').read()
+    s = io.open(ROOT + '/js/' + path, encoding='utf-8').read()
     m = re.search(r"css\.textContent = `(.*?)`;", s, re.S)
     return m.group(1) if m else ''
 
@@ -215,7 +215,7 @@ def inline_rules():
     """colours written straight into style="..." by the JS (html strings): attribute selectors on the exact text"""
     seen, out = set(), []
     for f in INLINE_FILES:
-        t = io.open(ROOT + '/' + f, encoding='utf-8').read()
+        t = io.open(ROOT + '/js/' + f, encoding='utf-8').read()
         for m in STYLE_ATTR.finditer(t):
             for d in DECL.finditer(m.group(2)):
                 raw, prop, hexv = d.group(0), d.group(1), d.group(2)
@@ -232,7 +232,7 @@ def inline_rules():
     out.append(PRE + '[style*="color:#002859"]{color:#C9DCF5 !important}')
     # filter chips (.fchip) get their tint through inline custom properties: style="--c:..;--bg:#FBEAEA"
     for f in INLINE_FILES:
-        t = io.open(ROOT + '/' + f, encoding='utf-8').read()
+        t = io.open(ROOT + '/js/' + f, encoding='utf-8').read()
         for hexv in set(re.findall(r"\bbg:\s*'(#[0-9a-fA-F]{6})'", t)) | set(re.findall(r"--bg:\s*(#[0-9a-fA-F]{6})", t)):
             n = dark_bg(hexv)
             if n:
@@ -303,7 +303,7 @@ DARK_TAIL = r"""
 
 
 def main():
-    css_path = ROOT + '/dashboard.css'
+    css_path = ROOT + '/css/dashboard.css'
     css = io.open(css_path, encoding='utf-8', newline='').read()
     if BEGIN in css:
         css = css[:css.index(BEGIN)].rstrip('\r\n') + '\r\n'

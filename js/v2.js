@@ -2832,12 +2832,12 @@ let MKTload = null;
 function loadMarket(){
   if(MKTload) return;
   const v = document.getElementById('view-mk'); if(v && !v.innerHTML.trim()) v.innerHTML = '<div class="v2-note" style="padding:14px 4px">Đang tải tab Market…</div>';
-  MKTload = new Promise((ok, fail) => { const s = document.createElement('script'); s.src = 'market.js?v=' + (window.DASH_V || Date.now()); s.onload = ok; s.onerror = fail; document.head.appendChild(s); })
+  MKTload = new Promise((ok, fail) => { const s = document.createElement('script'); s.src = 'js/market.js?v=' + (window.DASH_V || Date.now()); s.onload = ok; s.onerror = fail; document.head.appendChild(s); })
     .then(() => { if(V2.activeTab === 'mk' && window.MKT) MKT.render(); },
           () => { MKTload = null; if(v) v.innerHTML = '<div class="notice">Không tải được market.js. Tải lại trang để thử lại.</div>'; });
 }
 // Update target: target-file.js (the rules) then target-upload.js (window.UPT), fetched the first time the tab opens.
-const addScript = f => new Promise((ok, fail) => { const s = document.createElement('script'); s.src = f + '?v=' + (window.DASH_V || Date.now()); s.onload = ok; s.onerror = fail; document.head.appendChild(s); });
+const addScript = f => new Promise((ok, fail) => { const s = document.createElement('script'); s.src = 'js/' + f + '?v=' + (window.DASH_V || Date.now()); s.onload = ok; s.onerror = fail; document.head.appendChild(s); });
 let UPTload = null;
 function loadUpTarget(){
   if(UPTload) return;

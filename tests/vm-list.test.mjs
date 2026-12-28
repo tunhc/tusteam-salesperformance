@@ -31,16 +31,16 @@ const RPC = {
 globalThis.sb = {from: t => query(t, db[t] || []), rpc: (n, args) => { calls.push(n); const v = RPC[n](args || {}); return Array.isArray(v) ? query(n, v) : Promise.resolve(fail === n ? {data: null, error: new Error('read failed')} : {data: v, error: null}); }};
 globalThis.localStorage = {getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k)};
 Object.assign(globalThis, {window: globalThis, addEventListener(){}, document: {baseURI: new URL("../", import.meta.url).href, getElementById: () => null, addEventListener(){}, createElement: () => ({}), head: {appendChild(){}}}});
-const dash = source('dashboard.js');
+const dash = source('js/dashboard.js');
 run(cut(dash, 'const SHOW_INACTIVE_SKUS', 'function monthLabel(') + cut(dash, 'const PAGE_ASK', '// Months that have a target'));
 const rpcAll = (n, p) => fetchAllRows(o => sb.rpc(n, p));
 const rpcJson = (n, p) => sb.rpc(n, p).then(({data, error}) => { if(error) throw error; return data; });
 const selectAll = (t, build) => fetchAllRows(() => build(sb.from(t).select('*')));
 globalThis.V2 = {clearMemo(){}, hoverCard(){}, trendButton: sku => `<button data-trend="${sku}"></button>`, h: {rpcAll, rpcJson, selectAll, selectPar: selectAll, esc: v => String(v ?? ''), toast(){}, matchGS: r => matchGS(r), missingSchema: () => false}};
 globalThis.ROWS = []; globalThis.GS = {};
-run(cut(source('v2.js'), 'let plMap', 'V2.matchGS = matchGS'));   // the real quick-search match
-run(source('inventory.js'));
-['vm-list.js', 'event-pick.js', 'target-file.js', 'file-steps.js', 'deal-rules.js', 'deal-charts.js', 'vm-quote.js', 'vm-decide.js', 'vm-budget.js', 'vm-offer.js', 'vm-final.js', 'vm-lock.js', 'filter-pick.js'].forEach(f => run(source(f)));   // as v2.js loads them
+run(cut(source('js/v2.js'), 'let plMap', 'V2.matchGS = matchGS'));   // the real quick-search match
+run(source('js/inventory.js'));
+['js/vm-list.js', 'js/event-pick.js', 'js/target-file.js', 'js/file-steps.js', 'js/deal-rules.js', 'js/deal-charts.js', 'js/vm-quote.js', 'js/vm-decide.js', 'js/vm-budget.js', 'js/vm-offer.js', 'js/vm-final.js', 'js/vm-lock.js', 'js/filter-pick.js'].forEach(f => run(source(f)));   // as v2.js loads them
 let box = null; globalThis.FilterPick.mount = (root, o) => { box = o; return {refresh(){}, close(){}}; };   // the filter boxes: what the page gives them
 V2.setGS = o => { globalThis.GS = o; globalThis.VMD.render(true); };
 const VL = globalThis.VmList, INV = globalThis.INV;
@@ -186,7 +186,7 @@ test('4.3 REQ-46: a closed list shows the event of now, not the one of the closi
   assert.deepEqual([a.event, b.event], [8, null]);
 });
 test('4.2 REQ-37, 38: the file read back: ASIN and Product name, one row per ASIN, nothing else', async () => {
-  const url = source('dash-shell.js').match(/https:[^']+xlsx\.full\.min\.js/)[0], cached = join(tmpdir(), 'tusteam-' + url.replace(/\W+/g, '-') + '.cjs');   // the SheetJS file of the page
+  const url = source('js/dash-shell.js').match(/https:[^']+xlsx\.full\.min\.js/)[0], cached = join(tmpdir(), 'tusteam-' + url.replace(/\W+/g, '-') + '.cjs');   // the SheetJS file of the page
   if(!existsSync(cached)){ const res = await fetch(url); assert.ok(res.ok, `SheetJS: HTTP ${res.status}`); writeFileSync(cached + process.pid, Buffer.from(await res.arrayBuffer())); renameSync(cached + process.pid, cached); }
   const XLSX = createRequire(import.meta.url)(cached);
   const file = (lines, items = new Map()) => XLSX.write(VL.vmFile(XLSX, VL.closed(lines, items)), {type: 'buffer', bookType: 'xlsx'});
@@ -308,7 +308,7 @@ test('INV.fresh that ends while the Inventory tab is open or loading does not em
   assert.equal(INV._state.rows.length, 10, 'loading: it still gets its rows');
 });
 test('one formula: MOC 3M and its parts are computed in inventory.js only', () => {
-  const rules = source('vm-list.js') + source('vm-deal.js'), inv = source('inventory.js');
+  const rules = source('js/vm-list.js') + source('js/vm-deal.js'), inv = source('js/inventory.js');
   assert.doesNotMatch(rules, /OOS_SHARE|median|\* 30|\/ (a|r)\.ams/);
   assert.equal(inv.match(/tot \/ a\.ams/g).length, 1);
   assert.equal(inv.match(/a\.sellable_on_hand_units \|\| 0/g).length, 1);
@@ -327,7 +327,7 @@ async function open(role = 'lead'){
   const $ = fakePage(); globalThis.document = {getElementById: $}; globalThis.ttIsLead = () => role === 'lead'; globalThis.ttMyPic = () => role === 'lead' ? '' : role;
   const real = Date; globalThis.Date = class extends real { constructor(...a){ super(...(a.length ? a : ['2026-12-25T10:00:00+07:00'])); } static now(){ return new real('2026-12-25T10:00:00+07:00').getTime(); } };
   const log = console.error; console.error = () => {};
-  try { run(source('vm-deal.js')); globalThis.VMD.render(); for(let i = 0; i < 500 && $('vmReload').disabled; i++) await new Promise(r => setImmediate(r)); }
+  try { run(source('js/vm-deal.js')); globalThis.VMD.render(); for(let i = 0; i < 500 && $('vmReload').disabled; i++) await new Promise(r => setImmediate(r)); }
   finally { globalThis.Date = real; console.error = log; }
   assert.equal($('vmReload').disabled, false);
   return $;
@@ -435,7 +435,7 @@ test('the picture card: on the SKU, the ASIN and the name of a row, open and clo
   }
 });
 test('the table: every column is in the row or opens under it', () => {
-  const code = source('vm-deal.js'), keys = s => [...s.matchAll(/\['([a-zA-Z0-9]+)', '/g)].map(m => m[1]), part = (from, to) => cut(code, from, to);
+  const code = source('js/vm-deal.js'), keys = s => [...s.matchAll(/\['([a-zA-Z0-9]+)', '/g)].map(m => m[1]), part = (from, to) => cut(code, from, to);
   const full = {list: keys(part('const COLS = [', '\nconst usd')), deal: keys(part('const DEAL_COLS = [', '// what the PICs ask for')), ask: keys(part('const ASK_COLS = [', '\nconst columnsOf'))};
   const detail = part('const DETAIL = {', '\nconst kindOf');
   for(const [kind, next] of [['list', 'deal'], ['deal', 'ask'], ['ask', '\0']]){

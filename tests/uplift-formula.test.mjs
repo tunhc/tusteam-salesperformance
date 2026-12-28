@@ -9,8 +9,8 @@ import * as ENGINE from '../supabase/functions/_shared/uplift_engine.mjs';
 
 const source = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8'), run = code => (0, eval)(code);
 globalThis.window = globalThis;
-['deal-calc.js', 'deal-rules.js', 'vm-list.js', 'vm-decide.js', 'deal-actual.js'].forEach(f => run(source(f)));
-const v3 = source('v3.js'), from = v3.indexOf('const R_LB'), end = v3.indexOf('\n}', v3.indexOf('function cm3Calc')) + 2, cm3Calc = run(`(() => { ${v3.slice(from, end)} return cm3Calc; })()`);
+['js/deal-calc.js', 'js/deal-rules.js', 'js/vm-list.js', 'js/vm-decide.js', 'js/deal-actual.js'].forEach(f => run(source(f)));
+const v3 = source('js/v3.js'), from = v3.indexOf('const R_LB'), end = v3.indexOf('\n}', v3.indexOf('function cm3Calc')) + 2, cm3Calc = run(`(() => { ${v3.slice(from, end)} return cm3Calc; })()`);
 const {DealCalc: DC, DealRules: R, VmDecide: WD} = globalThis;
 
 const COST = {sku: 'AAA1', lane: 'DI', fob: 7, duty: .2, weight_lb: 10, cbm: .03, asp_canon: 30, rev_di: 14, rev_ds: 18, rev_spt: 12};

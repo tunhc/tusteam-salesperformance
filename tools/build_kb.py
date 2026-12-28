@@ -7,7 +7,7 @@ their <h3> sub-sections, so the chat reads only the part it needs and can link s
 (handbooks.html?id=<hub>&doc=<doc>#<anchor>). The glossary (TERMS) and the Q&A (QA) are read
 from portal.js. Re-run after editing a handbook, then paste the SQL into the SQL Editor:
 
-    python3 tools/build_kb.py            # writes supabase_kb_hub.sql at the repo root
+    python3 tools/build_kb.py            # writes sql/supabase_kb_hub.sql
 
 Only standard library. born-to-run.html is left out: supabase_kb.sql keeps its hand-checked
 article (slug 'born-to-run').
@@ -346,7 +346,7 @@ def strip_tags(s):
 
 
 def build_portal():
-    src = (ROOT / "portal.js").read_text(encoding="utf-8")
+    src = (ROOT / "js" / "portal.js").read_text(encoding="utf-8")
     rows = []
     terms = js_array(src, "TERMS")
     by_tag = {}
@@ -426,13 +426,13 @@ def main():
     out.append("-- sections removed from a handbook since the last run")
     out.append("delete from kb_articles where (slug like 'hb-%' or slug like 'glossary-%' or slug like 'qa-%') and slug not in (" +
                ", ".join(sql_text(s) for s in slugs) + ");")
-    (ROOT / "supabase_kb_hub.sql").write_text("\n".join(out) + "\n", encoding="utf-8")
+    (ROOT / "sql" / "supabase_kb_hub.sql").write_text("\n".join(out) + "\n", encoding="utf-8")
     by = {}
     for r in rows:
         by.setdefault(r["doc_title"], []).append(len(r["content"]))
     for k, v in by.items():
         print(f"{k}: {len(v)} rows, max {max(v):,} chars, total {sum(v):,}")
-    print(f"→ supabase_kb_hub.sql ({len(rows)} rows)")
+    print(f"→ sql/supabase_kb_hub.sql ({len(rows)} rows)")
 
 
 if __name__ == "__main__":

@@ -4,11 +4,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import '../target-file.js';
-import '../file-steps.js';
+import '../js/target-file.js';
+import '../js/file-steps.js';
 
 const TF = globalThis.TargetFile, MONTH = '2027-02-01';
-const code = readFileSync(new URL('../target-upload.js', import.meta.url), 'utf8');
+const code = readFileSync(new URL('../js/target-upload.js', import.meta.url), 'utf8');
 
 // elements by id; setting innerHTML creates the elements whose id is in the text and drops the ones it had before
 function fakeDocument(){

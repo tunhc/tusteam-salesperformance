@@ -22,22 +22,22 @@ window.ttPlotlyP.catch(function(){});
 // Version from this page's Last-Modified date (changes on every GitHub Pages deploy), so a merge reaches
 // browsers instead of a cached copy of the shared dashboard files.
 window.DASH_V = encodeURIComponent(Date.parse(document.lastModified) || Date.now());
-document.write('<link rel="stylesheet" href="dashboard.css?v=' + DASH_V + '">');
+document.write('<link rel="stylesheet" href="css/dashboard.css?v=' + DASH_V + '">');
 // The dashboard's own scripts run at the end of <body>; ask for them now so they download in parallel
 // with the libraries below instead of after them.
-['dash-shell.js', 'v2.js', 'v3.js', 'inventory.js', 'dashboard.js', 'ai-chat.js'].forEach(function(f){ document.write('<link rel="preload" as="script" href="' + f + '?v=' + DASH_V + '">'); });
+['dash-shell.js', 'v2.js', 'v3.js', 'inventory.js', 'dashboard.js', 'ai-chat.js'].forEach(function(f){ document.write('<link rel="preload" as="script" href="js/' + f + '?v=' + DASH_V + '">'); });
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="auth.js?v=9"></script>
+<script src="js/auth.js?v=9"></script>
 <!-- SheetJS (Excel export) is loaded on demand: ttXLSX in dash-shell.js -->
 </head>
 <body>
 <script>window.DASH_TAB = 'pic';</script>
-<script>document.write('<script src="dash-shell.js?v=' + DASH_V + '"><\/script>');</script>
+<script>document.write('<script src="js/dash-shell.js?v=' + DASH_V + '"><\/script>');</script>
 <!-- v2 modules load before the main script so boot() can call V2 hooks -->
 <script>
-['v2.js', 'v3.js', 'inventory.js', 'dashboard.js', 'ai-chat.js'].forEach(function(f){ document.write('<script src="' + f + '?v=' + DASH_V + '"><\/script>'); });
+['v2.js', 'v3.js', 'inventory.js', 'dashboard.js', 'ai-chat.js'].forEach(function(f){ document.write('<script src="js/' + f + '?v=' + DASH_V + '"><\/script>'); });
 </script>
 </body>
 </html>

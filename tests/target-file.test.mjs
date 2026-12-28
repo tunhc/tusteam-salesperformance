@@ -7,13 +7,13 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import '../target-file.js';
+import '../js/target-file.js';
 
 const TF = globalThis.TargetFile;
 const source = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8');
 
 // the very SheetJS file ttXLSX() loads in the browser; no network and no cached copy = the tests fail
-const url = source('dash-shell.js').match(/https:[^']+xlsx\.full\.min\.js/)[0];
+const url = source('js/dash-shell.js').match(/https:[^']+xlsx\.full\.min\.js/)[0];
 const cached = join(tmpdir(), 'tusteam-' + url.replace(/\W+/g, '-') + '.cjs');
 if(!existsSync(cached)){
   const res = await fetch(url);
@@ -231,11 +231,11 @@ test('xlsx: a column formatted down to the last row does not slow the reading', 
 
 // ---------------- E01-REQ-06: nothing is written before the confirm ----------------
 test('E01-REQ-06 the scripts only call target_month and confirm_target_upload, and write no table', () => {
-  for(const name of ['target-file.js', 'target-upload.js'])
+  for(const name of ['js/target-file.js', 'js/target-upload.js'])
     for(const call of ['.insert(', '.update(', '.upsert(', '.delete(']) assert.ok(!source(name).includes(call), `${name} has ${call}`);
   const rpc = name => [...source(name).matchAll(/\.rpc\(\s*([^,)]*)/g)].map(m => m[1]);
-  assert.deepEqual(rpc('target-file.js'), []);
-  assert.deepEqual(rpc('target-upload.js').sort(), ["'confirm_target_upload'", "'target_month'"]);
+  assert.deepEqual(rpc('js/target-file.js'), []);
+  assert.deepEqual(rpc('js/target-upload.js').sort(), ["'confirm_target_upload'", "'target_month'"]);
 });
 
 // ---------------- what a confirm sends (preview.save) ----------------
@@ -372,7 +372,7 @@ test('E01-REQ-11 one warning for weeks 10 units short; under 1 is rounding, all 
 });
 
 test('the hidden rule is the one of Tracking Target (dashboard.js)', () => {
-  const code = source('dashboard.js');
+  const code = source('js/dashboard.js');
   const rule = new Function(code.match(/const SHOW_INACTIVE_SKUS = .*/)[0] + '\n' + code.match(/function isInactiveSku.*/)[0] + '\nreturn isInactiveSku;')();
   assert.deepEqual([{sku: 'AAA1', lifecycle: ' Inactived'}, {sku: 'AAA1', lifecycle: 'Normal'}, {sku: 'AAA1', lifecycle: null}, {sku: 'R9SH', lifecycle: 'Inactived'}].map(rule), [true, false, false, false]);
 });
@@ -380,7 +380,7 @@ test('the hidden rule is the one of Tracking Target (dashboard.js)', () => {
 // ---------------- pages that show the target: pure functions taken from their source ----------------
 const pick = (file, ...patterns) => patterns.map(p => { const m = source(file).match(p); assert.ok(m, `${file}: ${p}`); return m[0]; }).join('\n');
 test('E01-REQ-18 Weekly Review: locked weeks take their days, the rest of a week stays (mergeLockedWeeks in v2.js)', () => {
-  const merge = new Function(pick('dashboard.js', /function addDaysIso[\s\S]*?\n}/) + '\n' + pick('v2.js', /const dowOf = .*/, /const sundayOf = .*/, /function mergeLockedWeeks[\s\S]*?\n}/) + '\nreturn mergeLockedWeeks;')();
+  const merge = new Function(pick('js/dashboard.js', /function addDaysIso[\s\S]*?\n}/) + '\n' + pick('js/v2.js', /const dowOf = .*/, /const sundayOf = .*/, /function mergeLockedWeeks[\s\S]*?\n}/) + '\nreturn mergeLockedWeeks;')();
   const w = (ps, pe, ws = ps) => ({ws, ps, pe}), lk = (ps, pe, ws = ps) => ({ws, ps, pe, locked: []});
   const show = r => r.map(x => [x.ws, x.ps, x.pe, x.locked ? 'locked' : x.src.ps + '/' + x.src.pe].join(' '));
   const file = [w('2026-11-01', '2026-11-07'), w('2026-11-08', '2026-11-14')];
@@ -400,7 +400,7 @@ test('E01-REQ-18 Weekly Review: locked weeks take their days, the rest of a week
     ['2026-11-15 2026-11-15 2026-11-21 2026-11-15/2026-11-30', '2026-11-22 2026-11-22 2026-11-28 locked', '2026-11-29 2026-11-29 2026-11-30 2026-11-15/2026-11-30']);
 });
 test('E01-REQ-18 Weekly Review: the days of a week are those freeze_review_week locks (reviewWeekDays in v2.js)', () => {
-  const days = new Function(pick('dashboard.js', /function addDaysIso[\s\S]*?\n}/) + '\n' + pick('v2.js', /function reviewWeekDays[\s\S]*?\n}/) + '\nreturn reviewWeekDays;')();
+  const days = new Function(pick('js/dashboard.js', /function addDaysIso[\s\S]*?\n}/) + '\n' + pick('js/v2.js', /function reviewWeekDays[\s\S]*?\n}/) + '\nreturn reviewWeekDays;')();
   const r = (week_start, period_start, period_end) => ({week_start, period_start, period_end}), l = (week_start, week_from, week_end) => ({week_start, week_from, week_end});
   assert.deepEqual(days([r('2026-12-20', '2026-12-20', '2026-12-26')], []), {cut: {}, from: {}});
   // 27/12–02/01 with weekly rows of one month only: all seven days
@@ -417,7 +417,7 @@ test('E01-REQ-18 Weekly Review: the days of a week are those freeze_review_week 
   assert.deepEqual(days([], [l('2026-12-27', '2026-12-27', '2026-12-31')]), {cut: {'2026-12-27': '2026-12-31'}, from: {}});
 });
 test('E01-REQ-33 home: a stored copy is used only for the same upload, user and shape, and while fresh (usableCopy in home.js)', () => {
-  const {usable, V, AGE} = new Function(pick('home.js', /const HC_MAX_AGE = .*/, /const usableCopy = .*/) + '\nreturn {usable: usableCopy, V: HC_V, AGE: HC_MAX_AGE};')();
+  const {usable, V, AGE} = new Function(pick('js/home.js', /const HC_MAX_AGE = .*/, /const usableCopy = .*/) + '\nreturn {usable: usableCopy, V: HC_V, AGE: HC_MAX_AGE};')();
   const copy = {v: V, uid: 'u1', target: 7, at: 1000}, now = 2000;
   assert.equal(usable(copy, 'u1', 7, now), true);
   assert.equal(usable({...copy, target: null}, 'u1', null, now), true, 'no upload yet');
@@ -431,8 +431,8 @@ test('E01-REQ-33 home: a stored copy is used only for the same upload, user and 
   assert.equal(usable(null, 'u1', 7, now), false);
 });
 test('E01-REQ-33 home looks for the source names that Update target, Chỉnh PIC and Chỉnh SKU write in the run log', () => {
-  const likes = [...source('home.js').match(/\.or\('(source\.like[^']+)'\)/)[1].matchAll(/like\."([^%"]+)%"/g)].map(m => m[1]);
-  for(const f of ['supabase_target_upload.sql', 'supabase_sku_edit.sql']){
+  const likes = [...source('js/home.js').match(/\.or\('(source\.like[^']+)'\)/)[1].matchAll(/like\."([^%"]+)%"/g)].map(m => m[1]);
+  for(const f of ['sql/supabase_target_upload.sql', 'sql/supabase_sku_edit.sql']){
     const written = source(f).match(/insert into ingest_runs [^;]*?values \(clock_timestamp\(\), '([^']+)', 'ok'/)[1];
     assert.ok(likes.some(l => written.startsWith(l)), `${written} / ${likes}`);
   }

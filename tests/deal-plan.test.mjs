@@ -9,8 +9,8 @@ import { test } from 'node:test';
 const source = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8');
 const run = code => (0, eval)(code);
 globalThis.window = globalThis;
-run(source('deal-calc.js')); run(source('deal-rules.js'));
-const v3 = source('v3.js'), from = v3.indexOf('const R_LB'), fn = v3.indexOf('function cm3Calc'), end = v3.indexOf('\n}', fn) + 2;
+run(source('js/deal-calc.js')); run(source('js/deal-rules.js'));
+const v3 = source('js/v3.js'), from = v3.indexOf('const R_LB'), fn = v3.indexOf('function cm3Calc'), end = v3.indexOf('\n}', fn) + 2;
 assert.ok(from > 0 && fn > from);
 const cm3Calc = run(`(() => { ${v3.slice(from, end)} return cm3Calc; })()`);
 const R = globalThis.DealRules, DC = globalThis.DealCalc;
@@ -132,7 +132,7 @@ test('E03-REQ-22: old and new value of what changed', () => {
 test('Range chạy: as many as needed, up to the limit the database has too', () => {
   const slots = Array.from({length: 12}, (_, i) => ({start: `2027-01-${String(i + 5).padStart(2, '0')}`, end: `2027-01-${String(i + 5).padStart(2, '0')}`})), r = R.readEvent({name: 'Example', start_date: '2027-01-05', end_date: '2027-01-20', slots}, [], null);
   assert.deepEqual(r.errors, []); assert.equal(r.event.slots.length, 12);
-  const most = +readFileSync(new URL('../event-pick.js', import.meta.url), 'utf8').match(/MOST = (\d+)/)[1], sql = readFileSync(new URL('../supabase_deal_plan.sql', import.meta.url), 'utf8');
+  const most = +readFileSync(new URL('../js/event-pick.js', import.meta.url), 'utf8').match(/MOST = (\d+)/)[1], sql = readFileSync(new URL('../sql/supabase_deal_plan.sql', import.meta.url), 'utf8');
   assert.deepEqual([...new Set([...sql.matchAll(/jsonb_array_length\((?:v_)?slots\) (?:<=|>) (\d+)/g)].map(m => +m[1]))], [most]);
 });
 test('E03-REQ-13, 14: events', () => {

@@ -2,7 +2,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-await import('../target-file.js'); await import('../sku-file.js'); await import('../deal-calc.js');
+await import('../js/target-file.js'); await import('../js/sku-file.js'); await import('../js/deal-calc.js');
 const {TargetFile: TF, SkuFile: SF, DealCalc: DC} = globalThis;
 const lead = {lead: true}, one = {pic: 'Pic One'};
 const sku = (sku, main_pl, pic, more) => ({sku, product_name: 'Name ' + sku, asin: 'B0TEST' + sku, main_pl, sub_pl: null, category: 'Cat', pic, lifecycle: 'Normal', selling_type: 'Single', channel: null, rrp: 10, ...more});
@@ -73,7 +73,7 @@ test('the page can clear a field that may be empty, not the others', () => {
   assert.match(why(SF.plan([{n: null, sku: 'BB01', v: {product_name: null}}], data, lead)), /Không được để trống/);
 });
 test('the names Market matches its lines by are the ones the page warns about', () => {
-  const src = readFileSync(new URL('../market.js', import.meta.url), 'utf8'), rules = src.slice(src.indexOf('const LINE_SKUS'), src.indexOf('};', src.indexOf('const LINE_SKUS')));
+  const src = readFileSync(new URL('../js/market.js', import.meta.url), 'utf8'), rules = src.slice(src.indexOf('const LINE_SKUS'), src.indexOf('};', src.indexOf('const LINE_SKUS')));
   const of = f => [...new Set([...rules.matchAll(new RegExp(`r\\.${f} === '([^']+)'`, 'g'))].map(m => m[1]))].sort();
   assert.deepEqual(of('mainPL'), [...SF.MARKET_NAMES.main_pl].sort()); assert.deepEqual(of('subPL'), [...SF.MARKET_NAMES.sub_pl].sort());
 });
@@ -122,5 +122,5 @@ test('the form opens on the stored cost, and typed back unchanged it is the same
 });
 test('the word for a cost typed on the page is one word in SQL, Python and JavaScript', () => {
   const at = (file, re) => readFileSync(new URL('../' + file, import.meta.url), 'utf8').match(re)[1];
-  assert.deepEqual([at('supabase_sku_cost.sql', /function sku_cost_page\(\)[^$]*\$\$ select '(\w+)'/), at('ingest_v2.py', /^COST_PAGE = "(\w+)"/m)], [DC.PAGE, DC.PAGE]);
+  assert.deepEqual([at('sql/supabase_sku_cost.sql', /function sku_cost_page\(\)[^$]*\$\$ select '(\w+)'/), at('tools/ingest_v2.py', /^COST_PAGE = "(\w+)"/m)], [DC.PAGE, DC.PAGE]);
 });

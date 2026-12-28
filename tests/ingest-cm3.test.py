@@ -9,7 +9,7 @@ import sys
 import tempfile
 import unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
 import ingest_v2  # noqa: E402
 
 FULL = {"ok": 1, "cur": "DI B", "fob": 7, "duty": 0.2, "wt": 10, "cbm": 0.03, "gmv": 30, "rdi": 14, "rds": 18, "sptp": 12}
