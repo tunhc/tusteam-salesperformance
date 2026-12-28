@@ -22,8 +22,8 @@ begin
 exception when others then return to_jsonb(sqlstate);
 end $$;
 create function pg_temp.due() returns text language sql as $$ select coalesce(string_agg(right(d, 2), ',' order by d), '') from keepa_asins_due(100000) d where d like 'B0ZBTEST%' $$;
-create function pg_temp.alerts() returns jsonb language sql as $$ select jsonb_build_object('watch', (select jsonb_agg(w.asin order by w.asin) from v_keepa_watch w), 'price', (select jsonb_agg(to_jsonb(p) order by p.asin) from v_alert_price p),
-  'listing', (select jsonb_agg(to_jsonb(l) order by l.asin) from v_alert_listing l)) $$;
+create function pg_temp.alerts() returns jsonb language sql as $$ select jsonb_build_object('watch', (select jsonb_agg(w.asin order by w.asin) from v_keepa_watch w), 'price', (select jsonb_agg(to_jsonb(p) - 'keepa_at' order by p.asin) from v_alert_price p),
+  'listing', (select jsonb_agg(to_jsonb(l) - 'keepa_at' order by l.asin) from v_alert_listing l)) $$;
 
 insert into team_members (username, display_name, pic_name, role) values ('zb.lead', 'Zb Lead', null, 'leader'), ('zb.view', 'Zb View', null, 'viewer');
 insert into skus (sku, asin, product_name, main_pl, pic, lifecycle, channel) select 'ZB' || lpad(i::text, 2, '0'), pg_temp.a(i), 'x', 'Zb Line', 'Zb One', case when i = 1 then 'Normal' else 'Withdrawal' end, 'DI' from generate_series(1, 12) i;
@@ -81,6 +81,35 @@ begin
     perform pg_temp.run(who, format('with u as (update keepa_master_daily set badge_text = ''x'' where asin = %L returning 1) select to_jsonb(count(*)) from u', pg_temp.a(2)));
   end loop;
   perform pg_temp.ok(not exists (select 1 from keepa_master_daily where badge_text = 'x'), 'nobody but the job changes a read');
+  perform pg_temp.ok(pg_temp.run('zb.view@yes4all.com', format('select to_jsonb(count(*)) from keepa_deal_reads where asin = %L', pg_temp.a(2))) = '1' and pg_temp.run('nobody@example.com', 'select to_jsonb(count(*)) from keepa_deal_reads') = '0'
+    and pg_temp.run('anon', 'select to_jsonb(count(*)) from keepa_deal_reads') = '"42501"' and pg_temp.run(lead, format('insert into keepa_deal_reads (asin, keepa_last_update, read_at) values (%L, now(), now()) returning to_jsonb(asin)', pg_temp.a(2))) = '"42501"', 'the reads of a deal: members read, nobody writes');
+
+  -- about every 2 hours while the deal runs: 2, 6, 9 run; 3 begins in 7 days, 1 has no deal
+  drop table pg_temp._k; perform upsert_keepa_api(jsonb_build_array(jsonb_build_object('asin', pg_temp.a(9), 'badge_read', true, 'keepa_last_update', '2027-01-07T13:00:00')));
+  perform pg_temp.ok((select string_agg(right(asin, 2), ',' order by asin) from keepa_deal_reads where asin like 'B0ZBTEST%') = '02,09', 'stored: of deals that run, with an answer');
+  update keepa_master set run_time = (now() at time zone 'UTC') - interval '114 minutes' where asin like 'B0ZBTEST%';
+  -- not in the first two hours of a Vietnamese day: 114 minutes ago was yesterday then, and all are due anyway
+  if (now() at time zone 'Asia/Ho_Chi_Minh')::time > '02:00' then
+    perform pg_temp.ok(pg_temp.due() = '', 'not before two hours: ' || pg_temp.due());
+    update keepa_master set run_time = (now() at time zone 'UTC') - interval '116 minutes' where asin like 'B0ZBTEST%';
+    perform pg_temp.ok(pg_temp.due() = '02,06,09', 'two hours later those whose deal runs: ' || pg_temp.due());
+  end if;
+  -- the badge goes. The same look of Keepa again is no second read; the next look is
+  q := format('select deal_amazon(%L)', jsonb_build_array(jsonb_build_object('asin', pg_temp.a(2), 'start_date', t - 1, 'end_date', t)));
+  foreach who in array array['15:00', '15:00', '17:00'] loop
+    drop table pg_temp._k; perform upsert_keepa_api(jsonb_build_array(jsonb_build_object('asin', pg_temp.a(2), 'buybox_current', 33, 'badge_read', true, 'keepa_last_update', '2027-01-07T' || who || ':00')));
+    r := pg_temp.run(lead, q); x := jsonb_path_query_array(r -> 'reads', 'strict $[*] ? (@[2] == true)');
+    perform pg_temp.ok(jsonb_array_length(x) = 2 and (select count(*) from jsonb_array_elements(x) e where e -> 5 = 'null') = case who when '15:00' then 1 else 2 end, 'reads after ' || who || ': ' || x::text);
+  end loop;
+  perform pg_temp.ok((select count(*) from keepa_deal_reads where asin = pg_temp.a(2)) = 3, 'one row for each look');
+  -- no answer later in the day: the day keeps what it had, and the ASIN is not asked for at once again
+  update keepa_master set run_time = (now() at time zone 'UTC') - interval '116 minutes' where asin = pg_temp.a(2);
+  drop table pg_temp._k; perform upsert_keepa_api(jsonb_build_array(jsonb_build_object('asin', pg_temp.a(2), 'badge_read', true)));
+  perform pg_temp.ok((select buybox_current = 33 and keepa_last_update = timestamp '2027-01-07 17:00' from keepa_master_daily where asin = pg_temp.a(2) and day = vn) and (select buybox_current = 33 and run_time = now() at time zone 'UTC' from keepa_master where asin = pg_temp.a(2))
+    and pg_temp.run(lead, q) = r, 'no answer changes nothing but the time');
+  update keepa_deal_reads set read_at = now() - interval '61 days' where asin = pg_temp.a(9);
+  drop table pg_temp._k; perform upsert_keepa_api('[]'); perform pg_temp.ok(not exists (select 1 from keepa_deal_reads where asin = pg_temp.a(9)), 'gone after 60 days');
+  perform pg_temp.ok(pg_temp.alerts() = was, 'the alerts of the home page: still as before');
 end $$;
 rollback;
 select 'all checks passed' result;

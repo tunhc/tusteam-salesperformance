@@ -20,6 +20,7 @@
 --   keepa_master / keepa_master_daily (supabase_keepa_master.sql) — filled from the Keepa API by the
 --                         sku-alerts Edge Function; keepa_master_daily gets parent_asin for the listing check, and the deal badge,
 --                         BSR and times of the read for Kế hoạch deal (supabase_deal_amazon.sql)
+--   keepa_deal_reads      every read of an ASIN while its deal runs, about every 2 hours; keepa_master_daily has only the last of a day
 -- Writers (service role only): load_product_asins, load_ads_ineligible, upsert_keepa_api, keepa_asins_due.
 -- The Keepa API keys and the job secret live in Supabase Vault (keepa_api_key, keepa_api_keys = more keys comma
 -- separated, sku_alerts_secret), read by the
@@ -74,9 +75,14 @@ alter table keepa_master_daily add column if not exists parent_asin text;
 alter table keepa_master_daily add column if not exists badge_type text, add column if not exists badge_text text, add column if not exists bsr int,
   add column if not exists read_at timestamptz, add column if not exists keepa_last_update timestamp;   -- keepa_last_update in UTC, as in keepa_master
 create index if not exists keepa_master_daily_read_idx on keepa_master_daily (read_at) where read_at is not null;
+-- The reads of an ASIN with a deal that runs, kept 60 days. One row per time Keepa looked at the product: a read that brings the same look again only moves read_at,
+-- so one look is never counted as two. A read without an answer has no row
+create table if not exists keepa_deal_reads (
+  asin text not null, keepa_last_update timestamp not null, read_at timestamptz not null, buybox_current numeric, coupon_pct numeric, coupon_amount numeric,
+  badge_type text, badge_text text, bsr int, primary key (asin, keepa_last_update));   -- keepa_last_update in UTC
 
 do $$ declare t text; begin
-  foreach t in array array['product_asins','ads_ineligible_daily','keepa_master','keepa_master_daily'] loop
+  foreach t in array array['product_asins','ads_ineligible_daily','keepa_master','keepa_master_daily','keepa_deal_reads'] loop
     execute format('alter table %I enable row level security', t);
     execute format('drop policy if exists "member read %1$s" on %1$I', t);
     execute format('create policy "member read %1$s" on %1$I for select to authenticated using ((select is_member()))', t);
@@ -147,27 +153,30 @@ where coalesce(p.asin, s.asin) ~* '^B0[0-9A-Z]{8}$'
   and lower(trim(coalesce(s.lifecycle, ''))) not in ('inactived', 'withdrawal', 'obsoleted')
   and (p.asin is null or p.asin = s.asin or lower(trim(coalesce(p.asin_status, s.asin_status, ''))) = 'active');
 
--- ASINs with a deal of Kế hoạch deal that runs or starts within 7 days (US Pacific): Vendor Central deals and the VM deals that run in a locked month,
+-- ASINs with a deal of Kế hoạch deal that runs or starts within p_ahead days (US Pacific; 0 = runs today): Vendor Central deals and the VM deals that run in a locked month,
 -- whatever the lifecycle of the SKU. Not in v_keepa_watch, so no alert ever shows them. Empty while the tables of the plan are not there
-create or replace function keepa_deal_asins()
+drop function if exists keepa_deal_asins();   -- the one without p_ahead
+create or replace function keepa_deal_asins(p_ahead int default 7)
 returns setof text language plpgsql stable security definer set search_path = public as $$
 declare t date := (now() at time zone 'America/Los_Angeles')::date;
 begin
   if to_regclass('public.deal_plan') is not null then
     return query select s.asin from deal_plan d join skus s on s.sku = d.sku
-      where d.removed_at is null and d.status not in ('Cancelled', 'Rejected') and d.start_date <= t + 7 and d.end_date >= t and s.asin ~* '^B0[0-9A-Z]{8}$';
+      where d.removed_at is null and d.status not in ('Cancelled', 'Rejected') and d.start_date <= t + p_ahead and d.end_date >= t and s.asin ~* '^B0[0-9A-Z]{8}$';
   end if;
   if to_regclass('public.vm_deal_asins') is not null then
-    return query select v.asin from vm_deal_asins v where v.final = 'run' and v.start_date <= t + 7 and v.end_date >= t and v.asin ~* '^B0[0-9A-Z]{8}$';
+    return query select v.asin from vm_deal_asins v where v.final = 'run' and v.start_date <= t + p_ahead and v.end_date >= t and v.asin ~* '^B0[0-9A-Z]{8}$';
   end if;
 end $$;
 
--- ASINs to read from Keepa now: on the watch list or with a deal, not yet read today (VN day); never-read first.
+-- ASINs to read from Keepa now: on the watch list or with a deal, not yet read today (VN day); while the deal runs also every 2 hours
+-- (115 minutes: the job runs once an hour). Never-read first, then the oldest read.
 create or replace function keepa_asins_due(p_limit int default 100)
 returns table(asin text) language sql security definer set search_path = public as $$
   select w.asin from (select v.asin from v_keepa_watch v union select keepa_deal_asins()) w
   left join keepa_master m on m.asin = w.asin
   where m.asin is null or (m.run_time at time zone 'UTC' at time zone 'Asia/Ho_Chi_Minh')::date < (now() at time zone 'Asia/Ho_Chi_Minh')::date
+    or (m.run_time < (now() at time zone 'UTC') - interval '115 minutes' and w.asin in (select keepa_deal_asins(0)))
   order by m.run_time nulls first, w.asin
   limit p_limit;
 $$;
@@ -186,6 +195,9 @@ begin
        keepa_last_update timestamp, bsr int, badge_type text, badge_text text, badge_read boolean)
   where r.asin is not null order by r.asin;
   select count(*) into n from _k;
+  -- read again on the same day and Keepa has no answer: what was read before stays, only the time moves on, so that the job does not ask at once again
+  with again as (delete from _k where keepa_last_update is null and exists (select 1 from keepa_master_daily d where d.asin = _k.asin and d.day = v_day and d.keepa_last_update is not null) returning asin)
+  update keepa_master m set run_time = now() at time zone 'UTC' from again where m.asin = again.asin;
   insert into keepa_master as m (asin, team_amz, title, brand, parent_asin, root_category, leaf_category, category_tree, buybox_current,
          buybox_30d, buybox_90d, buybox_180d, buybox_seller_id, buybox_is_amazon, buybox_is_fba, list_price, new_price, monthly_sold,
          rank_drops_30, rank_drops_90, rank_drops_180, rank_drops_365, offer_count, coupon, coupon_pct, coupon_amount, deal_start, deal_end,
@@ -214,6 +226,12 @@ begin
      rank_drops_30 = excluded.rank_drops_30, offer_count = excluded.offer_count, coupon_pct = excluded.coupon_pct, coupon_amount = excluded.coupon_amount,
      deal_active = excluded.deal_active, buybox_is_amazon = excluded.buybox_is_amazon, parent_asin = excluded.parent_asin, loaded_at = now(),
      bsr = excluded.bsr, badge_type = excluded.badge_type, badge_text = excluded.badge_text, read_at = excluded.read_at, keepa_last_update = excluded.keepa_last_update;
+  insert into keepa_deal_reads as r (asin, keepa_last_update, read_at, buybox_current, coupon_pct, coupon_amount, badge_type, badge_text, bsr)
+  select asin, keepa_last_update, now(), buybox_current, coupon_pct, coupon_amount, badge_type, badge_text, bsr
+  from _k where badge_read and keepa_last_update is not null and asin in (select keepa_deal_asins(0))
+  on conflict (asin, keepa_last_update) do update set read_at = excluded.read_at, buybox_current = excluded.buybox_current, coupon_pct = excluded.coupon_pct,
+     coupon_amount = excluded.coupon_amount, badge_type = excluded.badge_type, badge_text = excluded.badge_text, bsr = excluded.bsr;
+  delete from keepa_deal_reads where read_at < now() - interval '60 days';
   -- first read of an ASIN = the correct structure today. Not of one that is read for its deal only: the listing alert does not watch it
   update product_asins p set parent_asin_ok = coalesce(k.parent_asin, ''), parent_ok_at = now(), parent_ok_by = 'keepa'
   from _k k where k.asin = p.asin and p.parent_asin_ok is null and p.asin in (select w.asin from v_keepa_watch w);
@@ -247,7 +265,7 @@ returns jsonb language sql security definer set search_path = public, vault as $
 $$;
 
 do $$ declare f text; begin
-  foreach f in array array['load_product_asins(jsonb,text)','load_ads_ineligible(jsonb,text)','keepa_deal_asins()','keepa_asins_due(int)','upsert_keepa_api(jsonb)','sku_alerts_config()'] loop
+  foreach f in array array['load_product_asins(jsonb,text)','load_ads_ineligible(jsonb,text)','keepa_deal_asins(int)','keepa_asins_due(int)','upsert_keepa_api(jsonb)','sku_alerts_config()'] loop
     execute format('revoke all on function %s from public, anon, authenticated', f);
     execute format('grant execute on function %s to service_role', f);
   end loop;
@@ -338,7 +356,7 @@ revoke all on v_product_master, v_keepa_watch, v_alert_oos, v_alert_ads, v_alert
 
 -- ---------------------------------------------------------------- schedule (already set up on 2026-12-16; run once on a new project, after the Vault secrets exist)
 -- Keepa: every hour at :17; each run reads what is due today until Keepa tokens run out, so the whole list is read
--- once a day even with a small token plan.
+-- once a day even with a small token plan. ASINs with a deal that runs are due again after 115 minutes.
 --   select cron.schedule('sku-alerts-keepa', '17 * * * *', $c$
 --     select net.http_post(url := 'https://zlksfonvnxqxdumwlysf.supabase.co/functions/v1/sku-alerts',
 --       headers := jsonb_build_object('Content-Type', 'application/json',
