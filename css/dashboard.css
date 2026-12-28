@@ -2168,6 +2168,7 @@ label.dp-opt,.dp-opt label{display:flex;align-items:center;gap:10px;min-height:3
 :root[data-theme="dark"] .mk-ffoot{color:var(--muted)}
 :root[data-theme="dark"] .mk-ffoot b{color:var(--ink)}
 :root[data-theme="dark"] .mk-ffoot .mk-tags{border:0}
+:root[data-theme="dark"] .mk-exp:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
 :root[data-theme="dark"] .mk-deal-sort{border:0;background:transparent;color:inherit}
 :root[data-theme="dark"] .mk-deal-sort:hover{background:#121E2E1c}
 :root[data-theme="dark"] .mk-deal-sort:focus-visible{outline:2px solid #121E2E;outline-offset:-3px}

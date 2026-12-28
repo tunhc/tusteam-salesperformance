@@ -166,6 +166,9 @@ css.textContent = `
 .mk-ffoot{display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap;margin-top:10px;font-size:12px;color:var(--muted)}
 .mk-ffoot b{color:var(--ink)}
 .mk-ffoot .mk-tags{flex-basis:auto;padding:0;border:0}
+.mk-exp{margin-left:auto;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.mk-exp:disabled{opacity:.5;cursor:not-allowed}
+.mk-exp:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
 #mkDeals th:has(.mk-deal-sort){padding:0}
 .mk-deal-sort{width:100%;padding:8px 10px;border:0;background:transparent;color:inherit;font:inherit;text-align:inherit;cursor:pointer;white-space:nowrap}
 .mk-deal-sort:hover{background:#ffffff1c}
@@ -1287,9 +1290,68 @@ function drawFilterPanel(host, l, c){
         `<button type="button" class="mk-link${miss ? ' warn' : ''}" data-act="classify">✎ Classify ASINs${miss ? ` (${miss} chưa đủ)` : ''}</button>`)}
       ${grp('Market', mktDims(l).concat(y4).map(d => ddHTML(l, d, true)).join(''))}
     </div>
-    <div class="mk-ffoot"><span><b>${vis.length}</b> / ${items.length} ASIN khớp bộ lọc${info('Bộ lọc áp dụng cho KPI, Sales mix, ASP / BSR, bảng ASIN và price-drop alerts của line này.', 'Phạm vi bộ lọc')}</span>${tags.length ? `<div class="mk-tags">${tags.join('')}</div><button type="button" class="btn small" data-act="clearsel">Bỏ hết lọc</button>` : '<span>· chưa lọc</span>'}
+    <div class="mk-ffoot"><span><b>${vis.length}</b> / ${items.length} ASIN khớp bộ lọc${info('Bộ lọc áp dụng cho KPI, Sales mix, ASP / BSR, bảng ASIN và price-drop alerts của line này.', 'Phạm vi bộ lọc')}</span>${tags.length ? `<div class="mk-tags">${tags.join('')}</div><button type="button" class="btn small" data-act="clearsel">Bỏ hết lọc</button>` : '<span>· chưa lọc</span>'}${exportBtn(c)}
       ${specFilterIgnored(l) ? `<span class="v2-note" style="flex-basis:100%">Nguồn chỉ có số bán theo brand${info('Lọc Specs / Y4A SKU chỉ áp dụng cho bảng ASIN và price-drop alerts. Chart và KPI thị trường chỉ theo lọc Brand.')}</span>` : ''}</div>
   </section>`;
+}
+
+// ---------------------------------------------------------------- weekly export (Excel): price, units, GMV per ASIN × week
+// Whole weeks of the period on screen. A period counted in months takes the weeks with at least 4 of their 7 days in it.
+const exportWeeks = c => (c.l.kind !== 'asin' || !c.range ? [] : c.grain === 'week' ? c.cur
+  : c.l.weeks.filter(w => w >= addDaysIso(c.range.from, -3) && w <= addDaysIso(c.range.to, -3)));
+const EXPORT_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/></svg>';
+let exporting = false;
+function exportBtn(c){
+  const off = c.l.kind !== 'asin' ? 'Line này chưa có số bán theo tuần' : !exportWeeks(c).length ? 'Kỳ này không có tuần nào có dữ liệu' : !c.vis.length ? 'Không có ASIN nào khớp bộ lọc' : '';
+  return `<button type="button" class="btn small mk-exp" id="mkExport" data-act="export-weekly"${off || exporting ? ' disabled' : ''}${exporting ? ' aria-busy="true"' : ''} title="${off || 'Tải Excel: giá, units, GMV từng ASIN theo tuần, đúng kỳ và bộ lọc đang chọn'}">${EXPORT_ICON}<span>${exporting ? 'Đang xuất…' : 'Export theo tuần'}</span></button>`;
+}
+// One row per ASIN × week with a Helium 10 sale or a Keepa price; what a source does not have stays empty, not 0.
+function weeklyTable(l, items, weeks){
+  const dims = specDims(l), rows = [];
+  const head = ['Tuần từ', 'Tuần đến', 'Product line', 'Brand', 'ASIN', 'SKU', 'Title', ...dims.map(d => d.label), 'Giá bán TB (ASP)', 'Giá Keepa', 'Units', 'GMV ($)'];
+  const r2 = v => Math.round(v * 100) / 100;
+  items.forEach(it => {
+    const kpD = D.kp.get(it.asin), specs = dims.map(d => { const v = d.get(it); return Array.isArray(v) ? v.join(', ') : v === UNM ? '' : v; });
+    weeks.forEach(w => {
+      const o = it.wk && it.wk.get(w), sold = o && o.p > 0, kpr = kpD ? median(Array.from({length:7}, (_, i) => kpD.get(addDaysIso(w, i)))) : NaN;
+      if(!sold && !isNum(kpr)) return;
+      rows.push([w, addDaysIso(w, 6), l.name, it.brand, it.asin, it.sku || '', it.title || '', ...specs, sold ? r2(o.p) : null, isNum(kpr) ? r2(kpr) : null, sold ? o.u : null, sold ? r2(o.p * o.u) : null]);
+    });
+  });
+  rows.sort((a, b) => natCmp(a[0], b[0]) || (b[3] === 'Yes4All') - (a[3] === 'Yes4All') || (b[b.length - 1] || 0) - (a[a.length - 1] || 0));
+  return {head, rows};
+}
+async function exportWeekly(){
+  const l = lineBy(S.line); if(!l || !l.items || exporting) return;
+  // what is on screen at the click: the filters may change while Keepa prices load
+  const c = dailyCtx(l), items = shownItems(l, c), weeks = exportWeeks(c), last = weeks[weeks.length - 1];
+  if(!items.length || !weeks.length){ H().toast('Không có ASIN hoặc tuần nào để xuất. Đổi kỳ hoặc bỏ bớt lọc.'); return; }
+  const filters = Object.entries(selOf(l)).filter(([, s]) => s.size).map(([k, s]) => [k.slice(k.indexOf(':') + 1), [...s].join(', ')]);
+  const hidden = l._barOff ? [...l._barOff.names].join(', ') : '', period = periodL('daily'), nospt = S.nospt;
+  const show = () => { const b = el('mkExport'); if(b){ const had = document.activeElement === b; b.outerHTML = exportBtn(dailyCtx(lineBy(S.line) || l)); if(had) el('mkExport').focus({preventScroll:true}); } };
+  exporting = true; show();
+  try {
+    const asins = items.map(it => it.asin);
+    await Promise.all([root.ttXLSX(), loadKeepaDaily(asins, weeks[0])]);
+    const noKp = D.kx.ok ? asins.filter(a => D.kx.prod.has(a) && !kxCovers(a, weeks[0])).length : asins.length;
+    const {head, rows} = weeklyTable(l, items, weeks);
+    if(!rows.length){ H().toast('Các ASIN đang lọc không có số bán hay giá trong kỳ này.'); return; }
+    const X = root.XLSX, ws = X.utils.aoa_to_sheet([head, ...rows]), n = head.length;
+    for(let r = 1; r <= rows.length; r++) [[n - 4, '#,##0.00'], [n - 3, '#,##0.00'], [n - 2, '#,##0'], [n - 1, '#,##0.00']].forEach(([k, z]) => { const cell = ws[X.utils.encode_cell({r, c:k})]; if(cell) cell.z = z; });
+    ws['!cols'] = head.map((h, i) => ({wch: i === 6 ? 50 : i === 2 ? 22 : Math.max(h.length + 2, 12)}));
+    ws['!autofilter'] = {ref: ws['!ref']};
+    const about = [['Product line', l.name], ['Kỳ đang chọn', period], ['Tuần xuất', `${dmy(weeks[0])} – ${dmy(addDaysIso(last, 6))} (${weeks.length} tuần đủ 7 ngày)`], ['Số ASIN đang lọc', items.length],
+      ...(filters.length ? filters.map(([k, v]) => ['Lọc ' + k, v]) : [['Bộ lọc', 'Không lọc']]), ...(hidden ? [['Nhóm đang ẩn trên chart (không xuất)', hidden]] : []), ['Exclude SPT', nospt ? 'Có' : 'Không'], [],
+      ['Units, GMV', 'Ước tính của Helium 10 cho mọi ASIN, kể cả Yes4All; không phải sales nội bộ. Ô trống = Helium 10 không có số của tuần đó, hoặc số trùng variation family đã tính ở ASIN khác.'],
+      ['Giá bán TB (ASP)', 'GMV ÷ units của tuần (Helium 10).'],
+      ['Giá Keepa', 'Giá niêm yết: trung vị trong tuần của giá New thấp nhất mỗi ngày (thiếu thì lấy Buy Box).' + (noKp ? ` Chưa tải được cho ${noKp} ASIN.` : '')],
+      ...(c.grain === 'month' ? [['Lưu ý', 'Kỳ này trên dashboard tính theo tháng; file lấy các tuần có ít nhất 4 ngày trong kỳ nên tổng có thể lệch nhẹ so với KPI.']] : [])];
+    const wi = X.utils.aoa_to_sheet(about); wi['!cols'] = [{wch:36}, {wch:110}];
+    const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, 'Theo tuần'); X.utils.book_append_sheet(wb, wi, 'Thông tin');
+    X.writeFile(wb, `Yes4All_Market_${l.name.replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_|_$/g, '')}_${weeks[0]}_${addDaysIso(last, 6)}.xlsx`);
+    H().toast(`Đã xuất ${items.length} ASIN × ${weeks.length} tuần` + (noKp ? ` · thiếu giá Keepa của ${noKp} ASIN` : ''));
+  } catch(e){ console.warn('Market: export', e); H().toast('Không xuất được file: ' + (e.message || e)); }
+  finally { exporting = false; show(); }
 }
 
 // ---------------------------------------------------------------- Daily / PIC view
@@ -1794,6 +1856,8 @@ async function removeCompetitor(l, button){
     }
   } catch(e){ console.warn('Market: refresh after ASIN removal', e); H().toast('Đã xóa ASIN. Tải lại trang để cập nhật giao diện.'); }
 }
+// ASINs of the table and the export: the local filters, minus the groups switched off in the chart legend
+function shownItems(l, c){ const off = l._barOff; return off ? c.vis.filter(it => !off.names.has(off.d.get(it))) : c.vis; }
 function drawTable(l, c){
   const T = S.tbl, dims = specDims(l), pinOK = l.kind === 'asin';
   const canRemove = canRemoveCompetitor(l);
@@ -1801,7 +1865,7 @@ function drawTable(l, c){
   const sub = lineSub(l), srOK = msOK && !!sub.low;
   const cols = [['brand', 'Brand'], ['asin', 'ASIN'], ...dims.map(d => [d.key, d.label]), ['price', 'Giá hiện tại', 1], ['bb', 'Buy Box'], ['d30', 'vs TB 30D', 1], ['d90', 'vs TB 90D', 1], ...(pinOK ? [['units', 'Units ' + periodL('daily'), 1]] : []),
     ...(msOK ? [['msold', 'Bán/tháng', 1]] : []), ['bsr', 'BSR', 1], ...(srOK ? [['srank', 'Sub Rank', 1, `Hạng trong sub-category ${sub.name} (Keepa)`]] : []), ['rating', 'Rating', 1]];
-  const off = l._barOff, tv = off ? c.vis.filter(it => !off.names.has(off.d.get(it))) : c.vis;
+  const tv = shownItems(l, c);
   const rows = tv.map(it => {
     const buybox = kp(it, 'buybox_current'), lowestNew = kp(it, 'new_current'), kx = D.kx.prod.get(it.asin);
     const useNew = !it.y4a && !(buybox > 0) && lowestNew > 0;
@@ -3036,6 +3100,7 @@ function act(name, b){
     case 'todaily': return setView('daily');
     case 'show-hidden-deals': S.deal.hidden = !S.deal.hidden; return renderDaily();
     case 'toggle-deal': return toggleDeal(b);
+    case 'export-weekly': return void exportWeekly();
     case 'track-asins': return l && trackAsins(l);
     case 'optprice': if(isNum(CALC.opt)){ el('mkcPrice').value = CALC.opt.toFixed(2); el('mkcSlide').value = CALC.opt; if(el('mkcScale').value === '1') calcSetRev(); calcCompute(); } return;
     case 'calcreset': return calcReset();
@@ -3161,5 +3226,5 @@ function bind(v){
   document.addEventListener('keydown', e => { if(e.key !== 'Escape') return; if(S.dr.open) closeDrawer(); else if(S.openDD){ S.openDD = null; v.querySelectorAll('.mk-dd.open').forEach(x => x.classList.remove('open')); } });
 }
 // for tests and the console
-MKT._ = {S, D, CALC, lineStats, mktStats, windowOf, dailyCtx, priceSignals, lineBy, scopeLines, visible, selOf, filteredMonthly, refresh, pickLine, openDrawer};
+MKT._ = {S, D, CALC, exportWeeks, weeklyTable, exportWeekly, lineStats, mktStats, windowOf, dailyCtx, priceSignals, lineBy, scopeLines, visible, selOf, filteredMonthly, refresh, pickLine, openDrawer};
 })();
