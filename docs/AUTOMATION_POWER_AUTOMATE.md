@@ -94,13 +94,26 @@ Edge Function `sku-alerts`. The function tells this file apart from the Ineligib
 Only USA rows of the team's ASINs are kept (CAN is skipped); the run days in the file replace what was stored. A separate flow from the
 Ineligible one, so one file failing does not stop the other.
 
-1. Trigger: **Recurrence** once a day, time zone (UTC+07:00) Bangkok, Hanoi, Jakarta, 30–60 min after the file's
-   daily refresh (its Run Date is about 08:00).
-2. **SharePoint → Get file content using path**: site Data Sciences - Data Analytics Partner, the file
-   `SUPPRESSION DATA` (.xlsx, sheet `Data`).
-3. **HTTP**: same as the Ineligible flow (`POST .../functions/v1/sku-alerts`, header `x-pull-secret`), header
-   `x-file-name` = the file name, Body = the **File Content** of step 2.
-4. A good run answers `{"job":"suppression", "sheet":"Data", "file_rows": …, "result":{"ours": …}}`.
+Quickest build: open the Ineligible flow, **Save as** a copy, then change the trigger, the file and `x-file-name`; the URI and
+the `x-pull-secret` header stay. New flows made by Save as start **turned off**.
+
+1. Trigger: **Recurrence**, every 1 Day, time zone (UTC+07:00) Bangkok, Hanoi, Jakarta, at 9:00 and 13:00 (hours `9,13`, minutes
+   `0`). The Run Date is about 08:00; the second run catches a file saved late. Sending the same file twice is safe.
+2. **SharePoint → Get file content**: site Data Sciences - Data Analytics Partner, the file `SUPPRESSION DATA` (.xlsx, sheet
+   `Data`), picked with the folder icon. The sheet does not need to be an Excel Table.
+3. **HTTP** (keep the name `HTTP`, step 4 refers to it): same as the Ineligible flow (`POST .../functions/v1/sku-alerts`, header
+   `x-pull-secret`), header `x-file-name` = `SUPPRESSION DATA.xlsx`, Body = the **File Content** of step 2.
+4. **Condition**, so a stale or wrong file does not pass unseen. Left side, as an expression; `is equal to`; right side the
+   expression `true`:
+   ```
+   and(equals(body('HTTP')?['job'],'suppression'),contains(string(body('HTTP')?['result']?['days']),convertTimeZone(utcNow(),'UTC','SE Asia Standard Time','yyyy-MM-dd')))
+   ```
+   Settings → **Run after** HTTP: tick *is successful*, *has failed* and *has timed out*. Branch **False**: send an email or a
+   Teams message with `string(body('HTTP'))`. Branch True: empty.
+5. A good run answers `{"job":"suppression", "sheet":"Data", "file_rows": …, "result":{"ours": …, "days":["<today>"]}}`.
+   `"job":"keepa"` means the Body was empty: the function answers 200 but no file was read. 401 = wrong `x-pull-secret`.
+   An old date in `days` = SharePoint still holds an old file. Check in the database:
+   `select * from df_suppression_runs order by run_day desc limit 5;`
 
 `need_action` is false when Amazon's suggested action is "From time to time, Direct Fulfillment offers are
 temporarily suppressed …" (Amazon reinstates the offer by itself); the tile counts only the others.
