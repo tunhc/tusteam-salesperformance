@@ -106,5 +106,6 @@ Ineligible one, so one file failing does not stop the other.
 temporarily suppressed …" (Amazon reinstates the offer by itself); the tile counts only the others.
 
 DS ships from the Y4A warehouses, so the tile counts, and the list opens on, only the ASINs whose SKU has stock there
-(`skus.salable_y4a` > 0). **Tất cả** above the list brings back the ones without it (mostly SPT and DI items). The filter
+(`skus.salable_y4a` > 0) or a lot arriving there within 30 days of the file date (`incoming_detail`, source Y4A; a lot
+past its ETA does not count). **Tất cả** above the list brings back the ones without it (mostly SPT and DI items). The filter
 is in `home.js` (`supIn`); the view and the tables still hold every ASIN.
