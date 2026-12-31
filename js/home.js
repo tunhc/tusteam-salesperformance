@@ -86,6 +86,9 @@ async function load(){
   // SKUs "Inactived" in the follow-up stay off, as on the dashboard (R9SH kept: it still has a target)
   const inactive = k => /^inactiv/i.test(String(k.lifecycle || '').trim()) && k.sku !== 'R9SH';
   S.hidden = new Set(skus.filter(inactive).map(k => k.sku));
+  // stock in the Y4A warehouses per SKU (Block DS: an offer without it cannot ship from us, so it is not urgent)
+  S.y4a = new Map(skus.map(k => [k.sku, +k.salable_y4a || 0]));
+  S.invAt = skus.reduce((d, k) => k.inventory_as_of && String(k.inventory_as_of) > d ? String(k.inventory_as_of) : d, '');
   S.rows = skus.filter(k => !inactive(k)).map(k => {
     const t = tBy.get(k.sku) || {}, a = aBy.get(k.sku) || {units:0, gmv:0, ads:0, promo:0};
     const base = k.cm3_unit_base == null || k.cm3_unit_base === '' ? null : +k.cm3_unit_base, spt = k.cm3_lane === 'SPT';
@@ -644,7 +647,7 @@ function issueTable(tab, list, done){
 // ---------------------------------------------------------------- SKU alerts (supabase_sku_alerts.sql)
 // 4 + 4 tiles: OOS risk (MOC < 1), Ineligible Ads (daily crawl file), price out of the OPR (Keepa Buy Box), listing split
 // (parent ASIN changed). A PIC sees their products; manager / leader the team or the PIC picked above.
-const AL = {oos:[], ads:[], sup:[], price:[], listing:[], ok:{}, tab:'', oprN:null, asinN:null, keepaN:null, keepaAt:''};
+const AL = {oos:[], ads:[], sup:[], price:[], listing:[], ok:{}, tab:'', supAll:false, oprN:null, asinN:null, keepaN:null, keepaAt:''};
 const vnToday = () => new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Ho_Chi_Minh', year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date());
 async function loadAlerts(){
   const sb = S.sb;
@@ -672,6 +675,10 @@ const dmy = d => d ? dm(String(d).slice(0, 10)) : '';
 const supTodo = r => [...new Set((r.actions || []).map(a => /^From time to time/i.test(a) ? 'Amazon tạm ẩn, tự mở lại' : /contact Amazon Support/i.test(a) ? 'Liên hệ Amazon Support'
   : /cost of this offer/i.test(a) ? 'Cost cao: cập nhật cost để Amazon đánh giá lại' : /cost information/i.test(a) ? 'Nhập cost: Items › Edit Item Costs'
   : /weight/i.test(a) ? 'Nhập weight: multi-box feed / Edit Item' : a))];
+// Block DS: DS ships from the Y4A warehouses, so the tile and the list keep the ASINs with stock there; AL.supAll shows every
+// one (SPT and DI items without stock of ours, for the most part). Stock not read (the month load failed) = nothing is filtered out.
+const supY4a = r => S.y4a ? S.y4a.get(r.sku) || 0 : NaN;
+const supIn = r => !(supY4a(r) <= 0);
 function alTable(tab){
   if(tab === 'deal') return dealTable();
   if(ISSUE_TILES.some(t => t.tab === tab)){ const H = issueHits(); return issueTable(tab, H[tab], H.done[tab]); }
@@ -698,14 +705,19 @@ function alTable(tab){
       <div class="hint al-foot">File ngày ${dmy(l[0].day)}, chỉ ASIN của team</div>`;
   }
   if(tab === 'sup'){
-    const l = alScope(AL.sup || []).sort((a, b) => (b.need_action - a.need_action) || String(a.sku).localeCompare(String(b.sku)));
-    if(!l.length) return none('File Suppression hôm nay không có ASIN DS nào của team bị block.');
-    return `<div class="ptbl"><table>${head([['SKU / ASIN'], ['Sản phẩm'], ['PIC'], ['Lý do'], ['Việc cần làm'], ['Cost', 1], ['Từ ngày']])}<tbody>
-      ${l.map(r => `<tr><td>${skuCell(r)}</td><td>${prodCell(r)}</td><td>${esc(r.pic || '')}</td>
+    const every = alScope(AL.sup || []).sort((a, b) => (b.need_action - a.need_action) || String(a.sku).localeCompare(String(b.sku)));
+    if(!every.length) return none('File Suppression hôm nay không có ASIN DS nào của team bị block.');
+    const l = AL.supAll ? every : every.filter(supIn), nAct = l.filter(r => r.need_action).length, nOut = every.filter(r => !supIn(r)).length;
+    const seg = (all, t) => `<button type="button" data-supall="${all ? 1 : 0}" class="${AL.supAll === all ? 'on' : ''}" aria-pressed="${AL.supAll === all}">${t}</button>`;
+    const bar = `<div class="al-foot-row" style="margin-bottom:8px"><div class="seg" role="group" aria-label="Lọc theo tồn kho Y4A">${seg(false, 'Còn tồn Y4A')}${seg(true, 'Tất cả')}</div>
+      <div class="hint">${[`<b>${nAct}</b> ASIN cần cập nhật`, l.length > nAct ? `${l.length - nAct} Amazon tự mở lại` : '', nOut ? `${AL.supAll ? 'gồm' : 'đang ẩn'} ${nOut} ASIN hết tồn Y4A` : ''].filter(Boolean).join(' · ')}</div></div>`;
+    if(!l.length) return bar + none('Không có ASIN nào còn tồn kho Y4A mà bị block DS.');
+    return `${bar}<div class="ptbl"><table>${head([['SKU / ASIN'], ['Sản phẩm'], ['PIC'], ['Tồn Y4A', 1], ['Lý do'], ['Việc cần làm'], ['Cost', 1], ['Từ ngày']])}<tbody>
+      ${l.map(r => `<tr><td>${skuCell(r)}</td><td>${prodCell(r)}</td><td>${esc(r.pic || '')}</td><td class="num"><b>${fN(supY4a(r))}</b></td>
         <td>${(r.reasons || []).map(x => `<span class="chip ${r.need_action && x !== 'Inventory management' ? 'crit' : 'warn'}">${esc(x)}</span>`).join(' ')}</td>
         <td class="al-why" title="${esc((r.actions || []).join('\n'))}">${supTodo(r).map(x => `<small>${esc(x)}</small>`).join('')}</td>
         <td class="num">${fMoney(r.cost)}</td><td>${dmy(r.since)}</td></tr>`).join('')}</tbody></table></div>
-      <div class="hint al-foot">File ngày ${dmy(l[0].day)}, chỉ USA và ASIN của team, bỏ SKU đã ngưng${tipI('Vendor Central, DS (dropship, Amazon gọi là Direct Fulfillment): offer bị ẩn thì khách không mua được qua DS. Đỏ = team cần cập nhật (cost, weight) hoặc liên hệ Amazon Support. Vàng = Amazon tạm ẩn vì tồn kho, tự mở lại, không cần làm gì. Rê chuột lên cột “Việc cần làm” để xem nguyên văn của Amazon.')}</div>`;
+      <div class="hint al-foot">File ngày ${dmy(l[0].day)}, chỉ USA và ASIN của team, bỏ SKU đã ngưng${S.invAt ? ` · tồn Y4A tới ${dmy(S.invAt)}` : ''}${tipI('Tồn Y4A = SALABLE Y4A, cùng số với Inventory Tracking. DS giao từ kho Y4A nên hết tồn Y4A thì chưa cần xử lý gấp. Vendor Central, DS (dropship, Amazon gọi là Direct Fulfillment): offer bị ẩn thì khách không mua được qua DS. Đỏ = team cần cập nhật (cost, weight) hoặc liên hệ Amazon Support. Vàng = Amazon tạm ẩn vì tồn kho, tự mở lại, không cần làm gì. Rê chuột lên cột “Việc cần làm” để xem nguyên văn của Amazon.')}</div>`;
   }
   if(tab === 'price'){
     const l = alScope(AL.price).sort((a, b) => Math.abs(b.diff_pct) - Math.abs(a.diff_pct));
@@ -761,7 +773,7 @@ function renderAlerts(){
   const el = document.getElementById('hmAlerts'); if(!el) return;
   if(!AL.loaded || !S.retDone){ el.innerHTML = `<div class="card"><h3>Cảnh báo SKU</h3><div class="hint">Đang tải…</div></div>`; return; }
   const oos = alScope(AL.oos), ads = alScope(AL.ads), price = alScope(AL.price), lst = alScope(AL.listing);
-  const sup = alScope(AL.sup || []), supAct = sup.filter(r => r.need_action), supWhy = {};
+  const sup = alScope(AL.sup || []), supAct = sup.filter(r => r.need_action && supIn(r)), supOut = sup.filter(r => r.need_action && !supIn(r)).length, supWhy = {};
   supAct.forEach(r => (r.reasons || []).forEach(x => { if(x !== 'Inventory management') supWhy[x] = (supWhy[x] || 0) + 1; }));
   const supDay = (AL.sup || [])[0] ? AL.sup[0].day : '';
   const zero = oos.filter(r => r.level === 'OOS').length, inel = ads.filter(r => r.ineligible).length;
@@ -777,7 +789,7 @@ function renderAlerts(){
   const tile = (k, n, tone, label, chip, foot, note, big, wait, src) => {
     if(wait && k !== 'deal') return '';
     const bad = !!miss(k) || /Chưa đọc được/.test(foot);
-    if(!n && k !== 'deal'){ quiet.push({k, label, bad, foot: miss(k) || foot, go: (k === 'ret' && rU > 0) || (k === 'deal' && !!(DV && DV.hit.length)) || !!(H && H.done && H.done[k] && H.done[k].length)}); return ''; }
+    if(!n && k !== 'deal'){ quiet.push({k, label, bad, foot: miss(k) || foot, go: (k === 'ret' && rU > 0) || (k === 'sup' && sup.length > 0) || (k === 'deal' && !!(DV && DV.hit.length)) || !!(H && H.done && H.done[k] && H.done[k].length)}); return ''; }
     // the tile keeps three things: name, number, one line of reason. The criterion (chip), the source and the
     // small print (note) move into the tooltip; the whole tile opens the list, so there is no separate "Xem ›".
     const tip = [chip && `Tiêu chí: ${strip(chip)}`, src && `Nguồn: ${src}`, note && !miss(k) && strip(note)].filter(Boolean).join(' · ');
@@ -809,7 +821,7 @@ function renderAlerts(){
   [
     tile('oos', oos.length, 'crit', 'Sắp hết hàng', 'MOC < 1', `${zero ? `<b>${zero}</b> đã hết · ` : ''}hết hàng trong 4 tuần`, 'Lifecycle Normal / Introduction / Turnkey', null, false),
     tile('ads', inel, 'crit', 'Ineligible Ads', 'Ads không chạy', Object.entries(others).map(([s, n]) => `+ <b>${n}</b> ${esc(s)}`).join(' · ') || '', adsDay ? `File ngày ${dmy(adsDay)}` : 'Chưa có file', null, false),
-    tile('sup', supAct.length, 'crit', 'Block DS', 'Suppressed, cần cập nhật', [...Object.entries(supWhy).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([x, n]) => `<b>${n}</b> ${esc(x)}`)].join(' · ') || (supDay ? 'Không ASIN nào bị block' : 'Chưa có file'), supDay ? `File ngày ${dmy(supDay)}` : 'Chưa có file', null, false, 'Vendor Central DS'),
+    tile('sup', supAct.length, 'crit', 'Block DS', 'Suppressed, cần cập nhật, còn tồn kho Y4A', [...Object.entries(supWhy).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([x, n]) => `<b>${n}</b> ${esc(x)}`)].join(' · ') || (supDay ? (supOut ? 'Không ASIN nào còn tồn Y4A bị block' : 'Không ASIN nào bị block') : 'Chưa có file'), supDay ? `File ngày ${dmy(supDay)}${supOut ? ` · ${supOut} ASIN khác bị block nhưng hết tồn Y4A` : ''}` : 'Chưa có file', null, false, 'Vendor Central DS'),
     tile('price', price.length, 'warn', 'Giá lệch OPR', 'Ngoài khoảng', `<span class="up">▲ ${hi}</span> cao hơn · <span class="dn">▼ ${lo}</span> thấp hơn`, `So với Buy Box Keepa${AL.oprN !== null ? ` · ${AL.oprN} SKU có OPR` : ''}`, null, false),
     tile('ret', retHi.red + retHi.amber, retHi.red ? 'crit' : 'warn', 'Return', retHi.red ? 'Return ≥ 8%' : 'Return ≥ 5%', `<b>${f$(rG)}</b> GMV${rUnits > 0 ? ' · ' + fP(rU / rUnits) + ' units đặt' : ''}`, `${retHi.red ? `<b>${retHi.red}</b> ASIN từ 8%` : ''}${retHi.red && retHi.amber ? ' · ' : ''}${retHi.amber ? `<b>${retHi.amber}</b> ASIN từ 5% – 8%` : ''}${retHi.red + retHi.amber ? ' · ' : ''}30 ngày gần nhất (${dm(S.retFrom)} – ${dm(S.retTo)}), GMV ước tính theo ngày return`, null, false),
     tile('listing', lst.length, 'crit', 'Bung listing', 'Đổi parent', '', '', null, false),
@@ -839,6 +851,7 @@ function renderAlerts(){
     ${AL_GRP.map(grp).join('')}
     ${quiet.length ? `<div class="al-quiet"><span class="al-quiet-t">Ổn</span>${quiet.map(okChip).join('')}</div>${quiet.some(x => x.go && x.k === AL.tab) ? list([AL.tab]) : ''}` : ''}</div>`;
   el.querySelectorAll('[data-al]').forEach(b => b.onclick = () => { AL.tab = AL.tab === b.dataset.al ? '' : b.dataset.al; renderAlerts(); });
+  el.querySelectorAll('[data-supall]').forEach(b => b.onclick = () => { AL.supAll = b.dataset.supall === '1'; renderAlerts(); });
   el.querySelectorAll('details.al-done').forEach(d => d.addEventListener('toggle', () => { d.open ? IS.doneOpen.add(d.dataset.tab) : IS.doneOpen.delete(d.dataset.tab); }));
   el.querySelectorAll('[data-solve]').forEach(b => b.onclick = async e => {
     e.stopPropagation(); b.disabled = true;
@@ -871,8 +884,8 @@ function renderRace(){
 // "Đang cập nhật…", while the normal load runs behind it and replaces it. So the numbers on screen are never more than one
 // load old, and a copy older than HC_MAX_AGE (a day or two later) is not used, nor one from before the last change of a target, PIC or lifecycle on the dashboard. One copy per browser, for the signed-in user
 // only; signing out clears it. Maps / Sets are stored as they are (structured clone).
-const HC_MAX_AGE = 6 * 3600e3, HC_V = 'h2';
-const HC_KEYS = {S:['month', 'asOf', 'day', 'dim', 'hidden', 'rows', 'hasStretch', 'keepa', 'hist', 'keepaAt', 'histOk', 'histFrom', 'liveN', 'fileAt', 'news', 'newsOk', 'scanLast', 'scanOk', 'ret', 'retOk', 'retFrom', 'retTo'],
+const HC_MAX_AGE = 6 * 3600e3, HC_V = 'h3';
+const HC_KEYS = {S:['month', 'asOf', 'day', 'dim', 'hidden', 'rows', 'y4a', 'invAt', 'hasStretch', 'keepa', 'hist', 'keepaAt', 'histOk', 'histFrom', 'liveN', 'fileAt', 'news', 'newsOk', 'scanLast', 'scanOk', 'ret', 'retOk', 'retFrom', 'retTo'],
   AL:['oos', 'ads', 'sup', 'price', 'listing', 'ok', 'oprN', 'asinN', 'keepaN', 'keepaAt'], IS:['notes', 'ok', 'res', 'tw', 'gvCur', 'gvPrev'], DW:['ok', 'data']};
 // Id of the last change made on Up target or SKU & PIC (run log), null = none yet, undefined = could not be read. Read before the data
 // it goes with, so a copy never claims an upload it does not hold.
